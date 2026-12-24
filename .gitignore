@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+out/
+release/
+*.tsbuildinfo
+
+# deck caches (regenerable; snapshots/ is kept on purpose)
+*.combodeck/cache/
+
+# test artifacts
+coverage/
+test-results/
+playwright-report/
+**/__diff__/
+
+# python
+__pycache__/
+*.egg-info/
+.venv/
+
+# editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
