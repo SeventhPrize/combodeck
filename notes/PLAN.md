@@ -171,8 +171,8 @@ scheme (designed on top of the command registry); image trace; Parquet live tabl
    `README.md`, and a `CLAUDE.md` describing §1 rules and §3 layout.
 2. ~~Scaffold the pnpm workspace, electron-vite app and `core` package with Vitest wired up.~~
    (done: app shell window, `core` units + deck schema with tests, smoke test, CI workflow)
-3. Run spikes S1 and S2 (the two biggest unknowns) and write their decision notes.
-4. Run S3 and S4.
+3. ~~Run spikes S1 and S2 (the two biggest unknowns) and write their decision notes.~~
+4. ~~Run S3 and S4.~~ (done: all four pass; see `docs/decisions/0001`–`0004`)
 5. Open GitHub issues for M1–M6 from this file.
 
 ## 6. Testing

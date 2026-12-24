@@ -1,6 +1,29 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, type WebContents } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { LiveFileWatcher } from './liveFile.ts';
+
+/** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
+const liveOwners = new Map<string, WebContents>();
+const liveFiles = new LiveFileWatcher(
+  (u) => {
+    const wc = liveOwners.get(u.id);
+    if (wc && !wc.isDestroyed()) wc.send('live:update', u);
+  },
+  (s) => {
+    const wc = liveOwners.get(s.id);
+    if (wc && !wc.isDestroyed()) wc.send('live:status', s);
+  },
+);
+ipcMain.handle('live:watch', (e, id: string, path: string) => {
+  liveOwners.set(id, e.sender);
+  liveFiles.watch(id, path);
+});
+ipcMain.handle('live:unwatch', (_e, id: string) => {
+  liveOwners.delete(id);
+  liveFiles.unwatch(id);
+});
+ipcMain.handle('live:refresh', (_e, id: string) => liveFiles.refresh(id));
 
 /**
  * Smoke mode (used by `pnpm smoke` and CI): open the window, optionally save a
@@ -8,6 +31,10 @@ import { join } from 'node:path';
  */
 const SMOKE = process.env['COMBODECK_SMOKE'] === '1';
 const SMOKE_SCREENSHOT = process.env['COMBODECK_SMOKE_SCREENSHOT'];
+
+/** M0 spikes: COMBODECK_SPIKE=s1|s2 opens a spike page; COMBODECK_SPIKE_OUT=<dir> also runs it. */
+const SPIKE = process.env['COMBODECK_SPIKE'];
+const SPIKE_OUT = process.env['COMBODECK_SPIKE_OUT'];
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -38,8 +65,17 @@ function createWindow(): BrowserWindow {
   });
 
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, '../renderer/index.html'));
+  const query: Record<string, string> = SPIKE ? { spike: SPIKE } : {};
+  if (!app.isPackaged && devUrl) void win.loadURL(SPIKE ? `${devUrl}?spike=${SPIKE}` : devUrl);
+  else void win.loadFile(join(__dirname, '../renderer/index.html'), { query });
+
+  if (SPIKE && SPIKE_OUT) {
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        void import('./spikes.ts').then(({ runSpike }) => runSpike(win, SPIKE, SPIKE_OUT, liveFiles));
+      }, 1000);
+    });
+  }
 
   if (SMOKE) {
     win.webContents.once('did-finish-load', () => {
