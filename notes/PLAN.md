@@ -169,7 +169,8 @@ scheme (designed on top of the command registry); image trace; Parquet live tabl
 
 1. ~~Create the repo~~ (done: `SeventhPrize/combodeck`); add `notes/SCOPE.md`, `notes/PLAN.md`, a
    `README.md`, and a `CLAUDE.md` describing §1 rules and §3 layout.
-2. Scaffold the pnpm workspace, electron-vite app and `core` package with Vitest wired up.
+2. ~~Scaffold the pnpm workspace, electron-vite app and `core` package with Vitest wired up.~~
+   (done: app shell window, `core` units + deck schema with tests, smoke test, CI workflow)
 3. Run spikes S1 and S2 (the two biggest unknowns) and write their decision notes.
 4. Run S3 and S4.
 5. Open GitHub issues for M1–M6 from this file.

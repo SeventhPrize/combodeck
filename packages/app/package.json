@@ -1,0 +1,31 @@
+{
+  "name": "@combodeck/app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ComboDeck desktop app (Electron main + React renderer)",
+  "license": "MIT",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"no app unit tests yet\"",
+    "smoke": "electron-vite build && node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@combodeck/core": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

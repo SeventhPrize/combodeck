@@ -50,4 +50,23 @@ notes/            SCOPE.md, PLAN.md
 - The repo lives inside OneDrive: **shut OneDrive down before installing, building or testing**
   (`& "C:\Program Files\Microsoft OneDrive\OneDrive.exe" /shutdown`).
 - The machine is slow: run installs, builds and test suites one at a time, never in parallel.
-- Package manager: pnpm workspaces. Commands will be listed here once the workspace is scaffolded.
+- Toolchain: Node 26 LTS unpacked at `C:\Users\georg\.local\node` (on the user PATH; in a shell that
+  predates it, prepend it: `export PATH="/c/Users/georg/.local/node:$PATH"`), pnpm 12, TypeScript 7
+  (native compiler), Vitest 5, Vite 8, electron-vite 6, Electron 45, React 19, Zod 4.
+- Electron 45 has no install script: it downloads its binary on first launch.
+- pnpm 11+ ignores `onlyBuiltDependencies`; approve install scripts under `allowBuilds:` in
+  `pnpm-workspace.yaml` if a dependency ever needs one.
+
+## Commands (run from the repo root)
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Run the app with hot reload |
+| `pnpm typecheck` | `tsc --noEmit` in every package |
+| `pnpm test` | Unit tests in every package |
+| `pnpm build` | Build every package (app → `packages/app/out/`) |
+| `pnpm smoke` | Build the app, launch it in smoke mode, exit 0 if the window and slide render |
+| `pnpm --filter @combodeck/app exec node scripts/smoke.mjs shot.png` | Smoke run that also saves a screenshot (build first) |
+
+Smoke mode is driven by env vars `COMBODECK_SMOKE=1` and `COMBODECK_SMOKE_SCREENSHOT=<png>`; it also
+works with `pnpm dev`. Use a screenshot to check UI changes visually.

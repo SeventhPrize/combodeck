@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+
+# No dependency currently needs an install script. Electron (45+) downloads its binary
+# on first launch. If one is needed later, approve it under `allowBuilds:` (pnpm 11+).

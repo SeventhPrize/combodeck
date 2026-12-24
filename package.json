@@ -1,0 +1,18 @@
+{
+  "name": "combodeck-workspace",
+  "private": true,
+  "description": "ComboDeck monorepo",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @combodeck/app dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "smoke": "pnpm --filter @combodeck/app smoke"
+  }
+}
