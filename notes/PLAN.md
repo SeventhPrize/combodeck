@@ -1,0 +1,210 @@
+# ComboDeck — Implementation Plan
+
+Companion to `SCOPE.md` (what and why). This file covers how and in what order.
+
+Every technical choice below serves the design philosophy in `SCOPE.md`: a modern
+graphic-design and communication tool whose content adjusts automatically to new figures and data,
+with clean hooks for scripts and LLMs.
+
+## 1. Architecture
+
+```
+┌────────────────────────── Electron app ──────────────────────────┐
+│ Renderer (React UI)                                              │
+│   ribbon · slide sidebar · canvas (SVG) · text boxes (TipTap)    │
+│   properties/transform panel · layers panel                      │
+│                    │ dispatches named commands                   │
+│                    ▼                                             │
+│   @combodeck/core: document model · commands · undo · geometry   │
+│                    │ patches                                     │
+│ Main process ──────┼──────────────────────────────────────────── │
+│   deck I/O + hot reload · file watchers (live objects)           │
+│   LaTeX runner (latexmk → PDF → SVG) · PDF export                │
+│   local API (localhost only) ◄── CLI / Python SDK / MCP server   │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+**Rules that keep it simple**
+
+- **One source of truth for logic.** The document model, schema, commands, geometry and
+  Markdown↔rich-text conversion live in `@combodeck/core` (TypeScript, no DOM). The app, the CLI
+  and the MCP server all use it. The Python SDK is a thin client and never re-implements logic.
+- **Everything is a command.** Ribbon buttons, the properties panel, the local API, the CLI and the
+  MCP server all dispatch the same named commands (`shape.setFill`, `slide.add`, `live.refresh`…).
+  Undo, scripting and future keyboard shortcuts all come from this one registry.
+- **Undo via patches.** Commands produce Immer patches; undo applies the inverse. Patches are also
+  what hot reload and the local API stream.
+- **Canonical units.** Geometry is stored in points (1/72 in) as float64; the UI converts to the
+  document unit. The 9-point reference picker is a view concern only.
+
+## 2. Stack
+
+| Concern | Choice | Why |
+|---|---|---|
+| Shell | Electron + electron-vite + TypeScript | Bundled Chromium = identical rendering everywhere and vector `printToPDF`; avoids WebKitGTK quirks on Linux |
+| UI | React | Largest ecosystem, TipTap bindings, and the framework LLM coding help is best at |
+| State | Immer (document) + Zustand (UI state) | Patches for undo and sync; small API |
+| Schema | Zod → generated JSON Schema | Validates decks; schema is published for the SDK and LLMs |
+| Canvas | SVG | Exact geometry; direct export path to PDF / SVG / DXF |
+| Rich text | TipTap (ProseMirror) | Word-like editing, input rules for Markdown shortcuts, custom nodes for math |
+| Math | MathJax, SVG output | No TeX install needed; vector; MathML available for later pptx export |
+| Full LaTeX | System TeX Live via `latexmk`; `dvisvgm` or `pdftocairo` for SVG | Real packages, TikZ, the paper's preamble |
+| PDF figures | pdf.js | Render PDF sources for live images |
+| File watching | chokidar | Mature, cross-platform |
+| CSV | Papa Parse | Robust CSV parsing |
+| Citations | citation-js + CSL styles | Instant formatting without a LaTeX run |
+| Freehand | perfect-freehand | Smooth scribble strokes |
+| Path booleans / offsets (P2) | Paper.js (or Clipper2-wasm) | Pathfinder and outline stroke |
+| MCP server | Official TypeScript MCP SDK, stdio | Same language as core; launched as `combodeck mcp` |
+| Python SDK | Small pure-Python package (`httpx` + generated pydantic models) | Familiar to the domain; thin client of the local API and CLI |
+| Tests | Vitest · Playwright (Electron) · pixelmatch golden images · pytest | See §6 |
+| Packaging | AppImage first (deb later) via electron-builder | Simplest single-file Linux install |
+
+## 3. Repository layout
+
+```
+combodeck/
+  packages/
+    core/        document model, Zod schema, commands, undo, geometry, units,
+                 markdown↔rich-text, CSV table formatting (no DOM)
+    render/      slide → SVG/HTML renderer shared by app, export and CLI
+    app/         Electron main + renderer (React UI, canvas, editors, ribbon)
+    cli/         `combodeck` command: export · refresh · render · apply · check · mcp
+  python/
+    combodeck/   thin Python SDK
+  docs/
+    format.md    deck bundle format and schema reference
+    commands.md  command registry reference (generated)
+    decisions/   short decision records from spikes
+  examples/
+    demo.combodeck/   example deck used by tests and docs
+  notes/
+    SCOPE.md     what and why
+    PLAN.md      how and in what order
+  CLAUDE.md      architecture and conventions for Claude Code
+```
+
+pnpm workspaces; one `pnpm test` at the root runs everything except Playwright.
+
+## 4. Milestones
+
+Each milestone ends with a demo on the example deck and passing tests. Effort is rough, in
+focused working days with Claude Code doing most of the typing.
+
+### Phase 0 — Prototype (~3–4 weeks)
+
+**M0 · Spikes (de-risk first, ~1 week).** Throwaway code; each ends with a note in `docs/decisions/`.
+
+| Spike | Question to answer | Pass condition |
+|---|---|---|
+| S1 Text in canvas | TipTap editor as an HTML overlay vs `foreignObject`, inside a zoomed and rotated canvas | Caret and selection accurate at 37% and 300% zoom and at 30° rotation; PDF export keeps text selectable and vector |
+| S2 Math node | Inline MathJax node inside TipTap | Correct baseline alignment; popover edit with live preview; deck macros applied; under ~100 ms per expression |
+| S3 Live image | Watcher, debounce, half-written files | A matplotlib loop saving every 0.5 s never shows a broken image; refresh within ~1 s |
+| S4 PDF export | Multi-page PDF with per-deck page size | Page size exact to 0.01 mm; shapes vector; fonts embedded |
+
+**M1 · Skeleton.** electron-vite app; Zod schema; deck bundle load/save; slide sidebar
+(add/duplicate/delete/reorder); canvas with zoom and pan; selection; command registry; undo/redo;
+ribbon shell (Home / Insert / Design); hot reload on external file change.
+*Done when:* a deck edited by hand in a text editor updates in the open app.
+
+**M2 · Shapes and precision.** Rectangle (corner radius), ellipse, line, arrow line; move, resize,
+rotate handles; transform panel with 9-point reference and document units; fill, stroke (exact
+width, dash, caps, joins), opacity; z-order; group/ungroup; align/distribute; slide size setting.
+*Done when:* a 25.4 mm × 10 mm rectangle with a 0.1 mm stroke measures exactly that in exported PDF.
+
+**M3 · Text.** TipTap text boxes; Home-ribbon character and paragraph formatting; bullets and
+numbering with custom indent/hanging margin; Markdown input rules; inline and display math with
+the source popover; deck-level macros.
+*Done when:* a slide of bulleted text with mixed inline math is built without touching a keyboard
+shortcut, and looks right in PDF.
+
+**M4 · Live image.** Live rectangle per SCOPE §6.9 (PNG/JPG/SVG, contain-fit, centered); manual,
+watcher and API refresh; stale/missing badge; snapshot in the bundle; freeze; convert to static.
+*Done when:* S3's matplotlib loop drives a live figure in the app with no glitches.
+
+**M5 · Present and export.** Presentation mode (full screen, next/prev, counter); PDF export of
+all slides; PNG export per slide.
+
+**M6 · Hook v0.** Published JSON Schema; `docs/format.md`; CLI `export`, `refresh`, `render --png`,
+`apply` (apply a JSON list of commands to a deck offline).
+*Done when:* Claude Code adds a slide with a figure and an equation by editing the bundle (or via
+`apply`), and the open app shows it.
+
+**Phase 0 exit:** a real group-meeting talk (≥10 slides, math, one live figure) made only in ComboDeck.
+
+### Phase 1 — Usable for real talks (~2–3 months part-time)
+
+- **M7 · Slide inheritance.** Parent/child slides; hide-inherited-object; hidden parents as masters
+  (header/footer, slide number, placeholder layouts); presentation steps through children; PDF
+  flattens children.
+- **M8 · Tables.** Static tables (rich text and math in cells, merge/split, column widths, styles
+  incl. booktabs, decimal alignment); **live table** per SCOPE §6.9.
+- **M9 · TeX environment.** `project.toml` discovery; MathJax macro loading from the preamble;
+  LaTeX box (async compile, cache, inline errors); per-equation full-LaTeX fallback; citations and
+  references object; styled block presets.
+- **M10 · Drawing and images.** Polygon, block arrow, scribble, per-vertex corner rounding; straight
+  and elbow connectors snapping to anchors; image crop and shape masks; PDF figures; color picker
+  with swatches and eyedropper; snapping and guides; custom nudge increment; poster size presets.
+- **M11 · Layers and locks.** Layers panel; object locks; human-owned vs agent-writable flag.
+- **M12 · Agent integration.** Local API; Python SDK (live + offline via CLI); Markdown-in for
+  text; MCP server (`list_slides`, `get_slide` with rendered PNG, `apply_commands`,
+  `refresh_live`, `get_selection`, `check`); `check` lint rules.
+
+**Phase 1 exit:** a conference talk made only in ComboDeck, plus one slide fully generated by Claude
+through MCP that needed no manual fixing.
+
+### Phase 2 — Depth and advanced live objects
+
+Live LaTeX float (label / marked region, `.aux` numbering, unwrap to live image); live value fields;
+live script with size-aware env vars; theme → `.mplstyle`; gradients; pathfinder; outline stroke
+and text to outlines; repeat/tile; recolor; advanced masks; presenter view; SVG/DXF laser-cut
+export; TSV/JSON live tables.
+
+### Phase 3 — Later / stretch
+
+pptx export (tier 1, then tier 2); self-contained HTML export; Beamer export; keyboard-shortcut
+scheme (designed on top of the command registry); image trace; Parquet live tables; deb package.
+
+## 5. Week one
+
+1. ~~Create the repo~~ (done: `SeventhPrize/combodeck`); add `notes/SCOPE.md`, `notes/PLAN.md`, a
+   `README.md`, and a `CLAUDE.md` describing §1 rules and §3 layout.
+2. Scaffold the pnpm workspace, electron-vite app and `core` package with Vitest wired up.
+3. Run spikes S1 and S2 (the two biggest unknowns) and write their decision notes.
+4. Run S3 and S4.
+5. Open GitHub issues for M1–M6 from this file.
+
+## 6. Testing
+
+- **core**: Vitest unit tests for commands, undo/redo, unit conversion, 9-point anchor math,
+  connector routing, CSV formatting (column-name keying, mean/std merge, best-per-column).
+- **render**: golden-image tests — render `examples/demo.combodeck` to PNG and compare with
+  pixelmatch; any visual change must update the goldens deliberately.
+- **app**: Playwright for Electron smoke tests (new slide, type math, insert live image, export PDF).
+- **export precision**: parse exported PDF/SVG and assert sizes and stroke widths numerically.
+- **python**: pytest against fixture decks and a running app in CI.
+- **CI**: GitHub Actions on `ubuntu-latest` (TeX Live installed for LaTeX tests); AppImage built on
+  tagged releases.
+
+## 7. Open decisions
+
+| Decision | Default | Settled by |
+|---|---|---|
+| Project name | **Decided:** `combodeck` for every identifier, "ComboDeck" for display (all free on PyPI, npm, crates.io and as a GitHub org as of 2026-12-24) | Done |
+| Text box hosting: HTML overlay vs `foreignObject` | Overlay | Spike S1 |
+| UI framework | React | Default unless S1 shows a problem |
+| Deck storage | JSON, one file per slide | Default |
+| License | MIT (keep GPL tools such as potrace as optional external programs) | You |
+| PDF → SVG converter for LaTeX objects | `dvisvgm`, fallback `pdftocairo` | M9 |
+| MCP server language | TypeScript (shares `core`) | Default |
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Rich text inside a zoomable, rotatable canvas misbehaves | Spike S1 before anything else; fallback is editing unrotated at 100% in a pop-out |
+| MathJax doesn't cover the paper's macros | Per-equation full-LaTeX fallback (M9) |
+| LaTeX compile latency | Async compile, content-hash cache, keep last render visible |
+| Live-file races (half-written files) | Debounce plus decode-retry; snapshot fallback |
+| Scope creep toward "real Illustrator" | Phase gates; a feature ships only if used in a real talk |
+| Polish long tail (text editing edge cases) | Lean on TipTap's defaults; fix only what bites in real use |
