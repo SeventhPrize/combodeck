@@ -6,7 +6,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -14,9 +15,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "immer": "^11.2.26",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

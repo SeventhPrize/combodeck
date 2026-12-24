@@ -13,6 +13,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "smoke": "pnpm --filter @combodeck/app smoke"
+    "smoke": "pnpm --filter @combodeck/app smoke",
+    "e2e": "pnpm --filter @combodeck/app e2e"
   }
 }

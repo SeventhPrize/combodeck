@@ -102,7 +102,8 @@ focused working days with Claude Code doing most of the typing.
 | S3 Live image | Watcher, debounce, half-written files | A matplotlib loop saving every 0.5 s never shows a broken image; refresh within ~1 s |
 | S4 PDF export | Multi-page PDF with per-deck page size | Page size exact to 0.01 mm; shapes vector; fonts embedded |
 
-**M1 · Skeleton.** electron-vite app; Zod schema; deck bundle load/save; slide sidebar
+**M1 · Skeleton.** *(done: see `docs/decisions/0005` and `packages/app/e2e/m1-skeleton.test.mjs`)*
+electron-vite app; Zod schema; deck bundle load/save; slide sidebar
 (add/duplicate/delete/reorder); canvas with zoom and pan; selection; command registry; undo/redo;
 ribbon shell (Home / Insert / Design); hot reload on external file change.
 *Done when:* a deck edited by hand in a text editor updates in the open app.

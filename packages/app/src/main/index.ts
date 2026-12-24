@@ -1,6 +1,9 @@
-import { app, BrowserWindow, ipcMain, shell, type WebContents } from 'electron';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { app, BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron';
+import { BUNDLE_EXTENSION, DECK_FILE } from '@combodeck/core';
+import { readBundleFiles } from '@combodeck/core/node';
+import { readdir, stat, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { OpenBundle, type FileList } from './deckFiles.ts';
 import { LiveFileWatcher } from './liveFile.ts';
 
 /** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
@@ -24,6 +27,111 @@ ipcMain.handle('live:unwatch', (_e, id: string) => {
   liveFiles.unwatch(id);
 });
 ipcMain.handle('live:refresh', (_e, id: string) => liveFiles.refresh(id));
+
+/**
+ * The open deck bundle (one window for now). The renderer holds the document; main reads,
+ * writes and watches the files and reports external edits back.
+ */
+let bundle: OpenBundle | undefined;
+
+/**
+ * A deck to open at startup: `COMBODECK_DECK`, or the first `*.combodeck` argument. Relative paths
+ * resolve against the folder the command was typed in (pnpm's INIT_CWD), not packages/app.
+ */
+function initialDeckPath(): string | null {
+  const base = process.env['INIT_CWD'] ?? process.cwd();
+  const fromEnv = process.env['COMBODECK_DECK'];
+  if (fromEnv) return resolve(base, fromEnv);
+  const arg = process.argv.slice(1).find((a) => /\.combodeck[\\/]?$/.test(a));
+  return arg ? resolve(base, arg) : null;
+}
+
+async function openBundle(owner: WebContents, dir: string): Promise<{ dir: string; files: FileList }> {
+  await bundle?.close();
+  bundle = new OpenBundle(
+    dir,
+    (change) => {
+      if (!owner.isDestroyed()) owner.send('deck:external', change);
+    },
+    (message) => {
+      if (!owner.isDestroyed()) owner.send('deck:watchError', message);
+    },
+  );
+  const files = await bundle.open();
+  return { dir, files };
+}
+
+async function isEmptyOrMissing(dir: string): Promise<boolean> {
+  try {
+    return (await readdir(dir)).length === 0;
+  } catch {
+    return true;
+  }
+}
+
+ipcMain.handle('deck:initialPath', () => initialDeckPath());
+
+ipcMain.handle('deck:chooseOpen', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const options = { title: 'Open deck', properties: ['openDirectory' as const] };
+  const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  return result.canceled ? null : (result.filePaths[0] ?? null);
+});
+
+ipcMain.handle('deck:chooseSaveAs', async (e, suggestedName: string) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const options = {
+    title: 'Save deck as',
+    defaultPath: `${suggestedName}${BUNDLE_EXTENSION}`,
+    buttonLabel: 'Save',
+    properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const],
+  };
+  const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+  if (result.canceled || !result.filePath) return null;
+  let dir = result.filePath;
+  if (!dir.endsWith(BUNDLE_EXTENSION)) dir += BUNDLE_EXTENSION;
+  if (await isEmptyOrMissing(dir)) return dir;
+  const isBundle = await stat(join(dir, DECK_FILE)).then(
+    () => true,
+    () => false,
+  );
+  const box = { type: 'warning' as const, buttons: ['Cancel'], title: 'Save deck as' };
+  if (!isBundle) {
+    await dialog.showMessageBox({ ...box, message: `${basename(dir)} already exists and is not a ComboDeck deck.` });
+    return null;
+  }
+  const answer = await dialog.showMessageBox({
+    ...box,
+    buttons: ['Cancel', 'Replace'],
+    defaultId: 0,
+    cancelId: 0,
+    message: `Replace the deck ${basename(dir)}?`,
+  });
+  return answer.response === 1 ? dir : null;
+});
+
+ipcMain.handle('deck:open', (e, dir: string) => openBundle(e.sender, dir));
+
+/** Save As: write a whole bundle into `dir` (replacing any slides there), then open it. */
+ipcMain.handle('deck:create', async (e, dir: string, files: FileList) => {
+  await bundle?.close();
+  bundle = undefined;
+  const existing = await readBundleFiles(dir);
+  const keep = new Set(files.map(([p]) => p));
+  const target = new OpenBundle(dir, () => {}, () => {});
+  await target.write(files, [...existing.keys()].filter((p) => !keep.has(p)));
+  return openBundle(e.sender, dir);
+});
+
+ipcMain.handle('deck:write', async (_e, dir: string, write: FileList, remove: string[]) => {
+  if (!bundle || bundle.dir !== dir) throw new Error(`deck ${dir} is not open`);
+  await bundle.write(write, remove);
+});
+
+ipcMain.handle('deck:close', async () => {
+  await bundle?.close();
+  bundle = undefined;
+});
 
 /**
  * Smoke mode (used by `pnpm smoke` and CI): open the window, optionally save a

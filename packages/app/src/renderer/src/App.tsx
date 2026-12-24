@@ -1,98 +1,42 @@
-import { useState } from 'react';
-import { createDeck, fromPt, type Deck, type Slide } from '@combodeck/core';
+import { useEffect, type ReactElement } from 'react';
+import { debugHandle, handleKeyDown } from './editor/appCommands.ts';
+import { startup, useEditor } from './editor/store.ts';
+import { Canvas } from './ui/Canvas.tsx';
+import { Dialog } from './ui/Dialog.tsx';
+import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
+import { Ribbon } from './ui/Ribbon.tsx';
+import { SlideSorter } from './ui/SlideSorter.tsx';
+import { StatusBar } from './ui/StatusBar.tsx';
 
-const RIBBON_TABS = ['Home', 'Insert', 'Design'] as const;
-type RibbonTab = (typeof RIBBON_TABS)[number];
-
-function formatLength(pt: number, deck: Deck): string {
-  const value = fromPt(pt, deck.units);
-  return `${Number(value.toFixed(3))} ${deck.units}`;
+declare global {
+  interface Window {
+    /** Internal handle for end-to-end tests and debugging. Not an API. */
+    __combodeckDebug?: ReturnType<typeof debugHandle>;
+  }
 }
 
-function SlideView({ deck, slide }: { deck: Deck; slide: Slide }) {
-  const { width, height } = deck.slideSize;
-  return (
-    <svg
-      className="slide"
-      data-testid="slide-canvas"
-      data-slide-id={slide.id}
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="xMidYMid meet"
-      role="img"
-      aria-label="Slide"
-    >
-      <rect x={0} y={0} width={width} height={height} fill="#ffffff" />
-    </svg>
-  );
-}
+export function App(): ReactElement {
+  const title = useEditor((s) => s.deck.title);
 
-export function App() {
-  const [deck] = useState<Deck>(() => createDeck());
-  const [tab, setTab] = useState<RibbonTab>('Home');
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const current = deck.slides[currentIndex];
-  const { versions } = window.combodeck;
+  useEffect(() => {
+    document.title = `${title} — ComboDeck`;
+  }, [title]);
+
+  useEffect(() => {
+    window.__combodeckDebug = debugHandle();
+    void startup();
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   return (
     <div className="app">
-      <header className="ribbon">
-        <div className="ribbon-tabs" role="tablist">
-          <span className="brand">ComboDeck</span>
-          {RIBBON_TABS.map((name) => (
-            <button
-              key={name}
-              role="tab"
-              aria-selected={tab === name}
-              className={tab === name ? 'tab active' : 'tab'}
-              onClick={() => setTab(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <div className="ribbon-body">
-          <span className="placeholder">{tab} commands arrive with milestones M1–M3.</span>
-        </div>
-      </header>
-
-      <aside className="sidebar" aria-label="Slides">
-        {deck.slides.map((slide, index) => (
-          <button
-            key={slide.id}
-            className={index === currentIndex ? 'thumb active' : 'thumb'}
-            onClick={() => setCurrentIndex(index)}
-          >
-            <span className="thumb-number">{index + 1}</span>
-            <span
-              className="thumb-page"
-              style={{ aspectRatio: `${deck.slideSize.width} / ${deck.slideSize.height}` }}
-            />
-          </button>
-        ))}
-      </aside>
-
-      <main className="canvas">{current && <SlideView deck={deck} slide={current} />}</main>
-
-      <aside className="properties" aria-label="Properties">
-        <h2>Slide</h2>
-        <dl>
-          <dt>Width</dt>
-          <dd>{formatLength(deck.slideSize.width, deck)}</dd>
-          <dt>Height</dt>
-          <dd>{formatLength(deck.slideSize.height, deck)}</dd>
-          <dt>Units</dt>
-          <dd>{deck.units}</dd>
-        </dl>
-      </aside>
-
-      <footer className="status">
-        <span>
-          Slide {currentIndex + 1} of {deck.slides.length}
-        </span>
-        <span>
-          Electron {versions.electron} · Chromium {versions.chrome} · Node {versions.node}
-        </span>
-      </footer>
+      <Ribbon />
+      <SlideSorter />
+      <Canvas />
+      <PropertiesPanel />
+      <StatusBar />
+      <Dialog />
     </div>
   );
 }

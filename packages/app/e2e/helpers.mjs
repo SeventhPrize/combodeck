@@ -1,0 +1,49 @@
+// Shared helpers for end-to-end tests: launch the built app with Playwright on a copy of a deck.
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import electronPath from 'electron';
+import { _electron } from 'playwright-core';
+
+export const APP_DIR = resolve(import.meta.dirname, '..');
+export const DEMO = resolve(APP_DIR, '../../examples/demo.combodeck');
+
+/** Copy the demo deck to a temp folder, launch the app on it, wait for the canvas. */
+export async function launchOnDemo() {
+  const tmp = await mkdtemp(join(tmpdir(), 'combodeck-e2e-'));
+  const deck = join(tmp, 'demo.combodeck');
+  await cp(DEMO, deck, { recursive: true });
+  const app = await _electron.launch({
+    executablePath: electronPath,
+    args: ['.'],
+    cwd: APP_DIR,
+    env: { ...process.env, COMBODECK_DECK: deck },
+  });
+  const page = await app.firstWindow();
+  await page.waitForSelector('[data-testid=slide-canvas]');
+  return {
+    app,
+    page,
+    deck,
+    async close() {
+      await app.close();
+      await rm(tmp, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Poll `fn` until it returns a truthy value or time runs out. */
+export async function eventually(fn, { timeout = 5000, interval = 50, message = 'condition' } = {}) {
+  const end = Date.now() + timeout;
+  let last;
+  for (;;) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (e) {
+      last = e;
+    }
+    if (Date.now() > end) throw new Error(`timed out waiting for ${message} (last: ${String(last)})`);
+    await new Promise((r) => setTimeout(r, interval));
+  }
+}

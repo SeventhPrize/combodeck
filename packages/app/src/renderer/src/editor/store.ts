@@ -1,0 +1,300 @@
+/**
+ * Editor state for the window: the open document (a core `DocumentSession`), its bundle on disk,
+ * and view state (current slide, selection, zoom). UI code reads this store and changes the
+ * document only through `dispatch` (named commands), never directly.
+ *
+ * Saving is automatic: every change writes the files that changed, so the bundle on disk is always
+ * the document (the file is the API). External edits to the bundle are merged back in per file.
+ */
+import {
+  CommandError,
+  DocumentSession,
+  createDeck,
+  createRegistry,
+  diffBundle,
+  formatBundleErrors,
+  mergeExternal,
+  parseBundle,
+  serializeDeck,
+  type Deck,
+  type ExecuteOptions,
+} from '@combodeck/core';
+import { create } from 'zustand';
+import type { ExternalBundleChange } from '../../../preload/index.ts';
+
+export type SaveState = 'untitled' | 'saved' | 'saving' | 'error';
+
+export interface EditorState {
+  deck: Deck;
+  undoLabel: string | undefined;
+  redoLabel: string | undefined;
+  /** Folder of the open bundle; null for a deck never saved. */
+  dir: string | null;
+  save: { state: SaveState; message?: string };
+  /** Set while the bundle on disk does not parse; the last good document stays open. */
+  externalError: string | null;
+  /** Short-lived message in the status bar (command errors, reload notices). */
+  notice: { text: string; kind: 'info' | 'error'; at: number } | null;
+  /** Modal message (e.g. a deck that failed to open). */
+  dialog: { title: string; message: string } | null;
+  currentSlideId: string | null;
+  /** Selected object ids on the current slide. */
+  selection: string[];
+  /** Canvas zoom: 1 = 100% (one point is one CSS point). */
+  zoom: number;
+  /** Keep zoom fitted to the window. */
+  fit: boolean;
+}
+
+export const session = new DocumentSession(createDeck(), createRegistry());
+
+function initialState(deck: Deck): EditorState {
+  return {
+    deck,
+    undoLabel: undefined,
+    redoLabel: undefined,
+    dir: null,
+    save: { state: 'untitled' },
+    externalError: null,
+    notice: null,
+    dialog: null,
+    currentSlideId: deck.slides[0]?.id ?? null,
+    selection: [],
+    zoom: 1,
+    fit: true,
+  };
+}
+
+export const useEditor = create<EditorState>(() => initialState(session.deck));
+
+const set = useEditor.setState;
+const get = useEditor.getState;
+const bridge = () => window.combodeck.deck;
+
+/** Canonical text of every file as last known on disk; saving writes the difference. */
+let savedFiles = new Map<string, string>();
+let lastSlideIndex = 0;
+
+/** The first slide that is new or changed in `next` (Immer keeps unchanged slides identical). */
+function firstChangedSlide(prev: Deck, next: Deck): string | undefined {
+  const before = new Map(prev.slides.map((s) => [s.id, s]));
+  return next.slides.find((s) => before.get(s.id) !== s)?.id;
+}
+
+session.subscribe((change) => {
+  const deck = session.deck;
+  const prev = get().deck;
+  const { currentSlideId, selection } = get();
+  let current = currentSlideId;
+  // Undo and redo show the slide they changed, like PowerPoint. External edits do not move the
+  // view: the user may be working elsewhere while a script or LLM edits other slides.
+  if (change.kind === 'undo' || change.kind === 'redo') {
+    current = firstChangedSlide(prev, deck) ?? current;
+  }
+  const index = deck.slides.findIndex((s) => s.id === current);
+  if (index >= 0) lastSlideIndex = index;
+  else current = deck.slides[Math.min(lastSlideIndex, deck.slides.length - 1)]?.id ?? null;
+  const objects = new Set(deck.slides.find((s) => s.id === current)?.objects.map((o) => o.id));
+  set({
+    deck,
+    undoLabel: session.undoLabel,
+    redoLabel: session.redoLabel,
+    currentSlideId: current,
+    selection: current === currentSlideId ? selection.filter((id) => objects.has(id)) : [],
+  });
+  if (change.kind !== 'reset') scheduleSave();
+});
+
+// --- commands ----------------------------------------------------------------------------------
+
+export function notify(text: string, kind: 'info' | 'error' = 'info'): void {
+  set({ notice: { text, kind, at: Date.now() } });
+}
+
+/** Run a document command. Failures are shown in the status bar and leave the deck unchanged. */
+export function dispatch<R = unknown>(id: string, args?: unknown, options?: ExecuteOptions): R | undefined {
+  try {
+    return session.execute<R>(id, args, options);
+  } catch (e) {
+    if (!(e instanceof CommandError)) throw e;
+    console.error(e.message);
+    notify(e.message.split('\n')[0] ?? e.message, 'error');
+    return undefined;
+  }
+}
+
+export function undo(): void {
+  session.undo();
+}
+
+export function redo(): void {
+  session.redo();
+}
+
+// --- view state --------------------------------------------------------------------------------
+
+export function setCurrentSlide(id: string): void {
+  if (get().currentSlideId !== id) set({ currentSlideId: id, selection: [] });
+}
+
+export function select(ids: string[]): void {
+  set({ selection: ids });
+}
+
+export function setZoom(zoom: number, fit = false): void {
+  set({ zoom: Math.min(8, Math.max(0.1, zoom)), fit });
+}
+
+export function closeDialog(): void {
+  set({ dialog: null });
+}
+
+// --- saving ------------------------------------------------------------------------------------
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let saving = false;
+let saveAgain = false;
+
+function scheduleSave(delayMs = 200): void {
+  if (get().dir === null) {
+    set({ save: { state: 'untitled' } });
+    return;
+  }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void flushSave(), delayMs);
+}
+
+/** Write every changed file now. Resolves once the bundle matches the document. */
+export async function flushSave(): Promise<void> {
+  clearTimeout(saveTimer);
+  const dir = get().dir;
+  if (dir === null) return;
+  if (saving) {
+    saveAgain = true;
+    return;
+  }
+  const next = serializeDeck(session.deck);
+  const { write, remove } = diffBundle(savedFiles, next);
+  if (write.length === 0 && remove.length === 0) {
+    set({ save: { state: 'saved' } });
+    return;
+  }
+  saving = true;
+  set({ save: { state: 'saving' } });
+  try {
+    await bridge().write(dir, write, remove);
+    for (const [path, text] of write) savedFiles.set(path, text);
+    for (const path of remove) savedFiles.delete(path);
+    set({ save: { state: 'saved' } });
+  } catch (e) {
+    set({ save: { state: 'error', message: String(e) } });
+  } finally {
+    saving = false;
+  }
+  if (saveAgain) {
+    saveAgain = false;
+    await flushSave();
+  }
+}
+
+// --- external edits ----------------------------------------------------------------------------
+
+function onExternal(change: ExternalBundleChange): void {
+  if (change.dir !== get().dir) return;
+  const parsed = parseBundle(new Map(change.files));
+  if (!parsed.ok) {
+    set({ externalError: formatBundleErrors(parsed.errors) });
+    return;
+  }
+  const merged = mergeExternal(session.deck, parsed.deck, new Set(change.changed));
+  savedFiles = serializeDeck(parsed.deck);
+  set({ externalError: null });
+  if (session.applyExternal(merged, 'External edit')) {
+    notify(`Reloaded ${change.changed.join(', ')}`);
+  }
+}
+
+let listening = false;
+function listen(): void {
+  if (listening) return;
+  listening = true;
+  bridge().onExternal(onExternal);
+  bridge().onWatchError((message) => notify(message, 'error'));
+}
+
+// --- file commands -----------------------------------------------------------------------------
+
+function showOpenError(dir: string, message: string): void {
+  set({ dialog: { title: 'Could not open deck', message: `${dir}\n\n${message}` } });
+}
+
+export async function openDeckAt(dir: string): Promise<boolean> {
+  listen();
+  let opened;
+  try {
+    opened = await bridge().open(dir);
+  } catch (e) {
+    showOpenError(dir, String(e));
+    return false;
+  }
+  const parsed = parseBundle(new Map(opened.files));
+  if (!parsed.ok) {
+    await bridge().close();
+    set({ dir: null, save: { state: 'untitled' } });
+    showOpenError(dir, formatBundleErrors(parsed.errors));
+    return false;
+  }
+  savedFiles = serializeDeck(parsed.deck);
+  session.reset(parsed.deck);
+  set({
+    ...initialState(parsed.deck),
+    dir: opened.dir,
+    save: { state: 'saved' },
+  });
+  return true;
+}
+
+export async function openDeck(): Promise<void> {
+  const dir = await bridge().chooseOpen();
+  if (dir) await openDeckAt(dir);
+}
+
+export async function newDeck(): Promise<void> {
+  const { dir } = get();
+  if (dir === null && session.undoLabel !== undefined && !window.confirm('Discard the unsaved deck?')) return;
+  await flushSave();
+  await bridge().close();
+  const deck = createDeck();
+  savedFiles = new Map();
+  session.reset(deck);
+  set(initialState(deck));
+}
+
+export async function saveDeckAs(): Promise<void> {
+  listen();
+  const dir = await bridge().chooseSaveAs(get().deck.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'deck');
+  if (!dir) return;
+  await saveDeckTo(dir);
+}
+
+export async function saveDeckTo(dir: string): Promise<void> {
+  listen();
+  const files = serializeDeck(session.deck);
+  try {
+    const opened = await bridge().create(dir, [...files]);
+    savedFiles = files;
+    set({ dir: opened.dir, save: { state: 'saved' } });
+  } catch (e) {
+    set({ dialog: { title: 'Could not save deck', message: `${dir}\n\n${String(e)}` } });
+  }
+}
+
+/** Startup: open the deck given on the command line, if any. */
+let started = false;
+export async function startup(): Promise<void> {
+  if (started) return;
+  started = true;
+  listen();
+  const dir = await bridge().initialPath();
+  if (dir) await openDeckAt(dir);
+}

@@ -26,7 +26,7 @@ native TeX math, live file-bound objects, and script/LLM hooks.
 
 ```
 packages/core     model, schema, commands, geometry (no DOM)
-packages/render   slide → SVG/HTML renderer (app, export, CLI)
+packages/render   slide → HTML/SVG React components (app, export, CLI via renderToStaticMarkup)
 packages/app      Electron main + React renderer
 packages/cli      `combodeck` command (export, refresh, render, apply, check, mcp)
 python/combodeck  thin Python SDK
@@ -42,6 +42,8 @@ notes/            SCOPE.md, PLAN.md
   golden-image tests for rendering changes (update goldens deliberately, never blindly).
 - Naming: display name **ComboDeck**; every identifier `combodeck` (no hyphen); env vars `COMBODECK_`.
 - Line endings are LF (`.gitattributes`); the target platform is Linux.
+- Open a deck in dev: `COMBODECK_DECK=examples/demo.combodeck pnpm dev` (or pass a `*.combodeck`
+  path as an argument). Decks autosave; see `docs/decisions/0005`.
 - Record any non-obvious design decision in `docs/decisions/NNNN-title.md` (context, options, choice).
 
 ## Development environment
@@ -66,6 +68,7 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm test` | Unit tests in every package |
 | `pnpm build` | Build every package (app → `packages/app/out/`) |
 | `pnpm smoke` | Build the app, launch it in smoke mode, exit 0 if the window and slide render |
+| `pnpm e2e` | Build the app and run the end-to-end tests in `packages/app/e2e/` (Playwright drives Electron; `node --test`) |
 | `pnpm --filter @combodeck/app exec node scripts/smoke.mjs shot.png` | Smoke run that also saves a screenshot (build first) |
 
 Smoke mode is driven by env vars `COMBODECK_SMOKE=1` and `COMBODECK_SMOKE_SCREENSHOT=<png>`; it also

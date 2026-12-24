@@ -1,0 +1,17 @@
+{
+  "id": "title",
+  "objects": [
+    {
+      "type": "rect",
+      "id": "banner",
+      "name": "Title banner",
+      "x": 0,
+      "y": 180,
+      "width": 960,
+      "height": 144,
+      "rotation": 0,
+      "fill": "#2b6f77",
+      "stroke": null
+    }
+  ]
+}

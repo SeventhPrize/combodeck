@@ -1,0 +1,15 @@
+{
+  "format": "combodeck",
+  "version": 1,
+  "title": "ComboDeck demo",
+  "units": "in",
+  "slideSize": {
+    "width": 960,
+    "height": 540
+  },
+  "slides": [
+    "title",
+    "shapes",
+    "precision"
+  ]
+}

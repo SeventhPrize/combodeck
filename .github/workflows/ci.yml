@@ -23,3 +23,5 @@ jobs:
           # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           xvfb-run -a pnpm smoke
+      - name: End-to-end tests (Playwright driving Electron)
+        run: xvfb-run -a pnpm e2e

@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    // `types: []` keeps Node and DOM globals out of core; src/node/ imports node: modules explicitly.
     "types": []
   },
   "include": ["src"]

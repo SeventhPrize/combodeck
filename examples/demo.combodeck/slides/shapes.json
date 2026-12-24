@@ -1,0 +1,44 @@
+{
+  "id": "shapes",
+  "objects": [
+    {
+      "type": "rect",
+      "id": "box-a",
+      "x": 120,
+      "y": 150,
+      "width": 216,
+      "height": 144,
+      "rotation": 0,
+      "fill": "#d9e6e8",
+      "stroke": {
+        "color": "#2b6f77",
+        "width": 2
+      }
+    },
+    {
+      "type": "rect",
+      "id": "box-b",
+      "x": 420,
+      "y": 190,
+      "width": 160,
+      "height": 160,
+      "rotation": 30,
+      "fill": "#f2c14e",
+      "stroke": null
+    },
+    {
+      "type": "rect",
+      "id": "box-c",
+      "x": 660,
+      "y": 230,
+      "width": 180,
+      "height": 100,
+      "rotation": 0,
+      "fill": "none",
+      "stroke": {
+        "color": "#1f2328",
+        "width": 1
+      }
+    }
+  ]
+}
