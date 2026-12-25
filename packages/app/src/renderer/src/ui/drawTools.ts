@@ -1,29 +1,28 @@
 /**
- * The M10 drawing tools (decision 0015): regular polygons and block arrows drawn as boxes,
+ * The M10 drawing tools (decision 0015): preset shapes (polygons, stars, block arrows; decision 0019) drawn as boxes,
  * freehand scribbles, click-to-place freeform paths, and connectors that attach to the objects
  * under their ends.
  */
 import {
   ANCHORS,
-  blockArrow,
   boxCenter,
   connectorAnchor,
   rotatePoint,
   type Crop,
   type ImageObject,
-  regularPolygon,
   simplifyPoints,
   SlideObjectSchema,
   type Anchor,
   type ArrowDirection,
   type Box,
+  type PathPoint,
   type Point,
   type SlideObject,
   type Theme,
 } from '@combodeck/core';
 
-export type PathTool = 'polygon' | 'blockArrow' | 'scribble' | 'connector' | 'elbow';
-export const PATH_TOOLS: readonly string[] = ['polygon', 'blockArrow', 'scribble', 'connector', 'elbow'];
+export type PathTool = 'polygon' | 'star' | 'blockArrow' | 'scribble' | 'connector' | 'elbow';
+export const PATH_TOOLS: readonly string[] = ['polygon', 'star', 'blockArrow', 'scribble', 'connector', 'elbow'];
 
 /** Closing a freeform path: a click within this many screen pixels of its first point. */
 export const CLOSE_PX = 8;
@@ -89,14 +88,16 @@ export interface ToolExtras {
 export function pathToolObject(tool: PathTool, a: Point, b: Point, moved: boolean, constrain: boolean, theme: Theme, x: ToolExtras = {}): Record<string, unknown> | null {
   switch (tool) {
     case 'polygon':
-      return { type: 'path', points: regularPolygon(x.sides ?? 6, dragBox(a, b, moved, constrain)), closed: true, ...shapeStyle(theme) };
+      return { type: 'shape', kind: 'polygon', sides: x.sides ?? 6, ...dragBox(a, b, moved, constrain), ...shapeStyle(theme) };
+    case 'star':
+      return { type: 'shape', kind: 'star', sides: 5, ...dragBox(a, b, moved, constrain), ...shapeStyle(theme) };
     case 'blockArrow': {
       const box = dragBox(a, b, moved, constrain);
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const direction: ArrowDirection = !moved ? 'right' : Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
       const arrowBox = moved ? box : { ...box, height: box.height * 0.6, y: box.y + box.height * 0.2 };
-      return { type: 'path', points: blockArrow(arrowBox, direction), closed: true, ...shapeStyle(theme) };
+      return { type: 'shape', kind: 'blockArrow', direction, ...arrowBox, ...shapeStyle(theme) };
     }
     case 'scribble': {
       const trail = x.trail ?? [];
@@ -121,39 +122,20 @@ export function pathToolObject(tool: PathTool, a: Point, b: Point, moved: boolea
   }
 }
 
-/** The segment of a path nearest `p` (its start index) and the nearest point on it. */
-export function nearestSegment(points: readonly Point[], closed: boolean, p: Point): { index: number; point: Point } | null {
-  let best: { index: number; point: Point } | null = null;
-  let bestD = Infinity;
-  const n = points.length;
-  for (let i = 0; i < (closed ? n : n - 1); i++) {
-    const a = points[i]!;
-    const b = points[(i + 1) % n]!;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len2 = dx * dx + dy * dy;
-    const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
-    const q = { x: a.x + t * dx, y: a.y + t * dy };
-    const d = Math.hypot(q.x - p.x, q.y - p.y);
-    if (d < bestD) {
-      bestD = d;
-      best = { index: i, point: q };
-    }
-  }
-  return best;
-}
-
 /** Points with repeats of the same spot (a double-click) removed. */
-export function dedupePoints(raw: readonly Point[]): Point[] {
+export function dedupePoints<P extends Point>(raw: readonly P[]): P[] {
   return raw.filter((p, i) => i === 0 || Math.hypot(p.x - raw[i - 1]!.x, p.y - raw[i - 1]!.y) > 0.5);
 }
 
-/** A freeform path from clicked points (repeated clicks on one spot count once). */
-export function freeformObject(raw: readonly Point[], closed: boolean, theme: Theme): Record<string, unknown> {
-  const points = dedupePoints(raw);
+/**
+ * A freeform or pen path from placed points (repeated clicks on one spot count once). Points
+ * placed by dragging with the pen keep their Bézier control points.
+ */
+export function freeformObject(raw: readonly PathPoint[], closed: boolean, theme: Theme): Record<string, unknown> {
+  const points = dedupePoints(raw).map((p) => ({ x: p.x, y: p.y, ...(p.in ? { in: p.in } : {}), ...(p.out ? { out: p.out } : {}) }));
   return closed
-    ? { type: 'path', points: points.map((p) => ({ x: p.x, y: p.y })), closed: true, ...shapeStyle(theme) }
-    : { type: 'path', points: points.map((p) => ({ x: p.x, y: p.y })), closed: false, fill: 'none', stroke: lineStroke(theme) };
+    ? { type: 'path', points, closed: true, ...shapeStyle(theme) }
+    : { type: 'path', points, closed: false, fill: 'none', stroke: lineStroke(theme) };
 }
 
 /** A drawable stand-in for a path or connector being drawn (schema defaults filled in). */

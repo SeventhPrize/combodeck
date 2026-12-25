@@ -186,7 +186,8 @@ through MCP that needed no manual fixing.
   the deck; table vertical rules (setting plus per-column edges) and column resizing by dragging;
   new child slides go after their siblings; "Hidden" badge and parent marker in the slide list;
   clearer macros and Layers text; orphaned snapshots removed; golden-image tests; CI checked on Linux.
-- **M14 · Shapes and precision.** Parametric block arrow and polygon with adjustment handles;
+- **M14 · Shapes and precision.** *(done: decision 0019, `packages/app/e2e/m14-shapes.test.mjs`.)*
+  Parametric block arrow and polygon with adjustment handles;
   rounding handles on every corner and freeform kink; Bézier pen tool; repeat last transform
   (Ctrl+D); repeat/tile; group isolation mode; measure tool.
 - **M15 · Text and math.** Resize text to fit the box (shrink on overflow / fit); automatic display

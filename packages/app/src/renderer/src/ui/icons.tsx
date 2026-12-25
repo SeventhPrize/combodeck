@@ -196,6 +196,14 @@ const PATHS: Record<string, ReactElement> = {
   ),
   'insert.polygon': <path d="M10 3l6.7 4.8-2.6 7.9H5.9L3.3 7.8z" />,
   'insert.blockArrow': <path d="M3 7.5h8V4l6 6-6 6v-3.5H3z" />,
+  'insert.star': <path d="M10 2.5l2.2 4.8 5.2.5-3.9 3.5 1.1 5.2L10 13.8l-4.6 2.7 1.1-5.2-3.9-3.5 5.2-.5z" />,
+  'insert.pen': (
+    <>
+      <path d="M10 3l4.5 7.5L11 17H9L5.5 10.5z" />
+      <path d="M10 3v7" />
+      <circle cx="10" cy="11" r="1.2" />
+    </>
+  ),
   'insert.freeform': (
     <>
       <path d="M3 15l4-9 5 6 5-8" />
@@ -272,12 +280,35 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="12" cy="10" r="5.5" />
     </>
   ),
+  'arrange.repeat': (
+    <>
+      <rect x="2.5" y="3" width="4" height="4" />
+      <rect x="8" y="3" width="4" height="4" />
+      <rect x="13.5" y="3" width="4" height="4" />
+      <rect x="2.5" y="9" width="4" height="4" />
+      <rect x="8" y="9" width="4" height="4" />
+      <rect x="13.5" y="9" width="4" height="4" />
+    </>
+  ),
+  'arrange.repeatTransform': (
+    <>
+      <rect x="2.5" y="9" width="6" height="6" />
+      <rect x="11.5" y="4" width="6" height="6" strokeDasharray="2 1.5" />
+      <path d="M6 7c1-3 4-4 6.5-3.5M11 2l1.6 1.5L11 5" />
+    </>
+  ),
   'picture.crop': <path d="M6 2v12h12M2 6h12v12" />,
   'view.grid': <path d="M3 3h14v14H3zM3 7.7h14M3 12.3h14M7.7 3v14M12.3 3v14" strokeWidth="1" />,
   'view.snapGrid': (
     <>
       <path d="M3 7.7h14M3 12.3h14M7.7 3v14M12.3 3v14" strokeWidth="0.9" strokeOpacity="0.6" />
       <rect x="7.7" y="7.7" width="4.6" height="4.6" fill="currentColor" fillOpacity="0.5" />
+    </>
+  ),
+  'view.measure': (
+    <>
+      <path d="M2 12L12 2l6 6L8 18z" />
+      <path d="M5 9l2 2M8 6l2 2M11 3l2 2" />
     </>
   ),
   'view.guideV': <path d="M10 2v16" strokeDasharray="2.5 1.5" />,

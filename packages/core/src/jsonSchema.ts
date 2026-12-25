@@ -8,6 +8,7 @@ import type { RegisteredCommand } from './commands.ts';
 import {
   DeckFileSchema,
   EllipseSchema,
+  ShapeSchema,
   GroupSchema,
   ImageSchema,
   LineSchema,
@@ -30,6 +31,7 @@ function registry(): z.core.$ZodRegistry<{ id: string; description?: string }> {
   r.add(SlideObjectSchema, { id: 'SlideObject', description: 'Any slide object, by its `type`.' });
   r.add(RectSchema, { id: 'Rect' });
   r.add(EllipseSchema, { id: 'Ellipse' });
+  r.add(ShapeSchema, { id: 'Shape' });
   r.add(LineSchema, { id: 'Line' });
   r.add(TextSchema, { id: 'Text' });
   r.add(ImageSchema, {
@@ -39,7 +41,7 @@ function registry(): z.core.$ZodRegistry<{ id: string; description?: string }> {
   r.add(GroupSchema, { id: 'Group' });
   r.add(StrokeSchema, { id: 'Stroke' });
   r.add(TextStyleSchema, { id: 'TextStyle' });
-  r.add(ShapeTextSchema, { id: 'ShapeText', description: 'Text inside a rectangle, oval or closed path.' });
+  r.add(ShapeTextSchema, { id: 'ShapeText', description: 'Text inside a rectangle, oval, preset shape or closed path.' });
   r.add(ColorSchema, { id: 'Color', description: 'A literal colour "#rrggbb"/"#rrggbbaa", or the name of a theme colour such as "accent1".' });
   r.add(RichNodeSchema, { id: 'RichNode', description: 'A ProseMirror/TipTap JSON node (see docs/format.md).' });
   return r;

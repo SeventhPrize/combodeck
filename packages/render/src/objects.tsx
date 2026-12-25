@@ -17,6 +17,8 @@ import {
   type PathObject,
   type ConnectorObject,
   pathData,
+  shapeData,
+  type ShapeObject,
   objectBounds,
   type TableObject,
   type ShapeHost,
@@ -80,6 +82,18 @@ function RectShape({ o }: { o: Rect }): ReactElement {
     <g transform={rotation(o)}>
       <rect {...geometry} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
       {o.fill === 'none' && <HitOutline>{<rect {...geometry} />}</HitOutline>}
+    </g>
+  );
+}
+
+/** A preset shape (decision 0019): its outline as one path, already rotated. */
+function PresetShape({ o }: { o: ShapeObject }): ReactElement {
+  const theme = useTheme();
+  const d = shapeData(o);
+  return (
+    <g>
+      <path d={d} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+      {o.fill === 'none' && <HitOutline>{<path d={d} />}</HitOutline>}
     </g>
   );
 }
@@ -162,12 +176,19 @@ function LineShape({ o }: { o: Line }): ReactElement {
   );
 }
 
-/** Pull the ends of an open polyline in by the arrowheads' insets, so the stroke stays under them. */
-function insetEnds<P extends { x: number; y: number }>(points: readonly P[], start: Line['startArrow'], end: Line['endArrow'], w: number): P[] {
+/** A path point with its optional Bézier control points. */
+type PathEnd = { x: number; y: number; in?: { x: number; y: number } | undefined; out?: { x: number; y: number } | undefined };
+
+/**
+ * Pull the ends of an open polyline in by the arrowheads' insets, so the stroke stays under them.
+ * A curved end is pulled towards its control point, which is close enough for an arrowhead.
+ */
+function insetEnds<P extends PathEnd>(points: readonly P[], start: Line['startArrow'], end: Line['endArrow'], w: number): P[] {
   const out = points.map((p) => ({ ...p }));
   const pull = (i: number, j: number, d: number) => {
     const a = out[i]!;
-    const b = out[j]!;
+    const toward = i === 0 ? (a.out ?? out[j]!.in) : (a.in ?? out[j]!.out);
+    const b = toward ?? out[j]!;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len < 1e-9 || d <= 0) return;
     const k = Math.min(d, len / 2) / len;
@@ -179,15 +200,17 @@ function insetEnds<P extends { x: number; y: number }>(points: readonly P[], sta
   return out;
 }
 
-/** Arrowheads at the ends of an open polyline, along its first and last segments. */
-function EndArrows({ points, start, end, w, color }: { points: readonly { x: number; y: number }[]; start: Line['startArrow']; end: Line['endArrow']; w: number; color: string }): ReactElement {
+/** Arrowheads at the ends of an open polyline, along its first and last segments (a curve's tangent). */
+function EndArrows({ points, start, end, w, color }: { points: readonly PathEnd[]; start: Line['startArrow']; end: Line['endArrow']; w: number; color: string }): ReactElement {
   const dir = (from: { x: number; y: number }, to: { x: number; y: number }) => {
     const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     return [(to.x - from.x) / len, (to.y - from.y) / len] as const;
   };
   const n = points.length;
-  const [sx, sy] = dir(points[1]!, points[0]!);
-  const [ex, ey] = dir(points[n - 2]!, points[n - 1]!);
+  const first = points[0]!;
+  const last = points[n - 1]!;
+  const [sx, sy] = dir(first.out ?? points[1]!.in ?? points[1]!, first);
+  const [ex, ey] = dir(last.in ?? points[n - 2]!.out ?? points[n - 2]!, last);
   return (
     <>
       {arrowhead(start, points[0]!, sx, sy, w, color)}
@@ -250,6 +273,7 @@ export function ObjectShape({ object: o, html = true }: { object: SlideObject; h
     >
       {o.type === 'rect' && <RectShape o={o} />}
       {o.type === 'ellipse' && <EllipseShape o={o} />}
+      {o.type === 'shape' && <PresetShape o={o} />}
       {o.type === 'line' && <LineShape o={o} />}
       {o.type === 'path' && <PathShape o={o} />}
       {o.type === 'connector' && <ConnectorShape o={o} />}
@@ -304,6 +328,7 @@ function GroupShape({ o }: { o: Group }): ReactElement {
 function MaskGeometry({ o }: { o: SlideObject }): ReactElement {
   if (o.type === 'ellipse') return <ellipse cx={o.x + o.width / 2} cy={o.y + o.height / 2} rx={o.width / 2} ry={o.height / 2} transform={rotation(o)} />;
   if (o.type === 'path') return <path d={pathData(o.points, true, o.smooth)} />;
+  if (o.type === 'shape') return <path d={shapeData(o)} />;
   if (o.type === 'rect') {
     const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
     return <rect x={o.x} y={o.y} width={o.width} height={o.height} {...(r > 0 ? { rx: r, ry: r } : {})} transform={rotation(o)} />;

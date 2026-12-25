@@ -19,7 +19,7 @@ import { hasTable, insertTable, selectedTable, setBorders, setColumnRule, setVer
 import { Icon } from './icons.tsx';
 
 const TABS = ['File', 'Home', 'Insert', 'Design', 'View', 'Slide Show', 'Table'] as const;
-const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.blockArrow', 'insert.freeform', 'insert.scribble', 'insert.connector', 'insert.elbow']);
+const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
 
 /** A ribbon button bound to an app command; disabled when the command is. */
@@ -203,6 +203,10 @@ function HomeTab(): ReactElement {
         <div className="rb-stack">
           <Cmd id="arrange.clip" short="Clip" />
           <Cmd id="arrange.releaseClip" short="Release" />
+        </div>
+        <div className="rb-stack">
+          <Cmd id="arrange.repeat" />
+          <Cmd id="arrange.repeatTransform" short="Again" />
         </div>
       </Group>
       <FontGroup />
@@ -460,9 +464,13 @@ function InsertTab(): ReactElement {
         <div className="rb-stack">
           <Cmd id="insert.polygon" />
           <PolygonSides />
+          <Cmd id="insert.star" />
         </div>
         <div className="rb-stack">
           <Cmd id="insert.blockArrow" />
+          <Cmd id="insert.pen" />
+        </div>
+        <div className="rb-stack">
           <Cmd id="insert.freeform" />
           <Cmd id="insert.scribble" />
         </div>
@@ -723,6 +731,7 @@ function LengthField({ label, value, onCommit }: { label: string; value: number;
 function ViewTab(): ReactElement {
   const grid = useEditor((s) => s.deck.grid);
   const nudge = useEditor((s) => s.deck.nudge ?? 1);
+  const measuring = useEditor((s) => s.tool === 'measure');
   return (
     <>
       <Group label="Grid">
@@ -734,6 +743,9 @@ function ViewTab(): ReactElement {
         <Cmd id="view.guideV" short="Vertical" large />
         <Cmd id="view.guideH" short="Horizontal" large />
         <Cmd id="view.clearGuides" short="Clear" large />
+      </Group>
+      <Group label="Measure">
+        <Cmd id="view.measure" pressed={measuring} large />
       </Group>
       <Group label="Nudge">
         <LengthField label="Arrow keys move" value={nudge} onCommit={(n) => dispatch('deck.setNudge', { nudge: n }, { label: 'Nudge distance' })} />

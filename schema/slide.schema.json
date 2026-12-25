@@ -45,6 +45,9 @@
           "$ref": "#/$defs/Ellipse"
         },
         {
+          "$ref": "#/$defs/Shape"
+        },
+        {
           "$ref": "#/$defs/Text"
         },
         {
@@ -837,6 +840,38 @@
                   "r": {
                     "type": "number",
                     "minimum": 0
+                  },
+                  "in": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "out": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -1313,7 +1348,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "Text inside a rectangle, oval or closed path."
+      "description": "Text inside a rectangle, oval, preset shape or closed path."
     },
     "RichNode": {
       "description": "A ProseMirror/TipTap JSON node (see docs/format.md).",
@@ -1493,6 +1528,133 @@
         "y",
         "width",
         "height"
+      ],
+      "additionalProperties": false
+    },
+    "Shape": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "shape"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "opacity": {
+          "default": 1,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "owner": {
+          "type": "string",
+          "const": "human"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rotation": {
+          "default": 0,
+          "type": "number"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "blockArrow",
+            "polygon",
+            "star"
+          ]
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "right",
+            "left",
+            "up",
+            "down"
+          ]
+        },
+        "sides": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 64
+        },
+        "shaft": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "head": {
+          "type": "number",
+          "minimum": 0
+        },
+        "inner": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "cornerRadius": {
+          "default": 0,
+          "type": "number",
+          "minimum": 0
+        },
+        "fill": {
+          "default": "light",
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "none"
+            },
+            {
+              "$ref": "#/$defs/Color"
+            }
+          ]
+        },
+        "stroke": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "$ref": "#/$defs/ShapeText"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "x",
+        "y",
+        "width",
+        "height",
+        "kind"
       ],
       "additionalProperties": false
     },

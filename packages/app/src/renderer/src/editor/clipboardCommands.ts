@@ -10,6 +10,7 @@ import {
   defaultPictureBox,
   objectBounds,
   parseClipboardObjects,
+  walkObjects,
   type Point,
   type SlideObject,
 } from '@combodeck/core';
@@ -29,7 +30,7 @@ function currentObjects(): SlideObject[] {
 
 function selectedObjects(): SlideObject[] {
   const { selection } = state();
-  return currentObjects().filter((o) => selection.includes(o.id));
+  return [...walkObjects(currentObjects())].filter((o) => selection.includes(o.id));
 }
 
 export const canCopy = (): boolean => state().editingId === null && state().selection.length > 0;
@@ -171,14 +172,6 @@ export async function paste(): Promise<void> {
   } catch (e) {
     notify(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e), 'error');
   }
-}
-
-/** Ctrl+D: copies of the selection, offset down and right (the clipboard is left alone). */
-export function duplicateSelection(): void {
-  const objects = selectedObjects();
-  if (!objects.length) return;
-  const parsed = parseClipboardObjects(clipboardText(objects));
-  if (parsed) addObjects(parsed.objects, 'Duplicate', PASTE_OFFSET);
 }
 
 const PICTURE_EXT = /\.(png|jpe?g|svg|pdf)$/i;

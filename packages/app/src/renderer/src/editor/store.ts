@@ -17,6 +17,7 @@ import {
   contentProps,
   convertDollarMath,
   createDeck,
+  canHoldText,
   createRegistry,
   diffBundle,
   formatBundleErrors,
@@ -91,6 +92,10 @@ export interface EditorState {
   slideSizeDialog: boolean;
   /** Deck macros dialog is open. */
   macrosDialog: boolean;
+  /** Repeat (tile) dialog is open. */
+  repeatDialog: boolean;
+  /** The group being edited in isolation (decision 0019): its children act as the slide's objects. */
+  isolated: string | null;
   /** The text box being edited in place (it is also the selection). */
   editingId: string | null;
   /** The selected vertex of the path whose points are being edited (decision 0015). */
@@ -113,7 +118,7 @@ export interface EditorState {
   presenting: { index: number } | null;
 }
 
-export type DrawTool = 'rect' | 'ellipse' | 'line' | 'arrow' | 'text' | 'polygon' | 'blockArrow' | 'scribble' | 'freeform' | 'connector' | 'elbow';
+export type DrawTool = 'rect' | 'ellipse' | 'line' | 'arrow' | 'text' | 'polygon' | 'star' | 'blockArrow' | 'scribble' | 'freeform' | 'pen' | 'connector' | 'elbow' | 'measure';
 
 export const session = new DocumentSession(createDeck(), createRegistry());
 
@@ -144,6 +149,8 @@ function initialState(deck: Deck): EditorState {
     strokeUnit: 'pt',
     slideSizeDialog: false,
     macrosDialog: false,
+    repeatDialog: false,
+    isolated: null,
     editingId: null,
     pathVertex: null,
     editPoints: false,
@@ -220,10 +227,23 @@ export function notify(text: string, kind: 'info' | 'error' = 'info'): void {
   set({ notice: { text, kind, at: Date.now() } });
 }
 
+/** Called after every command the editor runs, with the deck before it (for the repeat tools). */
+type DispatchListener = (id: string, args: unknown, options: ExecuteOptions | undefined, before: Deck) => void;
+const dispatchListeners: DispatchListener[] = [];
+export function onDispatch(listener: DispatchListener): void {
+  dispatchListeners.push(listener);
+}
+
 /** Run a document command. Failures are shown in the status bar and leave the deck unchanged. */
 export function dispatch<R = unknown>(id: string, args?: unknown, options?: ExecuteOptions): R | undefined {
   try {
-    return session.execute<R>(id, args, options);
+    const before = session.deck;
+    // While a group is isolated, new objects go into it (as in Illustrator).
+    const isolated = get().isolated;
+    if (id === 'object.add' && isolated && args && typeof args === 'object' && !('group' in args) && groupStillThere(isolated)) args = { ...args, group: isolated };
+    const result = session.execute<R>(id, args, options);
+    for (const l of dispatchListeners) l(id, args, options, before);
+    return result;
   } catch (e) {
     if (!(e instanceof CommandError)) throw e;
     console.error(e.message);
@@ -247,7 +267,34 @@ export function redo(): void {
 export function setCurrentSlide(id: string): void {
   if (get().currentSlideId === id) return;
   stopEditing();
-  set({ currentSlideId: id, selection: [], cell: null });
+  set({ currentSlideId: id, selection: [], cell: null, isolated: null });
+}
+
+/** Edit group `id` in isolation: its children can be selected and changed one by one. */
+export function isolateGroup(id: string): void {
+  stopEditing();
+  set({ isolated: id, selection: [], cell: null });
+}
+
+/** Leave group isolation; the group is selected again. */
+export function leaveIsolation(): void {
+  const { isolated } = get();
+  if (!isolated) return;
+  stopEditing();
+  set({ isolated: null, selection: groupStillThere(isolated) ? [topGroupOf(isolated)] : [], cell: null });
+}
+
+/** The top-level object that holds object `id` on the current slide (itself when top-level). */
+function topGroupOf(id: string): string {
+  const { deck, currentSlideId } = get();
+  const objects = deck.slides.find((s) => s.id === currentSlideId)?.objects ?? [];
+  return objects.find((o) => o.id === id || (o.type === 'group' && [...walkObjects(o.children)].some((c) => c.id === id)))?.id ?? id;
+}
+
+function groupStillThere(id: string): boolean {
+  const { deck, currentSlideId } = get();
+  const objects = deck.slides.find((s) => s.id === currentSlideId)?.objects ?? [];
+  return [...walkObjects(objects)].some((o) => o.id === id && o.type === 'group');
 }
 
 export function select(ids: string[]): void {
@@ -313,7 +360,7 @@ export function stopEditing(): void {
   if (!currentSlideId) return;
   const object = session.deck.slides.find((s) => s.id === currentSlideId)?.objects.find((o) => o.id === editingId);
   const fields = object ? textFields(object) : null;
-  if (!object || !fields || (object.type !== 'text' && object.type !== 'rect' && object.type !== 'ellipse')) return;
+  if (!object || !fields || !canHoldText(object)) return;
   const empty = plainText(fields.content).trim() === '' && !JSON.stringify(fields.content).includes('Math');
   if (empty && object.type === 'text' && created === editingId) {
     dispatch('object.delete', { slide: currentSlideId, ids: [editingId] }, { amend: true });

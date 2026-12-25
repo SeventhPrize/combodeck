@@ -11,6 +11,7 @@ import { dispatch, select, useEditor } from '../editor/store.ts';
 const TYPE_LABEL: Record<SlideObject['type'], string> = {
   rect: 'Rectangle',
   ellipse: 'Oval',
+  shape: 'Shape',
   text: 'Text',
   image: 'Picture',
   line: 'Line',
@@ -34,6 +35,7 @@ function label(o: SlideObject): string {
       .trim();
     if (text) return text.length > 28 ? `${text.slice(0, 27)}…` : text;
   }
+  if (o.type === 'shape') return { blockArrow: 'Block arrow', polygon: 'Polygon', star: 'Star' }[o.kind];
   return TYPE_LABEL[o.type];
 }
 

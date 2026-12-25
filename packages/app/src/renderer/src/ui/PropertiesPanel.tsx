@@ -19,6 +19,7 @@ import {
   slideObjects,
   fromPt,
   isBoxObject,
+  walkObjects,
   listLayout,
   moveAnchorTo,
   normalizeAngle,
@@ -51,6 +52,11 @@ import {
   type ReferencesObject,
   type CodeObject,
   type PathObject,
+  type ShapeObject,
+  cornerPathPoint,
+  smoothPathPoint,
+  ARROW_DIRECTIONS,
+  SHAPE_DEFAULTS,
   type ConnectorObject,
   type Group as GroupObject,
   type Block,
@@ -63,7 +69,7 @@ import { CODE_LANGUAGES } from '@combodeck/render';
 import { useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
-import { dispatch, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
+import { dispatch, isolateGroup, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { ColorPicker } from './ColorPicker.tsx';
@@ -379,17 +385,107 @@ function PathSection({ slideId, path, units }: { slideId: string; path: PathObje
           />
         </div>
       )}
+      {editing && vertex !== null && !path.smooth && path.points[vertex] && (
+        <div className="field-row">
+          <button
+            type="button"
+            aria-pressed={!!(path.points[vertex]!.in || path.points[vertex]!.out)}
+            onClick={() => dispatch('path.setPoints', { slide: slideId, id: path.id, points: smoothPathPoint(path.points, vertex, path.closed) }, { label: 'Smooth point' })}
+          >
+            Smooth point
+          </button>
+          <button
+            type="button"
+            aria-pressed={!path.points[vertex]!.in && !path.points[vertex]!.out}
+            onClick={() => dispatch('path.setPoints', { slide: slideId, id: path.id, points: cornerPathPoint(path.points, vertex) }, { label: 'Corner point' })}
+          >
+            Corner point
+          </button>
+        </div>
+      )}
       <button type="button" className="wide-button" aria-pressed={editing} onClick={() => (editing ? stopEditing() : startEditingPoints(path.id))}>
         {editing ? 'Done editing points' : 'Edit points'}
       </button>
       <p className="muted">
         {editing
-          ? `This path has ${path.points.length} points. Drag a point to move it. Double-click the outline to add a point. Press Delete to remove the selected point. Set the corner radius above to round only the selected point.`
+          ? `This path has ${path.points.length} points. Drag a point to move it. Drag a round handle to bend the curve through a smooth point; hold Alt to bend one side only. Drag a yellow handle into its corner to round that corner. Double-click the outline to add a point. Press Delete to remove the selected point.`
           : path.closed
             ? `This path has ${path.points.length} points. Click Edit points to move, add or delete them. Double-click the path to type text in it.`
             : `This path has ${path.points.length} points. Double-click the path, or click Edit points, to move, add or delete them.`}
       </p>
     </section>
+  );
+}
+
+const DIRECTION_NAMES: Record<(typeof ARROW_DIRECTIONS)[number], string> = { right: 'Right', left: 'Left', up: 'Up', down: 'Down' };
+const SHAPE_NAMES: Record<ShapeObject['kind'], string> = { blockArrow: 'Block arrow', polygon: 'Polygon', star: 'Star' };
+
+/** Percent shown for a share from 0 to 1. */
+const percent = (v: number) => Math.round(v * 1000) / 10;
+
+/** A preset shape's settings (decision 0019), and Edit points, which turns it into a path. */
+function ShapeSection({ slideId, shape }: { slideId: string; shape: ShapeObject }): ReactElement {
+  const set = (props: Partial<ShapeObject>) => dispatch('object.update', { slide: slideId, id: shape.id, props }, { label: 'Adjust shape' });
+  return (
+    <section className="shape-section">
+      <h3>{SHAPE_NAMES[shape.kind]}</h3>
+      {shape.kind === 'blockArrow' && (
+        <>
+          <label className="field">
+            <span className="field-label wide">Direction</span>
+            <select aria-label="Direction" value={shape.direction ?? SHAPE_DEFAULTS.direction} onChange={(e) => set({ direction: e.target.value as ShapeObject['direction'] })}>
+              {ARROW_DIRECTIONS.map((d) => (
+                <option key={d} value={d}>
+                  {DIRECTION_NAMES[d]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="field-grid">
+            <NumberField label="Shaft thickness" value={percent(shape.shaft ?? SHAPE_DEFAULTS.shaft)} suffix="%" min={0} onCommit={(v) => set({ shaft: Math.min(v, 100) / 100 })} />
+            <NumberField label="Head length" value={percent(shape.head ?? SHAPE_DEFAULTS.head)} suffix="%" min={0} onCommit={(v) => set({ head: v / 100 })} />
+          </div>
+        </>
+      )}
+      {shape.kind !== 'blockArrow' && (
+        <div className="field-grid">
+          <NumberField
+            label={shape.kind === 'star' ? 'Points' : 'Sides'}
+            value={shape.sides ?? (shape.kind === 'star' ? SHAPE_DEFAULTS.starPoints : SHAPE_DEFAULTS.polygonSides)}
+            min={3}
+            onCommit={(v) => set({ sides: Math.min(Math.round(v), 64) })}
+          />
+          {shape.kind === 'star' && (
+            <NumberField label="Inner radius" value={percent(shape.inner ?? SHAPE_DEFAULTS.inner)} suffix="%" min={0} onCommit={(v) => set({ inner: Math.min(v, 100) / 100 })} />
+          )}
+        </div>
+      )}
+      <EditPointsButton slideId={slideId} id={shape.id} />
+      <p className="muted">
+        {shape.kind === 'blockArrow'
+          ? 'Drag the yellow handles on the arrow to change the thickness of the shaft, the length of the head and the rounding of the corners. The head keeps its length when the arrow is stretched.'
+          : shape.kind === 'star'
+            ? 'Drag the yellow handles on the star to change the depth of the points and the rounding of the corners.'
+            : 'Drag the yellow handle on the polygon to round its corners.'}{' '}
+        Edit points turns the shape into a path, so the settings above no longer apply to it.
+      </p>
+    </section>
+  );
+}
+
+/** Turn a shape, rectangle or oval into a path and start editing its points (as in PowerPoint). */
+function EditPointsButton({ slideId, id }: { slideId: string; id: string }): ReactElement {
+  return (
+    <button
+      type="button"
+      className="wide-button"
+      onClick={() => {
+        dispatch('object.convertToPath', { slide: slideId, ids: [id] }, { label: 'Edit points' });
+        startEditingPoints(id);
+      }}
+    >
+      Edit points
+    </button>
   );
 }
 
@@ -496,7 +592,8 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   const theme = useEditor((s) => s.theme);
   const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
   const filled = objects.filter(
-    (o): o is Rect | Ellipse | TextBox | PathObject | CodeObject => o.type === 'rect' || o.type === 'ellipse' || o.type === 'text' || o.type === 'path' || o.type === 'code',
+    (o): o is Rect | Ellipse | ShapeObject | TextBox | PathObject | CodeObject =>
+      o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'text' || o.type === 'path' || o.type === 'code',
   );
   const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image' && o.type !== 'table' && o.type !== 'latex' && o.type !== 'references') as Exclude<SlideObject, { type: 'group' | 'image' | 'table' | 'latex' | 'references' }>[];
   /** Objects with arrowheads: lines, connectors and open paths. */
@@ -523,10 +620,10 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
         <section>
           <h3>Fill</h3>
           <ColorField label="Fill color" value={shownFill} none="No fill" onChange={(c) => each(filled, () => ({ fill: c }))} />
-          {filled.every((o) => o.type === 'rect') && (
+          {filled.every((o) => o.type === 'rect' || o.type === 'shape') && (
             <NumberField
               label="Corner radius"
-              value={fromPt(filled[0]!.type === 'rect' ? filled[0]!.cornerRadius : 0, strokeUnit)}
+              value={fromPt(filled[0]!.type === 'rect' || filled[0]!.type === 'shape' ? filled[0]!.cornerRadius : 0, strokeUnit)}
               suffix={strokeUnit}
               min={0}
               onCommit={(v) => each(filled, () => ({ cornerRadius: toPt(v, strokeUnit) }))}
@@ -983,6 +1080,10 @@ function GroupSection({ slideId, group }: { slideId: string; group: GroupObject 
         Clipping mask
       </label>
       <p className="muted">{group.clip ? 'The topmost object is the mask: the others show only inside it.' : 'With a clipping mask, the topmost object clips the others.'}</p>
+      <button type="button" className="wide-button" onClick={() => isolateGroup(group.id)}>
+        Edit inside the group
+      </button>
+      <p className="muted">Double-click the group to change the objects inside it without ungrouping them.</p>
     </section>
   );
 }
@@ -1069,6 +1170,7 @@ function PanelButton({ command }: { command: string }): ReactElement {
 const TYPE_NAMES: Record<SlideObject['type'], string> = {
   rect: 'Rectangle',
   ellipse: 'Oval',
+  shape: 'Shape',
   text: 'Text box',
   image: 'Picture',
   line: 'Line',
@@ -1103,7 +1205,8 @@ function FormatPane(): ReactElement {
   const slideId = useEditor((s) => s.currentSlideId);
   const selection = useEditor((s) => s.selection);
   const slide = deck.slides.find((s) => s.id === slideId);
-  const selected = slide?.objects.filter((o) => selection.includes(o.id)) ?? [];
+  // Inside an isolated group the selection is some of its children (decision 0019).
+  const selected = slide ? [...walkObjects(slide.objects)].filter((o) => selection.includes(o.id)) : [];
   const units = deck.units;
   const only = selected.length === 1 ? selected[0] : undefined;
   return (
@@ -1127,6 +1230,13 @@ function FormatPane(): ReactElement {
           {only?.type === 'references' && <ReferencesSection slideId={slide.id} box={only} />}
           {only?.type === 'code' && <CodeSection slideId={slide.id} code={only} />}
           {only?.type === 'path' && <PathSection slideId={slide.id} path={only} units={units} />}
+          {only?.type === 'shape' && <ShapeSection slideId={slide.id} shape={only} />}
+          {(only?.type === 'rect' || only?.type === 'ellipse') && (
+            <section>
+              <EditPointsButton slideId={slide.id} id={only.id} />
+              <p className="muted">Edit points turns this {only.type === 'rect' ? 'rectangle' : 'oval'} into a path whose points you can move.</p>
+            </section>
+          )}
           {only?.type === 'connector' && <ConnectorSection slideId={slide.id} connector={only} />}
           {only?.type === 'text' && <BlockSection slideId={slide.id} box={only} />}
           <StyleSection slideId={slide.id} objects={selected} />

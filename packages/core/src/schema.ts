@@ -125,12 +125,22 @@ export const LineSchema = z.strictObject({
 });
 export type Line = z.infer<typeof LineSchema>;
 
-/** A vertex of a path, in points; `r` rounds the corner there (decision 0015). */
+const ControlPointSchema = z.strictObject({ x: z.number(), y: z.number() });
+
+/**
+ * A vertex of a path, in points; `r` rounds the corner there (decision 0015). `in` and `out` are
+ * Bézier control points (decision 0019): the segment from a point to the next is a cubic curve
+ * when the first has `out` or the next has `in`; otherwise it is straight.
+ */
 export const PathPointSchema = z.strictObject({
   x: z.number(),
   y: z.number(),
-  /** Corner radius in points (sharp when absent or 0). Ignored on a smooth path and at open ends. */
+  /** Corner radius in points (sharp when absent or 0). Ignored on a smooth path, at open ends and next to curves. */
   r: z.number().nonnegative().optional(),
+  /** Control point of the curve arriving at this point. */
+  in: ControlPointSchema.optional(),
+  /** Control point of the curve leaving this point. */
+  out: ControlPointSchema.optional(),
 });
 export type PathPoint = z.infer<typeof PathPointSchema>;
 
@@ -320,6 +330,45 @@ export const RectSchema = z.strictObject({
   text: ShapeTextSchema.optional(),
 });
 export type Rect = z.infer<typeof RectSchema>;
+
+/** Preset shapes (decision 0019). */
+export const SHAPE_KINDS = ['blockArrow', 'polygon', 'star'] as const;
+export type ShapeKind = (typeof SHAPE_KINDS)[number];
+export const ARROW_DIRECTIONS = ['right', 'left', 'up', 'down'] as const;
+export type ArrowDirection = (typeof ARROW_DIRECTIONS)[number];
+
+/**
+ * A preset shape drawn in its box and adjusted by a few numbers, like PowerPoint's shapes
+ * (decision 0019): a block arrow, a regular polygon or a star. Settings that do not apply to the
+ * kind are ignored; absent ones take the defaults below. `object.convertToPath` turns the shape
+ * into a path whose points can be edited.
+ */
+export const ShapeSchema = z.strictObject({
+  type: z.literal('shape'),
+  ...common,
+  ...box,
+  kind: z.enum(SHAPE_KINDS),
+  /** Block arrow: the way the head points (default `right`). */
+  direction: z.enum(ARROW_DIRECTIONS).optional(),
+  /** Polygon: the number of sides (default 6). Star: the number of points (default 5). */
+  sides: z.number().int().min(3).max(64).optional(),
+  /** Block arrow: the shaft's thickness as a share of the arrow's thickness, 0–1 (default 0.5). */
+  shaft: z.number().min(0).max(1).optional(),
+  /**
+   * Block arrow: the head's length as a multiple of the arrow's thickness (default 0.5), so a
+   * longer arrow keeps its head. The head never takes more than the arrow's length.
+   */
+  head: z.number().nonnegative().optional(),
+  /** Star: the inner radius as a share of the outer radius, 0–1 (default 0.5). */
+  inner: z.number().min(0).max(1).optional(),
+  /** Corner radius in points, on every corner (limited by the edges). */
+  cornerRadius: z.number().nonnegative().default(0),
+  fill: FillSchema.default('light'),
+  stroke: StrokeSchema.nullable().default(null),
+  /** Text inside the shape, laid out in its box. */
+  text: ShapeTextSchema.optional(),
+});
+export type ShapeObject = z.infer<typeof ShapeSchema>;
 
 export const EllipseSchema = z.strictObject({
   type: z.literal('ellipse'),
@@ -592,7 +641,7 @@ export const ReferencesSchema = z.strictObject({
 export type ReferencesObject = z.infer<typeof ReferencesSchema>;
 
 /** Objects with a box (x, y, width, height, rotation). */
-export type BoxObject = Rect | Ellipse | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject;
+export type BoxObject = Rect | Ellipse | ShapeObject | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject;
 
 /**
  * A group: its children move, scale and rotate together. Children keep slide coordinates; the
@@ -611,7 +660,7 @@ export interface Group {
   children: SlideObject[];
 }
 
-export type SlideObject = Rect | Ellipse | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | Line | PathObject | ConnectorObject | Group;
+export type SlideObject = Rect | Ellipse | ShapeObject | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | Line | PathObject | ConnectorObject | Group;
 export type SlideObjectType = SlideObject['type'];
 
 export const GroupSchema = z.strictObject({
@@ -627,11 +676,11 @@ export const GroupSchema = z.strictObject({
 
 /** Every kind of slide object. */
 export const SlideObjectSchema: z.ZodType<SlideObject, unknown> = z.lazy(() =>
-  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, ImageSchema, TableSchema, LatexSchema, ReferencesSchema, CodeSchema, LineSchema, PathSchema, ConnectorSchema, GroupSchema]),
+  z.discriminatedUnion('type', [RectSchema, EllipseSchema, ShapeSchema, TextSchema, ImageSchema, TableSchema, LatexSchema, ReferencesSchema, CodeSchema, LineSchema, PathSchema, ConnectorSchema, GroupSchema]),
 );
 
 export function isBoxObject(o: SlideObject): o is BoxObject {
-  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code';
+  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code';
 }
 
 /** Depth-first walk over objects and their group children. */

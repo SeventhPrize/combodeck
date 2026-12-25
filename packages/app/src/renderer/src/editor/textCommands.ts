@@ -15,6 +15,7 @@ import {
   type TextFields,
   type TextHost,
   type TextStyle,
+  walkObjects,
 } from '@combodeck/core';
 import { activeEditor } from '../text/active.ts';
 import { dispatch, select, startEditing, useEditor, type EditorState } from './store.ts';
@@ -31,7 +32,7 @@ const state = () => useEditor.getState();
 export function selectedTextHosts(s: EditorState = state()): TextHost[] {
   const slide = s.deck.slides.find((x) => x.id === s.currentSlideId);
   if (!slide) return [];
-  return slide.objects.filter((o): o is TextHost => canHoldText(o) && s.selection.includes(o.id));
+  return [...walkObjects(slide.objects)].filter((o): o is TextHost => canHoldText(o) && s.selection.includes(o.id));
 }
 
 /** A host's text fields; a shape without text yet reports the defaults it would get. */

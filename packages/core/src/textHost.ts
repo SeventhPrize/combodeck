@@ -1,22 +1,22 @@
 /**
- * Objects that hold rich text: text boxes, and rectangles, ovals and closed paths with `text` (as in
+ * Objects that hold rich text: text boxes, and rectangles, ovals, preset shapes and closed paths with `text` (as in
  * PowerPoint, any shape can take text). The editor, the formatting commands and the renderer treat them alike
  * through these helpers.
  */
-import { boundsOfPoints, type Box } from './geometry.ts';
+import { pathBounds, type Box } from './geometry.ts';
 import { markdownToDoc } from './markdown.ts';
-import { ShapeTextSchema, type Ellipse, type PathObject, type Rect, type RichDoc, type ShapeText, type SlideObject, type TextBox } from './schema.ts';
+import { ShapeTextSchema, type Ellipse, type PathObject, type Rect, type RichDoc, type ShapeObject, type ShapeText, type SlideObject, type TextBox } from './schema.ts';
 
 import { expandTableShorthand } from './table.ts';
 
-export type TextHost = TextBox | Rect | Ellipse | PathObject;
+export type TextHost = TextBox | Rect | Ellipse | ShapeObject | PathObject;
 
 /** Objects whose text lives in a `text` field (everything but a text box). */
-export type ShapeHost = Rect | Ellipse | PathObject;
+export type ShapeHost = Rect | Ellipse | ShapeObject | PathObject;
 
-/** Whether a shape (not a text box) can take `text`: rectangles, ovals and closed paths. */
+/** Whether a shape (not a text box) can take `text`: rectangles, ovals, preset shapes and closed paths. */
 function isShapeHost(o: { type: string; closed?: boolean }): boolean {
-  return o.type === 'rect' || o.type === 'ellipse' || (o.type === 'path' && o.closed !== false);
+  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || (o.type === 'path' && o.closed !== false);
 }
 
 /** The text-related fields shared by text boxes and shape text. */
@@ -30,7 +30,7 @@ export function canHoldText(o: SlideObject): o is TextHost {
 /** The object's text, or null if it has none. Shapes never auto-fit. */
 export function textFields(o: SlideObject): TextFields | null {
   if (o.type === 'text') return o;
-  if ((o.type === 'rect' || o.type === 'ellipse' || o.type === 'path') && isShapeHost(o) && o.text) return { ...o.text, autoHeight: false };
+  if ((o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'path') && isShapeHost(o) && o.text) return { ...o.text, autoHeight: false };
   return null;
 }
 
@@ -108,7 +108,7 @@ const OVAL_INSET = 1 - Math.SQRT1_2;
  */
 export function textArea(o: TextHost): Box {
   if (o.type === 'path') {
-    const b = boundsOfPoints(o.points);
+    const b = pathBounds(o.points, o.closed);
     return { x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY, rotation: 0 };
   }
   if (o.type !== 'ellipse') return { x: o.x, y: o.y, width: o.width, height: o.height, rotation: o.rotation };

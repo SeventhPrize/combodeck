@@ -95,7 +95,8 @@ change or delete it: `combodeck apply`, the local API and the MCP server refuse 
 | `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt, colour `text`), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
 | `text` | `x y width height`, `rotation`, `autoHeight` (true), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content`, `placeholder` (none: a prompt shown in the editor while empty) |
 | `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`); `crop` (none) |
-| `path` | `points` (at least 2 `{x, y}`, optional `r`: corner radius), `closed` (true), `smooth` (false), `fill` (`"none"`), `stroke` (1.5 pt, `text`), `startArrow` / `endArrow` (open paths) |
+| `shape` | `x y width height`, `rotation` (0), `kind` (`blockArrow`, `polygon` or `star`), `direction` (`right`), `shaft` (0.5), `head` (0.5), `sides` (6 for a polygon, 5 for a star), `inner` (0.5), `cornerRadius` (0), `fill` (`"light"`), `stroke` (null), `text` (none) |
+| `path` | `points` (at least 2 `{x, y}`, optional `r`: corner radius, optional `in` / `out`: Bézier control points), `closed` (true), `smooth` (false), `fill` (`"none"`), `stroke` (1.5 pt, `text`), `startArrow` / `endArrow` (open paths) |
 | `connector` | `from` / `to` (`{object, anchor}`, optional), `routing` (`straight` or `elbow`), `points`, `stroke`, `startArrow` (`none`), `endArrow` (`triangle`) |
 | `group` | `children`: objects (in slide coordinates) that move together; `clip` (false): a clipping mask |
 
@@ -156,10 +157,10 @@ string** (decision 0017), also in `object.update` props:
 
 ### Text in shapes
 
-A `rect`, an `ellipse` or a closed `path` (a polygon, block arrow or freeform shape) may hold text:
+A `rect`, an `ellipse`, a `shape` or a closed `path` may hold text:
 `"text": { "content": …, "style": …, "verticalAlign": "middle", "padding": … }`, the same fields as
-a text box (style defaults to centred). An oval's text is laid out in its inscribed rectangle, and a
-path's text in the path's bounding box. Through `apply`, `"text": "Label"` is shorthand for the
+a text box (style defaults to centred). An oval's text is laid out in its inscribed rectangle, a preset
+shape's in its box, and a path's text in the path's bounding box. Through `apply`, `"text": "Label"` is shorthand for the
 content. In the app, double-click a shape to type in it; a closed path's points are edited with
 **Edit points** in the Path panel.
 
@@ -187,17 +188,41 @@ content. In the app, double-click a shape to type in it; a closed path's points 
   handles: double-click a picture) rather than editing `crop` by hand: it also moves and resizes the
   box so the image keeps its scale and place.
 
+### Preset shapes
+
+A `shape` is a box with a computed outline (decision 0019), drawn by the block arrow, polygon and
+star tools:
+
+- `blockArrow`: `direction` (`right`, `left`, `up`, `down`) is the way it points. `shaft` is the
+  shaft's thickness as a fraction of the box's thickness. `head` is the head's length as a multiple
+  of the box's thickness, so stretching the arrow lengthens the shaft and keeps the head.
+- `polygon`: a regular polygon with `sides` sides (3 to 64), stretched to fill the box.
+- `star`: `sides` points; `inner` is the inner radius as a fraction of the outer one.
+
+`cornerRadius` rounds every corner. `object.convertToPath` turns a shape, rectangle or oval into a
+plain `path` with the same outline.
+
 ### Paths and connectors
 
-A `path` is a polygon or polyline through `points` in slide coordinates (the polygon, block arrow,
-scribble and freeform tools all make paths). A point's `r` rounds that corner (limited to half the
-adjacent edges); `smooth: true` draws a Catmull-Rom curve through the points instead. Open paths
-(`closed: false`) can have arrowheads.
+A `path` is a polygon or polyline through `points` in slide coordinates (the pen, scribble and
+freeform tools make paths). A point's `r` rounds that corner (limited to half the adjacent edges).
+A point's `in` and `out` are Bézier control points in slide coordinates: a segment is a cubic curve
+when either end has a handle on its side, and straight otherwise. `smooth: true` draws a
+Catmull-Rom curve through the points instead. Open paths (`closed: false`) can have arrowheads.
 
 A `connector` joins two objects: `from` and `to` name an object id and an `anchor` (`top`, `right`,
 `bottom`, `left` or `center`, on its rotated box). Its `points` are a cache, re-routed after every
 command, so a connector follows the shapes it joins; a loose end (no `from`/`to`) keeps its point.
 `routing: "elbow"` routes with horizontal and vertical segments.
+
+### Duplicating, tiling and groups
+
+`object.duplicate` copies objects with an offset (`dx`, `dy`); `object.repeat` copies them into a
+grid (`rows`, `columns`, `gapX`, `gapY` between neighbouring copies). Copies go on top, and a copied
+connector attaches to the copies of the objects it joined. Commands that take several `ids` accept
+objects from one list: the slide's top level or the children of one group (the app edits the
+children of a group when it is isolated). `object.add` with `group` adds the object into that
+group.
 
 ### Clipping masks
 

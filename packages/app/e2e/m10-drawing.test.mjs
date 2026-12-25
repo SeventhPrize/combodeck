@@ -101,9 +101,9 @@ test('draws a regular polygon, a freeform path and a scribble', async () => {
   await drag(await screen(100, 100), await screen(250, 250));
   let all = await objects();
   const poly = all.at(-1);
-  assert.equal(poly.type, 'path');
-  assert.equal(poly.points.length, 5);
-  assert.equal(poly.closed, true);
+  assert.equal(poly.type, 'shape');
+  assert.equal(poly.kind, 'polygon');
+  assert.equal(poly.sides, 5);
 
   // Freeform: click points; a click on the first closes the shape.
   await cmd('insert.freeform');

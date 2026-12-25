@@ -31,6 +31,7 @@ import {
   type Deck,
   type Slide,
   type SlideObject,
+  type ConnectorEnd,
 } from './schema.ts';
 import {
   boundsToBox,
@@ -56,7 +57,7 @@ import {
 } from './table.ts';
 import { ColorSchema } from './theme.ts';
 import { codeHeight } from './blocks.ts';
-import { rerouteConnectors } from './paths.ts';
+import { rerouteConnectors, toPathObject } from './paths.ts';
 import { UNITS } from './units.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -91,9 +92,29 @@ function freshId(deck: DeckDraft, prefix: string, taken = allIds(deck)): string 
 
 /** A copy of `o` (and its group children) with new ids. */
 function withFreshIds(deck: DeckDraft, o: SlideObject, taken: Set<string>): SlideObject {
-  const id = freshId(deck, o.type, taken);
-  if (o.type === 'group') return { ...o, id, children: o.children.map((c) => withFreshIds(deck, c, taken)) };
-  return { ...o, id };
+  return copiesWithFreshIds(deck, [o], taken)[0]!;
+}
+
+/**
+ * Copies of `objects` (and their group children) with new ids. A connector copied together with an
+ * object it is attached to attaches to that object's copy.
+ */
+function copiesWithFreshIds(deck: DeckDraft, objects: readonly SlideObject[], taken: Set<string>): SlideObject[] {
+  const renamed = new Map<string, string>();
+  const rekey = (o: SlideObject): SlideObject => {
+    const id = freshId(deck, o.type, taken);
+    renamed.set(o.id, id);
+    return o.type === 'group' ? { ...o, id, children: o.children.map(rekey) } : { ...o, id };
+  };
+  const reattach = (o: SlideObject): SlideObject => {
+    if (o.type === 'group') return { ...o, children: o.children.map(reattach) };
+    if (o.type !== 'connector') return o;
+    const end = (e: ConnectorEnd | undefined) => (e && renamed.has(e.object) ? { ...e, object: renamed.get(e.object)! } : e);
+    const from = end(o.from);
+    const to = end(o.to);
+    return { ...o, ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  };
+  return objects.map((o) => rekey(structuredClone(o))).map(reattach);
 }
 
 function requireUnused(deck: DeckDraft, id: string): void {
@@ -221,7 +242,7 @@ export const slideDuplicate = defineCommand({
     if (wanted !== undefined) requireUnused(deck, wanted);
     const taken = allIds(deck);
     const slideId = wanted ?? freshId(deck, 'slide', taken);
-    const objects = source.objects.map((o) => withFreshIds(deck, structuredClone(current(o)) as SlideObject, taken));
+    const objects = copiesWithFreshIds(deck, source.objects.map((o) => current(o) as SlideObject), taken);
     const copy: Draft<Slide> = { id: slideId, objects };
     if (source.parent !== undefined) copy.parent = source.parent;
     if (source.hidden) copy.hidden = true;
@@ -362,13 +383,35 @@ export const slideMove = defineCommand({
 
 // --- objects -----------------------------------------------------------------------------------
 
-/** Top-level objects of a slide by id, in the order given; throws for unknown ids. */
-function topLevel(slide: Draft<Slide>, ids: readonly string[]): number[] {
-  return ids.map((id) => {
-    const i = slide.objects.findIndex((o) => o.id === id);
-    if (i < 0) throw new CommandError(`no top-level object "${id}" on slide "${slide.id}"`);
+/**
+ * The list holding objects `ids` and their indices in it: the slide's own objects, or one group's
+ * children (group isolation, decision 0019). All the ids must be in that one list.
+ */
+function siblings(slide: Draft<Slide>, ids: readonly string[]): { list: Draft<SlideObject>[]; indices: number[]; set(next: SlideObject[]): void; inGroup: boolean } {
+  type Holder = { list: Draft<SlideObject>[]; set(next: SlideObject[]): void; inGroup: boolean };
+  const search = (holder: Holder): Holder | null => {
+    if (holder.list.some((o) => o.id === ids[0])) return holder;
+    for (const o of holder.list) {
+      if (o.type !== 'group') continue;
+      const g = o;
+      const found = search({ list: g.children, set: (next) => void (g.children = next), inGroup: true });
+      if (found) return found;
+    }
+    return null;
+  };
+  const holder = search({ list: slide.objects, set: (next) => void (slide.objects = next), inGroup: false });
+  if (!holder) throw new CommandError(`no object "${ids[0]}" on slide "${slide.id}"`);
+  const indices = ids.map((id) => {
+    const i = holder.list.findIndex((o) => o.id === id);
+    if (i < 0) throw new CommandError(`"${id}" and "${ids[0]}" are not side by side: the objects of one command must all be on the slide itself, or all in the same group`);
     return i;
   });
+  return { ...holder, indices };
+}
+
+/** Replace object `i` of `list` by `f(object)`. */
+function updateIn(list: Draft<SlideObject>[], i: number, f: (o: SlideObject) => SlideObject): void {
+  list[i] = f(current(list[i]!) as SlideObject);
 }
 
 /** Find an object anywhere on the slide (inside groups too) and a setter to replace it. */
@@ -389,11 +432,6 @@ function locate(slide: Draft<Slide>, id: string): { object: SlideObject; replace
   return found;
 }
 
-/** Replace top-level object `i` by `f(object)`. */
-function updateAt(slide: Draft<Slide>, i: number, f: (o: SlideObject) => SlideObject): void {
-  slide.objects[i] = f(current(slide.objects[i]!) as SlideObject);
-}
-
 const PointSchema = z.object({ x: z.number(), y: z.number() });
 const BoxArgSchema = z.object({
   x: z.number(),
@@ -406,13 +444,14 @@ export const objectAdd = defineCommand({
   id: 'object.add',
   title: 'Insert object',
   description:
-    'Add an object to a slide, on top unless `index` is given (0 = back). `object` is a slide object as in slide.schema.json; its `id` may be omitted (group children too). Text may be given as a string — a text object\'s `content`, or a rectangle\'s or oval\'s `text` — with one paragraph per line, `$…$` inline math and a line `$$…$$` display math. Returns `{ id }`.',
+    'Add an object to a slide (or into group `group` on it), on top unless `index` is given (0 = back). `object` is a slide object as in slide.schema.json; its `id` may be omitted (group children too). Text may be given as a string — a text object\'s `content`, or a rectangle\'s or oval\'s `text` — with one paragraph per line, `$…$` inline math and a line `$$…$$` display math. Returns `{ id }`.',
   args: z.object({
     slide: IdSchema,
     object: z.record(z.string(), z.unknown()),
     index: z.number().int().nonnegative().optional(),
+    group: IdSchema.optional(),
   }),
-  run(deck, { slide: slideId, object, index }) {
+  run(deck, { slide: slideId, object, index, group }) {
     const slide = findSlide(deck, slideId);
     const taken = allIds(deck);
     const fill = (raw: Record<string, unknown>): Record<string, unknown> => {
@@ -436,7 +475,13 @@ export const objectAdd = defineCommand({
     // Convenience for scripts: text as plain text with `$math$` (see expandShorthand).
     const parsed = SlideObjectSchema.safeParse(fill(expandShorthand(object)));
     if (!parsed.success) throw new CommandError(`object.add: invalid object\n${z.prettifyError(parsed.error)}`);
-    slide.objects.splice(index ?? slide.objects.length, 0, parsed.data);
+    if (group !== undefined) {
+      const g = locate(slide, group);
+      if (g.object.type !== 'group') throw new CommandError(`"${group}" is not a group`);
+      const children = [...g.object.children];
+      children.splice(index ?? children.length, 0, parsed.data);
+      g.replace({ ...g.object, children });
+    } else slide.objects.splice(index ?? slide.objects.length, 0, parsed.data);
     return { id: parsed.data.id };
   },
 });
@@ -444,13 +489,17 @@ export const objectAdd = defineCommand({
 export const objectDelete = defineCommand({
   id: 'object.delete',
   title: 'Delete',
-  description: 'Delete top-level objects from a slide.',
+  description: 'Delete objects from a slide (all on the slide itself, or all in one group; a group left empty goes too).',
   args: z.object({ slide: IdSchema, ids: IdsSchema }),
   run(deck, { slide: slideId, ids }) {
     const slide = findSlide(deck, slideId);
-    topLevel(slide, ids);
+    const s = siblings(slide, ids);
     const gone = new Set(ids);
-    slide.objects = slide.objects.filter((o) => !gone.has(o.id));
+    s.set(s.list.filter((o) => !gone.has(o.id)) as SlideObject[]);
+    // Groups emptied by the delete go as well.
+    const prune = (list: Draft<SlideObject>[]): SlideObject[] =>
+      list.filter((o) => o.type !== 'group' || o.children.length > 0).map((o) => (o.type === 'group' ? { ...(current(o) as SlideObject), children: prune(o.children) } : (current(o) as SlideObject))) as SlideObject[];
+    if (s.inGroup) slide.objects = prune(slide.objects);
   },
 });
 
@@ -484,7 +533,59 @@ export const objectMove = defineCommand({
   run(deck, { slide: slideId, ids, dx, dy }) {
     const slide = findSlide(deck, slideId);
     if (!dx && !dy) return;
-    for (const i of topLevel(slide, ids)) updateAt(slide, i, (o) => translateObject(o, dx, dy));
+    const s = siblings(slide, ids);
+    for (const i of s.indices) updateIn(s.list, i, (o) => translateObject(o, dx, dy));
+  },
+});
+
+export const objectDuplicate = defineCommand({
+  id: 'object.duplicate',
+  title: 'Duplicate',
+  description:
+    'Copy objects (with new ids) on the same slide, moved by (dx, dy) points, in front of everything else. Connectors copied with the objects they join attach to the copies. Returns `{ ids }` of the copies, in the order given.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, dx: z.number().default(0), dy: z.number().default(0) }),
+  run(deck, { slide: slideId, ids, dx, dy }) {
+    const slide = findSlide(deck, slideId);
+    const s = siblings(slide, ids);
+    const sources = s.indices.map((i) => current(s.list[i]!) as SlideObject);
+    const copies = copiesWithFreshIds(deck, sources, allIds(deck)).map((o) => translateObject(o, dx, dy));
+    s.list.push(...copies);
+    return { ids: copies.map((o) => o.id) };
+  },
+});
+
+export const objectRepeat = defineCommand({
+  id: 'object.repeat',
+  title: 'Repeat',
+  description:
+    'Repeat objects in a grid of `rows` × `columns` (the originals are the top-left cell): each copy is the size of the objects\' combined bounds plus `gapX` / `gapY` points from the previous one (a negative gap overlaps). Returns `{ ids }` of all copies.',
+  args: z.object({
+    slide: IdSchema,
+    ids: IdsSchema,
+    rows: z.number().int().min(1).max(100),
+    columns: z.number().int().min(1).max(100),
+    gapX: z.number().default(0),
+    gapY: z.number().default(0),
+  }),
+  run(deck, { slide: slideId, ids, rows, columns, gapX, gapY }) {
+    if (rows * columns > 1000) throw new CommandError('at most 1000 copies at once');
+    const slide = findSlide(deck, slideId);
+    const s = siblings(slide, ids);
+    const sources = s.indices.map((i) => current(s.list[i]!) as SlideObject);
+    const b = unionBounds(sources.map(objectBounds));
+    const stepX = b.maxX - b.minX + gapX;
+    const stepY = b.maxY - b.minY + gapY;
+    const taken = allIds(deck);
+    const out: string[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < columns; c++) {
+        if (r === 0 && c === 0) continue;
+        const copies = copiesWithFreshIds(deck, sources, taken).map((o) => translateObject(o, c * stepX, r * stepY));
+        s.list.push(...copies);
+        out.push(...copies.map((o) => o.id));
+      }
+    }
+    return { ids: out };
   },
 });
 
@@ -504,8 +605,8 @@ export const objectSetFrame = defineCommand({
   }),
   run(deck, { slide: slideId, id, ...frame }) {
     const slide = findSlide(deck, slideId);
-    const [i] = topLevel(slide, [id]);
-    updateAt(slide, i!, (o) => {
+    const s = siblings(slide, [id]);
+    updateIn(s.list, s.indices[0]!, (o) => {
       const now = objectFrame(o);
       const next: Box = {
         x: frame.x ?? now.x,
@@ -529,7 +630,8 @@ export const objectScale = defineCommand({
   args: z.object({ slide: IdSchema, ids: IdsSchema, from: BoxArgSchema, to: BoxArgSchema }),
   run(deck, { slide: slideId, ids, from, to }) {
     const slide = findSlide(deck, slideId);
-    for (const i of topLevel(slide, ids)) updateAt(slide, i, (o) => mapObject(o, from, to));
+    const s = siblings(slide, ids);
+    for (const i of s.indices) updateIn(s.list, i, (o) => mapObject(o, from, to));
   },
 });
 
@@ -541,10 +643,10 @@ export const objectRotate = defineCommand({
   args: z.object({ slide: IdSchema, ids: IdsSchema, angle: z.number(), about: PointSchema.optional() }),
   run(deck, { slide: slideId, ids, angle, about }) {
     const slide = findSlide(deck, slideId);
-    const indices = topLevel(slide, ids);
-    const objects = indices.map((i) => current(slide.objects[i]!) as SlideObject);
+    const s = siblings(slide, ids);
+    const objects = s.indices.map((i) => current(s.list[i]!) as SlideObject);
     const c = about ?? boxCenter(boundsToBox(unionBounds(objects.map(objectBounds))));
-    for (const i of indices) updateAt(slide, i, (o) => rotateObject(o, c, angle));
+    for (const i of s.indices) updateIn(s.list, i, (o) => rotateObject(o, c, angle));
   },
 });
 
@@ -556,9 +658,9 @@ export const objectOrder = defineCommand({
   args: z.object({ slide: IdSchema, ids: IdsSchema, to: z.enum(['front', 'forward', 'backward', 'back']) }),
   run(deck, { slide: slideId, ids, to }) {
     const slide = findSlide(deck, slideId);
-    topLevel(slide, ids);
+    const s = siblings(slide, ids);
     const moving = new Set(ids);
-    const list = [...slide.objects];
+    const list = [...s.list];
     let order: typeof list;
     if (to === 'front' || to === 'back') {
       const picked = list.filter((o) => moving.has(o.id));
@@ -575,8 +677,8 @@ export const objectOrder = defineCommand({
         [order[i], order[j]] = [order[j]!, order[i]!];
       }
     }
-    if (order.every((o, i) => o.id === slide.objects[i]?.id)) return;
-    slide.objects = order;
+    if (order.every((o, i) => o.id === s.list[i]?.id)) return;
+    s.set(order as SlideObject[]);
   },
 });
 
@@ -584,20 +686,21 @@ export const objectGroup = defineCommand({
   id: 'object.group',
   title: 'Group',
   description:
-    'Group top-level objects (at least two). The group takes the place of the topmost one. With `clip: true` it is a clipping mask: the topmost object is the mask shape and the others show only inside it. Returns `{ id }`.',
+    'Group objects (at least two) that sit side by side: on the slide, or inside one group. The group takes the place of the topmost one. With `clip: true` it is a clipping mask: the topmost object is the mask shape and the others show only inside it. Returns `{ id }`.',
   args: z.object({ slide: IdSchema, ids: z.array(IdSchema).min(2), id: IdSchema.optional(), name: z.string().optional(), clip: z.boolean().optional() }),
   run(deck, { slide: slideId, ids, id, name, clip }) {
     const slide = findSlide(deck, slideId);
-    const indices = topLevel(slide, ids).sort((a, b) => a - b);
+    const s = siblings(slide, ids);
+    const indices = [...s.indices].sort((a, b) => a - b);
     if (id !== undefined) requireUnused(deck, id);
     const groupId = id ?? freshId(deck, 'group');
-    const children = indices.map((i) => current(slide.objects[i]!) as SlideObject);
+    const children = indices.map((i) => current(s.list[i]!) as SlideObject);
     const at = indices.at(-1)! - (indices.length - 1);
     const moving = new Set(ids);
-    const rest = slide.objects.filter((o) => !moving.has(o.id));
+    const rest = s.list.map((o) => current(o) as SlideObject).filter((o) => !moving.has(o.id));
     const group: SlideObject = { type: 'group', id: groupId, opacity: 1, ...(clip ? { clip: true } : {}), children, ...(name !== undefined ? { name } : {}) };
     rest.splice(at, 0, group);
-    slide.objects = rest;
+    s.set(rest);
     return { id: groupId };
   },
 });
@@ -609,11 +712,11 @@ export const objectUngroup = defineCommand({
   args: z.object({ slide: IdSchema, ids: IdsSchema }),
   run(deck, { slide: slideId, ids }) {
     const slide = findSlide(deck, slideId);
-    topLevel(slide, ids);
+    const s = siblings(slide, ids);
     const ungroup = new Set(ids);
     const freed: string[] = [];
     const next: SlideObject[] = [];
-    for (const o of slide.objects) {
+    for (const o of s.list) {
       const plain = current(o) as SlideObject;
       if (ungroup.has(o.id) && plain.type === 'group') {
         // A group's opacity carries over to its children.
@@ -623,7 +726,7 @@ export const objectUngroup = defineCommand({
         }
       } else next.push(plain);
     }
-    if (freed.length) slide.objects = next;
+    if (freed.length) s.set(next);
     return { ids: freed };
   },
 });
@@ -635,13 +738,14 @@ export const objectReorder = defineCommand({
   args: z.object({ slide: IdSchema, id: IdSchema, index: z.number().int().min(0) }),
   run(deck, { slide: slideId, id, index }) {
     const slide = findSlide(deck, slideId);
-    const [from] = topLevel(slide, [id]);
-    const to = Math.min(index, slide.objects.length - 1);
+    const s = siblings(slide, [id]);
+    const from = s.indices[0]!;
+    const to = Math.min(index, s.list.length - 1);
     if (from === to) return;
-    const list = [...slide.objects];
-    const [o] = list.splice(from!, 1);
+    const list = s.list.map((x) => current(x) as SlideObject);
+    const [o] = list.splice(from, 1);
     list.splice(to, 0, o!);
-    slide.objects = list;
+    s.set(list);
   },
 });
 
@@ -685,8 +789,9 @@ export const objectAlign = defineCommand({
   }),
   run(deck, { slide: slideId, ids, edge, relativeTo }) {
     const slide = findSlide(deck, slideId);
-    const indices = topLevel(slide, ids);
-    const bounds = indices.map((i) => objectBounds(current(slide.objects[i]!) as SlideObject));
+    const s = siblings(slide, ids);
+    const indices = s.indices;
+    const bounds = indices.map((i) => objectBounds(current(s.list[i]!) as SlideObject));
     const target =
       relativeTo === 'slide'
         ? { minX: 0, minY: 0, maxX: deck.slideSize.width, maxY: deck.slideSize.height }
@@ -701,7 +806,7 @@ export const objectAlign = defineCommand({
       if (edge === 'top') dy = target.minY - b.minY;
       if (edge === 'bottom') dy = target.maxY - b.maxY;
       if (edge === 'middle') dy = (target.minY + target.maxY) / 2 - (b.minY + b.maxY) / 2;
-      if (dx || dy) updateAt(slide, i, (o) => translateObject(o, dx, dy));
+      if (dx || dy) updateIn(s.list, i, (o) => translateObject(o, dx, dy));
     });
   },
 });
@@ -719,7 +824,8 @@ export const objectDistribute = defineCommand({
   }),
   run(deck, { slide: slideId, ids, axis, relativeTo }) {
     const slide = findSlide(deck, slideId);
-    const items = topLevel(slide, ids).map((i) => ({ i, b: objectBounds(current(slide.objects[i]!) as SlideObject) }));
+    const s = siblings(slide, ids);
+    const items = s.indices.map((i) => ({ i, b: objectBounds(current(s.list[i]!) as SlideObject) }));
     const h = axis === 'horizontal';
     const lo = (b: (typeof items)[number]['b']) => (h ? b.minX : b.minY);
     const size = (b: (typeof items)[number]['b']) => (h ? b.maxX - b.minX : b.maxY - b.minY);
@@ -737,7 +843,7 @@ export const objectDistribute = defineCommand({
     let pos = items.length === 1 ? start + (end - start - total) / 2 : start;
     for (const { i, b } of items) {
       const d = pos - lo(b);
-      if (d) updateAt(slide, i, (o) => translateObject(o, h ? d : 0, h ? 0 : d));
+      if (d) updateIn(s.list, i, (o) => translateObject(o, h ? d : 0, h ? 0 : d));
       pos += size(b) + gap;
     }
   },
@@ -745,9 +851,9 @@ export const objectDistribute = defineCommand({
 
 // --- text --------------------------------------------------------------------------------------
 
-/** Objects among the top-level ids that can hold text (others are skipped). */
-function textHosts(slide: Draft<Slide>, ids: readonly string[]): number[] {
-  return topLevel(slide, ids).filter((i) => canHoldText(slide.objects[i] as SlideObject));
+/** Objects among the ids (on the slide or in groups) that can hold text (others are skipped). */
+function textHosts(slide: Draft<Slide>, ids: readonly string[]): { object: SlideObject; replace(next: SlideObject): void }[] {
+  return ids.map((id) => locate(slide, id)).filter((l) => canHoldText(l.object));
 }
 
 export const textSetStyle = defineCommand({
@@ -771,15 +877,15 @@ export const textSetStyle = defineCommand({
     const set = Object.fromEntries(Object.entries(style).filter(([, v]) => v !== undefined));
     const markTypes = [...('bold' in set ? ['bold'] : []), ...('italic' in set ? ['italic'] : [])];
     const attrs = ['fontFamily', 'fontSize', 'color'].filter((k) => k in set);
-    for (const i of textHosts(slide, ids)) {
-      updateAt(slide, i, (o) => {
+    for (const { object: o, replace } of textHosts(slide, ids)) {
+      replace(((): SlideObject => {
         const t = o as TextHost;
         const fields = t.type === 'text' ? t : (t.text ?? emptyShapeText());
         let content = stripMarks(fields.content, markTypes, attrs);
         if ('align' in set) content = clearParagraphAlign(content);
         const style = { ...fields.style, ...set };
         return t.type === 'text' ? { ...t, style, content } : { ...t, text: { ...fields, style, content } };
-      });
+      })());
     }
   },
 });
@@ -791,13 +897,11 @@ export const textSetList = defineCommand({
   args: z.object({ slide: IdSchema, ids: IdsSchema, list: z.enum(['bullet', 'ordered', 'none']) }),
   run(deck, { slide: slideId, ids, list }) {
     const slide = findSlide(deck, slideId);
-    for (const i of textHosts(slide, ids)) {
-      updateAt(slide, i, (o) => {
-        const fields = textFields(o);
-        if (!fields) return o;
-        const content = setList(fields.content, list);
-        return o.type === 'text' ? { ...o, content } : { ...(o as TextHost), text: { ...(o as Exclude<TextHost, { type: 'text' }>).text!, content } };
-      });
+    for (const { object: o, replace } of textHosts(slide, ids)) {
+      const fields = textFields(o);
+      if (!fields) continue;
+      const content = setList(fields.content, list);
+      replace(o.type === 'text' ? { ...o, content } : { ...(o as TextHost), text: { ...(o as Exclude<TextHost, { type: 'text' }>).text!, content } } as SlideObject);
     }
   },
 });
@@ -1182,12 +1286,27 @@ export const pathSetCorners = defineCommand({
 export const pathSetPoints = defineCommand({
   id: 'path.setPoints',
   title: 'Edit points',
-  description: 'Replace the vertices of path `id` (at least 2; each `{ x, y, r? }` in points).',
+  description: 'Replace the vertices of path `id` (at least 2; each `{ x, y, r?, in?, out? }` in points, `in` and `out` being Bézier control points).',
   args: z.object({ slide: IdSchema, id: IdSchema, points: z.array(PathPointSchema).min(2) }),
   run(deck, { slide, id, points }) {
     const { object, replace } = locate(findSlide(deck, slide), id);
     if (object.type !== 'path') throw new CommandError(`"${id}" is not a path`);
     if (JSON.stringify(points) !== JSON.stringify(object.points)) replace({ ...object, points });
+  },
+});
+
+export const objectConvertToPath = defineCommand({
+  id: 'object.convertToPath',
+  title: 'Convert to path',
+  description: 'Replace the preset shapes, rectangles and ovals `ids` by paths with the same outline, look, text and id, so their points can be edited one by one.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema }),
+  run(deck, { slide, ids }) {
+    const s = findSlide(deck, slide);
+    for (const id of ids) {
+      const { object, replace } = locate(s, id);
+      if (object.type !== 'shape' && object.type !== 'rect' && object.type !== 'ellipse') throw new CommandError(`"${id}" is not a shape, rectangle or oval`);
+      replace(toPathObject(object));
+    }
   },
 });
 
@@ -1246,6 +1365,9 @@ export const BUILTIN_COMMANDS = [
   codeSet,
   pathSetCorners,
   pathSetPoints,
+  objectConvertToPath,
+  objectDuplicate,
+  objectRepeat,
 ] as const;
 
 /** A registry holding every built-in command. */

@@ -3,7 +3,7 @@
  * from core or changes view state; none touches the document directly. A future keyboard-shortcut
  * scheme maps keys onto these ids.
  */
-import { SLIDE_SIZE_PRESETS, ancestors, childInsertPoint, contentProps, type RichDoc, type Slide, type TableObject } from '@combodeck/core';
+import { SLIDE_SIZE_PRESETS, ancestors, childInsertPoint, contentProps, walkObjects, type RichDoc, type Slide, type SlideObject, type TableObject } from '@combodeck/core';
 import {
   dispatch,
   exportPdf,
@@ -23,6 +23,7 @@ import {
   startEditing,
   startPresenting,
   stopEditing,
+  leaveIsolation,
   undo,
   useEditor,
   type DrawTool,
@@ -36,7 +37,8 @@ import { BLOCK_KINDS, BLOCK_NAMES } from '@combodeck/core';
 import { useLatexBoxes } from '../latex/latexBoxes.ts';
 import { activeEditor } from '../text/active.ts';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
-import { canCopy, copySelection, cutSelection, duplicateSelection, paste } from './clipboardCommands.ts';
+import { canCopy, copySelection, cutSelection, paste } from './clipboardCommands.ts';
+import { canRepeatTransform, duplicateSelection, repeatTransform } from './repeat.ts';
 import {
   alignColumns,
   canMerge,
@@ -190,7 +192,7 @@ function cropPicture(): void {
 }
 
 const selectedClipGroup = (s: EditorState) =>
-  s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects.find((o) => o.type === 'group' && o.clip && s.selection.includes(o.id));
+  [...walkObjects(s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects ?? [])].find((o) => o.type === 'group' && o.clip && s.selection.includes(o.id));
 
 function releaseClip(): void {
   const { currentSlideId } = state();
@@ -202,7 +204,7 @@ function ungroup(): void {
   const { currentSlideId, selection } = state();
   if (!currentSlideId || !selection.length) return;
   const groups = selection.filter((id) =>
-    state().deck.slides.find((s) => s.id === currentSlideId)?.objects.some((o) => o.id === id && o.type === 'group'),
+    [...walkObjects(state().deck.slides.find((s) => s.id === currentSlideId)?.objects ?? [])].some((o) => o.id === id && o.type === 'group'),
   );
   if (!groups.length) return;
   const r = dispatch<{ ids: string[] }>('object.ungroup', { slide: currentSlideId, ids: groups });
@@ -210,8 +212,7 @@ function ungroup(): void {
 }
 
 const isGroupSelected = (s: EditorState) =>
-  s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects.some((o) => o.type === 'group' && s.selection.includes(o.id)) ??
-  false;
+  [...walkObjects(s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects ?? [])].some((o) => o.type === 'group' && s.selection.includes(o.id));
 
 function align(edge: string): void {
   const { selection, alignTo } = state();
@@ -255,13 +256,18 @@ function addGuide(axis: 'x' | 'y'): void {
 function escape(): void {
   if (state().tool) setTool(null);
   else if (state().editingId) stopEditing(); // an Escape the editor did not get (typed as it opened)
+  else if (state().selection.length === 0 && state().isolated) leaveIsolation();
   else select([]);
 }
 
 function selectAll(): void {
-  const { deck, currentSlideId } = state();
+  const { deck, currentSlideId, isolated } = state();
+  const objects = deck.slides.find((s) => s.id === currentSlideId)?.objects ?? [];
+  // In an isolated group: its children (decision 0019).
+  const group = isolated ? [...walkObjects(objects)].find((o) => o.id === isolated) : undefined;
+  const pool: readonly SlideObject[] = group?.type === 'group' ? group.children : objects;
   // Locked and hidden objects are left out (the layers panel can still select them).
-  select(deck.slides.find((s) => s.id === currentSlideId)?.objects.filter((o) => !o.locked && !o.hidden).map((o) => o.id) ?? []);
+  select(pool.filter((o) => !o.locked && !o.hidden).map((o) => o.id));
 }
 
 export const APP_COMMANDS: readonly AppCommand[] = [
@@ -286,6 +292,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'view.snapGrid', title: 'Snap to Grid', run: () => toggleGrid('snap'), enabled: hasSlide },
   { id: 'view.guideV', title: 'Add Vertical Guide', run: () => addGuide('x'), enabled: hasSlide },
   { id: 'view.guideH', title: 'Add Horizontal Guide', run: () => addGuide('y'), enabled: hasSlide },
+  { id: 'view.measure', title: 'Measure', run: () => toggleTool('measure'), enabled: hasSlide },
   { id: 'view.clearGuides', title: 'Clear Guides', run: () => dispatch('deck.setGuides', { x: [], y: [] }, { label: 'Clear guides' }), enabled: (s) => (s.deck.guides?.x.length ?? 0) + (s.deck.guides?.y.length ?? 0) > 0 },
   { id: 'edit.nudgeLeft', title: 'Nudge left', run: nudge(-1, 0), enabled: hasSelection },
   { id: 'edit.nudgeRight', title: 'Nudge right', run: nudge(1, 0), enabled: hasSelection },
@@ -336,7 +343,9 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'insert.text', title: 'Text Box', run: () => toggleTool('text'), enabled: hasSlide },
   { id: 'insert.polygon', title: 'Polygon', run: () => toggleTool('polygon'), enabled: hasSlide },
   { id: 'insert.blockArrow', title: 'Block Arrow', run: () => toggleTool('blockArrow'), enabled: hasSlide },
+  { id: 'insert.star', title: 'Star', run: () => toggleTool('star'), enabled: hasSlide },
   { id: 'insert.freeform', title: 'Freeform', run: () => toggleTool('freeform'), enabled: hasSlide },
+  { id: 'insert.pen', title: 'Pen', run: () => toggleTool('pen'), enabled: hasSlide },
   { id: 'insert.scribble', title: 'Scribble', run: () => toggleTool('scribble'), enabled: hasSlide },
   { id: 'insert.connector', title: 'Connector', run: () => toggleTool('connector'), enabled: hasSlide },
   { id: 'insert.elbow', title: 'Elbow Connector', run: () => toggleTool('elbow'), enabled: hasSlide },
@@ -379,6 +388,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'arrange.group', title: 'Group', run: () => group(), enabled: hasMany(2) },
   { id: 'arrange.clip', title: 'Make Clipping Mask', run: () => group(true), enabled: hasMany(2) },
   { id: 'arrange.releaseClip', title: 'Release Clipping Mask', run: releaseClip, enabled: (s) => selectedClipGroup(s) !== undefined },
+  { id: 'arrange.repeat', title: 'Repeat…', run: () => useEditor.setState({ repeatDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
+  { id: 'arrange.repeatTransform', title: 'Repeat Transform', run: repeatTransform, enabled: canRepeatTransform },
   { id: 'arrange.ungroup', title: 'Ungroup', run: ungroup, enabled: isGroupSelected },
   { id: 'align.left', title: 'Align Left', run: () => align('left'), enabled: hasSelection },
   { id: 'align.center', title: 'Align Center', run: () => align('center'), enabled: hasSelection },
@@ -445,6 +456,7 @@ export const KEYMAP: Readonly<Record<string, string>> = {
   'Ctrl+X': 'edit.cut',
   'Ctrl+V': 'edit.paste',
   'Ctrl+D': 'edit.duplicate',
+  F4: 'arrange.repeatTransform',
   'Ctrl+>': 'format.growFont',
   'Ctrl+<': 'format.shrinkFont',
   Escape: 'edit.deselect',

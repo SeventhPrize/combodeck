@@ -16,6 +16,10 @@ import {
   canHoldText,
   emptyShapeText,
   inheritedObjects,
+  keyPoints,
+  measureBetween,
+  fromPt,
+  type Unit,
   isBoxObject,
   normalizeAngle,
   objectBounds,
@@ -23,6 +27,17 @@ import {
   objectOutline,
   resizeAbout,
   rotatePoint,
+  adjustShape,
+  cornerHandle,
+  cornerRadiusAt,
+  insertPathPoint,
+  movePathControl,
+  movePathPoint,
+  pathData,
+  shapeHandles,
+  type PathPoint,
+  type ShapeHandleId,
+  type ShapeObject,
   textFields,
   unionBounds,
   type Bounds,
@@ -62,12 +77,12 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from 'react';
-import { dispatch, select, selectCell, setTool, setZoom, startEditing, startEditingPoints, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
+import { dispatch, isolateGroup, leaveIsolation, select, selectCell, setTool, setZoom, startEditing, startEditingPoints, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
 import { CellEditor, TextEditor } from '../text/TextEditor.tsx';
 import { cellRange, editCell, moveCell } from '../editor/tableCommands.ts';
 import { focusLatexSource } from '../latex/latexCommands.ts';
 import { CodeEditor } from '../blocks/CodeEditor.tsx';
-import { CLOSE_PX, PATH_TOOLS, PREVIEW_ID, cropFromHandle, fullImageBox, dedupePoints, freeformObject, nearestAnchor, nearestSegment, pathToolObject, previewPath, type Attachment, type PathTool } from './drawTools.ts';
+import { CLOSE_PX, PATH_TOOLS, PREVIEW_ID, cropFromHandle, fullImageBox, dedupePoints, freeformObject, nearestAnchor, pathToolObject, previewPath, type Attachment, type PathTool } from './drawTools.ts';
 import { liveTableBadge, useLiveTables } from '../table/liveTables.ts';
 import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
 import { insertWebImage, webImageUrl } from '../editor/pictureCommands.ts';
@@ -96,6 +111,63 @@ const SNAP_PX = 6;
 /** Corner-radius handle colour, and how far from the corner it sits when the radius is small (px). */
 const RADIUS_HANDLE = '#f2c200';
 const RADIUS_MIN_PX = 14;
+/** How far inside its corner a path vertex's rounding handle sits when the corner is sharp (px). */
+const ROUND_OFFSET_PX = 12;
+
+/** `p` moved onto the nearest 45° line through `from` (Shift while placing points). */
+/** A measurement's numbers in the deck unit, rounded for display. */
+function shown(pt: number, unit: Unit): string {
+  return String(Number(fromPt(pt, unit).toFixed(2)));
+}
+
+/** The measure tool's line, end ticks and readout (length, horizontal and vertical distances, angle). */
+function MeasureOverlay({ a, b, zoom, unit }: { a: Point; b: Point; zoom: number; unit: Unit }): ReactElement {
+  const k = PX_PER_PT * zoom;
+  const m = measureBetween(a, b);
+  const ax = a.x * k;
+  const ay = a.y * k;
+  const bx = b.x * k;
+  const by = b.y * k;
+  const len = Math.hypot(bx - ax, by - ay);
+  // Unit normal for the end ticks.
+  const nx = len ? -(by - ay) / len : 0;
+  const ny = len ? (bx - ax) / len : 1;
+  const tick = (x: number, y: number) => <line x1={x - nx * 6} y1={y - ny * 6} x2={x + nx * 6} y2={y + ny * 6} />;
+  return (
+    <>
+      <svg className="measure-overlay" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} width={1} height={1}>
+        <g stroke="#d9480f" strokeWidth={1.5}>
+          <line x1={ax} y1={ay} x2={bx} y2={by} />
+          {tick(ax, ay)}
+          {tick(bx, by)}
+        </g>
+      </svg>
+      <div className="measure-label" data-testid="measure-label" style={{ left: (ax + bx) / 2, top: (ay + by) / 2 }}>
+        <strong>
+          {shown(m.length, unit)} {unit}
+        </strong>
+        <span>
+          Across {shown(m.dx, unit)} · down {shown(m.dy, unit)} · {Number(m.angle.toFixed(1))}°
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** A hint for the active drawing tool, shown at the top of the canvas. */
+const TOOL_HINTS: Partial<Record<DrawTool, string>> = {
+  pen: 'Click to add a corner point. Drag to add a curved point. Click the first point to close the shape. Press Enter to finish an open path.',
+  freeform: 'Click to add each corner point. Click the first point to close the shape. Press Enter or double-click to finish an open path.',
+  measure: 'Drag between two points to measure the distance. The ends snap to the corners, edges and centres of objects. Hold Shift to keep the angle to steps of 45°. Press Escape to finish.',
+};
+
+function constrain45(from: Point, p: Point): Point {
+  const dx = p.x - from.x;
+  const dy = p.y - from.y;
+  const len = Math.hypot(dx, dy);
+  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  return { x: from.x + len * Math.cos(a), y: from.y + len * Math.sin(a) };
+}
 
 /** The 8 resize handles as (u, v) reference points of the frame. */
 const RESIZE_HANDLES = [
@@ -144,16 +216,21 @@ type Gesture =
     }
   | { kind: 'resize'; u: number; v: number; start: Box; single: boolean; applied: Box; key: string }
   | { kind: 'radius'; object: Rect; key: string }
+  | { kind: 'adjust'; object: ShapeObject; handle: ShapeHandleId; key: string }
   | { kind: 'column'; table: TableObject; index: number; start: Point; key: string }
   | { kind: 'rotate'; center: Point; startAngle: number; single: BoxObject | null; applied: number; key: string }
   | { kind: 'endpoint'; line: Line; end: 1 | 2; key: string }
   | { kind: 'draw'; tool: DrawTool; start: Point; current: Point; moved: boolean; trail: Point[]; from: Attachment | null; to: Attachment | null }
   | { kind: 'vertex'; path: PathObject; index: number; key: string; moved: boolean }
+  | { kind: 'control'; path: PathObject; index: number; which: 'in' | 'out'; key: string }
+  | { kind: 'round'; path: PathObject; index: number; key: string }
+  | { kind: 'pen'; index: number; closing: boolean; start: Point; moved: boolean }
   | { kind: 'crop'; image: ImageObject; u: number; v: number; key: string }
   | { kind: 'guide'; axis: 'x' | 'y'; index: number; key: string; at: number }
   | { kind: 'cend'; connector: ConnectorObject; end: 0 | 1; key: string; to: Attachment | null }
   | { kind: 'marquee'; start: Point; additive: boolean; base: string[]; moved: boolean }
-  | { kind: 'pan'; x: number; y: number; left: number; top: number };
+  | { kind: 'pan'; x: number; y: number; left: number; top: number }
+  | { kind: 'measure'; start: Point };
 
 let gestureCounter = 0;
 const nextKey = () => `gesture-${++gestureCounter}`;
@@ -181,6 +258,25 @@ function topLevelHit(target: Element): string | undefined {
     el = el.parentElement?.closest<HTMLElement>('.cd-object') ?? null;
   }
   return id;
+}
+
+/**
+ * The slide's objects as seen while group `id` is isolated (decision 0019): the groups around it
+ * are opened up so its children act as top-level objects, and everything else is dimmed and
+ * locked. Null when the group is gone.
+ */
+export function isolatedView(objects: readonly SlideObject[], id: string): SlideObject[] | null {
+  const dim = (o: SlideObject): SlideObject => ({ ...o, opacity: o.opacity * 0.3, locked: true });
+  const open = (list: readonly SlideObject[]): SlideObject[] | null => {
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i]!;
+      if (o.type !== 'group') continue;
+      const inner = o.id === id ? o.children : open(o.children);
+      if (inner) return [...list.slice(0, i).map(dim), ...inner, ...list.slice(i + 1).map(dim)];
+    }
+    return null;
+  };
+  return open(objects);
 }
 
 /** Topmost unlocked object at a screen point: locked objects are clicked through (decision 0016). */
@@ -474,6 +570,32 @@ function HandlesOverlay({
       </polygon>
     );
   };
+  // A preset shape's yellow diamonds (decision 0019): the radius one is kept clear of its corner.
+  const HANDLE_TITLES: Record<ShapeHandleId, string> = { shaft: 'Shaft thickness', head: 'Head length', inner: 'Depth of the points', radius: 'Corner radius' };
+  const adjustHandles = (o: ShapeObject) =>
+    shapeHandles(o).map((h) => {
+      let at = h.point;
+      if (h.along && h.from) {
+        const d = Math.hypot(h.point.x - h.from.x, h.point.y - h.from.y);
+        const min = RADIUS_MIN_PX / k;
+        if (d < min) at = { x: h.from.x + h.along.x * min, y: h.from.y + h.along.y * min };
+      }
+      const p = px(at);
+      const s = HANDLE / 2 + 1;
+      return (
+        <polygon
+          key={h.id}
+          data-handle={`adjust:${h.id}`}
+          points={`${p.x},${p.y - s} ${p.x + s},${p.y} ${p.x},${p.y + s} ${p.x - s},${p.y}`}
+          fill={RADIUS_HANDLE}
+          stroke="#6b5500"
+          strokeWidth={1}
+          style={{ pointerEvents: 'all', cursor: 'pointer' }}
+        >
+          <title>{HANDLE_TITLES[h.id]}</title>
+        </polygon>
+      );
+    });
   // A table's inner column lines: drag one to move width between the two columns beside it.
   const columnHandles = (t: TableObject) => {
     const c = boxCenter(t);
@@ -522,6 +644,7 @@ function HandlesOverlay({
         )}
         {selected.kind === 'box' && selected.object.type === 'rect' && radiusHandle(selected.object)}
         {selected.kind === 'box' && selected.object.type === 'table' && columnHandles(selected.object)}
+        {selected.kind === 'box' && selected.object.type === 'shape' && adjustHandles(selected.object)}
       </g>
     );
   }
@@ -583,9 +706,47 @@ function HandlesOverlay({
   }
   if (selected?.kind === 'points') {
     const o = selected.object;
+    const s = HANDLE / 2;
     frame = (
       <g data-testid="path-points">
-        <polyline points={pts(o.closed ? [...o.points, o.points[0]!] : o.points)} fill="none" stroke={ACCENT} strokeWidth={1} strokeDasharray="3 2" />
+        <path d={pathData(o.points, o.closed, o.smooth)} transform={`scale(${k})`} vectorEffect="non-scaling-stroke" fill="none" stroke={ACCENT} strokeWidth={1} strokeDasharray="3 2" />
+        {/* Curve handles: a line from the point to each control point, and a dot to drag. */}
+        {!o.smooth &&
+          o.points.flatMap((p, i) =>
+            (['in', 'out'] as const).flatMap((which) => {
+              const c = p[which];
+              if (!c) return [];
+              const a = px(p);
+              const b = px(c);
+              return [
+                <line key={`l${i}${which}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={ACCENT} strokeWidth={1} />,
+                <circle key={`c${i}${which}`} data-handle={`c:${i}:${which}`} cx={b.x} cy={b.y} r={s - 0.5} fill="#ffffff" stroke={ACCENT} strokeWidth={1.25} style={{ pointerEvents: 'all', cursor: 'move' }}>
+                  <title>Curve handle (hold Alt to move it alone)</title>
+                </circle>,
+              ];
+            }),
+          )}
+        {/* Rounding handles: drag one into its corner to round that corner. */}
+        {!o.smooth &&
+          o.points.map((_, i) => {
+            const h = cornerHandle(o.points, i, o.closed, ROUND_OFFSET_PX / k);
+            if (!h) return null;
+            const q = px(h);
+            const d = s - 0.5;
+            return (
+              <polygon
+                key={`r${i}`}
+                data-handle={`r:${i}`}
+                points={`${q.x},${q.y - d} ${q.x + d},${q.y} ${q.x},${q.y + d} ${q.x - d},${q.y}`}
+                fill={RADIUS_HANDLE}
+                stroke="#6b5500"
+                strokeWidth={1}
+                style={{ pointerEvents: 'all', cursor: 'pointer' }}
+              >
+                <title>Corner radius</title>
+              </polygon>
+            );
+          })}
         {o.points.map((p, i) => {
           const q = px(p);
           const s = HANDLE / 2;
@@ -668,17 +829,26 @@ export function Canvas(): ReactElement {
   const gesture = useRef<Gesture | null>(null);
   const zoomAnchor = useRef<{ slide: Point; client: Point } | null>(null);
   const [marquee, setMarquee] = useState<{ a: Point; b: Point } | null>(null);
+  // The measure tool's last measurement; it stays until the tool is put away or the slide changes.
+  const [measure, setMeasure] = useState<{ a: Point; b: Point } | null>(null);
+  useEffect(() => setMeasure(null), [tool, slide?.id]);
   const [preview, setPreview] = useState<SlideObject | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
 
   const widthPx = size.width * PX_PER_PT * zoom;
   const heightPx = size.height * PX_PER_PT * zoom;
-  const objects = slide?.objects ?? [];
+  const isolated = useEditor((s) => s.isolated);
+  const view = useMemo(() => (slide && isolated ? isolatedView(slide.objects, isolated) : null), [slide, isolated]);
+  useEffect(() => {
+    if (isolated && !view) leaveIsolation(); // the group was deleted, ungrouped or undone
+  }, [isolated, view]);
+  const objects = view ?? slide?.objects ?? [];
+  const shownSlide = slide && view ? { ...slide, objects: view } : slide;
   const editPoints = useEditor((s) => s.editPoints);
   const selected = describeSelection(objects, selection, editingId, editPoints);
   const pathVertex = useEditor((s) => s.pathVertex);
-  /** Points of the freeform path being placed, and the pointer (rubber band). */
-  const [freeform, setFreeform] = useState<{ points: Point[]; hover: Point } | null>(null);
+  /** Points of the freeform or pen path being placed, and the pointer (rubber band). */
+  const [freeform, setFreeform] = useState<{ points: PathPoint[]; hover: Point } | null>(null);
   /** Objects shown from the parent chain: locked, but smart guides snap to them. */
   const inherited = useMemo(() => (slide ? inheritedObjects(deck, slide) : []), [deck.slides, slide]);
 
@@ -724,6 +894,26 @@ export function Canvas(): ReactElement {
     [zoom],
   );
 
+  /** `p`, or the nearest key point of an object or the slide within reach (for the measure tool). */
+  const snapToKeyPoint = (p: Point): Point => {
+    const reach = (1.5 * SNAP_PX) / (PX_PER_PT * zoom);
+    const { width: w, height: h } = size;
+    const candidates = [
+      ...[0, w / 2, w].flatMap((x) => [0, h / 2, h].map((y) => ({ x, y }))),
+      ...[...inherited, ...objects].filter((o) => !o.hidden).flatMap(keyPoints),
+    ];
+    let best = p;
+    let bestDistance = reach;
+    for (const q of candidates) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bestDistance) {
+        best = q;
+        bestDistance = d;
+      }
+    }
+    return best;
+  };
+
   /** The object under a client point and its nearest anchor, for a connector end (not `except`). */
   const attachUnder = (clientX: number, clientY: number, p: Point, except?: string): Attachment | null => {
     for (const el of document.elementsFromPoint(clientX, clientY)) {
@@ -737,14 +927,19 @@ export function Canvas(): ReactElement {
     return null;
   };
 
-  /** End the freeform path being placed: keep it if it has two points (closed: three). */
-  const finishFreeform = (closed: boolean) => {
-    const pts = dedupePoints(freeform?.points ?? []);
+  /**
+   * End the freeform or pen path being placed: keep it if it has two points (closed: three, or two
+   * joined by a curve).
+   */
+  const finishFreeform = (closed: boolean, points = freeform?.points ?? []) => {
+    const pts = dedupePoints(points);
     setFreeform(null);
     setPreview(null);
+    const pen = tool === 'pen';
     setTool(null);
-    if (!slide || pts.length < (closed ? 3 : 2)) return;
-    const r = dispatch<{ id: string }>('object.add', { slide: slide.id, object: freeformObject(pts, closed, theme) }, { label: 'Draw freeform' });
+    const curved = pts.some((q) => q.in || q.out);
+    if (!slide || pts.length < (closed && !curved ? 3 : 2)) return;
+    const r = dispatch<{ id: string }>('object.add', { slide: slide.id, object: freeformObject(pts, closed, theme) }, { label: pen ? 'Draw with pen' : 'Draw freeform' });
     if (r) select([r.id]);
   };
 
@@ -761,7 +956,7 @@ export function Canvas(): ReactElement {
     return () => window.removeEventListener('keydown', key, true);
   });
   useEffect(() => {
-    if (tool !== 'freeform') setFreeform(null);
+    if (tool !== 'freeform' && tool !== 'pen') setFreeform(null);
   }, [tool]);
 
   // Ctrl+wheel zooms; plain wheel scrolls. Needs a non-passive listener to prevent page zoom.
@@ -819,7 +1014,7 @@ export function Canvas(): ReactElement {
     // Editing a path's points: its vertex handles and its own outline keep the mode.
     const editingType = editingId !== null ? objects.find((o) => o.id === editingId)?.type : undefined;
     const editingPath = (editingType === 'path' && editPoints) || editingType === 'image';
-    const onVertex = editingPath && target.closest('[data-handle^="v:"], [data-handle^="crop:"]') !== null;
+    const onVertex = editingPath && target.closest('[data-handle^="v:"], [data-handle^="c:"], [data-handle^="r:"], [data-handle^="crop:"]') !== null;
     if (editingPath && !onVertex && topLevelHit(target) === editingId) {
       e.preventDefault();
       useEditor.setState({ pathVertex: null });
@@ -833,6 +1028,25 @@ export function Canvas(): ReactElement {
     const p = toSlide(e.clientX, e.clientY);
 
     if (tool) {
+      if (tool === 'measure') {
+        const a = snapToKeyPoint(p);
+        setMeasure({ a, b: a });
+        begin({ kind: 'measure', start: a }, e);
+        return;
+      }
+      if (tool === 'pen') {
+        // Click: a corner point. Drag: a smooth point whose handles follow the pointer. On the first
+        // point: close the path (a drag there shapes the closing curve).
+        const pts = freeform?.points ?? [];
+        const first = pts[0];
+        const closing = !!first && pts.length >= 2 && Math.hypot(p.x - first.x, p.y - first.y) * PX_PER_PT * zoom < CLOSE_PX;
+        const last = pts[pts.length - 1];
+        const at = !closing && last && e.shiftKey ? constrain45(last, p) : p;
+        const next = closing ? pts : [...pts, { x: at.x, y: at.y }];
+        setFreeform({ points: next, hover: at });
+        begin({ kind: 'pen', index: closing ? 0 : next.length - 1, closing, start: closing ? first : at, moved: false }, e);
+        return;
+      }
       if (tool === 'freeform') {
         const pts = freeform?.points ?? [];
         const first = pts[0];
@@ -856,11 +1070,21 @@ export function Canvas(): ReactElement {
         begin({ kind: 'rotate', center, startAngle: angleDeg(center, p), single, applied: 0, key }, e);
       } else if (handle === 'radius' && selected.kind === 'box' && selected.object.type === 'rect') {
         begin({ kind: 'radius', object: selected.object, key }, e);
+      } else if (handle.startsWith('adjust:') && selected.kind === 'box' && selected.object.type === 'shape') {
+        begin({ kind: 'adjust', object: selected.object, handle: handle.slice(7) as ShapeHandleId, key }, e);
       } else if (handle.startsWith('col:') && selected.kind === 'box' && selected.object.type === 'table') {
         const t = selected.object;
         begin({ kind: 'column', table: t, index: Number(handle.slice(4)), start: rotatePoint(p, boxCenter(t), -t.rotation), key }, e);
       } else if ((handle === 'end1' || handle === 'end2') && selected.kind === 'line') {
         begin({ kind: 'endpoint', line: selected.object, end: handle === 'end1' ? 1 : 2, key }, e);
+      } else if (handle.startsWith('c:') && selected.kind === 'points') {
+        const [, index, which] = handle.split(':');
+        useEditor.setState({ pathVertex: Number(index) });
+        begin({ kind: 'control', path: selected.object, index: Number(index), which: which === 'in' ? 'in' : 'out', key }, e);
+      } else if (handle.startsWith('r:') && selected.kind === 'points') {
+        const index = Number(handle.slice(2));
+        useEditor.setState({ pathVertex: index });
+        begin({ kind: 'round', path: selected.object, index, key }, e);
       } else if (handle.startsWith('v:') && selected.kind === 'points') {
         const index = Number(handle.slice(2));
         useEditor.setState({ pathVertex: index });
@@ -960,6 +1184,12 @@ export function Canvas(): ReactElement {
     const snapping = !e.altKey;
 
     switch (g.kind) {
+      case 'measure': {
+        // Shift: steps of 45°. Otherwise the end snaps to the key points of objects (Alt: off).
+        const b = e.shiftKey ? constrain45(g.start, p) : snapping ? snapToKeyPoint(p) : p;
+        setMeasure({ a: g.start, b });
+        return;
+      }
       case 'move': {
         if (!g.moved && slop(g.start)) return;
         g.moved = true;
@@ -1061,6 +1291,11 @@ export function Canvas(): ReactElement {
         dispatch('object.update', { slide: slideId, id: o.id, props: { cornerRadius: Math.round(r * 100) / 100 } }, { coalesceKey: g.key });
         return;
       }
+      case 'adjust': {
+        const props = adjustShape(g.object, g.handle, p);
+        if (Object.keys(props).length) dispatch('object.update', { slide: slideId, id: g.object.id, props }, { coalesceKey: g.key, label: 'Adjust shape' });
+        return;
+      }
       case 'column': {
         // Width moves from one column to its neighbour; the table keeps its size.
         const t = g.table;
@@ -1098,8 +1333,30 @@ export function Canvas(): ReactElement {
       case 'vertex': {
         if (!g.moved && slop(g.path.points[g.index]!)) return;
         g.moved = true;
-        const points = g.path.points.map((q, i) => (i === g.index ? { ...q, x: p.x, y: p.y } : q));
+        const points = movePathPoint(g.path.points, g.index, p);
         dispatch('path.setPoints', { slide: slideId, id: g.path.id, points }, { coalesceKey: g.key, label: 'Move point' });
+        return;
+      }
+      case 'control': {
+        // The opposite handle turns with this one (a smooth point) unless Alt is held.
+        const points = movePathControl(g.path.points, g.index, g.which, p, !e.altKey);
+        dispatch('path.setPoints', { slide: slideId, id: g.path.id, points }, { coalesceKey: g.key, label: 'Move curve handle' });
+        return;
+      }
+      case 'round': {
+        const r = cornerRadiusAt(g.path.points, g.index, g.path.closed, ROUND_OFFSET_PX / (PX_PER_PT * zoom), p);
+        if (r !== null) dispatch('path.setCorners', { slide: slideId, id: g.path.id, radius: r, indices: [g.index] }, { coalesceKey: g.key, label: 'Round corner' });
+        return;
+      }
+      case 'pen': {
+        if (!g.moved && slop(g.start)) return;
+        g.moved = true;
+        if (!freeform) return;
+        const q = freeform.points[g.index]!;
+        const handles = { in: { x: 2 * q.x - p.x, y: 2 * q.y - p.y }, out: { x: p.x, y: p.y } };
+        const points = freeform.points.map((x, i) => (i === g.index ? { ...x, ...handles } : x));
+        setFreeform({ points, hover: p });
+        setPreview(previewPath(freeformObject(points, g.closing, theme)));
         return;
       }
       case 'guide': {
@@ -1147,6 +1404,10 @@ export function Canvas(): ReactElement {
     setPreview(null);
     setGuides([]);
     if (!g || !slide) return;
+    if (g.kind === 'pen') {
+      if (g.closing) finishFreeform(true);
+      return;
+    }
     if (g.kind === 'marquee' && !g.moved && !g.additive) select([]);
     if (g.kind === 'move' && !g.moved && g.press) select([g.press]);
     if (g.kind === 'move' && !g.moved && g.edit) startEditing(g.edit, g.client);
@@ -1179,7 +1440,7 @@ export function Canvas(): ReactElement {
   };
 
   const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (tool === 'freeform') {
+    if (tool === 'freeform' || tool === 'pen') {
       finishFreeform(false);
       return;
     }
@@ -1193,6 +1454,15 @@ export function Canvas(): ReactElement {
     // Double-click a text box or a shape (a rectangle, oval or closed path) to type in it, or a
     // table cell. A path whose points are being edited keeps that mode.
     const pointsOf = o?.type === 'path' && editingId === o.id && editPoints;
+    // A group: edit the objects inside it (isolation); outside the isolated group: finish.
+    if (o?.type === 'group') {
+      isolateGroup(o.id);
+      return;
+    }
+    if (!o && isolated) {
+      leaveIsolation();
+      return;
+    }
     if (o && canHoldText(o) && !pointsOf) startEditing(o.id, { x: e.clientX, y: e.clientY });
     if (o?.type === 'code') startEditing(o.id);
     // A picture: crop it with the handles (double-click again, Enter or Escape to finish).
@@ -1205,11 +1475,10 @@ export function Canvas(): ReactElement {
     if (o?.type === 'path' && (pointsOf || !canHoldText(o))) {
       if (pointsOf) {
         const p = toSlide(e.clientX, e.clientY);
-        const at = nearestSegment(o.points, o.closed, p);
-        if (at) {
-          const points = [...o.points.slice(0, at.index + 1), { x: at.point.x, y: at.point.y }, ...o.points.slice(at.index + 1)];
-          dispatch('path.setPoints', { slide: slide.id, id: o.id, points }, { label: 'Add point' });
-          useEditor.setState({ pathVertex: at.index + 1 });
+        const added = insertPathPoint(o.points, o.closed, p);
+        if (added) {
+          dispatch('path.setPoints', { slide: slide.id, id: o.id, points: added.points }, { label: 'Add point' });
+          useEditor.setState({ pathVertex: added.index });
         }
       } else startEditingPoints(o.id);
     }
@@ -1299,7 +1568,7 @@ export function Canvas(): ReactElement {
         </TextBoxFrame>
       );
     }
-    if ((o.type === 'rect' || o.type === 'ellipse' || o.type === 'path') && canHoldText(o) && !editPoints) {
+    if ((o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'path') && canHoldText(o) && !editPoints) {
       // A shape without text yet is edited with an empty text area in the default style.
       const fields = textFields(o) ?? { ...emptyShapeText(), autoHeight: false };
       return (
@@ -1359,6 +1628,25 @@ export function Canvas(): ReactElement {
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
+      {tool && TOOL_HINTS[tool] ? (
+        <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <div role="status" data-testid="tool-hint">
+            <span>{TOOL_HINTS[tool]}</span>
+          </div>
+        </div>
+      ) : (
+        isolated &&
+        view && (
+          <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+            <div role="status">
+              <span>You are editing the objects inside a group. Double-click outside the group or press Escape to finish.</span>
+              <button type="button" onClick={() => leaveIsolation()}>
+                Done
+              </button>
+            </div>
+          </div>
+        )
+      )}
       <div className="canvas-sizer" style={{ width: widthPx + 2 * PAD, height: heightPx + 2 * PAD, padding: PAD }}>
         {slide ? (
           <div
@@ -1369,7 +1657,7 @@ export function Canvas(): ReactElement {
             style={{ width: widthPx, height: heightPx }}
           >
             <div style={{ transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
-              <SlideContent slide={slide} size={size} deck={deck} mode="edit" renderObject={renderObject}>
+              <SlideContent slide={shownSlide!} size={size} deck={deck} mode="edit" renderObject={renderObject}>
                 {preview && (
                   <div className="draw-preview" style={{ opacity: 0.6 }}>
                     <ObjectView object={preview} size={size} />
@@ -1389,6 +1677,7 @@ export function Canvas(): ReactElement {
               height={heightPx}
               pathVertex={pathVertex}
             />
+            {measure && tool === 'measure' && <MeasureOverlay a={measure.a} b={measure.b} zoom={zoom} unit={deck.units} />}
           </div>
         ) : (
           <div className="canvas-empty">No slides. Use New Slide on the Home tab.</div>

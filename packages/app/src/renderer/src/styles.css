@@ -1083,3 +1083,45 @@ input.layer-name {
   width: 100%;
   margin: 6px 0;
 }
+
+/* Group isolation (decision 0019): a note pinned to the top of the canvas, taking no space. */
+.isolation-bar {
+  position: sticky;
+  top: 0;
+  left: 0;
+  height: 0;
+  z-index: 20;
+}
+.isolation-bar > div {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 12px;
+  background: #fffbe6;
+  border: 1px solid #e2c84a;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.measure-label {
+  position: absolute;
+  transform: translate(10px, 10px);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #d9480f;
+  border-radius: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+}
+.measure-label strong {
+  font-size: 12px;
+}

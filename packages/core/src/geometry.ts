@@ -63,6 +63,48 @@ export function boundsOfPoints(points: readonly Point[]): Bounds {
   return { minX, minY, maxX, maxY };
 }
 
+/** The points where a cubic Bézier turns in x or in y (its extremes between the ends). */
+export function cubicExtremes(p0: Point, p1: Point, p2: Point, p3: Point): Point[] {
+  const out: Point[] = [];
+  const at = (t: number): Point => {
+    const u = 1 - t;
+    return {
+      x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+      y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+    };
+  };
+  for (const k of ['x', 'y'] as const) {
+    // Derivative / 3 = a t^2 + b t + c.
+    const a = -p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k];
+    const b = 2 * (p0[k] - 2 * p1[k] + p2[k]);
+    const c = p1[k] - p0[k];
+    const roots: number[] = [];
+    if (Math.abs(a) < 1e-12) {
+      if (Math.abs(b) > 1e-12) roots.push(-c / b);
+    } else {
+      const disc = b * b - 4 * a * c;
+      if (disc >= 0) {
+        const s = Math.sqrt(disc);
+        roots.push((-b + s) / (2 * a), (-b - s) / (2 * a));
+      }
+    }
+    for (const t of roots) if (t > 0 && t < 1) out.push(at(t));
+  }
+  return out;
+}
+
+/** Bounds of a path's outline: its points, plus where its Bézier segments bulge out. */
+export function pathBounds(points: readonly (Point & { in?: Point | undefined; out?: Point | undefined })[], closed: boolean): Bounds {
+  const all: Point[] = [...points];
+  const n = points.length;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = points[i]!;
+    const b = points[(i + 1) % n]!;
+    if (a.out || b.in) all.push(...cubicExtremes(a, a.out ?? a, b.in ?? b, b));
+  }
+  return boundsOfPoints(all);
+}
+
 /** Axis-aligned bounds of a (possibly rotated) box. */
 export function boxBounds(b: Box): Bounds {
   return boundsOfPoints(boxCorners(b));

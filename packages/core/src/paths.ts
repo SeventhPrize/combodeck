@@ -5,7 +5,7 @@
  */
 import { boxCenter, rotatePoint, type Box, type Point } from './geometry.ts';
 import { objectFrame } from './transform.ts';
-import { walkObjects, type Anchor, type ConnectorObject, type Deck, type PathPoint, type SlideObject } from './schema.ts';
+import { walkObjects, type Anchor, type ArrowDirection, type ConnectorObject, type Deck, type Ellipse, type PathObject, type PathPoint, type Rect, type ShapeObject, type SlideObject } from './schema.ts';
 
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
 const pt = (p: Point) => `${fmt(p.x)} ${fmt(p.y)}`;
@@ -16,7 +16,15 @@ export function pathData(points: readonly PathPoint[], closed: boolean, smooth: 
   return smooth ? smoothData(points, closed) : cornerData(points, closed);
 }
 
-/** Straight segments, each vertex rounded by its `r` (limited so neighbouring arcs never overlap). */
+/** Whether the segment from point `a` to point `b` is a Bézier curve. */
+export function isCurved(a: PathPoint, b: PathPoint): boolean {
+  return !!(a.out || b.in);
+}
+
+/**
+ * Straight segments and Bézier curves; each vertex between two straight segments is rounded by its
+ * `r` (limited so neighbouring arcs never overlap).
+ */
 function cornerData(points: readonly PathPoint[], closed: boolean): string {
   const n = points.length;
   const corner = (i: number): { in: Point; out: Point; arc?: { r: number; sweep: 0 | 1 } } => {
@@ -26,6 +34,7 @@ function cornerData(points: readonly PathPoint[], closed: boolean): string {
     if (r <= 0 || atEnd || n < 3) return { in: c, out: c };
     const p = points[(i - 1 + n) % n]!;
     const q = points[(i + 1) % n]!;
+    if (isCurved(p, c) || isCurved(c, q)) return { in: c, out: c };
     const l1 = Math.hypot(p.x - c.x, p.y - c.y);
     const l2 = Math.hypot(q.x - c.x, q.y - c.y);
     if (l1 < 1e-9 || l2 < 1e-9) return { in: c, out: c };
@@ -47,14 +56,17 @@ function cornerData(points: readonly PathPoint[], closed: boolean): string {
   };
   const corners = points.map((_, i) => corner(i));
   const parts = [`M ${pt(corners[0]!.out)}`];
-  const visit = (i: number) => {
+  const visit = (from: number, i: number) => {
     const k = corners[i]!;
-    parts.push(`L ${pt(k.in)}`);
+    const a = points[from]!;
+    const b = points[i]!;
+    if (isCurved(a, b)) parts.push(`C ${pt(a.out ?? a)} ${pt(b.in ?? b)} ${pt(k.in)}`);
+    else parts.push(`L ${pt(k.in)}`);
     if (k.arc) parts.push(`A ${fmt(k.arc.r)} ${fmt(k.arc.r)} 0 0 ${k.arc.sweep} ${pt(k.out)}`);
   };
-  for (let i = 1; i < n; i++) visit(i);
+  for (let i = 1; i < n; i++) visit(i - 1, i);
   if (closed) {
-    visit(0);
+    visit(n - 1, 0);
     parts.push('Z');
   }
   return parts.join(' ');
@@ -131,40 +143,459 @@ export function regularPolygon(sides: number, box: Box, radius = 0): PathPoint[]
   })).map((p) => (box.rotation ? { ...p, ...rotatePoint(p, c, box.rotation) } : p));
 }
 
-export const ARROW_DIRECTIONS = ['right', 'left', 'up', 'down'] as const;
-export type ArrowDirection = (typeof ARROW_DIRECTIONS)[number];
+// --- editing points (decision 0019) -------------------------------------------------------------
 
-/** A block arrow filling `box`, pointing `direction`: a shaft half the box thick and a head. */
-export function blockArrow(box: Box, direction: ArrowDirection = 'right'): PathPoint[] {
+/** Move point `i` to `to`; its control points move with it. */
+export function movePathPoint(points: readonly PathPoint[], i: number, to: Point): PathPoint[] {
+  return points.map((q, j) => {
+    if (j !== i) return q;
+    const dx = to.x - q.x;
+    const dy = to.y - q.y;
+    return { ...q, x: to.x, y: to.y, ...(q.in ? { in: { x: q.in.x + dx, y: q.in.y + dy } } : {}), ...(q.out ? { out: { x: q.out.x + dx, y: q.out.y + dy } } : {}) };
+  });
+}
+
+/**
+ * Move control point `which` of point `i` to `to`. With `symmetric`, the other control point (if
+ * any) turns to stay opposite, keeping its length, so the curve stays smooth through the point.
+ */
+export function movePathControl(points: readonly PathPoint[], i: number, which: 'in' | 'out', to: Point, symmetric: boolean): PathPoint[] {
+  return points.map((q, j) => {
+    if (j !== i) return q;
+    const next: PathPoint = { ...q, [which]: { x: to.x, y: to.y } };
+    const other = which === 'in' ? 'out' : 'in';
+    const o = q[other];
+    const len = Math.hypot(to.x - q.x, to.y - q.y);
+    if (symmetric && o && len > 1e-9) {
+      const k = Math.hypot(o.x - q.x, o.y - q.y) / len;
+      next[other] = { x: q.x - (to.x - q.x) * k, y: q.y - (to.y - q.y) * k };
+    }
+    return next;
+  });
+}
+
+/**
+ * Make point `i` smooth: control points along the line through its neighbours, each a third of
+ * the way to its neighbour (an open path's end gets only the one it can use). A corner radius goes.
+ */
+export function smoothPathPoint(points: readonly PathPoint[], i: number, closed: boolean): PathPoint[] {
+  const n = points.length;
+  const c = points[i]!;
+  const prev = closed || i > 0 ? points[(i - 1 + n) % n]! : null;
+  const next = closed || i < n - 1 ? points[(i + 1) % n]! : null;
+  const a = prev ?? c;
+  const b = next ?? c;
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-9) return [...points];
+  dx /= len;
+  dy /= len;
+  const { r: _r, in: _in, out: _out, ...rest } = c;
+  const smooth: PathPoint = { ...rest };
+  if (prev) {
+    const l = Math.hypot(prev.x - c.x, prev.y - c.y) / 3;
+    smooth.in = { x: c.x - dx * l, y: c.y - dy * l };
+  }
+  if (next) {
+    const l = Math.hypot(next.x - c.x, next.y - c.y) / 3;
+    smooth.out = { x: c.x + dx * l, y: c.y + dy * l };
+  }
+  return points.map((q, j) => (j === i ? smooth : q));
+}
+
+/**
+ * Add a point on the outline where it passes nearest `p`. A straight segment gets a plain point; a
+ * curve is split there, so its shape does not change. Returns the new points and the new point's
+ * index, or null for a path with fewer than two points.
+ */
+export function insertPathPoint(points: readonly PathPoint[], closed: boolean, p: Point): { points: PathPoint[]; index: number } | null {
+  const n = points.length;
+  if (n < 2) return null;
+  let best: { i: number; t: number; d: number } | null = null;
+  const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = points[i]!;
+    const b = points[(i + 1) % n]!;
+    if (isCurved(a, b)) {
+      const c1 = a.out ?? a;
+      const c2 = b.in ?? b;
+      // Sample, then refine around the best sample.
+      let t0 = 0;
+      let d0 = Infinity;
+      const at = (t: number) => lerp(lerp(lerp(a, c1, t), lerp(c1, c2, t), t), lerp(lerp(c1, c2, t), lerp(c2, b, t), t), t);
+      for (let k = 0; k <= 64; k++) {
+        const q = at(k / 64);
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < d0) [t0, d0] = [k / 64, d];
+      }
+      for (let step = 1 / 128; step > 1e-6; step /= 2) {
+        for (const t of [t0 - step, t0 + step]) {
+          if (t <= 0 || t >= 1) continue;
+          const q = at(t);
+          const d = Math.hypot(q.x - p.x, q.y - p.y);
+          if (d < d0) [t0, d0] = [t, d];
+        }
+      }
+      if (!best || d0 < best.d) best = { i, t: t0, d: d0 };
+    } else {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+      const d = Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+      if (!best || d < best.d) best = { i, t, d };
+    }
+  }
+  if (!best) return null;
+  const { i, t } = best;
+  const j = (i + 1) % n;
+  const a = points[i]!;
+  const b = points[j]!;
+  const out = points.map((q) => ({ ...q }));
+  let added: PathPoint;
+  if (isCurved(a, b)) {
+    // De Casteljau: the two halves of the curve, meeting at the new point.
+    const c1 = a.out ?? a;
+    const c2 = b.in ?? b;
+    const ab = lerp(a, c1, t);
+    const bc = lerp(c1, c2, t);
+    const cd = lerp(c2, b, t);
+    const abc = lerp(ab, bc, t);
+    const bcd = lerp(bc, cd, t);
+    const m = lerp(abc, bcd, t);
+    out[i] = { ...out[i]!, out: ab };
+    out[j] = { ...out[j]!, in: cd };
+    added = { x: m.x, y: m.y, in: abc, out: bcd };
+  } else added = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  out.splice(i + 1, 0, added);
+  return { points: out, index: i + 1 };
+}
+
+/** Make point `i` a sharp corner: its control points go. */
+export function cornerPathPoint(points: readonly PathPoint[], i: number): PathPoint[] {
+  return points.map((q, j) => {
+    if (j !== i) return q;
+    const { in: _in, out: _out, ...rest } = q;
+    return rest;
+  });
+}
+
+/** Whether vertex `i` can be rounded: a corner between two straight segments, not an open end. */
+function roundable(points: readonly PathPoint[], i: number, closed: boolean): { p: PathPoint; c: PathPoint; q: PathPoint } | null {
+  const n = points.length;
+  if (n < 3 || (!closed && (i === 0 || i === n - 1))) return null;
+  const p = points[(i - 1 + n) % n]!;
+  const c = points[i]!;
+  const q = points[(i + 1) % n]!;
+  if (isCurved(p, c) || isCurved(c, q)) return null;
+  return { p, c, q };
+}
+
+/** The corner geometry of vertex `i`: the inward bisector and how far along it the arc's middle sits per unit of radius. */
+function cornerGeometry(points: readonly PathPoint[], i: number, closed: boolean) {
+  const v = roundable(points, i, closed);
+  if (!v) return null;
+  const { p, c, q } = v;
+  const reach = cornerReach(p, c, q, 0);
+  if (!reach) return null;
+  const l1 = Math.hypot(p.x - c.x, p.y - c.y);
+  const l2 = Math.hypot(q.x - c.x, q.y - c.y);
+  const bx = (p.x - c.x) / l1 + (q.x - c.x) / l2;
+  const by = (p.y - c.y) / l1 + (q.y - c.y) / l2;
+  const bl = Math.hypot(bx, by);
+  // sin(half angle) = tan / sqrt(1 + tan^2).
+  const sinHalf = reach.tanHalf / Math.sqrt(1 + reach.tanHalf * reach.tanHalf);
+  const perRadius = 1 / sinHalf - 1;
+  // Nearly straight corners have nothing to round.
+  if (bl < 1e-9 || perRadius < 0.004) return null;
+  const maxRadius = (Math.min(l1, l2) / 2) * reach.tanHalf;
+  return { c, bisector: { x: bx / bl, y: by / bl }, perRadius, maxRadius };
+}
+
+/**
+ * Where the rounding handle of vertex `i` goes: on the corner's inward bisector at the middle of
+ * the arc, plus `offset` (so it clears the vertex when the corner is sharp). Null when the vertex
+ * cannot be rounded (an open end, next to a curve, or nearly straight).
+ */
+export function cornerHandle(points: readonly PathPoint[], i: number, closed: boolean, offset: number): Point | null {
+  const g = cornerGeometry(points, i, closed);
+  if (!g) return null;
+  const r = Math.min(g.c.r ?? 0, g.maxRadius);
+  const d = r * g.perRadius + offset;
+  return { x: g.c.x + g.bisector.x * d, y: g.c.y + g.bisector.y * d };
+}
+
+/** The corner radius that puts vertex `i`'s rounding handle (see `cornerHandle`) nearest `p`. */
+export function cornerRadiusAt(points: readonly PathPoint[], i: number, closed: boolean, offset: number, p: Point): number | null {
+  const g = cornerGeometry(points, i, closed);
+  if (!g) return null;
+  const along = (p.x - g.c.x) * g.bisector.x + (p.y - g.c.y) * g.bisector.y - offset;
+  return Math.round(Math.min(Math.max(along / g.perRadius, 0), g.maxRadius) * 100) / 100;
+}
+
+/** Defaults of a preset shape's settings (decision 0019). */
+export const SHAPE_DEFAULTS = { direction: 'right', polygonSides: 6, starPoints: 5, shaft: 0.5, head: 0.5, inner: 0.5 } as const;
+
+/**
+ * An arrow's own frame in an unrotated box: `a` runs along the arrow from the tail, `b` across it
+ * from the middle (towards the arrow's left when looking along it).
+ */
+function arrowFrame(box: Box, direction: ArrowDirection) {
   const horizontal = direction === 'right' || direction === 'left';
-  const L = horizontal ? box.width : box.height; // along the arrow
-  const T = horizontal ? box.height : box.width; // across it
-  const head = Math.min(T, L * 0.45);
-  const shaft = T * 0.25; // half the shaft thickness
-  // Pointing right in local (along, across) coordinates, across measured from the middle.
-  const local: [number, number][] = [
-    [0, -shaft],
-    [L - head, -shaft],
-    [L - head, -T / 2],
-    [L, 0],
-    [L - head, T / 2],
-    [L - head, shaft],
-    [0, shaft],
-  ];
+  const L = horizontal ? box.width : box.height;
+  const T = horizontal ? box.height : box.width;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
-  return local.map(([a, b]) => {
+  const right = box.x + box.width;
+  const bottom = box.y + box.height;
+  const toSlide = (a: number, b: number): Point => {
     switch (direction) {
       case 'right':
         return { x: box.x + a, y: cy + b };
       case 'left':
-        return { x: box.x + box.width - a, y: cy - b };
+        return { x: right - a, y: cy - b };
       case 'down':
         return { x: cx - b, y: box.y + a };
       case 'up':
-        return { x: cx + b, y: box.y + box.height - a };
+        return { x: cx + b, y: bottom - a };
     }
+  };
+  const toLocal = (p: Point): { a: number; b: number } => {
+    switch (direction) {
+      case 'right':
+        return { a: p.x - box.x, b: p.y - cy };
+      case 'left':
+        return { a: right - p.x, b: cy - p.y };
+      case 'down':
+        return { a: p.y - box.y, b: cx - p.x };
+      case 'up':
+        return { a: bottom - p.y, b: p.x - cx };
+    }
+  };
+  return { L, T, toSlide, toLocal };
+}
+
+/** The head length and half the shaft thickness of an arrow `L` long and `T` thick. */
+function arrowSizes(L: number, T: number, shaft: number, head: number): { headLength: number; half: number } {
+  return { headLength: Math.min(Math.max(head, 0) * T, L), half: (Math.min(Math.max(shaft, 0), 1) * T) / 2 };
+}
+
+/**
+ * A block arrow filling `box`, pointing `direction`. `shaft` is the shaft's share of the arrow's
+ * thickness; `head` is the head's length as a multiple of the thickness (at most the whole length).
+ */
+export function blockArrow(box: Box, direction: ArrowDirection = 'right', shaft: number = SHAPE_DEFAULTS.shaft, head: number = SHAPE_DEFAULTS.head): PathPoint[] {
+  const f = arrowFrame(box, direction);
+  const { headLength, half } = arrowSizes(f.L, f.T, shaft, head);
+  const base = f.L - headLength;
+  const local: [number, number][] = [
+    [0, -half],
+    [base, -half],
+    [base, -f.T / 2],
+    [f.L, 0],
+    [base, f.T / 2],
+    [base, half],
+    [0, half],
+  ];
+  return local.map(([a, b]) => f.toSlide(a, b));
+}
+
+/** Unit-circle vertices of a star with `points` points, first at the top, inner radius `inner`. */
+function unitStar(points: number, inner: number): Point[] {
+  const n = Math.max(3, Math.round(points));
+  return Array.from({ length: 2 * n }, (_, i) => {
+    const a = -Math.PI / 2 + (Math.PI * i) / n;
+    const r = i % 2 === 0 ? 1 : inner;
+    return { x: r * Math.cos(a), y: r * Math.sin(a) };
   });
+}
+
+/** The stretch that makes a star's outer points fill `box` exactly. */
+function starStretch(points: number, box: Box) {
+  const outer = unitStar(points, 1).filter((_, i) => i % 2 === 0);
+  const minX = Math.min(...outer.map((p) => p.x));
+  const maxX = Math.max(...outer.map((p) => p.x));
+  const minY = Math.min(...outer.map((p) => p.y));
+  const maxY = Math.max(...outer.map((p) => p.y));
+  const sx = box.width / (maxX - minX || 1);
+  const sy = box.height / (maxY - minY || 1);
+  return {
+    toSlide: (p: Point): Point => ({ x: box.x + (p.x - minX) * sx, y: box.y + (p.y - minY) * sy }),
+    toUnit: (p: Point): Point => ({ x: minX + (p.x - box.x) / (sx || 1), y: minY + (p.y - box.y) / (sy || 1) }),
+  };
+}
+
+/** A star in an unrotated `box`: its outer points fill the box; `inner` is the inner radius share. */
+export function starPoints(points: number, inner: number, box: Box): PathPoint[] {
+  const s = starStretch(points, box);
+  return unitStar(points, Math.min(Math.max(inner, 0), 1)).map(s.toSlide);
+}
+
+/** The vertices of a preset shape in slide coordinates, rotated with it, each rounded by its corner radius. */
+export function shapePoints(s: ShapeObject): PathPoint[] {
+  const box: Box = { x: s.x, y: s.y, width: s.width, height: s.height, rotation: 0 };
+  const c = boxCenter(s);
+  const r = s.cornerRadius;
+  return unrotatedShapePoints(s, box).map((p) => ({ ...(s.rotation ? rotatePoint(p, c, s.rotation) : { x: p.x, y: p.y }), ...(r > 0 ? { r } : {}) }));
+}
+
+function unrotatedShapePoints(s: ShapeObject, box: Box): Point[] {
+  switch (s.kind) {
+    case 'blockArrow':
+      return blockArrow(box, s.direction ?? SHAPE_DEFAULTS.direction, s.shaft ?? SHAPE_DEFAULTS.shaft, s.head ?? SHAPE_DEFAULTS.head);
+    case 'polygon':
+      return regularPolygon(s.sides ?? SHAPE_DEFAULTS.polygonSides, box);
+    case 'star':
+      return starPoints(s.sides ?? SHAPE_DEFAULTS.starPoints, s.inner ?? SHAPE_DEFAULTS.inner, box);
+  }
+}
+
+/** The SVG path data of a preset shape. */
+export function shapeData(s: ShapeObject): string {
+  return pathData(shapePoints(s), true, false);
+}
+
+/**
+ * How far from vertex `c` a corner of radius `r` starts along its edges (the same limit as the
+ * drawing: at most half of either edge), with the tangent of half the corner's angle.
+ */
+function cornerReach(p: Point, c: Point, q: Point, r: number): { t: number; tanHalf: number } | null {
+  const l1 = Math.hypot(p.x - c.x, p.y - c.y);
+  const l2 = Math.hypot(q.x - c.x, q.y - c.y);
+  if (l1 < 1e-9 || l2 < 1e-9) return null;
+  const cos = Math.max(-1, Math.min(1, ((p.x - c.x) * (q.x - c.x) + (p.y - c.y) * (q.y - c.y)) / (l1 * l2)));
+  const angle = Math.acos(cos);
+  if (angle < 1e-3 || Math.PI - angle < 1e-3) return null;
+  const tanHalf = Math.tan(angle / 2);
+  return { t: Math.min(r / tanHalf, l1 / 2, l2 / 2), tanHalf };
+}
+
+export type ShapeHandleId = 'shaft' | 'head' | 'inner' | 'radius';
+
+/**
+ * The adjustment handles of a preset shape (the yellow diamonds), in slide coordinates. `radius`
+ * sits on the edge that leaves the rounded vertex `radiusVertex` towards `radiusToward`, as far
+ * from the vertex as the rounding reaches; `along` is that edge's direction, so a view can keep the
+ * handle clear of the vertex (`from`) when the radius is small.
+ */
+export function shapeHandles(s: ShapeObject): { id: ShapeHandleId; point: Point; along?: Point; from?: Point }[] {
+  const box: Box = { x: s.x, y: s.y, width: s.width, height: s.height, rotation: 0 };
+  const c = boxCenter(s);
+  const turn = (p: Point) => (s.rotation ? rotatePoint(p, c, s.rotation) : p);
+  const out: { id: ShapeHandleId; point: Point; along?: Point; from?: Point }[] = [];
+  const pts = unrotatedShapePoints(s, box);
+  if (s.kind === 'blockArrow') {
+    const f = arrowFrame(box, s.direction ?? SHAPE_DEFAULTS.direction);
+    const { headLength, half } = arrowSizes(f.L, f.T, s.shaft ?? SHAPE_DEFAULTS.shaft, s.head ?? SHAPE_DEFAULTS.head);
+    out.push({ id: 'shaft', point: turn(f.toSlide(0, -half)) });
+    out.push({ id: 'head', point: turn(f.toSlide(f.L - headLength, -f.T / 2)) });
+  }
+  if (s.kind === 'star') out.push({ id: 'inner', point: turn(pts[1]!) });
+  const [v, w] = radiusEdge(s, pts.length);
+  const n = pts.length;
+  const p = pts[(v - 1 + n) % n]!;
+  const at = pts[v]!;
+  const q = pts[w]!;
+  const len = Math.hypot(q.x - at.x, q.y - at.y) || 1;
+  const dir = { x: (q.x - at.x) / len, y: (q.y - at.y) / len };
+  const t = cornerReach(p, at, q, s.cornerRadius)?.t ?? 0;
+  const rotDir = s.rotation ? rotatePoint(dir, { x: 0, y: 0 }, s.rotation) : dir;
+  out.push({ id: 'radius', point: turn({ x: at.x + dir.x * t, y: at.y + dir.y * t }), along: rotDir, from: turn(at) });
+  return out;
+}
+
+/** The vertex whose rounding the radius handle shows, and the neighbour its edge runs to. */
+function radiusEdge(s: ShapeObject, n: number): [number, number] {
+  // A block arrow: the tail's lower corner, along the shaft (clear of the other two handles).
+  return s.kind === 'blockArrow' ? [6, 5] : [0, 1 % n];
+}
+
+/** The settings that put handle `id` of shape `s` at (or nearest to) slide point `p`. */
+export function adjustShape(s: ShapeObject, id: ShapeHandleId, p: Point): Partial<Pick<ShapeObject, 'shaft' | 'head' | 'inner' | 'cornerRadius'>> {
+  const box: Box = { x: s.x, y: s.y, width: s.width, height: s.height, rotation: 0 };
+  const q = s.rotation ? rotatePoint(p, boxCenter(s), -s.rotation) : p;
+  const round = (v: number, k = 1000) => Math.round(v * k) / k;
+  if ((id === 'shaft' || id === 'head') && s.kind === 'blockArrow') {
+    const f = arrowFrame(box, s.direction ?? SHAPE_DEFAULTS.direction);
+    const { a, b } = f.toLocal(q);
+    if (f.T <= 0) return {};
+    if (id === 'shaft') return { shaft: round(Math.min(Math.abs(b) * 2, f.T) / f.T) };
+    return { head: round(Math.min(Math.max(f.L - a, 0), f.L) / f.T) };
+  }
+  if (id === 'inner' && s.kind === 'star') {
+    const n = s.sides ?? SHAPE_DEFAULTS.starPoints;
+    const u = starStretch(n, box).toUnit(q);
+    const a = -Math.PI / 2 + Math.PI / Math.max(3, Math.round(n));
+    return { inner: round(Math.min(Math.max(u.x * Math.cos(a) + u.y * Math.sin(a), 0), 1)) };
+  }
+  if (id === 'radius') {
+    const pts = unrotatedShapePoints(s, box);
+    const n = pts.length;
+    const [v, w] = radiusEdge(s, n);
+    const prev = pts[(v - 1 + n) % n]!;
+    const at = pts[v]!;
+    const to = pts[w]!;
+    const reach = cornerReach(prev, at, to, 0);
+    if (!reach) return {};
+    const len = Math.hypot(to.x - at.x, to.y - at.y) || 1;
+    const along = ((q.x - at.x) * (to.x - at.x) + (q.y - at.y) * (to.y - at.y)) / len;
+    return { cornerRadius: round(Math.max(along, 0) * reach.tanHalf, 100) };
+  }
+  return {};
+}
+
+/** Bézier handle length for a quarter of a circle of radius 1. */
+const KAPPA = 0.5522847498307936;
+
+/**
+ * A path with the same outline as a preset shape, rectangle or oval, keeping its look, text and
+ * id (`object.convertToPath`). Its points can then be edited one by one.
+ */
+export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
+  const c = boxCenter(o);
+  const turn = (p: Point) => (o.rotation ? rotatePoint(p, c, o.rotation) : p);
+  let points: PathPoint[];
+  if (o.type === 'shape') points = shapePoints(o);
+  else if (o.type === 'rect') {
+    const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
+    points = [
+      { x: o.x, y: o.y },
+      { x: o.x + o.width, y: o.y },
+      { x: o.x + o.width, y: o.y + o.height },
+      { x: o.x, y: o.y + o.height },
+    ].map((p) => ({ ...turn(p), ...(r > 0 ? { r } : {}) }));
+  } else {
+    // Four points with Bézier handles: the usual cubic approximation of an ellipse.
+    const rx = o.width / 2;
+    const ry = o.height / 2;
+    const kx = rx * KAPPA;
+    const ky = ry * KAPPA;
+    const raw = [
+      { x: c.x, y: c.y - ry, in: { x: c.x - kx, y: c.y - ry }, out: { x: c.x + kx, y: c.y - ry } },
+      { x: c.x + rx, y: c.y, in: { x: c.x + rx, y: c.y - ky }, out: { x: c.x + rx, y: c.y + ky } },
+      { x: c.x, y: c.y + ry, in: { x: c.x + kx, y: c.y + ry }, out: { x: c.x - kx, y: c.y + ry } },
+      { x: c.x - rx, y: c.y, in: { x: c.x - rx, y: c.y + ky }, out: { x: c.x - rx, y: c.y - ky } },
+    ];
+    points = raw.map((p) => ({ ...turn(p), in: turn(p.in), out: turn(p.out) }));
+  }
+  return {
+    type: 'path',
+    id: o.id,
+    ...(o.name !== undefined ? { name: o.name } : {}),
+    opacity: o.opacity,
+    ...(o.hidden ? { hidden: true } : {}),
+    ...(o.locked ? { locked: true } : {}),
+    ...(o.owner ? { owner: o.owner } : {}),
+    points,
+    closed: true,
+    smooth: false,
+    fill: o.fill,
+    stroke: o.stroke,
+    startArrow: 'none',
+    endArrow: 'none',
+    ...(o.text ? { text: o.text } : {}),
+  };
 }
 
 // --- connectors --------------------------------------------------------------------------------

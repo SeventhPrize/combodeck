@@ -151,7 +151,8 @@ test('a block arrow and a closed path hold text', async () => {
   await cmd('insert.blockArrow');
   await drag(await screen(100, 100), await screen(400, 220));
   const arrow = (await objects()).at(-1);
-  assert.equal(arrow.type, 'path');
+  assert.equal(arrow.type, 'shape');
+  assert.equal(arrow.kind, 'blockArrow');
   const mid = await screen(220, 160);
   await ctx.page.mouse.dblclick(mid.x, mid.y);
   await ctx.page.locator('.ProseMirror.ProseMirror-focused').waitFor();
