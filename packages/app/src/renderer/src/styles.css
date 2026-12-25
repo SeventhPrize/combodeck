@@ -1183,3 +1183,14 @@ input.layer-name {
   background: #111;
   object-fit: contain;
 }
+
+/* Gradient fills (decision 0027). */
+.gradient-fields { margin-top: 4px; }
+.gradient-stop { border-top: 1px solid var(--border, #ddd); padding-top: 4px; margin-top: 4px; }
+.gradient-stop .field-row button { min-width: 24px; }
+
+/* Recolor dialog (decision 0027). */
+.recolor-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; margin: 8px 0; }
+.recolor-row { display: flex; align-items: center; gap: 8px; }
+.recolor-from { width: 20px; height: 20px; border: 1px solid #888; border-radius: 3px; flex: none; }
+.recolor-name { min-width: 7em; font-family: 'Source Code Pro', monospace; font-size: 12px; }

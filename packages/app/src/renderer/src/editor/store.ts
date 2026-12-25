@@ -105,6 +105,8 @@ export interface EditorState {
   macrosDialog: boolean;
   /** Repeat (tile) dialog is open. */
   repeatDialog: boolean;
+  /** The Recolor dialog (decision 0027) is open. */
+  recolorDialog: boolean;
   /** The Export Print Sheet dialog (decision 0024). */
   sheetDialog: boolean;
   /** The Insert Value dialog (decision 0025), with the data file it opens on. */
@@ -166,6 +168,7 @@ function initialState(deck: Deck): EditorState {
     slideSizeDialog: false,
     macrosDialog: false,
     repeatDialog: false,
+    recolorDialog: false,
     sheetDialog: false,
     valueDialog: null,
     isolated: null,

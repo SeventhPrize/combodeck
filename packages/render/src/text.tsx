@@ -7,6 +7,7 @@
 import {
   DEFAULT_THEME,
   dashArray,
+  gradientCss,
   resolveColor,
   resolveFont,
   textArea,
@@ -144,6 +145,7 @@ export const TEXT_CSS = `
 .cd-text ol { counter-reset: cd-item; }
 .cd-text ol > li { counter-increment: cd-item; }
 .cd-text ol > li::before { content: counter(cd-item) "."; position: absolute; left: calc(-1 * var(--cd-hanging, 1.1em)); }
+.cd-text u, .cd-text s { text-decoration-thickness: from-font; text-underline-position: from-font; }
 .cd-text code { font-family: 'Source Code Pro', ui-monospace, monospace; font-size: 0.9em; }
 .cd-text .cd-display-math, .cd-text div[data-type="display-math"] { display: block; text-align: center; margin: 0.15em 0; }
 .cd-text p.cd-auto-display { text-align: center; margin: 0.15em 0; }
@@ -360,14 +362,15 @@ export function TextBoxFrame({ object: o, children }: { object: TextBox; childre
         ...(o.opacity !== 1 ? { opacity: o.opacity } : {}),
       }}
     >
-      {(o.fill !== 'none' || stroke) && (
+      {o.gradient && <div className="cd-gradient" style={{ position: 'absolute', inset: 0, background: gradientCss(o.gradient, theme) }} />}
+      {((o.fill !== 'none' && !o.gradient) || stroke) && (
         <svg width="100%" height="100%" overflow="visible" style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
           <rect
             x={0}
             y={0}
             width="100%"
             height="100%"
-            fill={resolveColor(theme, o.fill)}
+            fill={o.gradient ? 'none' : resolveColor(theme, o.fill)}
             {...(stroke
               ? { stroke: resolveColor(theme, stroke.color), strokeWidth: `${stroke.width}pt`, strokeDasharray: dashArray(stroke)?.map((d) => `${d}pt`).join(' ') }
               : { stroke: 'none' })}

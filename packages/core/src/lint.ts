@@ -3,6 +3,7 @@
  * and the SDK report about a deck's slides, beyond whether the files are valid. Heuristics without
  * a layout engine: each finding says what it is about and where, and none blocks anything.
  */
+import { gradientMiddle } from './gradient.ts';
 import { equationIndex, objectRefs } from './equations.ts';
 import { inheritedObjects } from './inherit.ts';
 import { plainText } from './richtext.ts';
@@ -117,7 +118,11 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'> &
       const u = stack[i]!;
       const ub = objectBounds(u);
       if (cx < ub.minX || cx > ub.maxX || cy < ub.minY || cy > ub.maxY) continue;
-      if ((u.type === 'rect' || u.type === 'ellipse' || u.type === 'shape' || u.type === 'path' || u.type === 'text') && u.fill !== 'none') return resolveColor(theme, u.fill);
+      if (u.type === 'rect' || u.type === 'ellipse' || u.type === 'shape' || u.type === 'path' || u.type === 'text') {
+        // A gradient is judged by its middle colour.
+        if (u.gradient) return resolveColor(theme, gradientMiddle(u.gradient));
+        if (u.fill !== 'none') return resolveColor(theme, u.fill);
+      }
       if (u.type === 'image' || u.type === 'group' || u.type === 'latex') return null;
     }
     return background;
@@ -135,7 +140,8 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'> &
       if (sizes.length && small < minText - 1e-9) add('small-text', `${name} has ${round(small)} pt text (at least ${round(minText)} pt reads from the back of the room)`, o.id);
       for (const f of textFonts(fields.content, fields.style.fontFamily)) fonts.set(resolveFont(theme, f), o.id);
       // Contrast against the box's own fill, else the slide background.
-      const fill = o.type === 'text' || o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'path' ? o.fill : 'none';
+      const own = o.type === 'text' || o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'path' ? o : null;
+      const fill = own?.gradient ? gradientMiddle(own.gradient) : (own?.fill ?? 'none');
       const behind = fill && fill !== 'none' ? resolveColor(theme, fill) : behindOf(o);
       for (const c of behind ? textColors(fields.content, fields.style.color) : []) {
         const ratio = contrast(resolveColor(theme, c), behind!);

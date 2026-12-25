@@ -71,6 +71,7 @@ import {
   styleFromObject,
   symbolTextIds,
   type SymbolInstance,
+  type Gradient,
 } from '@combodeck/core';
 import { CODE_LANGUAGES } from '@combodeck/render';
 import { mergeWatchId, refreshLiveTable, useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
@@ -177,6 +178,81 @@ function ColorField({
       <span className="field-label wide">{label}</span>
       <ColorPicker label={label} value={value} onChange={onChange} {...(none ? { none } : {})} />
     </div>
+  );
+}
+
+/** Objects whose fill may be a gradient (decision 0027). */
+type GradientHost = Rect | Ellipse | ShapeObject | TextBox | PathObject;
+const FILL_KINDS = ['solid', 'linear', 'radial'] as const;
+const FILL_KIND_NAMES = { solid: 'Solid color', linear: 'Linear gradient', radial: 'Radial gradient' } as const;
+
+/** The fill type and, for a gradient, its direction or centre and its color stops. */
+function GradientFields({ slideId, objects }: { slideId: string; objects: GradientHost[] }): ReactElement {
+  const first = objects[0]!;
+  const g = first.gradient;
+  const set = (gradient: Gradient | null, label = 'Gradient fill') =>
+    dispatch('shape.setGradient', { slide: slideId, ids: objects.map((o) => o.id), gradient }, { label });
+  const change = (patch: Partial<Gradient>) => g && set({ ...g, ...patch });
+  const setStop = (i: number, patch: Partial<Gradient['stops'][number]>) => g && change({ stops: g.stops.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  const kind = g ? g.kind : 'solid';
+  const onKind = (k: (typeof FILL_KINDS)[number]) => {
+    if (k === 'solid') return set(null, 'Solid fill');
+    const from = first.fill === 'none' ? 'accent1' : first.fill;
+    set(g ? { ...g, kind: k } : { kind: k, angle: 0, stops: [{ offset: 0, color: from }, { offset: 1, color: '#ffffff' }] });
+  };
+  const addStop = () => {
+    if (!g) return;
+    // A new stop in the middle of the widest gap, in the colour of the stop before it.
+    const sorted = [...g.stops].sort((a, b) => a.offset - b.offset);
+    let at = 0;
+    for (let i = 1; i < sorted.length; i++) if (sorted[i]!.offset - sorted[i - 1]!.offset > sorted[at + 1]!.offset - sorted[at]!.offset) at = i - 1;
+    const a = sorted[at]!;
+    const b = sorted[at + 1]!;
+    change({ stops: [...sorted.slice(0, at + 1), { offset: (a.offset + b.offset) / 2, color: a.color }, ...sorted.slice(at + 1)] });
+  };
+  return (
+    <>
+      <Select label="Fill type" value={kind} options={FILL_KINDS} labels={FILL_KIND_NAMES} onChange={onKind} />
+      {g && (
+        <div className="gradient-fields" data-testid="gradient-fields">
+          {g.kind === 'linear' ? (
+            <>
+              <NumberField label="Angle" value={g.angle} suffix="°" onCommit={(angle) => change({ angle: ((angle % 360) + 360) % 360 })} />
+              <p className="muted">At 0° the gradient runs from left to right. At 90° it runs from top to bottom.</p>
+            </>
+          ) : (
+            <>
+              <div className="field-row">
+                <NumberField label="Center across" value={percent(g.center?.x ?? 0.5)} suffix="%" onCommit={(x) => change({ center: { x: x / 100, y: g.center?.y ?? 0.5 } })} />
+                <NumberField label="Center down" value={percent(g.center?.y ?? 0.5)} suffix="%" onCommit={(y) => change({ center: { x: g.center?.x ?? 0.5, y: y / 100 } })} />
+              </div>
+              <NumberField label="Radius" value={percent(g.radius ?? 0.5)} suffix="%" min={0.01} onCommit={(r) => change({ radius: r / 100 })} />
+              <p className="muted">The center and the radius are measured as a share of the object's width and height.</p>
+            </>
+          )}
+          {g.stops.map((s, i) => (
+            <div className="gradient-stop" key={i} data-testid="gradient-stop">
+              <ColorField label={`Stop ${i + 1} color`} value={s.color} onChange={(color) => setStop(i, { color })} />
+              <div className="field-row">
+                <NumberField label={`Stop ${i + 1} position`} value={percent(s.offset)} suffix="%" min={0} onCommit={(v) => setStop(i, { offset: Math.min(1, v / 100) })} />
+                <NumberField label={`Stop ${i + 1} opacity`} value={percent(s.opacity ?? 1)} suffix="%" min={0} onCommit={(v) => setStop(i, { opacity: Math.min(1, v / 100) })} />
+                <button type="button" disabled={g.stops.length <= 2} aria-label={`Remove stop ${i + 1}`} title={`Remove stop ${i + 1}`} onClick={() => change({ stops: g.stops.filter((_, j) => j !== i) })}>
+                  ×
+                </button>
+              </div>
+            </div>
+          ))}
+          <div className="button-row">
+            <button type="button" onClick={addStop}>
+              Add a color stop
+            </button>
+            <button type="button" onClick={() => change({ stops: [...g.stops].reverse().map((s) => ({ ...s, offset: 1 - s.offset })) })}>
+              Reverse the gradient
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -748,7 +824,8 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
       {filled.length === objects.length && shownFill !== undefined && (
         <section>
           <h3>Fill</h3>
-          <ColorField label="Fill color" value={shownFill} none="No fill" onChange={(c) => each(filled, () => ({ fill: c }))} />
+          {filled.every((o): o is GradientHost => o.type !== 'code') && <GradientFields slideId={slideId} objects={filled as GradientHost[]} />}
+          {!(filled[0] as Partial<GradientHost>).gradient && <ColorField label="Fill color" value={shownFill} none="No fill" onChange={(c) => each(filled, () => ({ fill: c }))} />}
           {filled.every((o) => o.type === 'rect' || o.type === 'shape') && (
             <NumberField
               label="Corner radius"
@@ -1395,6 +1472,39 @@ function GroupSection({ slideId, group }: { slideId: string; group: GroupObject 
         Clipping mask
       </label>
       <p className="muted">{group.clip ? 'The topmost object is the mask: the others show only inside it.' : 'With a clipping mask, the topmost object clips the others.'}</p>
+      <label className="check">
+        <input
+          type="checkbox"
+          aria-label="Opacity mask"
+          checked={group.mask !== undefined}
+          disabled={group.children.length < 2}
+          onChange={(e) => dispatch('group.setMask', { slide: slideId, id: group.id, mask: e.target.checked ? {} : null }, { label: 'Opacity mask' })}
+        />{' '}
+        Opacity mask
+      </label>
+      {group.mask ? (
+        <>
+          <Select
+            label="The others show"
+            value={group.mask.mode}
+            options={['luminance', 'alpha'] as const}
+            labels={{ luminance: 'Where the mask is light', alpha: 'Where the mask is opaque' }}
+            onChange={(mode) => dispatch('group.setMask', { slide: slideId, id: group.id, mask: { mode } }, { label: 'Opacity mask' })}
+          />
+          <label className="check">
+            <input
+              type="checkbox"
+              aria-label="Invert the mask"
+              checked={group.mask.invert}
+              onChange={(e) => dispatch('group.setMask', { slide: slideId, id: group.id, mask: { invert: e.target.checked } }, { label: 'Invert opacity mask' })}
+            />{' '}
+            Invert the mask
+          </label>
+          <p className="muted">The topmost object is the mask and is not drawn. A gradient or a picture on top fades the objects under it.</p>
+        </>
+      ) : (
+        <p className="muted">With an opacity mask, the topmost object fades the others.</p>
+      )}
       <button type="button" className="wide-button" onClick={() => isolateGroup(group.id)}>
         Edit inside the group
       </button>

@@ -25,9 +25,17 @@ export function isCurved(a: PathPoint, b: PathPoint): boolean {
  * Straight segments and Bézier curves; each vertex between two straight segments is rounded by its
  * `r` (limited so neighbouring arcs never overlap).
  */
-function cornerData(points: readonly PathPoint[], closed: boolean): string {
+/** Where a vertex's rounding starts (`in`) and ends (`out`), with the arc between them (centre included). */
+export interface PathCorner {
+  in: Point;
+  out: Point;
+  arc?: { r: number; sweep: 0 | 1; center: Point };
+}
+
+/** The rounded corners of a path's vertices, as `cornerData` draws them. */
+export function pathCorners(points: readonly PathPoint[], closed: boolean): PathCorner[] {
   const n = points.length;
-  const corner = (i: number): { in: Point; out: Point; arc?: { r: number; sweep: 0 | 1 } } => {
+  const corner = (i: number): PathCorner => {
     const c = points[i]!;
     const r = c.r ?? 0;
     const atEnd = !closed && (i === 0 || i === n - 1);
@@ -48,13 +56,23 @@ function cornerData(points: readonly PathPoint[], closed: boolean): string {
     const t = Math.min(r / tanHalf, l1 / 2, l2 / 2);
     const radius = t * tanHalf;
     const turn = (c.x - p.x) * (q.y - c.y) - (c.y - p.y) * (q.x - c.x);
+    // The centre lies on the bisector, radius / sin(angle / 2) from the vertex.
+    const bx = u1.x + u2.x;
+    const by = u1.y + u2.y;
+    const bl = Math.hypot(bx, by) || 1;
+    const d = radius / Math.sin(angle / 2);
     return {
       in: { x: c.x + u1.x * t, y: c.y + u1.y * t },
       out: { x: c.x + u2.x * t, y: c.y + u2.y * t },
-      arc: { r: radius, sweep: turn > 0 ? 1 : 0 },
+      arc: { r: radius, sweep: turn > 0 ? 1 : 0, center: { x: c.x + (bx / bl) * d, y: c.y + (by / bl) * d } },
     };
   };
-  const corners = points.map((_, i) => corner(i));
+  return points.map((_, i) => corner(i));
+}
+
+function cornerData(points: readonly PathPoint[], closed: boolean): string {
+  const n = points.length;
+  const corners = pathCorners(points, closed);
   const parts = [`M ${pt(corners[0]!.out)}`];
   const visit = (from: number, i: number) => {
     const k = corners[i]!;
@@ -72,23 +90,35 @@ function cornerData(points: readonly PathPoint[], closed: boolean): string {
   return parts.join(' ');
 }
 
-/** A Catmull–Rom curve through the points, as cubic Béziers. */
-function smoothData(points: readonly Point[], closed: boolean): string {
+/** The cubic Béziers (`[from, c1, c2, to]`) of a Catmull–Rom curve through the points. */
+export function smoothSegments(points: readonly Point[], closed: boolean): [Point, Point, Point, Point][] {
   const n = points.length;
   const at = (i: number): Point => (closed ? points[(i + n) % n]! : points[Math.max(0, Math.min(n - 1, i))]!);
-  const parts = [`M ${pt(points[0]!)}`];
+  const out: [Point, Point, Point, Point][] = [];
   const segments = closed ? n : n - 1;
   for (let i = 0; i < segments; i++) {
     const p0 = at(i - 1);
     const p1 = at(i);
     const p2 = at(i + 1);
     const p3 = at(i + 2);
-    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
-    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
-    parts.push(`C ${pt(c1)} ${pt(c2)} ${pt(p2)}`);
+    out.push([p1, { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }, { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 }, p2]);
   }
+  return out;
+}
+
+/** A Catmull–Rom curve through the points, as cubic Béziers. */
+function smoothData(points: readonly Point[], closed: boolean): string {
+  const parts = [`M ${pt(points[0]!)}`];
+  for (const [, c1, c2, p2] of smoothSegments(points, closed)) parts.push(`C ${pt(c1)} ${pt(c2)} ${pt(p2)}`);
   if (closed) parts.push('Z');
   return parts.join(' ');
+}
+
+/** The SVG path data of a path with holes and islands (decision 0027): every outline, each closed. */
+export function compoundPathData(o: Pick<PathObject, 'points' | 'closed' | 'smooth' | 'contours'>): string {
+  const main = pathData(o.points, o.closed, o.smooth);
+  if (!o.contours?.length) return main;
+  return [main, ...o.contours.map((c) => pathData(c, true, false))].join(' ');
 }
 
 /** Ramer–Douglas–Peucker: drop points closer than `tolerance` to the simplified line. */
@@ -591,6 +621,7 @@ export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
     closed: true,
     smooth: false,
     fill: o.fill,
+    ...(o.gradient ? { gradient: o.gradient } : {}),
     stroke: o.stroke,
     startArrow: 'none',
     endArrow: 'none',

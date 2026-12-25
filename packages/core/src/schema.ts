@@ -82,6 +82,29 @@ export function dashArray(stroke: Stroke): number[] | undefined {
 export const FillSchema = z.union([z.literal('none'), ColorSchema]);
 export type Fill = z.infer<typeof FillSchema>;
 
+/** One colour of a gradient: where it sits along the gradient (0–1) and how opaque it is. */
+export const GradientStopSchema = z.strictObject({
+  offset: z.number().min(0).max(1),
+  color: ColorSchema,
+  opacity: z.number().min(0).max(1).optional(),
+});
+export type GradientStop = z.infer<typeof GradientStopSchema>;
+
+/**
+ * A gradient fill (decision 0027), drawn instead of `fill` where it is set. `linear` runs across
+ * the object at `angle` degrees (0: left to right, 90: top to bottom, clockwise), from edge to
+ * edge. `radial` spreads from `center` (fractions of the box) to `radius` (a fraction of the
+ * box's width and height, so 0.5 reaches the middle of each edge). Theme colours work in stops.
+ */
+export const GradientSchema = z.strictObject({
+  kind: z.enum(['linear', 'radial']).default('linear'),
+  angle: z.number().default(0),
+  center: z.strictObject({ x: z.number(), y: z.number() }).optional(),
+  radius: z.number().positive().optional(),
+  stops: z.array(GradientStopSchema).min(2),
+});
+export type Gradient = z.infer<typeof GradientSchema>;
+
 const common = {
   id: IdSchema,
   /** Optional human-readable name (shown in the layers panel, usable by scripts). */
@@ -290,6 +313,8 @@ export const TextSchema = z.strictObject({
   /** Used when `autoHeight` is false. */
   ...fitting,
   fill: FillSchema.default('none'),
+  /** A gradient drawn instead of `fill` (decision 0027). */
+  gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default(null),
   style: TextStyleSchema.default(DEFAULT_TEXT_STYLE),
   content: RichDocSchema,
@@ -327,7 +352,20 @@ export const PathSchema = z.strictObject({
   points: z.array(PathPointSchema).min(2),
   closed: z.boolean().default(true),
   smooth: z.boolean().default(false),
+  /**
+   * More closed outlines of the same path (decision 0027): holes and islands, as pathfinder
+   * results and letters converted to outlines have. Filled with the even-odd rule, so an outline
+   * inside another is a hole. Only a closed, unsmoothed path has them.
+   */
+  contours: z.array(z.array(PathPointSchema).min(2)).optional(),
+  /**
+   * How the outlines fill: `evenodd` (absent: an outline inside another is a hole) or `nonzero`
+   * (outlines running the same way add up, as in fonts: letters converted to outlines use it).
+   */
+  fillRule: z.enum(['evenodd', 'nonzero']).optional(),
   fill: FillSchema.default('none'),
+  /** A gradient drawn instead of `fill` (decision 0027). */
+  gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default({ color: 'text', width: 1.5, dash: 'solid', cap: 'round', join: 'round' }),
   startArrow: z.enum(ARROWHEADS).default('none'),
   endArrow: z.enum(ARROWHEADS).default('none'),
@@ -344,6 +382,8 @@ export const RectSchema = z.strictObject({
   cornerRadius: z.number().nonnegative().default(0),
   /** Fill colour (literal or theme name), or `none`. */
   fill: FillSchema.default('light'),
+  /** A gradient drawn instead of `fill` (decision 0027). */
+  gradient: GradientSchema.optional(),
   /** Outline, or `null` for none. Centered on the edge. */
   stroke: StrokeSchema.nullable().default(null),
   /** Text inside the shape. */
@@ -384,6 +424,8 @@ export const ShapeSchema = z.strictObject({
   /** Corner radius in points, on every corner (limited by the edges). */
   cornerRadius: z.number().nonnegative().default(0),
   fill: FillSchema.default('light'),
+  /** A gradient drawn instead of `fill` (decision 0027). */
+  gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default(null),
   /** Text inside the shape, laid out in its box. */
   text: ShapeTextSchema.optional(),
@@ -395,6 +437,8 @@ export const EllipseSchema = z.strictObject({
   ...common,
   ...box,
   fill: FillSchema.default('light'),
+  /** A gradient drawn instead of `fill` (decision 0027). */
+  gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default(null),
   /** Text inside the oval (laid out in its inscribed rectangle). */
   text: ShapeTextSchema.optional(),
@@ -773,6 +817,8 @@ export interface Group {
   namedStyle?: string | undefined;
   /** Clipping mask: the topmost child is the mask shape; the others show only inside it. */
   clip?: boolean | undefined;
+  /** Opacity mask: the topmost child fades the others (decision 0027). */
+  mask?: { mode: 'luminance' | 'alpha'; invert: boolean } | undefined;
   children: SlideObject[];
 }
 
@@ -784,6 +830,12 @@ export const GroupSchema = z.strictObject({
   ...common,
   /** Clipping mask: the topmost child (a rectangle, oval or path) is the mask shape; the others show only inside it. */
   clip: z.boolean().optional(),
+  /**
+   * Opacity mask (decision 0027): the topmost child is not drawn; the others show where it is light
+   * (`luminance`) or opaque (`alpha`), so a gradient or a picture fades them. `invert` swaps
+   * shown and hidden. Takes the place of `clip`.
+   */
+  mask: z.strictObject({ mode: z.enum(['luminance', 'alpha']).default('luminance'), invert: z.boolean().default(false) }).optional(),
   /** Children in z-order, back to front. */
   get children(): z.ZodArray<z.ZodType<SlideObject, unknown>> {
     return z.array(SlideObjectSchema).min(1);

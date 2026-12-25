@@ -90,12 +90,12 @@ export function objectBounds(o: SlideObject): Bounds {
         { x: o.x2, y: o.y2 },
       ]);
     case 'path':
-      return pathBounds(o.points, o.closed);
+      return o.contours?.length ? unionBounds([pathBounds(o.points, o.closed), ...o.contours.map((c) => pathBounds(c, true))]) : pathBounds(o.points, o.closed);
     case 'connector':
       return boundsOfPoints(o.points);
     case 'group':
       // A clipping mask shows only inside its topmost child.
-      if (o.clip && o.children.length > 1) return objectBounds(o.children[o.children.length - 1]!);
+      if ((o.clip || o.mask) && o.children.length > 1) return objectBounds(o.children[o.children.length - 1]!);
       return unionBounds(o.children.map(objectBounds));
   }
 }
@@ -132,6 +132,11 @@ export function objectOutline(o: SlideObject): Point[] {
 // --- pure transforms (return new objects) ------------------------------------------------------
 
 /** Map a path's points through `f`, Bézier control points included. */
+/** A path's holes and islands, mapped like its outline. */
+function withContours<T extends SlideObject>(o: T, f: (p: Point) => Point): T {
+  return o.type === 'path' && o.contours ? ({ ...o, contours: o.contours.map((c) => mapPoints(c, f)) } as T) : o;
+}
+
 function mapPoints<P extends Point & { in?: Point | undefined; out?: Point | undefined }>(points: readonly P[], f: (p: Point) => Point): P[] {
   return points.map((p) => ({ ...p, ...f(p), ...(p.in ? { in: f(p.in) } : {}), ...(p.out ? { out: f(p.out) } : {}) }));
 }
@@ -143,7 +148,7 @@ export function translateObject<T extends SlideObject>(o: T, dx: number, dy: num
       return { ...o, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy };
     case 'path':
     case 'connector':
-      return { ...o, points: mapPoints(o.points, (p) => ({ x: p.x + dx, y: p.y + dy })) };
+      return withContours({ ...o, points: mapPoints(o.points, (p) => ({ x: p.x + dx, y: p.y + dy })) }, (p) => ({ x: p.x + dx, y: p.y + dy }));
     case 'group':
       return { ...o, children: o.children.map((c) => translateObject(c, dx, dy)) };
   }
@@ -170,7 +175,7 @@ export function rotateObject<T extends SlideObject>(o: T, c: Point, deg: number)
     }
     case 'path':
     case 'connector':
-      return { ...o, points: mapPoints(o.points, (p) => rotatePoint(p, c, deg)) };
+      return withContours({ ...o, points: mapPoints(o.points, (p) => rotatePoint(p, c, deg)) }, (p) => rotatePoint(p, c, deg));
     case 'group':
       return { ...o, children: o.children.map((ch) => rotateObject(ch, c, deg)) };
   }
@@ -212,7 +217,7 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
     }
     case 'path':
     case 'connector':
-      return { ...o, points: mapPoints(o.points, map) };
+      return withContours({ ...o, points: mapPoints(o.points, map) }, map);
     case 'group':
       return { ...o, children: o.children.map((c) => mapObject(c, from, to)) };
   }

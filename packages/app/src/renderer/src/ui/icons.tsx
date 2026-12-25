@@ -362,6 +362,62 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="12" cy="10" r="5.5" />
     </>
   ),
+  'arrange.mask': (
+    <>
+      <defs>
+        <linearGradient id="icon-mask-fade" x1="0" x2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity="0.9" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <rect x="2.5" y="4.5" width="15" height="11" fill="url(#icon-mask-fade)" />
+    </>
+  ),
+  'arrange.releaseMask': (
+    <>
+      <rect x="2.5" y="4.5" width="15" height="11" strokeDasharray="2 1.5" />
+    </>
+  ),
+  'shape.unite': (
+    <path d="M2.5 4.5h8v3h7v8h-8v-3h-7z" fill="currentColor" fillOpacity="0.35" />
+  ),
+  'shape.intersect': (
+    <>
+      <rect x="2.5" y="4.5" width="8" height="8" strokeDasharray="1.5 1.5" />
+      <rect x="9.5" y="7.5" width="8" height="8" strokeDasharray="1.5 1.5" />
+      <rect x="9.5" y="7.5" width="1" height="5" fill="currentColor" />
+      <path d="M7.5 7.5h3v5h-3z" fill="currentColor" fillOpacity="0.6" />
+    </>
+  ),
+  'shape.subtract': (
+    <>
+      <path d="M2.5 4.5h8v3h-3v5h-5z" fill="currentColor" fillOpacity="0.35" />
+      <rect x="7.5" y="7.5" width="10" height="8" strokeDasharray="1.5 1.5" />
+    </>
+  ),
+  'shape.exclude': (
+    <>
+      <path d="M2.5 4.5h8v3h-3v5h-5z" fill="currentColor" fillOpacity="0.35" />
+      <path d="M10.5 7.5h7v8h-10v-3h3z" fill="currentColor" fillOpacity="0.35" />
+      <rect x="7.5" y="7.5" width="3" height="5" />
+    </>
+  ),
+  'shape.outlineStroke': (
+    <>
+      <path d="M3 15L15 3" strokeWidth="4" strokeOpacity="0.25" />
+      <path d="M1.6 13.6L13.6 1.6l2.8 2.8L4.4 16.4z" />
+    </>
+  ),
+  'shape.textToOutlines': (
+    <path d="M3.5 16.5L9 3.5h2l5.5 13M6 11h8" strokeDasharray="0" fill="none" />
+  ),
+  'shape.recolor': (
+    <>
+      <circle cx="7" cy="7" r="3.5" fill="currentColor" fillOpacity="0.6" />
+      <circle cx="13" cy="7" r="3.5" fill="currentColor" fillOpacity="0.3" />
+      <circle cx="10" cy="12.5" r="3.5" />
+    </>
+  ),
   'arrange.repeat': (
     <>
       <rect x="2.5" y="3" width="4" height="4" />

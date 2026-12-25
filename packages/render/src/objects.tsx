@@ -27,10 +27,16 @@ import {
   instanceContent,
   instanceScale,
   symbolFrame,
+  arrowSize,
+  arrowInset,
+  compoundPathData,
+  resolveGradient,
+  type Gradient,
+  type GradientBox,
 } from '@combodeck/core';
 import { createContext, useContext, useId, type ReactElement, type SVGProps } from 'react';
 import { useSlideInfo } from './context.tsx';
-import { ImageView } from './image.tsx';
+import { ImageView, PictureContext } from './image.tsx';
 import { ShapeTextView, TextBoxView } from './text.tsx';
 import { TableView } from './table.tsx';
 import { LatexView } from './latex.tsx';
@@ -66,6 +72,37 @@ function strokeProps(stroke: Stroke | null, theme: Theme): StrokeAttrs {
   };
 }
 
+/**
+ * An object's fill paint: its colour, or (decision 0027) a gradient defined next to it. `box` is
+ * the object's box in the frame the shape is drawn in.
+ */
+function useFill(o: { fill: string; gradient?: Gradient | undefined }, box: GradientBox): { fill: string; defs: ReactElement | null } {
+  const theme = useTheme();
+  const id = `cd-grad-${useId().replace(/:/g, '')}`;
+  if (!o.gradient) return { fill: resolveColor(theme, o.fill), defs: null };
+  const g = resolveGradient(o.gradient, box, theme);
+  const stops = g.stops.map((st, i) => <stop key={i} offset={st.offset} stopColor={st.color} {...(st.opacity < 1 ? { stopOpacity: st.opacity } : {})} />);
+  const common = { id, gradientUnits: 'userSpaceOnUse' as const, ...(g.transform ? { gradientTransform: g.transform } : {}) };
+  return {
+    fill: `url(#${id})`,
+    defs: (
+      <defs>
+        {g.kind === 'linear' ? (
+          <linearGradient {...common} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2}>
+            {stops}
+          </linearGradient>
+        ) : (
+          <radialGradient {...common} cx={g.cx} cy={g.cy} r={g.r}>
+            {stops}
+          </radialGradient>
+        )}
+      </defs>
+    ),
+  };
+}
+
+const filled = (o: { fill: string; gradient?: Gradient | undefined }) => o.fill !== 'none' || o.gradient !== undefined;
+
 function rotation(o: Rect | Ellipse): string | undefined {
   return o.rotation ? `rotate(${o.rotation} ${o.x + o.width / 2} ${o.y + o.height / 2})` : undefined;
 }
@@ -83,10 +120,13 @@ function RectShape({ o }: { o: Rect }): ReactElement {
   const theme = useTheme();
   const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
   const geometry = { x: o.x, y: o.y, width: o.width, height: o.height, ...(r > 0 ? { rx: r, ry: r } : {}) };
+  // The group's transform already turns the gradient with the rectangle.
+  const paint = useFill(o, { x: o.x, y: o.y, width: o.width, height: o.height });
   return (
     <g transform={rotation(o)}>
-      <rect {...geometry} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
-      {o.fill === 'none' && <HitOutline>{<rect {...geometry} />}</HitOutline>}
+      {paint.defs}
+      <rect {...geometry} fill={paint.fill} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+      {!filled(o) && <HitOutline>{<rect {...geometry} />}</HitOutline>}
     </g>
   );
 }
@@ -95,10 +135,12 @@ function RectShape({ o }: { o: Rect }): ReactElement {
 function PresetShape({ o }: { o: ShapeObject }): ReactElement {
   const theme = useTheme();
   const d = shapeData(o);
+  const paint = useFill(o, o);
   return (
     <g>
-      <path d={d} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
-      {o.fill === 'none' && <HitOutline>{<path d={d} />}</HitOutline>}
+      {paint.defs}
+      <path d={d} fill={paint.fill} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+      {!filled(o) && <HitOutline>{<path d={d} />}</HitOutline>}
     </g>
   );
 }
@@ -106,19 +148,16 @@ function PresetShape({ o }: { o: ShapeObject }): ReactElement {
 function EllipseShape({ o }: { o: Ellipse }): ReactElement {
   const theme = useTheme();
   const geometry = { cx: o.x + o.width / 2, cy: o.y + o.height / 2, rx: o.width / 2, ry: o.height / 2 };
+  const paint = useFill(o, { x: o.x, y: o.y, width: o.width, height: o.height });
   return (
     <g transform={rotation(o)}>
-      <ellipse {...geometry} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
-      {o.fill === 'none' && <HitOutline>{<ellipse {...geometry} />}</HitOutline>}
+      {paint.defs}
+      <ellipse {...geometry} fill={paint.fill} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+      {!filled(o) && <HitOutline>{<ellipse {...geometry} />}</HitOutline>}
     </g>
   );
 }
 
-/** Arrowhead length and half-width in points for a stroke of width `w`. */
-export function arrowSize(w: number): { length: number; halfWidth: number } {
-  const length = 3 * w + 4;
-  return { length, halfWidth: length * 0.45 };
-}
 
 /** Arrowhead at `tip`, pointing along unit vector (ux, uy). */
 function arrowhead(kind: Line['endArrow'], tip: { x: number; y: number }, ux: number, uy: number, w: number, color: string) {
@@ -149,12 +188,7 @@ function arrowhead(kind: Line['endArrow'], tip: { x: number; y: number }, ux: nu
 }
 
 /** How far the stroke stops short of an end, so it does not poke through the arrowhead. */
-function inset(kind: Line['endArrow'], w: number): number {
-  const { length } = arrowSize(w);
-  if (kind === 'triangle') return length * 0.8;
-  if (kind === 'circle') return length / 3;
-  return 0;
-}
+const inset = arrowInset;
 
 function LineShape({ o }: { o: Line }): ReactElement {
   const theme = useTheme();
@@ -229,16 +263,19 @@ function PathShape({ o }: { o: PathObject }): ReactElement {
   const stroke = o.stroke && o.stroke.width > 0 ? o.stroke : null;
   const arrows = !o.closed && stroke && (o.startArrow !== 'none' || o.endArrow !== 'none');
   const drawn = arrows ? insetEnds(o.points, o.startArrow, o.endArrow, stroke.width) : o.points;
-  const d = pathData(drawn, o.closed, o.smooth);
+  const d = o.contours?.length ? compoundPathData(o) : pathData(drawn, o.closed, o.smooth);
+  const b = objectBounds(o);
+  const paint = useFill(o, { x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY });
   return (
     <g>
+      {paint.defs}
       <g style={{ pointerEvents: 'visiblePainted' }}>
-        <path d={d} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} />
+        <path d={d} fill={paint.fill} {...(o.contours?.length && o.fillRule !== 'nonzero' ? { fillRule: 'evenodd' as const } : {})} {...strokeProps(o.stroke, theme)} />
         {arrows && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={stroke.width} color={resolveColor(theme, stroke.color)} />}
       </g>
-      {o.fill === 'none' && (
+      {!filled(o) && (
         <HitOutline>
-          <path d={pathData(o.points, o.closed, o.smooth)} />
+          <path d={o.contours?.length ? compoundPathData(o) : pathData(o.points, o.closed, o.smooth)} />
         </HitOutline>
       )}
     </g>
@@ -303,6 +340,7 @@ function HtmlInGroup({ o }: { o: TextBox | ImageObject | TableObject | LatexObje
 
 function GroupShape({ o }: { o: Group }): ReactElement {
   const clipId = `cd-clip-${useId().replace(/:/g, '')}`;
+  if (o.mask && o.children.length > 1) return <MaskedGroup o={o} id={clipId} />;
   const mask = o.clip && o.children.length > 1 ? o.children[o.children.length - 1]! : null;
   if (!mask) {
     return (
@@ -328,6 +366,64 @@ function GroupShape({ o }: { o: Group }): ReactElement {
       </g>
     </>
   );
+}
+
+/**
+ * An opacity mask (decision 0027): the topmost child, drawn into an SVG mask, shows the others
+ * where it is light (luminance) or opaque (alpha). Inverting runs the mask through a filter.
+ * A picture as the mask is drawn as an SVG image (HTML does not draw inside a mask).
+ */
+function MaskedGroup({ o, id }: { o: Group; id: string }): ReactElement {
+  const m = o.children[o.children.length - 1]!;
+  const mode = o.mask!.mode;
+  const invert = o.mask!.invert;
+  const b = objectBounds(m);
+  const pad = 1e5;
+  const content = <MaskContent o={m} />;
+  return (
+    <>
+      <defs>
+        {invert && (
+          <filter id={`${id}-inv`} x="-50%" y="-50%" width="200%" height="200%" colorInterpolationFilters="sRGB">
+            {mode === 'luminance' ? (
+              <feColorMatrix type="matrix" values="-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0" />
+            ) : (
+              <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 -1 1" />
+            )}
+          </filter>
+        )}
+        <mask id={id} maskUnits="userSpaceOnUse" x={-pad} y={-pad} width={2 * pad} height={2 * pad} style={{ maskType: mode }}>
+          {invert ? (
+            <g filter={`url(#${id}-inv)`}>
+              {/* Inverting needs the area around the mask too: black (or clear) where the mask is not. */}
+              <rect x={b.minX - pad / 10} y={b.minY - pad / 10} width={b.maxX - b.minX + pad / 5} height={b.maxY - b.minY + pad / 5} fill={mode === 'luminance' ? '#000' : 'none'} />
+              {content}
+            </g>
+          ) : (
+            content
+          )}
+        </mask>
+      </defs>
+      <g mask={`url(#${id})`} data-mask={m.id}>
+        {o.children.slice(0, -1).filter((c) => !c.hidden).map((c) => (
+          <ObjectShape key={c.id} object={c} />
+        ))}
+      </g>
+    </>
+  );
+}
+
+/** What an opacity mask is made of: the object as SVG (pictures as SVG images). */
+function MaskContent({ o }: { o: SlideObject }): ReactElement {
+  const resolve = useContext(PictureContext);
+  if (o.type === 'image') {
+    const url = resolve(o).url;
+    if (!url) return <g />;
+    const fit = o.fit === 'fill' ? 'none' : o.fit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet';
+    const rot = o.rotation ? `rotate(${o.rotation} ${o.x + o.width / 2} ${o.y + o.height / 2})` : undefined;
+    return <image href={url} x={o.x} y={o.y} width={o.width} height={o.height} preserveAspectRatio={fit} transform={rot} {...(o.opacity !== 1 ? { opacity: o.opacity } : {})} />;
+  }
+  return <ObjectShape object={o} html={false} />;
 }
 
 /** How many symbol instances deep the drawing is (a symbol may hold instances of other symbols). */
@@ -370,7 +466,7 @@ function SymbolShape({ o }: { o: SymbolInstance }): ReactElement {
 /** The outline of a clipping-mask shape (others clip to their bounds). */
 function MaskGeometry({ o }: { o: SlideObject }): ReactElement {
   if (o.type === 'ellipse') return <ellipse cx={o.x + o.width / 2} cy={o.y + o.height / 2} rx={o.width / 2} ry={o.height / 2} transform={rotation(o)} />;
-  if (o.type === 'path') return <path d={pathData(o.points, true, o.smooth)} />;
+  if (o.type === 'path') return <path d={o.contours?.length ? compoundPathData({ ...o, closed: true }) : pathData(o.points, true, o.smooth)} clipRule={o.fillRule === 'nonzero' ? 'nonzero' : 'evenodd'} />;
   if (o.type === 'shape') return <path d={shapeData(o)} />;
   if (o.type === 'rect') {
     const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);

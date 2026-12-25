@@ -41,6 +41,8 @@ import { openValueDialog } from '../ui/ValueDialog.tsx';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { canCopy, copySelection, cutSelection, paste } from './clipboardCommands.ts';
 import { canRepeatTransform, duplicateSelection, repeatTransform } from './repeat.ts';
+import { canCombine, canOutlineStroke, combineShapes, makeOpacityMask, outlineStroke, releaseOpacityMask, selectedMaskGroup } from './drawCommands.ts';
+import { convertTextToOutlines, selectedTextBoxes } from '../text/outlines.ts';
 import {
   alignColumns,
   canMerge,
@@ -441,6 +443,15 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'symbol.detach', title: 'Detach Symbol', run: detachSymbol, enabled: (s) => selectedInstances(s).length > 0 },
   { id: 'arrange.clip', title: 'Make Clipping Mask', run: () => group(true), enabled: hasMany(2) },
   { id: 'arrange.releaseClip', title: 'Release Clipping Mask', run: releaseClip, enabled: (s) => selectedClipGroup(s) !== undefined },
+  { id: 'arrange.mask', title: 'Make Opacity Mask', run: makeOpacityMask, enabled: hasMany(2) },
+  { id: 'arrange.releaseMask', title: 'Release Opacity Mask', run: releaseOpacityMask, enabled: (s) => selectedMaskGroup(s) !== undefined },
+  { id: 'shape.unite', title: 'Unite Shapes', run: () => combineShapes('unite'), enabled: canCombine },
+  { id: 'shape.intersect', title: 'Intersect Shapes', run: () => combineShapes('intersect'), enabled: canCombine },
+  { id: 'shape.subtract', title: 'Subtract Front Shapes', run: () => combineShapes('subtract'), enabled: canCombine },
+  { id: 'shape.exclude', title: 'Exclude Overlap', run: () => combineShapes('exclude'), enabled: canCombine },
+  { id: 'shape.outlineStroke', title: 'Outline Stroke', run: outlineStroke, enabled: canOutlineStroke },
+  { id: 'shape.textToOutlines', title: 'Convert Text to Outlines', run: () => void convertTextToOutlines(), enabled: (s) => selectedTextBoxes(s).length > 0 },
+  { id: 'shape.recolor', title: 'Recolor…', run: () => useEditor.setState({ recolorDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
   { id: 'arrange.repeat', title: 'Repeat…', run: () => useEditor.setState({ repeatDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
   { id: 'arrange.repeatTransform', title: 'Repeat Transform', run: repeatTransform, enabled: canRepeatTransform },
   { id: 'arrange.ungroup', title: 'Ungroup', run: ungroup, enabled: isGroupSelected },
@@ -673,5 +684,6 @@ export function debugHandle() {
     insertBlock,
     insertCode,
     latexBoxes: () => useLatexBoxes.getState(),
+    select,
   };
 }

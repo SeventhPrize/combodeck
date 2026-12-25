@@ -274,6 +274,46 @@ A `connector` joins two objects: `from` and `to` name an object id and an `ancho
 command, so a connector follows the shapes it joins; a loose end (no `from`/`to`) keeps its point.
 `routing: "elbow"` routes with horizontal and vertical segments.
 
+A closed path may have `contours`: more closed outlines (lists of points) of the same path. They
+are filled with the even-odd rule, so an outline inside another is a hole; `"fillRule": "nonzero"`
+fills outlines that run the same way together instead (letters converted to outlines use it).
+Pathfinder results and letters have contours.
+
+### Gradients
+
+Rectangles, ovals, preset shapes, paths and text boxes may have a `gradient`, drawn instead of
+`fill` (decision 0027); `fill` stays the colour it goes back to.
+
+```json
+"gradient": { "kind": "linear", "angle": 90, "stops": [ { "offset": 0, "color": "accent1" }, { "offset": 1, "color": "#ffffff", "opacity": 0.5 } ] }
+```
+
+- `kind`: `linear` (default) or `radial`.
+- `angle` (linear): degrees clockwise from left-to-right. The gradient runs across the box to its far
+  corners, and turns with the object.
+- `center` (radial, default `{ "x": 0.5, "y": 0.5 }`) and `radius` (default 0.5) are fractions of the
+  box's width and height, so the gradient stretches with the shape.
+- `stops`: at least two, each an `offset` from 0 to 1, a `color` (theme names work) and an optional
+  `opacity`.
+
+`shape.setGradient` sets or clears it.
+
+### Pathfinder, outline stroke, text to outlines and recolor
+
+These commands (decision 0027) turn objects into paths. Curves become short straight segments, at
+most 0.05 pt from the curve.
+
+- `path.combine` with `op` `unite`, `intersect`, `subtract` or `exclude` combines closed shapes
+  into one path. Unite and intersect are styled like the front shape, subtract like the back one
+  (the back one minus the others). The path keeps that shape's id and takes the front one's place.
+- `path.outlineStroke` turns outlines (lines, connectors, paths, shapes) into filled paths, dashes
+  and arrowheads included. A shape with a fill becomes a group of its fill and its outline.
+- `text.toOutlines` replaces a text box by the outlines of its letters. The app measures them from
+  the drawn text, so use it from the app (Shape Format › Text to Outlines): equations, bullets and
+  underlines are converted too.
+- `object.recolor` replaces colours (`colors` maps old to new, as written) in the objects and
+  everything inside them.
+
 ### Duplicating, tiling and groups
 
 `object.duplicate` copies objects with an offset (`dx`, `dy`); `object.repeat` copies them into a
@@ -316,6 +356,12 @@ rotated with it.
 A group with `"clip": true` is a clipping mask: its **topmost** child (a rectangle, oval or path;
 other objects clip to their bounds) is not drawn, and the other children show only inside it. The
 group's bounds are the mask's. `group.setClip` turns it on and off; ungrouping frees the mask.
+
+A group with `"mask": { "mode": "luminance", "invert": false }` is an **opacity mask** (decision
+0027): its topmost child is not drawn, and the others show where it is light (`luminance`) or
+opaque (`alpha`). `invert` swaps shown and hidden. A gradient or a picture on top fades the others.
+`group.setMask` sets it (`null` makes a plain group); a group is a clipping mask or an opacity mask,
+not both.
 
 ### Tables
 

@@ -24,6 +24,8 @@ import {
   PathPointSchema,
   CropSchema,
   MediaSchema,
+  GradientSchema,
+  type PathObject,
   type Crop,
   type TableObject,
   type ImageObject,
@@ -70,6 +72,8 @@ import { applyNamedStyle, deviatesFrom, keepNamedStyles } from './styles.ts';
 import { mergePlan, mergeRecords } from './merge.ts';
 import { readValues, valueRefs } from './values.ts';
 import { mediaKind } from './image.ts';
+import { areaToPath, combineAreas, isFillShape, outlineStrokeArea, PATHFINDER_OPS, shapePolygons, svgPathToContours, type FillShape } from './pathfinder.ts';
+import { recolorObject } from './colors.ts';
 import { detachedObjects, findSymbol, symbolFrame, symbolTextIds, symbolUse } from './symbols.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -1084,7 +1088,7 @@ export const groupSetClip = defineCommand({
   run(deck, { slide: slideId, id, clip }) {
     const { object, replace } = locate(findSlide(deck, slideId), id);
     if (object.type !== 'group') throw new CommandError(`"${id}" is not a group`);
-    const { clip: _clip, ...rest } = object;
+    const { clip: _clip, mask: _mask, ...rest } = object;
     replace(clip ? { ...rest, clip: true } : rest);
   },
 });
@@ -1503,6 +1507,175 @@ export const objectConvertToPath = defineCommand({
   },
 });
 
+// --- Illustrator depth (decision 0027) ----------------------------------------------------------
+
+/** Objects that take a gradient fill. */
+const takesGradient = (o: SlideObject): o is Extract<SlideObject, { gradient?: unknown }> =>
+  o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'path' || o.type === 'text';
+
+export const shapeSetGradient = defineCommand({
+  id: 'shape.setGradient',
+  title: 'Gradient fill',
+  description:
+    'Fill shapes, paths and text boxes `ids` with a gradient (`kind` linear or radial, `angle` in degrees clockwise from left-to-right, radial `center` and `radius` as fractions of the box, `stops` of `offset` 0–1, `color` and optional `opacity`), drawn instead of their `fill`. `gradient: null` goes back to the plain fill. Other objects are skipped.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, gradient: GradientSchema.nullable() }),
+  run(deck, { slide: slideId, ids, gradient }) {
+    const s = findSlide(deck, slideId);
+    for (const id of ids) {
+      const { object, replace } = locate(s, id);
+      if (!takesGradient(object)) continue;
+      const { gradient: _old, ...rest } = object;
+      replace((gradient ? { ...rest, gradient } : rest) as SlideObject);
+    }
+  },
+});
+
+/** A path standing for an area, styled like `style` (its fill, gradient, outline and text). */
+function areaPath(id: string, area: Pick<PathObject, 'points' | 'contours'>, style: FillShape): PathObject {
+  return {
+    type: 'path',
+    id,
+    ...(style.name !== undefined ? { name: style.name } : {}),
+    opacity: style.opacity,
+    ...(style.owner ? { owner: style.owner } : {}),
+    ...area,
+    closed: true,
+    smooth: false,
+    fill: style.fill,
+    ...(style.gradient ? { gradient: style.gradient } : {}),
+    stroke: style.stroke,
+    startArrow: 'none',
+    endArrow: 'none',
+    ...(style.text ? { text: style.text } : {}),
+  };
+}
+
+export const pathCombine = defineCommand({
+  id: 'path.combine',
+  title: 'Pathfinder',
+  description:
+    'Combine closed shapes `ids` (rectangles, ovals, preset shapes, paths; side by side on the slide or in one group) into one path, as Illustrator\'s pathfinder does: `unite` (all of them, styled like the front one), `intersect` (where all overlap, styled like the front one), `subtract` (the back one minus the others, styled like the back one), `exclude` (where an odd number overlap). The path keeps the styling object\'s id and takes the front one\'s place. Returns `{ id }`.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema.refine((ids) => ids.length >= 2, 'give at least two shapes'), op: z.enum(PATHFINDER_OPS) }),
+  run(deck, { slide: slideId, ids, op }) {
+    const s = siblings(findSlide(deck, slideId), ids);
+    const order = [...s.indices].sort((a, b) => a - b);
+    const objects = order.map((i) => current(s.list[i]!) as SlideObject);
+    const shapes = objects.filter(isFillShape);
+    if (shapes.length !== objects.length) throw new CommandError(`pathfinder combines rectangles, ovals, preset shapes and paths only ("${objects.find((o) => !isFillShape(o))!.id}" is a ${objects.find((o) => !isFillShape(o))!.type})`);
+    const area = areaToPath(combineAreas(op, shapes.map(shapePolygons)));
+    if (!area) throw new CommandError(op === 'intersect' ? 'The shapes do not all overlap, so nothing is left.' : 'Nothing is left of the shapes.');
+    const style = op === 'subtract' ? shapes[0]! : shapes[shapes.length - 1]!;
+    const path = areaPath(style.id, area, style);
+    const top = order[order.length - 1]!;
+    const gone = new Set(ids);
+    const list = s.list.map((o) => current(o) as SlideObject);
+    const kept = list.filter((o, i) => !gone.has(o.id) || i === top);
+    kept[kept.findIndex((o) => o.id === list[top]!.id)] = path;
+    s.set(kept);
+    return { id: path.id };
+  },
+});
+
+export const pathOutlineStroke = defineCommand({
+  id: 'path.outlineStroke',
+  title: 'Outline stroke',
+  description:
+    'Turn the outlines of objects `ids` (lines, connectors, paths, rectangles, ovals, preset shapes) into filled paths of the same look, arrowheads and dashes included. An object with a fill becomes a group of its fill and its outlined stroke. Returns `{ ids }` (the same ids).',
+  args: z.object({ slide: IdSchema, ids: IdsSchema }),
+  run(deck, { slide: slideId, ids }) {
+    const s = findSlide(deck, slideId);
+    const taken = allIds(deck);
+    for (const id of ids) {
+      const { object: o, replace } = locate(s, id);
+      const stroke = 'stroke' in o ? o.stroke : null;
+      const area = outlineStrokeArea(o);
+      const outline = area ? areaToPath(area) : null;
+      if (!stroke || !outline) throw new CommandError(`"${id}" has no outline to convert`);
+      const strokePath: PathObject = { type: 'path', id, opacity: o.opacity, ...outline, closed: true, smooth: false, fill: stroke.color, stroke: null, startArrow: 'none', endArrow: 'none' };
+      const filled = isFillShape(o) && (o.fill !== 'none' || o.gradient !== undefined);
+      if (!filled) {
+        replace({ ...strokePath, ...(o.name !== undefined ? { name: o.name } : {}), ...(o.owner ? { owner: o.owner } : {}) });
+        continue;
+      }
+      const base = o.type === 'path' ? o : toPathObject(o);
+      replace({
+        type: 'group',
+        id,
+        ...(o.name !== undefined ? { name: o.name } : {}),
+        opacity: o.opacity,
+        ...(o.owner ? { owner: o.owner } : {}),
+        children: [
+          { ...base, id: freshId(deck, 'fill', taken), opacity: 1, stroke: null, startArrow: 'none', endArrow: 'none' } as PathObject,
+          { ...strokePath, id: freshId(deck, 'outline', taken), opacity: 1 },
+        ],
+      });
+    }
+    return { ids };
+  },
+});
+
+export const textToOutlines = defineCommand({
+  id: 'text.toOutlines',
+  title: 'Convert text to outlines',
+  description:
+    'Replace object `id` (usually a text box) by the outlines of its letters: `outlines` are SVG path data in slide points (filled nonzero, as fonts are), each with its `fill` colour (the app measures them from the drawn text). A text box\'s background and border become a rectangle behind them. The result keeps the id: a path, or a group when there are several colours or a background. Returns `{ id }`.',
+  args: z.object({
+    slide: IdSchema,
+    id: IdSchema,
+    outlines: z.array(z.object({ d: z.string().min(1), fill: ColorSchema, opacity: z.number().min(0).max(1).optional() })).min(1),
+  }),
+  run(deck, { slide: slideId, id, outlines }) {
+    const { object: o, replace } = locate(findSlide(deck, slideId), id);
+    const taken = allIds(deck);
+    const children: SlideObject[] = [];
+    if (o.type === 'text' && (o.fill !== 'none' || o.gradient || o.stroke)) {
+      children.push({ type: 'rect', id: freshId(deck, 'box', taken), opacity: 1, x: o.x, y: o.y, width: o.width, height: o.height, rotation: o.rotation, cornerRadius: 0, fill: o.fill, ...(o.gradient ? { gradient: o.gradient } : {}), stroke: o.stroke });
+    }
+    for (const { d, fill, opacity } of outlines) {
+      const contours = svgPathToContours(d).filter((c) => c.length >= 2);
+      if (!contours.length) continue;
+      children.push({ type: 'path', id: freshId(deck, 'letters', taken), opacity: opacity ?? 1, points: contours[0]!, ...(contours.length > 1 ? { contours: contours.slice(1) } : {}), fillRule: 'nonzero', closed: true, smooth: false, fill, stroke: null, startArrow: 'none', endArrow: 'none' });
+    }
+    if (!children.length) throw new CommandError(`"${id}" has no letters to convert`);
+    const keep = { ...(o.name !== undefined ? { name: o.name } : {}), ...(o.owner ? { owner: o.owner } : {}) };
+    if (children.length === 1) replace({ ...children[0]!, id, opacity: o.opacity * children[0]!.opacity, ...keep } as SlideObject);
+    else replace({ type: 'group', id, opacity: o.opacity, ...keep, children });
+    return { id };
+  },
+});
+
+export const groupSetMask = defineCommand({
+  id: 'group.setMask',
+  title: 'Opacity mask',
+  description:
+    'Make a group an opacity mask (decision 0027): its topmost child is not drawn, and the others show where it is light (`mode: luminance`, the default) or opaque (`alpha`); `invert` swaps shown and hidden. A gradient or a picture as the topmost child fades the rest. `mask: null` makes it a plain group. Replaces a clipping mask.',
+  args: z.object({ slide: IdSchema, id: IdSchema, mask: z.object({ mode: z.enum(['luminance', 'alpha']).optional(), invert: z.boolean().optional() }).nullable() }),
+  run(deck, { slide: slideId, id, mask }) {
+    const { object, replace } = locate(findSlide(deck, slideId), id);
+    if (object.type !== 'group') throw new CommandError(`"${id}" is not a group`);
+    const { clip: _clip, mask: old, ...rest } = object;
+    if (mask === null) return void replace(rest);
+    if (object.children.length < 2) throw new CommandError(`"${id}" needs at least two objects: the topmost one is the mask`);
+    replace({ ...rest, mask: { mode: mask.mode ?? old?.mode ?? 'luminance', invert: mask.invert ?? old?.invert ?? false } });
+  },
+});
+
+export const objectRecolor = defineCommand({
+  id: 'object.recolor',
+  title: 'Recolor',
+  description:
+    'Replace colours in objects `ids` and everything inside them (fills, gradient stops, outlines, text and table colours): `colors` maps each colour as written (`#rrggbb` or a theme name, case ignored) to its new colour.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, colors: z.record(z.string(), ColorSchema) }),
+  run(deck, { slide: slideId, ids, colors }) {
+    const s = findSlide(deck, slideId);
+    for (const id of ids) {
+      const { object, replace } = locate(s, id);
+      const next = recolorObject(object, colors);
+      if (JSON.stringify(next) !== JSON.stringify(object)) replace(next);
+    }
+  },
+});
+
 // --- named styles and symbols (decision 0023) ---------------------------------------------------
 
 /** A symbol's content from selected objects: a lone plain group (a detached instance) gives its children. */
@@ -1902,6 +2075,12 @@ export const BUILTIN_COMMANDS = [
   imageSetMedia,
   imageCrop,
   groupSetClip,
+  groupSetMask,
+  shapeSetGradient,
+  pathCombine,
+  pathOutlineStroke,
+  textToOutlines,
+  objectRecolor,
   objectReorder,
   objectSetFlags,
   deckSetGuides,

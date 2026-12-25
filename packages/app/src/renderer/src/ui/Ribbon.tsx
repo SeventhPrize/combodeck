@@ -18,7 +18,7 @@ import { useTextEditor } from '../text/active.ts';
 import { hasTable, insertTable, selectedTable, setBorders, setColumnRule, setVerticals } from '../editor/tableCommands.ts';
 import { Icon } from './icons.tsx';
 
-const TABS = ['File', 'Home', 'Insert', 'Design', 'View', 'Slide Show', 'Table'] as const;
+const TABS = ['File', 'Home', 'Insert', 'Design', 'View', 'Slide Show', 'Shape Format', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
 
@@ -841,12 +841,44 @@ function ViewTab(): ReactElement {
   );
 }
 
+/** Illustrator-style drawing (decision 0027): merge shapes, convert to outlines, recolor, masks. */
+function ShapeFormatTab(): ReactElement {
+  return (
+    <>
+      <Group label="Merge Shapes">
+        <Cmd id="shape.unite" short="Unite" large />
+        <div className="rb-stack">
+          <Cmd id="shape.intersect" short="Intersect" />
+          <Cmd id="shape.subtract" short="Subtract" />
+          <Cmd id="shape.exclude" short="Exclude" />
+        </div>
+      </Group>
+      <Group label="Convert">
+        <Cmd id="shape.outlineStroke" large />
+        <Cmd id="shape.textToOutlines" short="Text to Outlines" large />
+      </Group>
+      <Group label="Color">
+        <Cmd id="shape.recolor" large />
+      </Group>
+      <Group label="Mask">
+        <div className="rb-stack">
+          <Cmd id="arrange.clip" short="Clipping Mask" />
+          <Cmd id="arrange.mask" short="Opacity Mask" />
+          <Cmd id="arrange.releaseMask" short="Release Opacity Mask" />
+        </div>
+      </Group>
+    </>
+  );
+}
+
 export function Ribbon(): ReactElement {
   const [chosen, setTab] = useState<Tab>('Home');
   const tableSelected = useEditor(hasTable);
-  // The Table tab is contextual: it shows while a table is selected.
-  const tab: Tab = chosen === 'Table' && !tableSelected ? 'Home' : chosen;
-  const tabs = TABS.filter((name) => name !== 'Table' || tableSelected);
+  const somethingSelected = useEditor((s) => s.selection.length > 0);
+  // The Table and Shape Format tabs are contextual: they show while a table or other objects are selected.
+  const shapesSelected = somethingSelected && !tableSelected;
+  const tab: Tab = (chosen === 'Table' && !tableSelected) || (chosen === 'Shape Format' && !shapesSelected) ? 'Home' : chosen;
+  const tabs = TABS.filter((name) => (name !== 'Table' || tableSelected) && (name !== 'Shape Format' || shapesSelected));
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
@@ -858,7 +890,7 @@ export function Ribbon(): ReactElement {
             type="button"
             role="tab"
             aria-selected={tab === name}
-            className={[tab === name ? 'tab active' : 'tab', name === 'Table' ? 'contextual' : ''].join(' ').trim()}
+            className={[tab === name ? 'tab active' : 'tab', name === 'Table' || name === 'Shape Format' ? 'contextual' : ''].join(' ').trim()}
             onClick={() => setTab(name)}
           >
             {name}
@@ -872,6 +904,7 @@ export function Ribbon(): ReactElement {
         {tab === 'Design' && <DesignTab />}
         {tab === 'View' && <ViewTab />}
         {tab === 'Table' && <TableTab />}
+        {tab === 'Shape Format' && <ShapeFormatTab />}
         {tab === 'Slide Show' && (
           <Group label="Start Slide Show">
             <Cmd id="show.fromStart" large />

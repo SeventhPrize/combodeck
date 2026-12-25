@@ -10,6 +10,7 @@ import { Ribbon } from './ui/Ribbon.tsx';
 import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
 import { RepeatDialog } from './ui/RepeatDialog.tsx';
+import { RecolorDialog } from './ui/RecolorDialog.tsx';
 import { SheetDialog } from './ui/SheetDialog.tsx';
 import { ValueDialog } from './ui/ValueDialog.tsx';
 import { ThemeDialog } from './ui/ThemeDialog.tsx';
@@ -87,6 +88,7 @@ export function App(): ReactElement {
       <SlideSizeDialog />
       <MacrosDialog />
       <RepeatDialog />
+      <RecolorDialog />
       <SheetDialog />
       <ValueDialog />
       <Presenter />
