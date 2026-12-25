@@ -178,6 +178,18 @@ function topLevelHit(target: Element): string | undefined {
   return id;
 }
 
+/** Topmost unlocked object at a screen point: locked objects are clicked through (decision 0016). */
+function unlockedHit(x: number, y: number, target: Element, objects: readonly SlideObject[]): string | undefined {
+  const locked = new Set(objects.filter((o) => o.locked).map((o) => o.id));
+  const first = topLevelHit(target);
+  if (!first || !locked.has(first)) return first;
+  for (const el of document.elementsFromPoint(x, y)) {
+    const id = topLevelHit(el);
+    if (id && !locked.has(id)) return id;
+  }
+  return undefined;
+}
+
 function angleDeg(c: Point, p: Point): number {
   return (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI;
 }
@@ -221,7 +233,7 @@ function snapTargets(
     for (let at = aids.grid.spacing; at < size.height; at += aids.grid.spacing) t.y.push({ at, span: [0, size.width] });
   }
   for (const o of objects) {
-    if (exclude.includes(o.id)) continue;
+    if (exclude.includes(o.id) || o.hidden) continue;
     const b = objectBounds(o);
     for (const at of [b.minX, (b.minX + b.maxX) / 2, b.maxX]) t.x.push({ at, span: [b.minY, b.maxY] });
     for (const at of [b.minY, (b.minY + b.maxY) / 2, b.maxY]) t.y.push({ at, span: [b.minX, b.maxX] });
@@ -458,6 +470,9 @@ function HandlesOverlay({
     );
   };
   let frame: ReactElement | null = null;
+  // Locked objects (selected from the layers panel) get an outline but no handles.
+  const lockedOnly = objects.some((o) => selection.includes(o.id)) && objects.filter((o) => selection.includes(o.id)).every((o) => o.locked);
+  if (lockedOnly) selected = null;
   if (selected && (selected.kind === 'box' || selected.kind === 'bounds')) {
     const box = selected.kind === 'box' ? objectFrame(selected.object) : selected.box;
     const c = boxCenter(box);
@@ -858,7 +873,7 @@ export function Canvas(): ReactElement {
       return;
     }
     const additive = e.shiftKey || e.ctrlKey;
-    const hit = topLevelHit(e.target as Element);
+    const hit = unlockedHit(e.clientX, e.clientY, e.target as Element, objects);
     // Table cells (decision 0013): the first click selects the table and puts the cell cursor on the
     // cell; clicking a cell of the selected table types in it; Shift+click makes a range.
     const td = target.closest<HTMLElement>('.cd-table td[data-row]');
@@ -912,7 +927,8 @@ export function Canvas(): ReactElement {
       return;
     }
     const p = toSlide(e.clientX, e.clientY);
-    const sel = useEditor.getState().selection;
+    // Locked objects never move with a drag (decision 0016).
+    const sel = useEditor.getState().selection.filter((id) => !objects.find((o) => o.id === id)?.locked);
     const slideId = slide.id;
     const slop = (a: Point) => Math.hypot(p.x - a.x, p.y - a.y) * PX_PER_PT * zoom < CLICK_SLOP;
     const tol = SNAP_PX / (PX_PER_PT * zoom);
@@ -1079,7 +1095,7 @@ export function Canvas(): ReactElement {
         g.moved = true;
         setMarquee({ a: g.start, b: p });
         const box = boundsFromPoints(g.start, p);
-        const inside = objects.filter((o) => boundsContain(box, objectBounds(o))).map((o) => o.id);
+        const inside = objects.filter((o) => !o.locked && !o.hidden && boundsContain(box, objectBounds(o))).map((o) => o.id);
         select([...new Set([...g.base, ...inside])]);
         return;
       }
@@ -1135,7 +1151,7 @@ export function Canvas(): ReactElement {
     // hit-test by position.
     const target = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element);
     if (target.closest('.ProseMirror, .math-popover')) return;
-    const hit = topLevelHit(target);
+    const hit = unlockedHit(e.clientX, e.clientY, target, objects);
     const o = hit ? objects.find((x) => x.id === hit) : undefined;
     // Double-click a text box or a rectangle/oval to type in it, or a table cell.
     if (o && canHoldText(o)) startEditing(o.id, { x: e.clientX, y: e.clientY });

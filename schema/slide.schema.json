@@ -70,6 +70,16 @@
               "minimum": 0,
               "maximum": 1
             },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "owner": {
+              "type": "string",
+              "const": "human"
+            },
             "x": {
               "type": "number"
             },
@@ -538,6 +548,16 @@
               "minimum": 0,
               "maximum": 1
             },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "owner": {
+              "type": "string",
+              "const": "human"
+            },
             "x": {
               "type": "number"
             },
@@ -598,6 +618,16 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "owner": {
+              "type": "string",
+              "const": "human"
             },
             "x": {
               "type": "number"
@@ -661,6 +691,16 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "owner": {
+              "type": "string",
+              "const": "human"
             },
             "x": {
               "type": "number"
@@ -754,6 +794,16 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "owner": {
+              "type": "string",
+              "const": "human"
             },
             "points": {
               "minItems": 2,
@@ -863,6 +913,16 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "owner": {
+              "type": "string",
+              "const": "human"
             },
             "from": {
               "type": "object",
@@ -1002,6 +1062,16 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "owner": {
+          "type": "string",
+          "const": "human"
         },
         "x": {
           "type": "number"
@@ -1341,6 +1411,16 @@
           "minimum": 0,
           "maximum": 1
         },
+        "hidden": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "owner": {
+          "type": "string",
+          "const": "human"
+        },
         "x": {
           "type": "number"
         },
@@ -1415,6 +1495,16 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "owner": {
+          "type": "string",
+          "const": "human"
         },
         "x": {
           "type": "number"
@@ -1619,6 +1709,16 @@
           "minimum": 0,
           "maximum": 1
         },
+        "hidden": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "owner": {
+          "type": "string",
+          "const": "human"
+        },
         "x": {
           "type": "number"
         },
@@ -1732,6 +1832,16 @@
           "minimum": 0,
           "maximum": 1
         },
+        "hidden": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "owner": {
+          "type": "string",
+          "const": "human"
+        },
         "x1": {
           "type": "number"
         },
@@ -1804,6 +1914,16 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "owner": {
+          "type": "string",
+          "const": "human"
         },
         "clip": {
           "type": "boolean"

@@ -5,7 +5,7 @@
  */
 import { enablePatches, produceWithPatches, type Draft, type Patch } from 'immer';
 import { z } from 'zod';
-import type { Deck } from './schema.ts';
+import { walkObjects, type Deck, type SlideObject } from './schema.ts';
 
 enablePatches();
 
@@ -33,6 +33,14 @@ export interface RegisteredCommand {
   args: z.ZodType;
   /** Validate `rawArgs` and apply the command to the draft. */
   apply(deck: Draft<Deck>, rawArgs: unknown): unknown;
+}
+
+/** Who runs a command: the user in the app, or a script or agent (decision 0016). */
+export type Actor = 'user' | 'agent';
+
+export interface RunOptions {
+  /** `agent`: changes to human-owned objects are refused. Default `user`. */
+  actor?: Actor;
 }
 
 export interface CommandResult<R = unknown> {
@@ -84,7 +92,7 @@ export class CommandRegistry {
   }
 
   /** Run a command on `deck` without mutating it. Throws `CommandError` on failure. */
-  run<R = unknown>(deck: Deck, id: string, args?: unknown): CommandResult<R> {
+  run<R = unknown>(deck: Deck, id: string, args?: unknown, options: RunOptions = {}): CommandResult<R> {
     const command = this.#commands.get(id);
     if (!command) throw new CommandError(`unknown command "${id}"`);
     let result: unknown;
@@ -92,6 +100,44 @@ export class CommandRegistry {
       result = command.apply(draft, args);
       for (const f of this.#derive) f(draft);
     });
+    if (options.actor === 'agent' && patches.length) {
+      const touched = humanOwnedChange(deck, next);
+      if (touched) throw new CommandError(`"${touched}" is human-owned: scripts and agents may not change it`);
+    }
     return { deck: next, result: result as R, patches, inverse };
   }
+}
+
+/**
+ * The first human-owned object (or one inside a human-owned group) that `next` changed, moved to
+ * another slide or removed, compared with `prev`; undefined if none. A connector's route
+ * (`points`) may still follow the shapes it joins.
+ */
+export function humanOwnedChange(prev: Deck, next: Deck): string | undefined {
+  const nextSlides = new Map(next.slides.map((s) => [s.id, s]));
+  for (const slide of prev.slides) {
+    const after = nextSlides.get(slide.id);
+    if (after === slide) continue;
+    const owned = [...walkObjects(slide.objects)].filter((o) => o.owner === 'human');
+    if (!owned.length) continue;
+    const now = new Map(after ? [...walkObjects(after.objects)].map((o) => [o.id, o] as const) : []);
+    for (const o of owned) {
+      const n = now.get(o.id);
+      if (n === o) continue;
+      if (!n || stableJson(withoutRoute(o)) !== stableJson(withoutRoute(n))) return o.id;
+    }
+  }
+  return undefined;
+}
+
+function withoutRoute(o: SlideObject): unknown {
+  if (o.type !== 'connector') return o;
+  const { points: _points, ...rest } = o;
+  return rest;
+}
+
+function stableJson(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x,
+  );
 }

@@ -88,6 +88,12 @@ const common = {
   name: z.string().optional(),
   /** Object opacity, 0–1. */
   opacity: z.number().min(0).max(1).default(1),
+  /** Not drawn anywhere (editor, show, export); listed in the layers panel (decision 0016). */
+  hidden: z.boolean().optional(),
+  /** Locked against selecting and moving on the canvas; the layers panel can still select it. */
+  locked: z.boolean().optional(),
+  /** `human`: scripts and agents (CLI `apply`, local API, MCP) may not change or delete it. */
+  owner: z.literal('human').optional(),
 };
 
 /**
@@ -581,6 +587,9 @@ export interface Group {
   id: string;
   name?: string | undefined;
   opacity: number;
+  hidden?: boolean | undefined;
+  locked?: boolean | undefined;
+  owner?: 'human' | undefined;
   /** Clipping mask: the topmost child is the mask shape; the others show only inside it. */
   clip?: boolean | undefined;
   children: SlideObject[];

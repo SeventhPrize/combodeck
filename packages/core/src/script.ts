@@ -4,7 +4,7 @@
  * the whole script with no change.
  */
 import { z } from 'zod';
-import { CommandError, type CommandRegistry } from './commands.ts';
+import { CommandError, type CommandRegistry, type RunOptions } from './commands.ts';
 import type { Deck } from './schema.ts';
 
 export const ScriptStepSchema = z.strictObject({
@@ -39,12 +39,12 @@ export function parseScript(text: string): ScriptStep[] {
 }
 
 /** Apply every step to `deck` (which is not mutated). Throws `CommandError` naming the step. */
-export function runScript(deck: Deck, registry: CommandRegistry, steps: readonly ScriptStep[]): ScriptResult {
+export function runScript(deck: Deck, registry: CommandRegistry, steps: readonly ScriptStep[], options: RunOptions = {}): ScriptResult {
   let current = deck;
   const results: ScriptResult['results'] = [];
   steps.forEach((step, i) => {
     try {
-      const r = registry.run(current, step.command, step.args);
+      const r = registry.run(current, step.command, step.args, options);
       current = r.deck;
       results.push({ command: step.command, result: r.result });
     } catch (e) {

@@ -81,6 +81,13 @@ shows, beneath its own objects), `hidden` (`true`: a master, not presented or ex
 `objects` are in z-order, back to front. Every object has `type`, `id`, optional `name`, and
 `opacity` (0–1, default 1). Fields with a default may be left out; the app writes them all back.
 
+Layer flags (decision 0016), optional and left out when off: `hidden: true` (drawn nowhere: not in
+the editor, the show or exports), `locked: true` (cannot be clicked, dragged or nudged on the
+canvas; the layers panel can still select it) and `owner: "human"` (scripts and agents may not
+change or delete it: `combodeck apply`, and later the local API and MCP server, refuse the whole
+script; `apply --human` runs a script as the user). The app's layers panel sets them
+(`object.setFlags`).
+
 | `type` | Fields (default) |
 |---|---|
 | `rect` | `x y width height`, `rotation` (0), `cornerRadius` (0), `fill` (`"light"`, or `"none"`), `stroke` (null), `text` (none) |
@@ -406,7 +413,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 |---|---|
 | `new talk.combodeck [--title T]` | Create a deck with one empty slide |
 | `check <deck> [--json]` | Validate the files; check pictures and snapshots |
-| `apply <deck> <script.json \| -> [--dry-run]` | Apply a list of commands (all or nothing) |
+| `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
 | `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables from their files; compile changed LaTeX boxes |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout]` | PDF, one page per visible slide (`--handout`: last build step of each), exact slide size |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |

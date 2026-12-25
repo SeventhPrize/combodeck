@@ -3,7 +3,7 @@
  * from Immer patches. The app, CLI (`apply`) and local API each drive one of these.
  */
 import { applyPatches, produceWithPatches, type Patch } from 'immer';
-import type { CommandRegistry } from './commands.ts';
+import type { Actor, CommandRegistry } from './commands.ts';
 import { reconcile } from './reconcile.ts';
 import type { Deck } from './schema.ts';
 
@@ -27,6 +27,8 @@ export interface ExecuteOptions {
    * With no previous step the change is applied but not recorded.
    */
   amend?: boolean;
+  /** `agent` for scripts and agents: changes to human-owned objects are refused (decision 0016). */
+  actor?: Actor;
 }
 
 export type SessionChange =
@@ -74,7 +76,7 @@ export class DocumentSession {
 
   /** Run a registered command. Throws `CommandError` (and changes nothing) on failure. */
   execute<R = unknown>(id: string, args?: unknown, options: ExecuteOptions = {}): R {
-    const out = this.registry.run<R>(this.#deck, id, args);
+    const out = this.registry.run<R>(this.#deck, id, args, options.actor ? { actor: options.actor } : {});
     if (out.patches.length === 0) return out.result;
     if (options.amend) {
       const last = this.#undo.at(-1);

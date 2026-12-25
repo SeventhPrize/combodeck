@@ -169,7 +169,7 @@ all slides (done in M2); PNG export per slide.
 - **M10 · Drawing and images.** *(done: decision 0015, `packages/app/e2e/m10-drawing.test.mjs`.)* Polygon, block arrow, scribble, per-vertex corner rounding; straight
   and elbow connectors snapping to anchors; image crop and shape masks; PDF figures; eyedropper (the
   swatch picker landed in M6.5); user guides and grid (object/slide smart guides landed in M6.5); custom nudge increment; poster size presets.
-- **M11 · Layers and locks.** Layers panel; object locks; human-owned vs agent-writable flag.
+- **M11 · Layers and locks.** *(done: decision 0016, `packages/app/e2e/m11-layers.test.mjs`.)* Layers panel; object locks; human-owned vs agent-writable flag.
 - **M12 · Agent integration.** Local API; Python SDK (live + offline via CLI); Markdown-in for
   text; MCP server (`list_slides`, `get_slide` with rendered PNG, `apply_commands`,
   `refresh_live`, `get_selection`, `check`); `check` lint rules.

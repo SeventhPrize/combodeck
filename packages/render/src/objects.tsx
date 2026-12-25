@@ -275,7 +275,7 @@ function GroupShape({ o }: { o: Group }): ReactElement {
   if (!mask) {
     return (
       <>
-        {o.children.map((c) => (
+        {o.children.filter((c) => !c.hidden).map((c) => (
           <ObjectShape key={c.id} object={c} />
         ))}
       </>
@@ -290,7 +290,7 @@ function GroupShape({ o }: { o: Group }): ReactElement {
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`} data-clip={mask.id}>
-        {o.children.slice(0, -1).map((c) => (
+        {o.children.slice(0, -1).filter((c) => !c.hidden).map((c) => (
           <ObjectShape key={c.id} object={c} />
         ))}
       </g>

@@ -226,9 +226,11 @@ function distribute(axis: 'horizontal' | 'vertical'): void {
 function nudge(dx: number, dy: number): () => void {
   return () => {
     const { currentSlideId, selection, deck } = state();
-    if (!currentSlideId || !selection.length) return;
+    const locked = new Set(deck.slides.find((s) => s.id === currentSlideId)?.objects.filter((o) => o.locked).map((o) => o.id));
+    const ids = selection.filter((id) => !locked.has(id));
+    if (!currentSlideId || !ids.length) return;
     const k = deck.nudge ?? 1;
-    dispatch('object.move', { slide: currentSlideId, ids: selection, dx: dx * k, dy: dy * k }, { coalesceKey: `nudge-${selection.join(',')}` });
+    dispatch('object.move', { slide: currentSlideId, ids, dx: dx * k, dy: dy * k }, { coalesceKey: `nudge-${ids.join(',')}` });
   };
 }
 
@@ -258,7 +260,8 @@ function escape(): void {
 
 function selectAll(): void {
   const { deck, currentSlideId } = state();
-  select(deck.slides.find((s) => s.id === currentSlideId)?.objects.map((o) => o.id) ?? []);
+  // Locked and hidden objects are left out (the layers panel can still select them).
+  select(deck.slides.find((s) => s.id === currentSlideId)?.objects.filter((o) => !o.locked && !o.hidden).map((o) => o.id) ?? []);
 }
 
 export const APP_COMMANDS: readonly AppCommand[] = [

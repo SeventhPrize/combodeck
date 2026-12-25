@@ -624,6 +624,48 @@ export const objectUngroup = defineCommand({
   },
 });
 
+export const objectReorder = defineCommand({
+  id: 'object.reorder',
+  title: 'Reorder',
+  description: 'Move one top-level object to position `index` in the z-order (0 is the back; the layers panel lists front first).',
+  args: z.object({ slide: IdSchema, id: IdSchema, index: z.number().int().min(0) }),
+  run(deck, { slide: slideId, id, index }) {
+    const slide = findSlide(deck, slideId);
+    const [from] = topLevel(slide, [id]);
+    const to = Math.min(index, slide.objects.length - 1);
+    if (from === to) return;
+    const list = [...slide.objects];
+    const [o] = list.splice(from!, 1);
+    list.splice(to, 0, o!);
+    slide.objects = list;
+  },
+});
+
+/** Object flags of decision 0016: shown, locked on the canvas, owned by the human. */
+export const objectSetFlags = defineCommand({
+  id: 'object.setFlags',
+  title: 'Layer settings',
+  description:
+    'Hide (`hidden: true`) or show objects, lock them against selecting and moving on the canvas (`locked`), or mark them human-owned (`owner: "human"`; `null` clears it) so scripts and agents may not change them. Works inside groups too.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, hidden: z.boolean().optional(), locked: z.boolean().optional(), owner: z.literal('human').nullable().optional() }),
+  run(deck, { slide: slideId, ids, hidden, locked, owner }) {
+    const slide = findSlide(deck, slideId);
+    for (const id of ids) {
+      const { object, replace } = locate(slide, id);
+      const next: Record<string, unknown> = { ...object };
+      const flag = (key: string, on: unknown) => {
+        if (on === undefined) return;
+        if (on === false || on === null) delete next[key];
+        else next[key] = on;
+      };
+      flag('hidden', hidden);
+      flag('locked', locked);
+      flag('owner', owner);
+      if (JSON.stringify(next) !== JSON.stringify(object)) replace(next as SlideObject);
+    }
+  },
+});
+
 const ALIGN_EDGES = ['left', 'center', 'right', 'top', 'middle', 'bottom'] as const;
 
 export const objectAlign = defineCommand({
@@ -1159,6 +1201,8 @@ export const BUILTIN_COMMANDS = [
   imageMakeStatic,
   imageCrop,
   groupSetClip,
+  objectReorder,
+  objectSetFlags,
   deckSetGuides,
   deckSetGrid,
   deckSetNudge,

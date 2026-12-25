@@ -38,6 +38,18 @@ describe('M10 drawing', () => {
     expect(html).not.toContain('#00ff00');
   });
 
+  it('draws hidden objects nowhere, also inside groups', () => {
+    const shown = parse({ type: 'rect', id: 'shown', x: 0, y: 0, width: 10, height: 10 });
+    const gone = parse({ type: 'rect', id: 'gone', x: 0, y: 0, width: 10, height: 10, hidden: true });
+    const group = parse({ type: 'group', id: 'g', children: [{ type: 'rect', id: 'c1', x: 0, y: 0, width: 5, height: 5 }, { type: 'rect', id: 'c2', x: 0, y: 0, width: 5, height: 5, hidden: true }] });
+    const slide = { id: 's', objects: [shown, gone, group] } as unknown as Slide;
+    const html = renderToStaticMarkup(<SlideContent slide={slide} size={size} deck={{ title: 'T', slides: [slide] }} />);
+    expect(html).toContain('data-object-id="shown"');
+    expect(html).toContain('data-object-id="c1"');
+    expect(html).not.toContain('data-object-id="gone"');
+    expect(html).not.toContain('data-object-id="c2"');
+  });
+
   it('draws paths with rounded corners and connectors with arrowheads', () => {
     const path = parse({ type: 'path', id: 'q', points: [{ x: 0, y: 0 }, { x: 100, y: 0, r: 10 }, { x: 100, y: 100 }] });
     const conn = parse({ type: 'connector', id: 'c', points: [{ x: 0, y: 200 }, { x: 100, y: 200 }] });

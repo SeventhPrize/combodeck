@@ -68,12 +68,14 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
     >
       {inherited.length > 0 && (
         <div className="cd-inherited" style={{ display: 'contents' }}>
-          {inherited.map((o) => (
+          {inherited.filter((o) => !o.hidden).map((o) => (
             <ObjectView key={o.id} object={o} size={size} />
           ))}
         </div>
       )}
       {slide.objects.map((o) => {
+        // Hidden objects are drawn nowhere (decision 0016).
+        if (o.hidden) return null;
         const custom = renderObject?.(o);
         return custom !== undefined ? <Fragment key={o.id}>{custom}</Fragment> : <ObjectView key={o.id} object={o} size={size} />;
       })}

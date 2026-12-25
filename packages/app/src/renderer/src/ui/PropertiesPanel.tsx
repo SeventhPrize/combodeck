@@ -62,6 +62,7 @@ import {
 import { CODE_LANGUAGES } from '@combodeck/render';
 import { useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { LayersPanel } from './LayersPanel.tsx';
 import { dispatch, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { usePictures, type PictureStatus } from '../picture/pictures.ts';
@@ -1068,6 +1069,23 @@ const TYPE_NAMES: Record<SlideObject['type'], string> = {
 };
 
 export function PropertiesPanel(): ReactElement {
+  const [pane, setPane] = useState<'format' | 'layers'>('format');
+  return (
+    <aside className="properties" aria-label="Properties">
+      <div className="pane-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={pane === 'format'} onClick={() => setPane('format')}>
+          Format
+        </button>
+        <button type="button" role="tab" aria-selected={pane === 'layers'} onClick={() => setPane('layers')}>
+          Layers
+        </button>
+      </div>
+      {pane === 'format' ? <FormatPane /> : <LayersPanel />}
+    </aside>
+  );
+}
+
+function FormatPane(): ReactElement {
   const deck = useEditor((s) => s.deck);
   const slideId = useEditor((s) => s.currentSlideId);
   const selection = useEditor((s) => s.selection);
@@ -1076,7 +1094,7 @@ export function PropertiesPanel(): ReactElement {
   const units = deck.units;
   const only = selected.length === 1 ? selected[0] : undefined;
   return (
-    <aside className="properties" aria-label="Properties">
+    <>
       {slide && selected.length > 0 ? (
         <>
           <h2>
@@ -1112,7 +1130,7 @@ export function PropertiesPanel(): ReactElement {
           <p className="muted">No slide.</p>
         </section>
       )}
-    </aside>
+    </>
   );
 }
 

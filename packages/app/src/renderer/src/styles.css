@@ -983,3 +983,99 @@ body,
 .block-menu-pop button:hover, .block-menu-pop button:focus-visible { background: var(--hover, #eef3fb); }
 .block-menu-pop hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .code-section textarea { font-family: 'Source Code Pro', Consolas, monospace; font-size: 12px; }
+
+/* Side panel tabs and the layers panel (decision 0016) */
+.pane-tabs {
+  display: flex;
+  gap: 2px;
+  margin: -4px 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+.pane-tabs button {
+  border: none;
+  background: none;
+  padding: 4px 10px 5px;
+  font: inherit;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.pane-tabs button[aria-selected='true'] {
+  color: inherit;
+  font-weight: 600;
+  border-bottom-color: #2b6f77;
+}
+.layer-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  border-radius: 4px;
+  cursor: default;
+  user-select: none;
+}
+.layer-row:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+.layer-row.selected {
+  background: rgba(43, 111, 119, 0.14);
+}
+.layer-row.drop {
+  box-shadow: inset 0 2px 0 #2b6f77;
+}
+.layer-row.is-hidden .layer-name,
+.layer-row.inherited .layer-name {
+  color: var(--muted);
+}
+.layer-row.inherited {
+  font-style: italic;
+}
+.layer-twisty {
+  width: 14px;
+  flex: none;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+}
+.layer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+input.layer-name {
+  font: inherit;
+  padding: 1px 4px;
+}
+.layer-toggles {
+  display: flex;
+  flex: none;
+}
+.layer-toggle {
+  border: none;
+  background: none;
+  padding: 2px 3px;
+  color: var(--muted);
+  opacity: 0.35;
+  cursor: pointer;
+}
+.layer-toggle.on {
+  opacity: 1;
+}
+.layer-row:hover .layer-toggle {
+  opacity: 1;
+}
+.layer-row:hover .layer-toggle:not(.on) {
+  opacity: 0.55;
+}
+.layer-help {
+  font-size: 11px;
+}

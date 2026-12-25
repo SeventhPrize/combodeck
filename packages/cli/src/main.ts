@@ -73,7 +73,7 @@ export const USAGE = `combodeck — ComboDeck from the command line
 Usage:
   combodeck new <deck.combodeck> [--title T]       create an empty deck
   combodeck check <deck> [--json]                  validate the bundle and its pictures
-  combodeck apply <deck> <script.json | -> [--dry-run]
+  combodeck apply <deck> <script.json | -> [--dry-run] [--human]
                                                    apply a JSON list of commands
   combodeck refresh <deck> [--json]                update live-picture snapshots from their files
   combodeck export <deck> [-o out.pdf] [--slides a,b] [--handout] [--no-refresh]
@@ -257,14 +257,15 @@ async function cmdCheck(argv: string[], io: Io): Promise<number> {
 }
 
 async function cmdApply(argv: string[], io: Io): Promise<number> {
-  const { values, positionals } = parse(argv, { 'dry-run': { type: 'boolean' } });
+  const { values, positionals } = parse(argv, { 'dry-run': { type: 'boolean' }, human: { type: 'boolean' } });
   const dir = deckDir(positionals[0]);
   const scriptArg = positionals[1];
   if (!scriptArg) throw new UsageError('missing the script: a JSON file, or - for standard input');
   const text = scriptArg === '-' ? await io.stdin() : await readFile(resolve(scriptArg), 'utf8');
   const { deck, files } = await readDeck(dir);
   const steps = await fillPictureBoxes(parseScript(text), dir, deck);
-  const result = runScript(deck, createRegistry(), steps);
+  // Scripts run as agents: human-owned objects are read-only to them, unless --human (decision 0016).
+  const result = runScript(deck, createRegistry(), steps, { actor: values['human'] ? 'user' : 'agent' });
   let snapshots: SnapshotReport[] = [];
   if (!values['dry-run']) {
     await saveBundle(dir, result.deck, files);
