@@ -161,7 +161,7 @@ all slides (done in M2); PNG export per slide.
 - **M7 · Slide inheritance.** *(done: decision 0012, `packages/app/e2e/m7-inherit.test.mjs`.)* Parent/child slides; hide-inherited-object; hidden parents as masters
   (header/footer, slide number, placeholder layouts); presentation steps through children; PDF
   flattens children.
-- **M8 · Tables.** Static tables (rich text and math in cells, merge/split, column widths, styles
+- **M8 · Tables.** *(done: decision 0013, `packages/app/e2e/m8-tables.test.mjs`.)* Static tables (rich text and math in cells, merge/split, column widths, styles
   incl. booktabs, decimal alignment); **live table** per SCOPE §6.9.
 - **M9 · TeX environment.** `project.toml` discovery; MathJax macro loading from the preamble;
   LaTeX box (async compile, cache, inline errors); per-equation full-LaTeX fallback; citations and

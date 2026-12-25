@@ -3,7 +3,7 @@
  * from core or changes view state; none touches the document directly. A future keyboard-shortcut
  * scheme maps keys onto these ids.
  */
-import { SLIDE_SIZE_PRESETS, ancestors, contentProps, type RichDoc, type Slide } from '@combodeck/core';
+import { SLIDE_SIZE_PRESETS, ancestors, contentProps, type RichDoc, type Slide, type TableObject } from '@combodeck/core';
 import {
   dispatch,
   exportPdf,
@@ -29,9 +29,32 @@ import {
   type EditorState,
 } from './store.ts';
 import { usePictures } from '../picture/pictures.ts';
+import { useLiveTables } from '../table/liveTables.ts';
 import { activeEditor } from '../text/active.ts';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { canCopy, copySelection, cutSelection, duplicateSelection, paste } from './clipboardCommands.ts';
+import {
+  alignColumns,
+  canMerge,
+  canSplit,
+  cellRange,
+  editCell,
+  deleteColumns,
+  deleteRows,
+  freezeSelectedTable,
+  hasTable,
+  insertColumn,
+  insertLiveTable,
+  insertRow,
+  insertTable,
+  makeTableStatic,
+  mergeCells,
+  moveCell,
+  refreshSelectedTable,
+  selectedTable,
+  splitCell,
+  toggleStyle,
+} from './tableCommands.ts';
 import { hasText, indent, insertEquation, insertSlideNumber, selectedTextHosts, setAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
 
 export interface AppCommand {
@@ -124,7 +147,11 @@ function onSelection(id: string, args: Record<string, unknown> = {}): void {
 
 function editText(): void {
   const host = selectedTextHosts()[0];
-  if (host) startEditing(host.id, 'all');
+  if (host) return startEditing(host.id, 'all');
+  if (selectedTable()) {
+    const { r0, c0 } = cellRange();
+    editCell(r0, c0);
+  }
 }
 
 function toggleTool(tool: DrawTool): void {
@@ -216,6 +243,27 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'slide.toggleHidden', title: 'Hide Slide', run: toggleHidden, enabled: hasSlide },
   { id: 'slide.detach', title: 'Detach from Parent', run: detachSlide, enabled: (s) => currentSlide(s)?.parent !== undefined },
   { id: 'insert.slideNumber', title: 'Slide Number', run: insertSlideNumber, enabled: hasSlide },
+  { id: 'insert.table', title: 'Table', run: () => insertTable(3, 3), enabled: hasSlide },
+  { id: 'insert.liveTable', title: 'Live Table', run: () => void insertLiveTable(), enabled: hasSlide },
+  { id: 'table.insertRowAbove', title: 'Insert Row Above', run: () => insertRow(false), enabled: hasTable },
+  { id: 'table.insertRowBelow', title: 'Insert Row Below', run: () => insertRow(true), enabled: hasTable },
+  { id: 'table.insertColumnLeft', title: 'Insert Column Left', run: () => insertColumn(false), enabled: hasTable },
+  { id: 'table.insertColumnRight', title: 'Insert Column Right', run: () => insertColumn(true), enabled: hasTable },
+  { id: 'table.deleteRows', title: 'Delete Rows', run: deleteRows, enabled: hasTable },
+  { id: 'table.deleteColumns', title: 'Delete Columns', run: deleteColumns, enabled: hasTable },
+  { id: 'table.mergeCells', title: 'Merge Cells', run: mergeCells, enabled: canMerge },
+  { id: 'table.splitCell', title: 'Split Cells', run: splitCell, enabled: canSplit },
+  { id: 'table.headerRow', title: 'Header Row', run: () => toggleStyle('headerRow'), enabled: hasTable },
+  { id: 'table.firstColumn', title: 'First Column', run: () => toggleStyle('firstColumn'), enabled: hasTable },
+  { id: 'table.bandedRows', title: 'Banded Rows', run: () => toggleStyle('bandedRows'), enabled: hasTable },
+  { id: 'table.alignLeft', title: 'Align Column Left', run: () => alignColumns('left'), enabled: hasTable },
+  { id: 'table.alignCenter', title: 'Center Column', run: () => alignColumns('center'), enabled: hasTable },
+  { id: 'table.alignRight', title: 'Align Column Right', run: () => alignColumns('right'), enabled: hasTable },
+  { id: 'table.alignDecimal', title: 'Align on Decimal Point', run: () => alignColumns('decimal'), enabled: hasTable },
+  { id: 'table.refresh', title: 'Refresh', run: refreshSelectedTable, enabled: (s) => selectedTable(s)?.live !== undefined },
+  { id: 'table.freeze', title: 'Freeze', run: () => freezeSelectedTable(true), enabled: (s) => selectedTable(s)?.live !== undefined },
+  { id: 'table.unfreeze', title: 'Follow file', run: () => freezeSelectedTable(false), enabled: (s) => selectedTable(s)?.live !== undefined },
+  { id: 'table.makeStatic', title: 'Convert to Static', run: makeTableStatic, enabled: (s) => selectedTable(s)?.live !== undefined },
   { id: 'insert.rect', title: 'Rectangle', run: () => toggleTool('rect'), enabled: hasSlide },
   { id: 'insert.ellipse', title: 'Oval', run: () => toggleTool('ellipse'), enabled: hasSlide },
   { id: 'insert.line', title: 'Line', run: () => toggleTool('line'), enabled: hasSlide },
@@ -230,7 +278,12 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'picture.changeSource', title: 'Change Source…', run: () => void changeSource(), enabled: (s) => selectedPictures(s).length === 1 },
   { id: 'insert.equation', title: 'Equation', run: () => insertEquation(false), enabled: hasSlide },
   { id: 'insert.displayEquation', title: 'Display Equation', run: () => insertEquation(true), enabled: hasSlide },
-  { id: 'edit.editText', title: 'Edit text', run: editText, enabled: (s) => s.editingId === null && selectedTextHosts(s).length === 1 },
+  {
+    id: 'edit.editText',
+    title: 'Edit text',
+    run: editText,
+    enabled: (s) => s.editingId === null && (selectedTextHosts(s).length === 1 || (s.selection.length === 1 && hasTable(s))),
+  },
   { id: 'format.growFont', title: 'Increase Font Size', run: () => stepFontSize(1), enabled: hasText },
   { id: 'format.shrinkFont', title: 'Decrease Font Size', run: () => stepFontSize(-1), enabled: hasText },
   { id: 'format.bold', title: 'Bold', run: () => toggleMark('bold'), enabled: hasText },
@@ -375,6 +428,12 @@ export function handleKeyDown(e: KeyboardEvent): void {
     }
     return;
   }
+  if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && state().editingId !== null && selectedTable()) {
+    // A Tab typed while the next cell's editor is mounting.
+    e.preventDefault();
+    moveCell(e.shiftKey ? -1 : 1);
+    return;
+  }
   const id = KEYMAP[keyName(e)];
   if (!id) {
     typeToEdit(e);
@@ -400,9 +459,32 @@ export function expectTyping(id: string): void {
   typing = { id, text: '', key: `type-${++typingCounter}`, at: Date.now() };
 }
 
+/** Typing into the cursor cell of the selected table: as for text boxes, keys that arrive before the cell's editor has the focus go into the cell. */
+function typeToCell(e: KeyboardEvent, s: EditorState, slide: string, table: TableObject): void {
+  const { r0: row, c0: col } = cellRange(s);
+  const id = `${table.id}:${row}:${col}`;
+  if (s.editingId === table.id) {
+    const editor = activeEditor();
+    if (editor && !editor.isDestroyed && typing?.id !== id) {
+      e.preventDefault();
+      editor.chain().focus('end').insertContent(e.key).run();
+      return;
+    }
+  }
+  if (!typing || typing.id !== id || Date.now() - typing.at > 1000) typing = { id, text: '', key: `type-${++typingCounter}`, at: Date.now() };
+  typing.at = Date.now();
+  typing.text += e.key;
+  e.preventDefault();
+  const content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: typing.text }] }] } as RichDoc;
+  dispatch('table.setCell', { slide, id: table.id, row, col, content }, { coalesceKey: typing.key, label: 'Edit cell' });
+  if (s.editingId === null) editCell(row, col);
+}
+
 function typeToEdit(e: KeyboardEvent): void {
   if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
   const s = state();
+  const table = selectedTable(s);
+  if (s.currentSlideId && table) return typeToCell(e, s, s.currentSlideId, table);
   const host = selectedTextHosts(s)[0];
   if (!s.currentSlideId || !host) return;
   if (s.editingId !== null) {
@@ -430,5 +512,17 @@ function typeToEdit(e: KeyboardEvent): void {
 
 /** Exposed for tests and the smoke run. */
 export function debugHandle() {
-  return { session, state, runAppCommand, exportPdf, exportPng, setPngDpi, insertPicture, changeSource, pictures: () => usePictures.getState() };
+  return {
+    session,
+    state,
+    runAppCommand,
+    exportPdf,
+    exportPng,
+    setPngDpi,
+    insertPicture,
+    changeSource,
+    pictures: () => usePictures.getState(),
+    insertLiveTable,
+    liveTables: () => useLiveTables.getState(),
+  };
 }

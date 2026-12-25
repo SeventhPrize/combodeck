@@ -32,11 +32,13 @@ import {
   findSnapshot,
   loadBundle,
   loadTheme,
+  refreshLiveTables,
   refreshSnapshots,
   resolveLiveSource,
   saveBundle,
   writeFileAtomic,
   type SnapshotReport,
+  type TableReport,
 } from '@combodeck/core/node';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -143,6 +145,9 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
   for (const slide of loaded.deck.slides) {
     for (const o of walkObjects(slide.objects)) {
       objects++;
+      if (o.type === 'table' && o.live && !existsSync(resolveLiveSource(dir, o.live.path))) {
+        warnings.push(`slides/${slide.id}.json: table "${o.id}": source "${o.live.path}" not found; showing the rows saved in the deck`);
+      }
       if (o.type !== 'image') continue;
       const where = `slides/${slide.id}.json: picture "${o.id}"`;
       if (o.src !== undefined && !existsSync(join(dir, o.src))) errors.push(`${where}: src "${o.src}" not found in the bundle`);
@@ -252,7 +257,8 @@ async function cmdApply(argv: string[], io: Io): Promise<number> {
   let snapshots: SnapshotReport[] = [];
   if (!values['dry-run']) {
     await saveBundle(dir, result.deck, files);
-    // New live pictures get their snapshot now, so the deck opens anywhere.
+    // New live tables get their rows, and new live pictures their snapshot, now, so the deck opens anywhere.
+    await refreshTables(dir);
     snapshots = (await refreshSnapshots(dir, result.deck)).filter((r) => r.status === 'updated');
   }
   io.out(JSON.stringify({ results: result.results, ...(snapshots.length ? { snapshots: snapshots.map((s) => s.snapshot) } : {}) }, null, 2));
@@ -271,18 +277,45 @@ function formatReport(r: SnapshotReport): string {
   return `${r.slide}/${r.id} ${r.path}: ${what[r.status]}`;
 }
 
+function formatTableReport(r: TableReport): string {
+  const what: Record<TableReport['status'], string> = {
+    updated: 'table updated',
+    unchanged: 'table unchanged',
+    frozen: 'table frozen (kept)',
+    missing: 'source not found; keeping the table as it is',
+    invalid: `cannot use the file (${r.error ?? 'invalid'}); keeping the table as it is`,
+  };
+  return `${r.slide}/${r.id} ${r.path}: ${what[r.status]}`;
+}
+
+/** Refresh live tables (their rows are the snapshot) and save the deck if any changed. */
+async function refreshTables(dir: string): Promise<TableReport[]> {
+  const { deck, files } = await readDeck(dir);
+  const { deck: next, reports } = await refreshLiveTables(dir, deck);
+  if (next !== deck) await saveBundle(dir, next, files);
+  return reports;
+}
+
 async function cmdRefresh(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
   const dir = deckDir(positionals[0]);
+  const tables = await refreshTables(dir);
   const { deck } = await readDeck(dir);
   const reports = await refreshSnapshots(dir, deck);
-  if (values['json']) io.out(JSON.stringify(reports, null, 2));
-  else if (!reports.length) io.out('no live pictures');
-  else for (const r of reports) io.out(formatReport(r));
+  if (values['json']) {
+    io.out(JSON.stringify([...reports.map((r) => ({ kind: 'picture', ...r })), ...tables.map((r) => ({ kind: 'table', ...r }))], null, 2));
+  } else if (!reports.length && !tables.length) io.out('no live pictures or tables');
+  else {
+    for (const r of reports) io.out(formatReport(r));
+    for (const r of tables) io.out(formatTableReport(r));
+  }
   return 0;
 }
 
 async function prepareRender(dir: string, values: Values, io: Io): Promise<Deck> {
+  if (!values['no-refresh']) {
+    for (const r of await refreshTables(dir)) if (r.status === 'missing' || r.status === 'invalid') io.err(`warning: ${formatTableReport(r)}`);
+  }
   const { deck } = await readDeck(dir);
   if (!values['no-refresh']) {
     for (const r of await refreshSnapshots(dir, deck)) {

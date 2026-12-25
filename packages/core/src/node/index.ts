@@ -15,6 +15,7 @@ import {
   type BundleParseResult,
 } from '../bundle.ts';
 import { extensionOf, imageMime, isCompleteImage, SNAPSHOTS_DIR, snapshotPath } from '../image.ts';
+import { createRegistry } from '../builtins.ts';
 import { walkObjects, type Deck } from '../schema.ts';
 import { DEFAULT_THEME, parseTheme, type Theme } from '../theme.ts';
 
@@ -154,6 +155,51 @@ export async function refreshSnapshots(dir: string, deck: Deck): Promise<Snapsho
     }
   }
   return reports;
+}
+
+export interface TableReport {
+  id: string;
+  slide: string;
+  path: string;
+  status: 'updated' | 'unchanged' | 'frozen' | 'missing' | 'invalid';
+  /** Why the file could not be used, when `invalid`. */
+  error?: string;
+}
+
+/**
+ * Rebuild every live table from its file (CSV/TSV) with `table.refresh`, as the app does while it is
+ * open (decision 0013). The table's rows are its snapshot, so a frozen table, or one whose file is
+ * missing or unreadable, keeps them. Returns the new deck; the caller saves it.
+ */
+export async function refreshLiveTables(dir: string, deck: Deck): Promise<{ deck: Deck; reports: TableReport[] }> {
+  const registry = createRegistry();
+  const reports: TableReport[] = [];
+  let current = deck;
+  for (const slide of deck.slides) {
+    for (const o of walkObjects(slide.objects)) {
+      if (o.type !== 'table' || !o.live) continue;
+      const base = { id: o.id, slide: slide.id, path: o.live.path };
+      if (o.live.frozen) {
+        reports.push({ ...base, status: 'frozen' });
+        continue;
+      }
+      let text: string;
+      try {
+        text = await readFile(resolveLiveSource(dir, o.live.path), 'utf8');
+      } catch {
+        reports.push({ ...base, status: 'missing' });
+        continue;
+      }
+      try {
+        const r = registry.run(current, 'table.refresh', { slide: slide.id, id: o.id, text });
+        reports.push({ ...base, status: r.deck === current ? 'unchanged' : 'updated' });
+        current = r.deck;
+      } catch (e) {
+        reports.push({ ...base, status: 'invalid', error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+  }
+  return { deck: current, reports };
 }
 
 /** Bundle-relative copy of the deck's theme file, so the deck opens the same without it. */

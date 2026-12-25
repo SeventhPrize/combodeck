@@ -12,6 +12,7 @@ import { Presenter } from './ui/Presenter.tsx';
 import { MathContext, PictureContext, ThemeContext, type PictureSource } from '@combodeck/render';
 import type { ImageObject } from '@combodeck/core';
 import { canvasSource, syncPictures, usePictures } from './picture/pictures.ts';
+import { syncLiveTables } from './table/liveTables.ts';
 import { MathSvg } from './text/MathSvg.tsx';
 import { setMacros } from './text/mathjax.ts';
 import { SlideSorter } from './ui/SlideSorter.tsx';
@@ -33,6 +34,7 @@ export function App(): ReactElement {
   const pictures = usePictures();
   const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures), [pictures]);
   useEffect(() => syncPictures(deck, dir), [deck, dir]);
+  useEffect(() => syncLiveTables(deck, dir), [deck, dir]);
   setMacros(macros); // before children render their math
 
   useEffect(() => {

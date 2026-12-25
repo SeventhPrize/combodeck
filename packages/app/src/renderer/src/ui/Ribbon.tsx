@@ -1,4 +1,4 @@
-import { UNITS, type Unit } from '@combodeck/core';
+import { TABLE_BORDERS, UNITS, type TableBorders, type Unit } from '@combodeck/core';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, setPngDpi, useEditor } from '../editor/store.ts';
@@ -14,9 +14,10 @@ import {
   type TextState,
 } from '../editor/textCommands.ts';
 import { useTextEditor } from '../text/active.ts';
+import { hasTable, insertTable, selectedTable, setBorders } from '../editor/tableCommands.ts';
 import { Icon } from './icons.tsx';
 
-const TABS = ['File', 'Home', 'Insert', 'Design', 'Slide Show'] as const;
+const TABS = ['File', 'Home', 'Insert', 'Design', 'Slide Show', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text']);
 type Tab = (typeof TABS)[number];
 
@@ -348,6 +349,10 @@ function AlignGroup(): ReactElement {
 function InsertTab(): ReactElement {
   return (
     <>
+      <Group label="Tables">
+        <TablePicker />
+        <Cmd id="insert.liveTable" large />
+      </Group>
       <Group label="Pictures">
         <Cmd id="insert.picture" large />
         <Cmd id="insert.livePicture" large />
@@ -364,6 +369,141 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.line" large />
         <Cmd id="insert.arrow" large />
       </Group>
+    </>
+  );
+}
+
+const PICKER_ROWS = 8;
+const PICKER_COLS = 10;
+
+/** Insert › Table: a button with a rows × columns grid to pick the size from. */
+function TablePicker(): ReactElement {
+  const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState<[number, number]>([0, 0]);
+  const enabled = useEditor((s) => s.currentSlideId !== null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('.table-picker')) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  const [hr, hc] = hover;
+  return (
+    <div className="table-picker">
+      <button
+        type="button"
+        className="rb rb-large"
+        disabled={!enabled}
+        title="Insert a table"
+        aria-label="Table"
+        aria-haspopup="true"
+        aria-expanded={open}
+        data-command="insert.table"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          setHover([0, 0]);
+          setOpen(!open);
+        }}
+      >
+        <Icon name="insert.table" />
+        <span>Table ▾</span>
+      </button>
+      {open && (
+        <div className="table-picker-pop" role="dialog" aria-label="Table size">
+          <div className="table-picker-label">{hr > 0 ? `${hc} × ${hr} table` : 'Insert table'}</div>
+          <div className="table-picker-grid" style={{ gridTemplateColumns: `repeat(${PICKER_COLS}, 14px)` }} onMouseLeave={() => setHover([0, 0])}>
+            {Array.from({ length: PICKER_ROWS * PICKER_COLS }, (_, i) => {
+              const r = Math.floor(i / PICKER_COLS) + 1;
+              const c = (i % PICKER_COLS) + 1;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className={r <= hr && c <= hc ? 'on' : ''}
+                  aria-label={`${c} by ${r}`}
+                  data-size={`${r}x${c}`}
+                  onMouseEnter={() => setHover([r, c])}
+                  onFocus={() => setHover([r, c])}
+                  onClick={() => {
+                    setOpen(false);
+                    insertTable(r, c);
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BordersSelect(): ReactElement {
+  const borders = useEditor((s) => selectedTable(s)?.style.borders ?? 'horizontal');
+  return (
+    <label className="rb-field">
+      <span>Borders</span>
+      <select value={borders} aria-label="Table borders" onChange={(e) => setBorders(e.target.value as TableBorders)}>
+        {TABLE_BORDERS.map((b) => (
+          <option key={b} value={b}>
+            {b}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The contextual Table tab, shown while a table is selected. */
+function TableTab(): ReactElement {
+  const style = useEditor((s) => selectedTable(s)?.style);
+  const live = useEditor((s) => selectedTable(s)?.live !== undefined);
+  return (
+    <>
+      <Group label="Rows & Columns">
+        <div className="rb-stack rb-compact">
+          <Cmd id="table.insertRowAbove" short="Row Above" />
+          <Cmd id="table.insertRowBelow" short="Row Below" />
+          <Cmd id="table.deleteRows" />
+        </div>
+        <div className="rb-stack rb-compact">
+          <Cmd id="table.insertColumnLeft" short="Column Left" />
+          <Cmd id="table.insertColumnRight" short="Column Right" />
+          <Cmd id="table.deleteColumns" />
+        </div>
+      </Group>
+      <Group label="Merge">
+        <Cmd id="table.mergeCells" large />
+        <Cmd id="table.splitCell" large />
+      </Group>
+      <Group label="Alignment">
+        <Cmd id="table.alignLeft" iconOnly />
+        <Cmd id="table.alignCenter" iconOnly />
+        <Cmd id="table.alignRight" iconOnly />
+        <Cmd id="table.alignDecimal" iconOnly />
+      </Group>
+      <Group label="Style">
+        <div className="rb-stack rb-compact">
+          <Cmd id="table.headerRow" pressed={style?.headerRow ?? false} />
+          <Cmd id="table.firstColumn" pressed={style?.firstColumn ?? false} />
+          <Cmd id="table.bandedRows" pressed={style?.bandedRows ?? false} />
+        </div>
+        <BordersSelect />
+      </Group>
+      {live && (
+        <Group label="Live">
+          <Cmd id="table.refresh" large />
+          <Cmd id="table.freeze" large />
+          <Cmd id="table.makeStatic" large />
+        </Group>
+      )}
     </>
   );
 }
@@ -394,19 +534,23 @@ function DesignTab(): ReactElement {
 }
 
 export function Ribbon(): ReactElement {
-  const [tab, setTab] = useState<Tab>('Home');
+  const [chosen, setTab] = useState<Tab>('Home');
+  const tableSelected = useEditor(hasTable);
+  // The Table tab is contextual: it shows while a table is selected.
+  const tab: Tab = chosen === 'Table' && !tableSelected ? 'Home' : chosen;
+  const tabs = TABS.filter((name) => name !== 'Table' || tableSelected);
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
         <span className="brand">ComboDeck</span>
         <QuickAccess />
-        {TABS.map((name) => (
+        {tabs.map((name) => (
           <button
             key={name}
             type="button"
             role="tab"
             aria-selected={tab === name}
-            className={tab === name ? 'tab active' : 'tab'}
+            className={[tab === name ? 'tab active' : 'tab', name === 'Table' ? 'contextual' : ''].join(' ').trim()}
             onClick={() => setTab(name)}
           >
             {name}
@@ -418,6 +562,7 @@ export function Ribbon(): ReactElement {
         {tab === 'Home' && <HomeTab />}
         {tab === 'Insert' && <InsertTab />}
         {tab === 'Design' && <DesignTab />}
+        {tab === 'Table' && <TableTab />}
         {tab === 'Slide Show' && (
           <Group label="Start Slide Show">
             <Cmd id="show.fromStart" large />

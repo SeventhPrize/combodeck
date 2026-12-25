@@ -24,6 +24,14 @@ export interface PictureUpdateMessage {
   mtimeMs: number;
   size: { width: number; height: number } | null;
 }
+export interface TableTextMessage {
+  id: string;
+  path: string;
+  text: string;
+  hash: string;
+  mtimeMs: number;
+}
+
 export interface PictureOpened {
   snapshotUrl: string | null;
   liveUrl: string | null;
@@ -128,6 +136,16 @@ const api = {
     rebase: (fromDir: string, toDir: string, path: string): Promise<string> => ipcRenderer.invoke('picture:rebase', fromDir, toDir, path),
     onUpdate: (cb: (u: PictureUpdateMessage) => void) => subscribe('picture:update', cb),
     onStatus: (cb: (s: LiveFileStatusMessage) => void) => subscribe('picture:status', cb),
+  },
+  table: {
+    /** Follow a live table's file unless frozen; its text arrives through `onUpdate`. */
+    open: (id: string, path: string, follow: boolean): Promise<{ absPath: string | null }> => ipcRenderer.invoke('table:open', id, path, follow),
+    close: (id: string): Promise<void> => ipcRenderer.invoke('table:close', id),
+    refresh: (id: string): Promise<void> => ipcRenderer.invoke('table:refresh', id),
+    choose: (): Promise<string | null> => ipcRenderer.invoke('table:choose'),
+    read: (absPath: string): Promise<{ text: string; path: string; mtimeMs: number }> => ipcRenderer.invoke('table:read', absPath),
+    onUpdate: (cb: (u: TableTextMessage) => void) => subscribe('table:update', cb),
+    onStatus: (cb: (s: LiveFileStatusMessage) => void) => subscribe('table:status', cb),
   },
   live: {
     watch: (id: string, path: string): Promise<void> => ipcRenderer.invoke('live:watch', id, path),

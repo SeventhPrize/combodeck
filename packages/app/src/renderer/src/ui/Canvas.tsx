@@ -38,6 +38,7 @@ import {
   ObjectView,
   ShapeLayer,
   ShapeTextFrame,
+  TableView,
   SlideContent,
   TextBoxFrame,
   textAreaClass,
@@ -55,8 +56,10 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from 'react';
-import { dispatch, select, setTool, setZoom, startEditing, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
-import { TextEditor } from '../text/TextEditor.tsx';
+import { dispatch, select, selectCell, setTool, setZoom, startEditing, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
+import { CellEditor, TextEditor } from '../text/TextEditor.tsx';
+import { cellRange, editCell, moveCell } from '../editor/tableCommands.ts';
+import { liveTableBadge, useLiveTables } from '../table/liveTables.ts';
 import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
 import { expectTyping } from '../editor/appCommands.ts';
 
@@ -471,6 +474,8 @@ export function Canvas(): ReactElement {
   const fit = useEditor((s) => s.fit);
   const tool = useEditor((s) => s.tool);
   const editingId = useEditor((s) => s.editingId);
+  const cell = useEditor((s) => s.cell);
+  const liveTables = useLiveTables();
   const theme = useEditor((s) => s.theme);
   const [guides, setGuides] = useState<Guide[]>([]);
   const viewport = useRef<HTMLDivElement>(null);
@@ -625,6 +630,27 @@ export function Canvas(): ReactElement {
     }
     const additive = e.shiftKey || e.ctrlKey;
     const hit = topLevelHit(e.target as Element);
+    // Table cells (decision 0013): the first click selects the table and puts the cell cursor on the
+    // cell; clicking a cell of the selected table types in it; Shift+click makes a range.
+    const td = target.closest<HTMLElement>('.cd-table td[data-row]');
+    let cellEdit: string | null = null;
+    if (hit && td && objects.find((o) => o.id === hit)?.type === 'table') {
+      const row = Number(td.dataset['row']);
+      const col = Number(td.dataset['col']);
+      const already = selection.length === 1 && selection[0] === hit;
+      if (already && e.shiftKey) {
+        selectCell(row, col, true);
+        return;
+      }
+      if (!additive) {
+        if (!already) select([hit]);
+        selectCell(row, col);
+        if (already) cellEdit = hit;
+        const client = { x: e.clientX, y: e.clientY };
+        begin({ kind: 'move', start: p, applied: { x: 0, y: 0 }, key: nextKey(), moved: false, press: null, edit: cellEdit, client, base: null }, e);
+        return;
+      }
+    }
     if (hit) {
       let press: string | null = null;
       let edit: string | null = null;
@@ -813,8 +839,13 @@ export function Canvas(): ReactElement {
     if (target.closest('.ProseMirror, .math-popover')) return;
     const hit = topLevelHit(target);
     const o = hit ? objects.find((x) => x.id === hit) : undefined;
-    // Double-click a text box or a rectangle/oval to type in it.
+    // Double-click a text box or a rectangle/oval to type in it, or a table cell.
     if (o && canHoldText(o)) startEditing(o.id, { x: e.clientX, y: e.clientY });
+    const td = target.closest<HTMLElement>('.cd-table td[data-row]');
+    if (o?.type === 'table' && td) {
+      select([o.id]);
+      editCell(Number(td.dataset['row']), Number(td.dataset['col']), { x: e.clientX, y: e.clientY });
+    }
   };
 
   // Auto-height text boxes take the height of their text; keep the stored height (used by the
@@ -838,14 +869,48 @@ export function Canvas(): ReactElement {
           dispatch('object.update', { slide: slideId, id: o.id, props: { height: Math.round(h * 1000) / 1000 } }, { amend: true });
         }
       }
+      // Table rows grow to fit their text (row heights are minimums); keep the stored heights in step.
+      for (const o of current.objects) {
+        if (o.type !== 'table') continue;
+        const el = pg.querySelector<HTMLElement>(`.cd-slide > .cd-table[data-object-id="${CSS.escape(o.id)}"]`);
+        const trs = el ? [...el.querySelectorAll<HTMLElement>(':scope > table > tbody > tr')] : [];
+        if (trs.length !== o.rows.length) continue;
+        const heights = trs.map((tr) => (o.rotation === 0 ? tr.getBoundingClientRect().height / k : tr.offsetHeight / PX_PER_PT));
+        if (!heights.some((h, i) => h - o.rows[i]!.height > 0.5)) continue;
+        const rows = o.rows.map((r, i) => ({ ...r, height: Math.max(r.height, Math.round(heights[i]! * 1000) / 1000) }));
+        const height = rows.reduce((s, r) => s + r.height, 0);
+        dispatch('object.update', { slide: slideId, id: o.id, props: { rows, height } }, { amend: true });
+      }
     };
     const observer = new ResizeObserver(measure);
-    for (const el of pg.querySelectorAll('.cd-slide > .cd-textbox')) observer.observe(el);
+    for (const el of pg.querySelectorAll('.cd-slide > .cd-textbox, .cd-slide > .cd-table')) observer.observe(el);
     measure();
     return () => observer.disconnect();
   }, [slide, zoom]);
 
   const renderObject = (o: SlideObject) => {
+    if (o.type === 'table' && slide) {
+      // The cell cursor (selected table), the cell editor, and a live table's badge.
+      const selectedHere = selection.length === 1 && selection[0] === o.id;
+      const live = o.live ? liveTables[o.id] : undefined;
+      const badge = o.live && !o.live.frozen ? liveTableBadge(live) : undefined;
+      if (!selectedHere && !badge) return undefined;
+      const r = selectedHere && cell ? cellRange() : null;
+      const editing = o.id === editingId && cell;
+      return (
+        <TableView
+          object={o}
+          badge={badge}
+          title={o.live ? [o.live.path, live?.message, live?.mtimeMs ? `Modified ${new Date(live.mtimeMs).toLocaleString()}` : ''].filter(Boolean).join('\n') : undefined}
+          cellClass={(row, col) => (r && row >= r.r0 && row <= r.r1 && col >= r.c0 && col <= r.c1 ? 'cd-cell-selected' : undefined)}
+          renderCell={(row, col) =>
+            editing && row === cell.row && col === cell.col ? (
+              <CellEditor key={`${row}:${col}`} slideId={slide.id} table={o} row={row} col={col} onMove={moveCell} />
+            ) : undefined
+          }
+        />
+      );
+    }
     if (o.id !== editingId || !slide) return undefined;
     if (o.type === 'text') {
       return (

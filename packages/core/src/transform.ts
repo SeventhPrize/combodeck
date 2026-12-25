@@ -13,7 +13,24 @@ import {
   type Box,
   type Point,
 } from './geometry.ts';
-import { isBoxObject, type SlideObject } from './schema.ts';
+import { isBoxObject, type SlideObject, type TableObject } from './schema.ts';
+
+/**
+ * A table given a new `width` / `height` scales its columns and rows to match (rows are minimum
+ * heights: the app raises them again if text no longer fits).
+ */
+export function fitTableToFrame(t: TableObject): TableObject {
+  const w = t.columns.reduce((s, c) => s + c.width, 0);
+  const h = t.rows.reduce((s, r) => s + r.height, 0);
+  const kx = w > 0 && t.width > 0 ? t.width / w : 1;
+  const ky = h > 0 && t.height > 0 ? t.height / h : 1;
+  if (Math.abs(kx - 1) < 1e-9 && Math.abs(ky - 1) < 1e-9) return t;
+  return {
+    ...t,
+    columns: t.columns.map((c) => ({ ...c, width: c.width * kx })),
+    rows: t.rows.map((r) => ({ ...r, height: r.height * ky })),
+  };
+}
 
 /** A reference point of a box: u, v in {0, 0.5, 1} (left/center/right, top/middle/bottom). */
 export interface RefPoint {
@@ -69,6 +86,7 @@ export function objectBounds(o: SlideObject): Bounds {
     case 'ellipse':
     case 'text':
     case 'image':
+    case 'table':
       return boxBounds(o);
     case 'line':
       return boundsOfPoints([
@@ -168,7 +186,8 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
     case 'rect':
     case 'ellipse':
     case 'text':
-    case 'image': {
+    case 'image':
+    case 'table': {
       const r = ((o.rotation ?? 0) * Math.PI) / 180;
       const cos = Math.cos(r);
       const sin = Math.sin(r);
@@ -179,6 +198,7 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
       const height = o.height * ky;
       const scaled = { ...o, x: c.x - width / 2, y: c.y - height / 2, width, height };
       if (o.type === 'rect' && o.cornerRadius) return { ...scaled, cornerRadius: o.cornerRadius * Math.min(kx, ky) };
+      if (o.type === 'table') return fitTableToFrame(scaled as TableObject) as T;
       return scaled;
     }
     case 'line': {
@@ -198,7 +218,8 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
  */
 export function setObjectFrame<T extends SlideObject>(o: T, frame: Box): T {
   if (isBoxObject(o)) {
-    return { ...o, x: frame.x, y: frame.y, width: frame.width, height: frame.height, rotation: frame.rotation ?? 0 };
+    const framed = { ...o, x: frame.x, y: frame.y, width: frame.width, height: frame.height, rotation: frame.rotation ?? 0 };
+    return framed.type === 'table' ? (fitTableToFrame(framed) as T) : framed;
   }
   const unrotated = { ...frame, rotation: 0 };
   const mapped = mapObject(o, objectFrame(o), unrotated);

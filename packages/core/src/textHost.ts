@@ -6,6 +6,7 @@
 import type { Box } from './geometry.ts';
 import { docFromPlainText } from './richtext.ts';
 import { ShapeTextSchema, type Ellipse, type Rect, type RichDoc, type ShapeText, type SlideObject, type TextBox } from './schema.ts';
+import { expandTableShorthand } from './table.ts';
 
 export type TextHost = TextBox | Rect | Ellipse;
 
@@ -22,6 +23,13 @@ export function textFields(o: SlideObject): TextFields | null {
   if (o.type === 'text') return o;
   if ((o.type === 'rect' || o.type === 'ellipse') && o.text) return { ...o.text, autoHeight: false };
   return null;
+}
+
+/** Every rich-text document the object holds: its text, or each cell of a table. */
+export function objectDocs(o: SlideObject): RichDoc[] {
+  if (o.type === 'table') return o.rows.flatMap((r) => r.cells.flatMap((c) => (c ? [c.content] : [])));
+  const fields = textFields(o);
+  return fields ? [fields.content] : [];
 }
 
 /** Text for a shape that has none yet: centred both ways, like PowerPoint. */
@@ -60,6 +68,7 @@ export function expandShorthand(raw: Record<string, unknown>): Record<string, un
   if (Array.isArray(out['children'])) {
     out['children'] = (out['children'] as Record<string, unknown>[]).map((c) => expandShorthand(c));
   }
+  if (out['type'] === 'table') return expandTableShorthand(out);
   return out;
 }
 

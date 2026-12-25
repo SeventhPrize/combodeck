@@ -130,6 +130,54 @@ content.
 - The last good version of a live picture is kept in `snapshots/<object id>.<ext>`, so the deck
   shows its figures even where the source is missing. Export uses the snapshot.
 
+### Tables
+
+A `table` (decision 0013) has `columns`, `rows` and a `style`:
+
+```json
+{
+  "type": "table", "id": "results", "x": 72, "y": 120, "width": 360, "height": 72,
+  "columns": [{ "width": 200, "align": "left" }, { "width": 160, "align": "decimal" }],
+  "rows": [
+    { "height": 24, "cells": [{ "content": … }, { "content": … }] },
+    { "height": 24, "cells": [{ "content": …, "colSpan": 2 }, null] }
+  ],
+  "style": { "borders": "booktabs", "headerRow": true }
+}
+```
+
+- `width` is the sum of the column widths and `height` the sum of the row heights (points). A row's
+  `height` is a minimum: the app raises it to fit the text.
+- A cell's `content` is rich text, as in a text box (math included). `colSpan`/`rowSpan` merge it
+  with the cells to its right and below; those positions are `null`. Every row has one entry per
+  column. A cell may set `fill` and `align`.
+- Column `align`: `left`, `center`, `right` or `decimal` (numbers line up on the decimal point).
+- `style`: `fontFamily`, `fontSize`, `color`, `lineHeight`, `headerRow` (bold first row with a rule),
+  `firstColumn` (bold), `bandedRows` (with `bandFill`), `headerFill`, `borders` (`all`, `outer`,
+  `horizontal` — the default, `booktabs`, `none`), `borderColor`, `borderWidth`, `padding`.
+- Through `apply`, `"data": [["Method", "Acc"], ["ours", "$0.91$"]]` is shorthand for the rows
+  (strings become cells, `$…$` math); `columns` may be a count, `width` is shared equally.
+
+**Live tables.** `"live": { "path": "../results.csv", … }` builds the table from a CSV (or TSV)
+file and follows it; the rows in the slide file are the last good version, so the deck renders
+without the file. A live table may be added without rows; `apply` and `refresh` fill them.
+
+| Setting | Meaning |
+|---|---|
+| `path` | The file: relative to the `*.combodeck` folder, or absolute |
+| `frozen` | Stop following the file; keep the rows |
+| `delimiter` | Default: tab for `.tsv`, else comma |
+| `columns` | Columns to show, in order (default: all), each `{ "name": … }` plus the options below |
+| `filter` | `[{ "column": "split", "op": "==", "value": "test" }]` (`==` `!=` `<` `<=` `>` `>=`) |
+| `sort` | `{ "column": "acc", "descending": true }` |
+| `limit` | Keep the first N rows after filter and sort (top-k) |
+| `missing` | Text for empty values (default an em dash) |
+
+Column options, keyed by `name` (never by position): `label` (header text, `$…$` allowed),
+`format` (`auto`, `fixed`, `percent`, `scientific`), `decimals`, `thousands`, `std` (a column of
+standard deviations shown as `mean ± std`), `best` (`max` or `min`: bold), `second` (underline the
+runner-up), `colorScale` (`{ "low": "#ffffff", "high": "#2a7f62" }`), `align`, `width`.
+
 ## Slide inheritance
 
 One mechanism covers build steps and masters (decision 0012):
@@ -225,7 +273,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `new talk.combodeck [--title T]` | Create a deck with one empty slide |
 | `check <deck> [--json]` | Validate the files; check pictures and snapshots |
 | `apply <deck> <script.json \| -> [--dry-run]` | Apply a list of commands (all or nothing) |
-| `refresh <deck>` | Copy live-picture sources into their snapshots |
+| `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables from their files |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout]` | PDF, one page per visible slide (`--handout`: last build step of each), exact slide size |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
 | `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |
@@ -233,7 +281,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `commands [--json]` | Every command with its arguments (JSON Schema with `--json`) |
 | `schema [--write dir]` | Print or write the JSON Schemas |
 
-`export` and `render` refresh snapshots first (`--no-refresh` to skip) and draw with the app's own
+`export` and `render` refresh snapshots and live tables first (`--no-refresh` to skip) and draw with the app's own
 renderer, so they need `pnpm build` once and a display (`xvfb-run` on a server).
 
 ### Command scripts

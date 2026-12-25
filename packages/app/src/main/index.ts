@@ -9,11 +9,13 @@ import { renderPdf, renderPngs } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
 import { copyBundleMedia, handleProtocol, liveUrls, registerClipboardIpc, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
 import { registerThemeIpc } from './theme.ts';
+import { registerTableIpc } from './liveTables.ts';
 
 registerScheme();
 registerPictureIpc();
 registerClipboardIpc();
 registerThemeIpc();
+registerTableIpc();
 
 /** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
 const liveOwners = new Map<string, WebContents>();

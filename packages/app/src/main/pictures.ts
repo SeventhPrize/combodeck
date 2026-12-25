@@ -29,6 +29,13 @@ export function setDeckDir(dir: string | null): void {
   deckDir = dir;
 }
 
+/** A path as stored in the deck: relative to the bundle folder (forward slashes) when there is one. */
+export function deckRelative(absPath: string): string {
+  if (!deckDir) return absPath;
+  const rel = toPosix(relative(deckDir, absPath));
+  return isAbsolute(rel) ? absPath : rel;
+}
+
 /** Last complete bytes of each live picture's source, by object id. */
 const latest = new Map<string, { hash: string; mime: string; bytes: Uint8Array }>();
 /** Hash of each snapshot as last written or read, by object id (avoids rewriting unchanged files). */
@@ -130,7 +137,8 @@ const watcher = new LiveFileWatcher(
   },
 );
 
-function absoluteSource(path: string): string | null {
+/** A live source path (deck-relative or absolute) as an absolute path; null for a relative path in an unsaved deck. */
+export function absoluteSource(path: string): string | null {
   if (isAbsolute(path)) return path;
   return deckDir ? resolve(deckDir, path) : null;
 }

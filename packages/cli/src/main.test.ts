@@ -127,6 +127,23 @@ describe('combodeck CLI', () => {
     expect((await run(['check', deck])).err).toContain('warning');
   });
 
+  it('refreshes live tables from their CSV file', async () => {
+    await writeFile(join(tmp, 'r.csv'), 'method,acc\nours,0.91\nbase,0.85\n');
+    const add = { command: 'object.add', args: { slide: 'title', object: { type: 'table', id: 't', x: 10, y: 10, live: { path: '../r.csv', columns: [{ name: 'acc', best: 'max' }] } } } };
+    expect((await run(['apply', deck, '-'], JSON.stringify([add]))).code).toBe(0);
+    const slide = async () => JSON.parse(await readFile(join(deck, 'slides', 'title.json'), 'utf8')) as { objects: { id: string; rows: unknown[] }[] };
+    const table = async () => (await slide()).objects.find((o) => o.id === 't')!;
+    expect((await table()).rows).toHaveLength(3);
+    expect((await run(['refresh', deck])).out).toContain('table unchanged');
+    await writeFile(join(tmp, 'r.csv'), 'method,acc\nours,0.91\nbase,0.85\nnew,0.95\n');
+    expect((await run(['refresh', deck])).out).toContain('table updated');
+    expect(JSON.stringify((await table()).rows)).toContain('0.95');
+    await rm(join(tmp, 'r.csv'));
+    expect((await run(['refresh', deck])).out).toContain('keeping the table');
+    expect((await table()).rows).toHaveLength(4);
+    expect((await run(['check', deck])).err).toContain('table "t"');
+  });
+
   it('lists commands and schemas as JSON', async () => {
     const commands = JSON.parse((await run(['commands', '--json'])).out) as { id: string }[];
     expect(commands.map((c) => c.id)).toContain('object.add');

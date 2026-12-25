@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ColorSchema } from './theme.ts';
+import { ColorSchema, HexColorSchema } from './theme.ts';
 import { UNITS } from './units.ts';
 
 /** Format version of the deck bundle. Bump on breaking changes and add a migration. */
@@ -263,8 +263,157 @@ export const ImageSchema = z
   .refine((o) => (o.src === undefined) !== (o.live === undefined), 'a picture has either `src` (static) or `live` (live), not both');
 export type ImageObject = z.infer<typeof ImageSchema>;
 
+/** Column alignment in a table; `decimal` lines numbers up on their decimal point (decision 0013). */
+export const COLUMN_ALIGNS = ['left', 'center', 'right', 'decimal'] as const;
+export type ColumnAlign = (typeof COLUMN_ALIGNS)[number];
+
+export const TableColumnSchema = z.strictObject({
+  /** Points. The table's `width` is the sum of its columns. */
+  width: z.number().positive(),
+  align: z.enum(COLUMN_ALIGNS).default('left'),
+  /** In a live table: the data column shown here (keeps its width when columns change). */
+  key: z.string().optional(),
+});
+export type TableColumn = z.infer<typeof TableColumnSchema>;
+
+/** A cell. `colSpan` / `rowSpan` merge cells to the right and below; the cells they cover are `null`. */
+export const TableCellSchema = z.strictObject({
+  content: RichDocSchema,
+  colSpan: z.number().int().min(1).optional(),
+  rowSpan: z.number().int().min(1).optional(),
+  /** Background, over the table style's header/band fill. */
+  fill: FillSchema.optional(),
+  /** Overrides the column's alignment. */
+  align: z.enum(COLUMN_ALIGNS).optional(),
+});
+export type TableCell = z.infer<typeof TableCellSchema>;
+
+export const TableRowSchema = z.strictObject({
+  /** Points: at least this tall; the app raises it to fit the text (like an auto-height text box). */
+  height: z.number().positive(),
+  /** One entry per column: a cell, or `null` where a merged cell covers it. */
+  cells: z.array(TableCellSchema.nullable()),
+});
+export type TableRow = z.infer<typeof TableRowSchema>;
+
+/** Border presets; `booktabs`: heavy rules at top and bottom, a light rule under the header, no verticals. */
+export const TABLE_BORDERS = ['all', 'outer', 'horizontal', 'booktabs', 'none'] as const;
+export type TableBorders = (typeof TABLE_BORDERS)[number];
+
+export const TableStyleSchema = z.strictObject({
+  fontFamily: z.string().min(1).default('body'),
+  fontSize: z.number().positive().default(16),
+  color: ColorSchema.default('text'),
+  lineHeight: z.number().positive().default(1.15),
+  /** First row is a header: bold, its own fill, a rule beneath. */
+  headerRow: z.boolean().default(true),
+  /** First column bold. */
+  firstColumn: z.boolean().default(false),
+  /** Every other body row filled with `bandFill`. */
+  bandedRows: z.boolean().default(false),
+  borders: z.enum(TABLE_BORDERS).default('horizontal'),
+  borderColor: ColorSchema.default('text'),
+  /** Points (booktabs: the heavy rules are 1.5×, the header rule 0.75×). */
+  borderWidth: z.number().nonnegative().default(0.75),
+  headerFill: FillSchema.default('none'),
+  bandFill: ColorSchema.default('light'),
+  padding: PaddingSchema.default({ top: 3, right: 6, bottom: 3, left: 6 }),
+});
+export type TableStyle = z.infer<typeof TableStyleSchema>;
+
+export const NUMBER_FORMATS = ['auto', 'fixed', 'percent', 'scientific'] as const;
+
+/** How a live table shows one data column, keyed by its name in the file (SCOPE §6.9). */
+export const LiveColumnSchema = z.strictObject({
+  /** Column name in the file. */
+  name: z.string().min(1),
+  /** Header text (`$…$` for math); default: the name. */
+  label: z.string().optional(),
+  format: z.enum(NUMBER_FORMATS).default('auto'),
+  /** Digits after the decimal point (default: as needed, at most 3; with `std`, two significant digits of the largest std). */
+  decimals: z.number().int().min(0).max(12).optional(),
+  /** Group thousands with commas. */
+  thousands: z.boolean().default(false),
+  /** A column of standard deviations shown with this one as `mean ± std`. */
+  std: z.string().min(1).optional(),
+  /** Bold the best value. */
+  best: z.enum(['max', 'min']).optional(),
+  /** With `best`: underline the second best. */
+  second: z.boolean().default(false),
+  /** Fill cells on a scale from `low` (smallest) to `high` (largest). */
+  colorScale: z.strictObject({ low: HexColorSchema, high: HexColorSchema }).optional(),
+  align: z.enum(COLUMN_ALIGNS).optional(),
+  /** Points; default: keep the current width. */
+  width: z.number().positive().optional(),
+});
+export type LiveColumn = z.infer<typeof LiveColumnSchema>;
+
+export const FILTER_OPS = ['==', '!=', '<', '<=', '>', '>='] as const;
+
+/** A table that follows a CSV/TSV file (SCOPE §6.9). Its rows hold the last good render. */
+export const LiveTableSchema = z.strictObject({
+  /** Source file: relative to the deck folder (forward slashes), or absolute. */
+  path: z.string().min(1),
+  frozen: z.boolean().default(false),
+  /** Field separator; default: tab for `.tsv`, else comma. */
+  delimiter: z.string().length(1).optional(),
+  /** Columns to show, in order; default: every column of the file. */
+  columns: z.array(LiveColumnSchema).optional(),
+  filter: z.array(z.strictObject({ column: z.string().min(1), op: z.enum(FILTER_OPS), value: z.union([z.string(), z.number()]) })).optional(),
+  sort: z.strictObject({ column: z.string().min(1), descending: z.boolean().default(false) }).optional(),
+  /** At most this many rows (after filter and sort): top-k. */
+  limit: z.number().int().positive().optional(),
+  /** Shown for empty cells. */
+  missing: z.string().default('\u2014'),
+});
+export type LiveTable = z.infer<typeof LiveTableSchema>;
+
+/** Why the table's grid is inconsistent (wrong cell count, a merge that overlaps or leaves the table), or null. */
+export function tableGridProblem(t: { columns: readonly unknown[]; rows: readonly { cells: readonly (TableCell | null)[] }[] }): string | null {
+  const cols = t.columns.length;
+  const covered = t.rows.map(() => new Array<boolean>(cols).fill(false));
+  for (let r = 0; r < t.rows.length; r++) {
+    const cells = t.rows[r]!.cells;
+    if (cells.length !== cols) return `row ${r} has ${cells.length} cells for ${cols} columns`;
+    for (let c = 0; c < cols; c++) {
+      const cell = cells[c];
+      if (cell === null) {
+        if (!covered[r]![c]) return `cell (${r}, ${c}) is null but no merged cell covers it`;
+        continue;
+      }
+      if (covered[r]![c]) return `cell (${r}, ${c}) is covered by a merged cell, so it must be null`;
+      const rs = cell!.rowSpan ?? 1;
+      const cs = cell!.colSpan ?? 1;
+      if (r + rs > t.rows.length || c + cs > cols) return `cell (${r}, ${c}) spans past the edge of the table`;
+      for (let i = r; i < r + rs; i++) for (let j = c; j < c + cs; j++) if (i !== r || j !== c) covered[i]![j] = true;
+    }
+  }
+  return null;
+}
+
+/**
+ * A table (decision 0013): columns with widths and alignment, rows of rich-text cells (math
+ * included), merged cells, a style with border presets including booktabs. `width` is the sum of
+ * the column widths and `height` the sum of the row heights. With `live`, rows come from a file.
+ */
+export const TableSchema = z
+  .strictObject({
+    type: z.literal('table'),
+    ...common,
+    ...box,
+    columns: z.array(TableColumnSchema).min(1),
+    rows: z.array(TableRowSchema).min(1),
+    style: TableStyleSchema.default(TableStyleSchema.parse({})),
+    live: LiveTableSchema.optional(),
+  })
+  .superRefine((t, ctx) => {
+    const problem = tableGridProblem(t);
+    if (problem) ctx.addIssue({ code: 'custom', path: ['rows'], message: problem });
+  });
+export type TableObject = z.infer<typeof TableSchema>;
+
 /** Objects with a box (x, y, width, height, rotation). */
-export type BoxObject = Rect | Ellipse | TextBox | ImageObject;
+export type BoxObject = Rect | Ellipse | TextBox | ImageObject | TableObject;
 
 /**
  * A group: its children move, scale and rotate together. Children keep slide coordinates; the
@@ -278,7 +427,7 @@ export interface Group {
   children: SlideObject[];
 }
 
-export type SlideObject = Rect | Ellipse | TextBox | ImageObject | Line | Group;
+export type SlideObject = Rect | Ellipse | TextBox | ImageObject | TableObject | Line | Group;
 export type SlideObjectType = SlideObject['type'];
 
 export const GroupSchema = z.strictObject({
@@ -292,11 +441,11 @@ export const GroupSchema = z.strictObject({
 
 /** Every kind of slide object. */
 export const SlideObjectSchema: z.ZodType<SlideObject, unknown> = z.lazy(() =>
-  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, ImageSchema, LineSchema, GroupSchema]),
+  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, ImageSchema, TableSchema, LineSchema, GroupSchema]),
 );
 
 export function isBoxObject(o: SlideObject): o is BoxObject {
-  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'text' || o.type === 'image';
+  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'text' || o.type === 'image' || o.type === 'table';
 }
 
 /** Depth-first walk over objects and their group children. */

@@ -1,7 +1,7 @@
 /** Colours a deck uses: for the colour picker's "used in this deck" row and for `check`. */
 import { mapNodes } from './richtext.ts';
 import { walkObjects, type Deck, type RichNode, type SlideObject } from './schema.ts';
-import { textFields } from './textHost.ts';
+import { objectDocs, textFields } from './textHost.ts';
 
 /** Every colour value an object uses (fill, outline, text, run colours), as written. */
 export function objectColors(o: SlideObject): string[] {
@@ -9,9 +9,15 @@ export function objectColors(o: SlideObject): string[] {
   if ('fill' in o && o.fill !== 'none') out.push(o.fill);
   if ('stroke' in o && o.stroke) out.push(o.stroke.color);
   const text = textFields(o);
-  if (text) {
-    out.push(text.style.color);
-    mapNodes(text.content, (n: RichNode) => {
+  if (text) out.push(text.style.color);
+  if (o.type === 'table') {
+    out.push(o.style.color, o.style.borderColor);
+    if (o.style.headerFill !== 'none') out.push(o.style.headerFill);
+    out.push(o.style.bandFill);
+    for (const r of o.rows) for (const c of r.cells) if (c?.fill && c.fill !== 'none') out.push(c.fill);
+  }
+  for (const doc of objectDocs(o)) {
+    mapNodes(doc, (n: RichNode) => {
       for (const m of n.marks ?? []) if (m.type === 'textStyle' && typeof m.attrs?.['color'] === 'string') out.push(m.attrs['color']);
       return n;
     });

@@ -92,6 +92,11 @@ export interface EditorState {
   /** Where to put the caret when editing starts: a client point, the whole text, or the end. */
   /** Where the caret goes when editing starts: at a point, select all, or (null) at the end. */
   editCaret: { x: number; y: number } | 'all' | null;
+  /**
+   * The cell cursor in the selected table (decision 0013): the cell edited or acted on, and with
+   * Shift+click a range to (`row2`, `col2`) for merging. Null when no table cell is chosen.
+   */
+  cell: CellCursor | null;
   /** Resolution for PNG export. */
   pngDpi: number;
   /** Slide show running, from this slide index. */
@@ -130,6 +135,7 @@ function initialState(deck: Deck): EditorState {
     macrosDialog: false,
     editingId: null,
     editCaret: null,
+    cell: null,
     presenting: null,
     pngDpi: 192,
   };
@@ -226,13 +232,27 @@ export function redo(): void {
 export function setCurrentSlide(id: string): void {
   if (get().currentSlideId === id) return;
   stopEditing();
-  set({ currentSlideId: id, selection: [] });
+  set({ currentSlideId: id, selection: [], cell: null });
 }
 
 export function select(ids: string[]): void {
   const { editingId } = get();
   if (editingId && !(ids.length === 1 && ids[0] === editingId)) stopEditing();
-  set({ selection: ids });
+  const same = ids.length === 1 && get().selection.length === 1 && get().selection[0] === ids[0];
+  set({ selection: ids, ...(same ? {} : { cell: null }) });
+}
+
+export interface CellCursor {
+  row: number;
+  col: number;
+  row2: number;
+  col2: number;
+}
+
+/** Put the cell cursor on (row, col) of the selected table; `extend` makes a range from the current cell. */
+export function selectCell(row: number, col: number, extend = false): void {
+  const c = get().cell;
+  set({ cell: extend && c ? { ...c, row2: row, col2: col } : { row, col, row2: row, col2: col } });
 }
 
 /** A text box made with the Text Box tool that has not been typed into yet. */

@@ -3,12 +3,17 @@ import { current, type Draft } from 'immer';
 import { z } from 'zod';
 import { CommandError, CommandRegistry, defineCommand } from './commands.ts';
 import { boxCenter, type Box } from './geometry.ts';
-import { clearParagraphAlign, setList, stripMarks } from './richtext.ts';
+import { clearParagraphAlign, docFromPlainText, setList, stripMarks } from './richtext.ts';
 import {
   IdSchema,
   MacrosSchema,
   SlideObjectSchema,
+  COLUMN_ALIGNS,
+  FillSchema,
+  RichDocSchema,
+  TableStyleSchema,
   TEXT_ALIGNS,
+  type TableObject,
   type ImageObject,
   SlideSizeSchema,
   newId,
@@ -29,6 +34,16 @@ import {
 } from './transform.ts';
 import { canHoldText, emptyShapeText, expandShorthand, textFields, type TextHost } from './textHost.ts';
 import { inheritableIds, inheritedObjects, parentProblem } from './inherit.ts';
+import {
+  deleteColumns,
+  deleteRows,
+  insertColumns,
+  insertRows,
+  mergeCells,
+  refreshLiveTable,
+  setCellContent,
+  splitCell,
+} from './table.ts';
 import { ColorSchema } from './theme.ts';
 import { UNITS } from './units.ts';
 
@@ -736,6 +751,163 @@ export const imageMakeStatic = defineCommand({
   },
 });
 
+// --- tables (decision 0013) ----------------------------------------------------------------------
+
+const TableRef = { slide: IdSchema, id: IdSchema };
+const Index = z.number().int().min(0);
+
+/** Apply `f` to table `id` (also inside a group); the result is validated. */
+function editTable(deck: DeckDraft, slideId: string, id: string, f: (t: TableObject) => TableObject): void {
+  const { object, replace } = locate(findSlide(deck, slideId), id);
+  if (object.type !== 'table') throw new CommandError(`"${id}" is not a table`);
+  let next: TableObject;
+  try {
+    next = f(object);
+  } catch (e) {
+    throw e instanceof CommandError ? e : new CommandError(e instanceof Error ? e.message : String(e));
+  }
+  const parsed = SlideObjectSchema.safeParse(next);
+  if (!parsed.success) throw new CommandError(`invalid table "${id}"\n${z.prettifyError(parsed.error)}`);
+  if (JSON.stringify(parsed.data) !== JSON.stringify(object)) replace(parsed.data); // no change, no undo step
+}
+
+export const tableSetCell = defineCommand({
+  id: 'table.setCell',
+  title: 'Edit cell',
+  description: 'Set the content of cell (`row`, `col`), counted from 0: rich-text JSON, or a string (one paragraph per line, `$…$` math). A position inside a merged cell edits that cell.',
+  args: z.object({ ...TableRef, row: Index, col: Index, content: z.union([z.string(), RichDocSchema]) }),
+  run(deck, { slide, id, row, col, content }) {
+    const doc = typeof content === 'string' ? docFromPlainText(content) : content;
+    editTable(deck, slide, id, (t) => setCellContent(t, row, col, doc));
+  },
+});
+
+export const tableInsertRows = defineCommand({
+  id: 'table.insertRows',
+  title: 'Insert rows',
+  description: 'Insert `count` empty rows before row `at` (0 = top; the row count = at the bottom). The table grows.',
+  args: z.object({ ...TableRef, at: Index, count: z.number().int().min(1).default(1) }),
+  run(deck, { slide, id, at, count }) {
+    editTable(deck, slide, id, (t) => insertRows(t, at, count));
+  },
+});
+
+export const tableDeleteRows = defineCommand({
+  id: 'table.deleteRows',
+  title: 'Delete rows',
+  description: 'Delete rows by index (at least one row stays).',
+  args: z.object({ ...TableRef, rows: z.array(Index).min(1) }),
+  run(deck, { slide, id, rows }) {
+    editTable(deck, slide, id, (t) => deleteRows(t, rows));
+  },
+});
+
+export const tableInsertColumns = defineCommand({
+  id: 'table.insertColumns',
+  title: 'Insert columns',
+  description: 'Insert `count` empty columns before column `at`, as wide as their neighbour (or `width` pt). The table grows.',
+  args: z.object({ ...TableRef, at: Index, count: z.number().int().min(1).default(1), width: z.number().positive().optional() }),
+  run(deck, { slide, id, at, count, width }) {
+    editTable(deck, slide, id, (t) => insertColumns(t, at, count, width));
+  },
+});
+
+export const tableDeleteColumns = defineCommand({
+  id: 'table.deleteColumns',
+  title: 'Delete columns',
+  description: 'Delete columns by index (at least one column stays).',
+  args: z.object({ ...TableRef, columns: z.array(Index).min(1) }),
+  run(deck, { slide, id, columns }) {
+    editTable(deck, slide, id, (t) => deleteColumns(t, columns));
+  },
+});
+
+export const tableMerge = defineCommand({
+  id: 'table.merge',
+  title: 'Merge cells',
+  description: 'Merge the cells from (`row`, `col`) spanning `rowSpan` × `colSpan` into one (grown to take in merged cells it touches). Their texts are kept, one after the other.',
+  args: z.object({ ...TableRef, row: Index, col: Index, rowSpan: z.number().int().min(1), colSpan: z.number().int().min(1) }),
+  run(deck, { slide, id, row, col, rowSpan, colSpan }) {
+    editTable(deck, slide, id, (t) => mergeCells(t, row, col, rowSpan, colSpan));
+  },
+});
+
+export const tableSplit = defineCommand({
+  id: 'table.split',
+  title: 'Split cells',
+  description: 'Split the merged cell at (`row`, `col`) back into single cells; its text stays in the first.',
+  args: z.object({ ...TableRef, row: Index, col: Index }),
+  run(deck, { slide, id, row, col }) {
+    editTable(deck, slide, id, (t) => splitCell(t, row, col));
+  },
+});
+
+export const tableSetColumns = defineCommand({
+  id: 'table.setColumns',
+  title: 'Column format',
+  description: 'Set the `width` (pt; the table grows or shrinks) and/or `align` (`left`, `center`, `right`, `decimal`) of columns by index.',
+  args: z.object({ ...TableRef, columns: z.array(Index).min(1), width: z.number().positive().optional(), align: z.enum(COLUMN_ALIGNS).optional() }),
+  run(deck, { slide, id, columns, width, align }) {
+    editTable(deck, slide, id, (t) => {
+      const pick = new Set(columns);
+      for (const c of pick) if (c >= t.columns.length) throw new CommandError(`no column ${c}`);
+      const cols = t.columns.map((c, i) => (pick.has(i) ? { ...c, ...(width !== undefined ? { width } : {}), ...(align ? { align } : {}) } : c));
+      return { ...t, columns: cols, width: cols.reduce((s, c) => s + c.width, 0) };
+    });
+  },
+});
+
+export const tableSetCells = defineCommand({
+  id: 'table.setCells',
+  title: 'Cell format',
+  description: 'Set the `fill` (colour, or `null` to clear) and/or `align` (or `null` to follow the column) of cells, given as `{ row, col }`.',
+  args: z.object({
+    ...TableRef,
+    cells: z.array(z.object({ row: Index, col: Index })).min(1),
+    fill: FillSchema.nullable().optional(),
+    align: z.enum(COLUMN_ALIGNS).nullable().optional(),
+  }),
+  run(deck, { slide, id, cells, fill, align }) {
+    editTable(deck, slide, id, (t) => {
+      const rows = t.rows.map((r) => ({ ...r, cells: [...r.cells] }));
+      for (const { row, col } of cells) {
+        const cell = rows[row]?.cells[col];
+        if (cell === undefined) throw new CommandError(`no cell (${row}, ${col})`);
+        if (cell === null) continue; // covered by a merged cell
+        const next = { ...cell };
+        if (fill === null) delete next.fill;
+        else if (fill !== undefined) next.fill = fill;
+        if (align === null) delete next.align;
+        else if (align !== undefined) next.align = align;
+        rows[row]!.cells[col] = next;
+      }
+      return { ...t, rows };
+    });
+  },
+});
+
+export const tableSetStyle = defineCommand({
+  id: 'table.setStyle',
+  title: 'Table style',
+  description:
+    'Change table style fields of tables `ids`: `borders` (`all`, `outer`, `horizontal`, `booktabs`, `none`), `headerRow`, `firstColumn`, `bandedRows`, `fontSize`, `fontFamily`, `color`, `borderColor`, `borderWidth`, `headerFill`, `bandFill`, `padding`, `lineHeight`.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema }).and(TableStyleSchema.partial()),
+  run(deck, args) {
+    const { slide, ids, ...style } = args as { slide: string; ids: string[] } & Record<string, unknown>;
+    for (const id of ids) editTable(deck, slide, id, (t) => ({ ...t, style: { ...t.style, ...style } }));
+  },
+});
+
+export const tableRefresh = defineCommand({
+  id: 'table.refresh',
+  title: 'Refresh table',
+  description: 'Rebuild a live table from the text of its file (CSV/TSV), as the app and `combodeck refresh` do. Settings are keyed by column name.',
+  args: z.object({ ...TableRef, text: z.string() }),
+  run(deck, { slide, id, text }) {
+    editTable(deck, slide, id, (t) => refreshLiveTable(t, text));
+  },
+});
+
 export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
@@ -767,6 +939,17 @@ export const BUILTIN_COMMANDS = [
   imageFreeze,
   imageSetSource,
   imageMakeStatic,
+  tableSetCell,
+  tableInsertRows,
+  tableDeleteRows,
+  tableInsertColumns,
+  tableDeleteColumns,
+  tableMerge,
+  tableSplit,
+  tableSetColumns,
+  tableSetCells,
+  tableSetStyle,
+  tableRefresh,
 ] as const;
 
 /** A registry holding every built-in command. */

@@ -298,6 +298,102 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M8 13.5a1.5 1.5 0 1 0 0 0.1" />
     </>
   ),
+  'insert.table': (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="0.5" />
+      <path d="M2.5 8h15M2.5 12h15M7.5 4v12M12.5 4v12" />
+    </>
+  ),
+  'insert.liveTable': (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="0.5" />
+      <path d="M2.5 8h15M2.5 12h12M7.5 4v12M12.5 4v12" />
+      <circle cx="15.5" cy="14.5" r="2.2" fill="currentColor" stroke="none" />
+    </>
+  ),
+  'table.insertRowAbove': (
+    <>
+      <rect x="3" y="10" width="14" height="7" />
+      <path d="M3 13.5h14M10 2.5v5M7.5 5h5" />
+    </>
+  ),
+  'table.insertRowBelow': (
+    <>
+      <rect x="3" y="3" width="14" height="7" />
+      <path d="M3 6.5h14M10 12.5v5M7.5 15h5" />
+    </>
+  ),
+  'table.insertColumnLeft': (
+    <>
+      <rect x="10" y="3" width="7" height="14" />
+      <path d="M13.5 3v14M2.5 10h5M5 7.5v5" />
+    </>
+  ),
+  'table.insertColumnRight': (
+    <>
+      <rect x="3" y="3" width="7" height="14" />
+      <path d="M6.5 3v14M12.5 10h5M15 7.5v5" />
+    </>
+  ),
+  'table.deleteRows': (
+    <>
+      <rect x="3" y="3" width="14" height="8" />
+      <path d="M3 7h14M7.5 13.5l5 4M12.5 13.5l-5 4" />
+    </>
+  ),
+  'table.deleteColumns': (
+    <>
+      <rect x="3" y="3" width="8" height="14" />
+      <path d="M7 3v14M13.5 7.5l4 5M17.5 7.5l-4 5" />
+    </>
+  ),
+  'table.mergeCells': (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" />
+      <path d="M4.5 10h4M6.5 8l2 2-2 2M15.5 10h-4M13.5 8l-2 2 2 2" />
+    </>
+  ),
+  'table.splitCell': (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" />
+      <path d="M10 4v12M8.5 10h-4M6.5 8l-2 2 2 2M11.5 10h4M13.5 8l2 2-2 2" />
+    </>
+  ),
+  'table.headerRow': (
+    <>
+      <rect x="3" y="4" width="14" height="12" />
+      <rect x="3" y="4" width="14" height="4" fill="currentColor" />
+      <path d="M3 12h14" />
+    </>
+  ),
+  'table.firstColumn': (
+    <>
+      <rect x="3" y="4" width="14" height="12" />
+      <rect x="3" y="4" width="4.5" height="12" fill="currentColor" />
+      <path d="M12 4v12" />
+    </>
+  ),
+  'table.bandedRows': (
+    <>
+      <rect x="3" y="4" width="14" height="12" />
+      <rect x="3" y="8" width="14" height="4" fill="currentColor" opacity="0.45" />
+    </>
+  ),
+  'table.alignLeft': <path d="M3.5 5h13M3.5 8.5h9M3.5 12h13M3.5 15.5h9" />,
+  'table.alignCenter': <path d="M3.5 5h13M5.5 8.5h9M3.5 12h13M5.5 15.5h9" />,
+  'table.alignRight': <path d="M3.5 5h13M7.5 8.5h9M3.5 12h13M7.5 15.5h9" />,
+  'table.alignDecimal': (
+    <>
+      <path d="M10 3v14" strokeDasharray="1.5 1.5" />
+      <path d="M5 6h3.5M3 10h5.5M6 14h2.5M11.5 6h2M11.5 10h4M11.5 14h1" />
+    </>
+  ),
+  'table.refresh': (
+    <>
+      <path d="M15.5 8A6 6 0 1 0 16 12" />
+      <path d="M16 3.5V8h-4.5" />
+    </>
+  ),
   'design.size16x9': <rect x="2" y="5.5" width="16" height="9" rx="0.5" />,
   'design.size4x3': <rect x="4" y="4" width="12" height="12" rx="0.5" transform="scale(1 0.75) translate(0 3.3)" />,
 };

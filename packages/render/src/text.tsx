@@ -187,6 +187,12 @@ function renderNode(n: RichNode, key: number, theme: Theme): ReactNode {
   }
 }
 
+/** Inline (or block) nodes rendered as in a text box; used by table cells (decimal alignment). */
+export function RichNodes({ nodes }: { nodes: readonly RichNode[] }): ReactElement {
+  const theme = useTheme();
+  return <>{nodes.map((c, i) => renderNode(c, i, theme))}</>;
+}
+
 /** The rich-text content alone (used inside a text box). */
 export function RichContent({ doc }: { doc: RichNode }): ReactElement {
   const theme = useTheme();

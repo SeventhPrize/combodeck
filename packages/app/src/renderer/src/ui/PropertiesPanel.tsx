@@ -43,7 +43,13 @@ import {
   type TextFields,
   type TextHost,
   type Unit,
+  COLUMN_ALIGNS,
+  LiveTableSchema,
+  TABLE_BORDERS,
+  type TableBorders,
+  type TableObject,
 } from '@combodeck/core';
+import { useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
@@ -300,7 +306,7 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   const theme = useEditor((s) => s.theme);
   const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
   const filled = objects.filter((o): o is Rect | Ellipse | TextBox => o.type === 'rect' || o.type === 'ellipse' || o.type === 'text');
-  const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image') as Exclude<SlideObject, { type: 'group' | 'image' }>[];
+  const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image' && o.type !== 'table') as Exclude<SlideObject, { type: 'group' | 'image' | 'table' }>[];
   const lines = objects.filter((o): o is Line => o.type === 'line');
   const first = objects[0];
   if (!first) return null;
@@ -624,6 +630,124 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
   );
 }
 
+const BORDER_NAMES: Record<TableBorders, string> = { all: 'All borders', outer: 'Outside only', horizontal: 'Horizontal lines', booktabs: 'Booktabs', none: 'No borders' };
+
+/** A table (decision 0013): style, the cursor's column, and a live table's source and settings. */
+function TableSection({ slideId, table: t, units }: { slideId: string; table: TableObject; units: Unit }): ReactElement {
+  const strokeUnit = useEditor((s) => s.strokeUnit);
+  const cursor = useEditor((s) => s.cell);
+  const live = useLiveTables((s) => s[t.id]);
+  const setStyle = (patch: Record<string, unknown>) => dispatch('table.setStyle', { slide: slideId, ids: [t.id], ...patch });
+  const col = Math.min(cursor?.col ?? 0, t.columns.length - 1);
+  const column = t.columns[col]!;
+  return (
+    <section>
+      <h3>Table</h3>
+      <label className="field">
+        <span className="field-label wide">Borders</span>
+        <select aria-label="Borders" value={t.style.borders} onChange={(e) => setStyle({ borders: e.target.value })}>
+          {TABLE_BORDERS.map((b) => (
+            <option key={b} value={b}>
+              {BORDER_NAMES[b]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(['headerRow', 'firstColumn', 'bandedRows'] as const).map((k) => (
+        <label key={k} className="check">
+          <input type="checkbox" checked={t.style[k]} onChange={(e) => setStyle({ [k]: e.target.checked })} />
+          {k === 'headerRow' ? 'Header row' : k === 'firstColumn' ? 'First column' : 'Banded rows'}
+        </label>
+      ))}
+      <NumberField label="Font size" value={t.style.fontSize} min={1} onCommit={(fontSize) => setStyle({ fontSize })} />
+      <ColorField label="Text color" value={t.style.color} onChange={(color) => setStyle({ color })} />
+      <ColorField label="Border color" value={t.style.borderColor} onChange={(borderColor) => setStyle({ borderColor })} />
+      <NumberField label="Border width" value={fromPt(t.style.borderWidth, strokeUnit)} suffix={strokeUnit} min={0} onCommit={(v) => setStyle({ borderWidth: toPt(v, strokeUnit) })} />
+      <ColorField label="Header fill" value={t.style.headerFill} none="No fill" onChange={(headerFill) => setStyle({ headerFill })} />
+      {t.style.bandedRows && <ColorField label="Band fill" value={t.style.bandFill} onChange={(bandFill) => setStyle({ bandFill })} />}
+      <h4 className="subhead">Column {col + 1}</h4>
+      <NumberField
+        label="Width"
+        value={fromPt(column.width, units)}
+        suffix={units}
+        min={0.01}
+        onCommit={(v) => dispatch('table.setColumns', { slide: slideId, id: t.id, columns: [col], width: toPt(v, units) })}
+      />
+      <Select
+        label="Align"
+        value={column.align}
+        options={COLUMN_ALIGNS}
+        onChange={(align) => dispatch('table.setColumns', { slide: slideId, id: t.id, columns: [col], align })}
+      />
+      {t.live && (
+        <>
+          <h4 className="subhead">Live table</h4>
+          <dl className="picture-info">
+            <dt>Source</dt>
+            <dd>
+              <code title={live?.path ?? t.live.path}>{t.live.path}</code>
+            </dd>
+            <dt>Status</dt>
+            <dd data-testid="table-status">{t.live.frozen ? 'Frozen (showing the last rows)' : live?.status === 'error' ? `Stale: ${live.message}` : TABLE_STATUS[live?.status ?? 'loading']}</dd>
+          </dl>
+          <div className="button-row">
+            <PanelButton command="table.refresh" />
+            <PanelButton command={t.live.frozen ? 'table.unfreeze' : 'table.freeze'} />
+            <PanelButton command="table.makeStatic" />
+          </div>
+          <LiveSettings slideId={slideId} table={t} />
+        </>
+      )}
+    </section>
+  );
+}
+
+const TABLE_STATUS: Record<LiveTableStatus, string> = {
+  loading: 'Loading…',
+  ok: 'Up to date',
+  frozen: 'Frozen',
+  missing: 'Source file missing — showing the last rows',
+  unreadable: 'Source could not be read — showing the last rows',
+  unsupported: 'Not a CSV or TSV file',
+  error: 'Stale',
+};
+
+/**
+ * A live table's settings as JSON (columns by name, filter, sort, limit, missing): the same shape
+ * as in the slide file, so what works here works for scripts and LLMs too (docs/format.md).
+ */
+function LiveSettings({ slideId, table: t }: { slideId: string; table: TableObject }): ReactElement {
+  const { path: _path, frozen: _frozen, ...settings } = t.live!;
+  const shown = JSON.stringify(settings, null, 2);
+  const [text, setText] = useState(shown);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    if (text === shown) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      setError(String(e instanceof Error ? e.message : e));
+      return;
+    }
+    const r = LiveTableSchema.safeParse({ ...(parsed as object), path: t.live!.path, frozen: t.live!.frozen });
+    if (!r.success) {
+      setError(r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+      return;
+    }
+    setError(null);
+    dispatch('object.update', { slide: slideId, id: t.id, props: { live: r.data } }, { label: 'Live table settings' });
+  };
+  return (
+    <label className="field live-settings">
+      <span className="field-label wide">Settings (JSON)</span>
+      <textarea aria-label="Live table settings" spellCheck={false} rows={8} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+      {error && <span className="field-error">{error}</span>}
+    </label>
+  );
+}
+
 function PictureSection({ picture }: { picture: ImageObject }): ReactElement {
   const state = usePictures((s) => s[picture.id]);
   const live = picture.live;
@@ -684,6 +808,7 @@ const TYPE_NAMES: Record<SlideObject['type'], string> = {
   image: 'Picture',
   line: 'Line',
   group: 'Group',
+  table: 'Table',
 };
 
 export function PropertiesPanel(): ReactElement {
@@ -709,6 +834,7 @@ export function PropertiesPanel(): ReactElement {
           )}
           {selected.every((o) => o.type === 'text') && <TextSection slideId={slide.id} boxes={selected.filter(canHoldText)} />}
           {only?.type === 'image' && <PictureSection picture={only} />}
+          {only?.type === 'table' && <TableSection slideId={slide.id} table={only} units={units} />}
           <StyleSection slideId={slide.id} objects={selected} />
           {/* A shape's text options come after its fill and outline. */}
           {selected.every((o) => canHoldText(o)) && !selected.every((o) => o.type === 'text') && (

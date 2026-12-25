@@ -24,7 +24,15 @@ const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
+  '.csv': 'text/csv',
+  '.tsv': 'text/tab-separated-values',
 };
+
+/** A text file is taken as complete once it ends with a newline (writers finish their last line), or after the retries. */
+function complete(bytes: Uint8Array, mime: string, lastTry: boolean): boolean {
+  if (mime.startsWith('text/')) return lastTry || bytes.length === 0 || bytes[bytes.length - 1] === 0x0a;
+  return isComplete(bytes, mime);
+}
 
 const DEBOUNCE_MS = 250;
 const RETRY_MS = 150;
@@ -134,7 +142,7 @@ export class LiveFileWatcher {
       else this.onStatus({ id, path: e.path, state: 'unreadable' });
       return;
     }
-    if (!isComplete(bytes, e.mime)) {
+    if (!complete(bytes, e.mime, e.retries >= MAX_RETRIES)) {
       this.retriedReads++;
       if (e.retries++ < MAX_RETRIES) this.schedule(id, RETRY_MS);
       else this.onStatus({ id, path: e.path, state: 'unreadable' });

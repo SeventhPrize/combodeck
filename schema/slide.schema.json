@@ -51,6 +51,474 @@
           "$ref": "#/$defs/Image"
         },
         {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "table"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "opacity": {
+              "default": 1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rotation": {
+              "default": 0,
+              "type": "number"
+            },
+            "columns": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "align": {
+                    "default": "left",
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "center",
+                      "right",
+                      "decimal"
+                    ]
+                  },
+                  "key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "width"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "rows": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "height": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "cells": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "content": {
+                              "default": {
+                                "type": "doc",
+                                "content": [
+                                  {
+                                    "type": "paragraph"
+                                  }
+                                ]
+                              },
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "const": "doc"
+                                },
+                                "content": {
+                                  "minItems": 1,
+                                  "type": "array",
+                                  "items": {
+                                    "$ref": "#/$defs/RichNode"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "content"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "colSpan": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "rowSpan": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "fill": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "const": "none"
+                                },
+                                {
+                                  "$ref": "#/$defs/Color"
+                                }
+                              ]
+                            },
+                            "align": {
+                              "type": "string",
+                              "enum": [
+                                "left",
+                                "center",
+                                "right",
+                                "decimal"
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "height",
+                  "cells"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "style": {
+              "default": {
+                "fontFamily": "body",
+                "fontSize": 16,
+                "color": "text",
+                "lineHeight": 1.15,
+                "headerRow": true,
+                "firstColumn": false,
+                "bandedRows": false,
+                "borders": "horizontal",
+                "borderColor": "text",
+                "borderWidth": 0.75,
+                "headerFill": "none",
+                "bandFill": "light",
+                "padding": {
+                  "top": 3,
+                  "right": 6,
+                  "bottom": 3,
+                  "left": 6
+                }
+              },
+              "type": "object",
+              "properties": {
+                "fontFamily": {
+                  "default": "body",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "fontSize": {
+                  "default": 16,
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "color": {
+                  "default": "text",
+                  "$ref": "#/$defs/Color"
+                },
+                "lineHeight": {
+                  "default": 1.15,
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "headerRow": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "firstColumn": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "bandedRows": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "borders": {
+                  "default": "horizontal",
+                  "type": "string",
+                  "enum": [
+                    "all",
+                    "outer",
+                    "horizontal",
+                    "booktabs",
+                    "none"
+                  ]
+                },
+                "borderColor": {
+                  "default": "text",
+                  "$ref": "#/$defs/Color"
+                },
+                "borderWidth": {
+                  "default": 0.75,
+                  "type": "number",
+                  "minimum": 0
+                },
+                "headerFill": {
+                  "default": "none",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "none"
+                    },
+                    {
+                      "$ref": "#/$defs/Color"
+                    }
+                  ]
+                },
+                "bandFill": {
+                  "default": "light",
+                  "$ref": "#/$defs/Color"
+                },
+                "padding": {
+                  "default": {
+                    "top": 3,
+                    "right": 6,
+                    "bottom": 3,
+                    "left": 6
+                  },
+                  "type": "object",
+                  "properties": {
+                    "top": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "right": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "bottom": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "left": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "top",
+                    "right",
+                    "bottom",
+                    "left"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "live": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "frozen": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "delimiter": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1
+                },
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "format": {
+                        "default": "auto",
+                        "type": "string",
+                        "enum": [
+                          "auto",
+                          "fixed",
+                          "percent",
+                          "scientific"
+                        ]
+                      },
+                      "decimals": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 12
+                      },
+                      "thousands": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "std": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "best": {
+                        "type": "string",
+                        "enum": [
+                          "max",
+                          "min"
+                        ]
+                      },
+                      "second": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "colorScale": {
+                        "type": "object",
+                        "properties": {
+                          "low": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+                          },
+                          "high": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+                          }
+                        },
+                        "required": [
+                          "low",
+                          "high"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "align": {
+                        "type": "string",
+                        "enum": [
+                          "left",
+                          "center",
+                          "right",
+                          "decimal"
+                        ]
+                      },
+                      "width": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "filter": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "column": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "op": {
+                        "type": "string",
+                        "enum": [
+                          "==",
+                          "!=",
+                          "<",
+                          "<=",
+                          ">",
+                          ">="
+                        ]
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "number"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "column",
+                      "op",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "sort": {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "descending": {
+                      "default": false,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "column"
+                  ],
+                  "additionalProperties": false
+                },
+                "limit": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "missing": {
+                  "default": "—",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "x",
+            "y",
+            "width",
+            "height",
+            "columns",
+            "rows"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/Line"
         },
         {
