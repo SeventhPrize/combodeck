@@ -7,6 +7,7 @@ import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
 import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
+import { Presenter } from './ui/Presenter.tsx';
 import { MathContext, PictureContext, type PictureSource } from '@combodeck/render';
 import type { ImageObject } from '@combodeck/core';
 import { canvasSource, syncPictures, usePictures } from './picture/pictures.ts';
@@ -54,6 +55,7 @@ export function App(): ReactElement {
       <StatusBar />
       <SlideSizeDialog />
       <MacrosDialog />
+      <Presenter />
       <Dialog />
     </div>
     </PictureContext>

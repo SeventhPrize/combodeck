@@ -16,9 +16,13 @@ function loadPrintPage(win: BrowserWindow): Promise<void> {
   return win.loadFile(join(__dirname, '../renderer/index.html'), { query: { print: '1' } });
 }
 
-/** Render `deckJson` (a serialized in-memory `Deck`) to PDF bytes. */
-export async function renderPdf(deckJson: string, live: Record<string, string> = {}): Promise<Uint8Array> {
-  const deck = JSON.parse(deckJson) as { slideSize: { width: number; height: number } };
+/** Load the print page with `deckJson` in a hidden window, wait until it is ready, run `use`. */
+async function withPrintPage<T>(
+  deckJson: string,
+  live: Record<string, string>,
+  use: (win: BrowserWindow) => Promise<T>,
+  offscreen = false,
+): Promise<T> {
   const win = new BrowserWindow({
     show: false,
     width: 1200,
@@ -28,6 +32,8 @@ export async function renderPdf(deckJson: string, live: Record<string, string> =
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // A hidden window does not paint, so screenshots need offscreen rendering.
+      offscreen,
     },
   });
   pending.set(win.webContents.id, { deck: deckJson, live });
@@ -46,16 +52,53 @@ export async function renderPdf(deckJson: string, live: Record<string, string> =
     });
     await loadPrintPage(win);
     await ready;
+    return await use(win);
+  } finally {
+    pending.delete(win.webContents.id);
+    win.destroy();
+  }
+}
+
+/** Render `deckJson` (a serialized in-memory `Deck`) to PDF bytes. */
+export async function renderPdf(deckJson: string, live: Record<string, string> = {}): Promise<Uint8Array> {
+  const deck = JSON.parse(deckJson) as { slideSize: { width: number; height: number } };
+  return withPrintPage(deckJson, live, async (win) => {
     const raw = await win.webContents.printToPDF({
       preferCSSPageSize: true,
       printBackground: true,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
     });
     return await fixPageBoxes(raw, deck.slideSize.width, deck.slideSize.height);
-  } finally {
-    pending.delete(win.webContents.id);
-    win.destroy();
-  }
+  });
+}
+
+/**
+ * Render every slide to a PNG at `dpi` (96 = one pixel per CSS pixel). Uses the DevTools
+ * screenshot with a clip and scale, so the resolution does not depend on the window or screen.
+ */
+export async function renderPngs(deckJson: string, live: Record<string, string>, dpi: number): Promise<Uint8Array[]> {
+  return withPrintPage(deckJson, live, async (win) => {
+    const rects = (await win.webContents.executeJavaScript(
+      `[...document.querySelectorAll('.print-page')].map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })`,
+    )) as { x: number; y: number; width: number; height: number }[];
+    const dbg = win.webContents.debugger;
+    dbg.attach('1.3');
+    try {
+      const out: Uint8Array[] = [];
+      for (const r of rects) {
+        const shot = (await dbg.sendCommand('Page.captureScreenshot', {
+          format: 'png',
+          fromSurface: true,
+          captureBeyondViewport: true,
+          clip: { ...r, scale: dpi / 96 },
+        })) as { data: string };
+        out.push(new Uint8Array(Buffer.from(shot.data, 'base64')));
+      }
+      return out;
+    } finally {
+      dbg.detach();
+    }
+  }, true);
 }
 
 /** Chromium rounds odd page sizes; set every page box to exactly `width` × `height` points. */

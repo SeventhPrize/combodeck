@@ -4,7 +4,7 @@ import { readBundleFiles } from '@combodeck/core/node';
 import { readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
-import { renderPdf } from './exportPdf.ts';
+import { renderPdf, renderPngs } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
 import { copyBundleMedia, handleProtocol, liveUrls, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
 
@@ -76,6 +76,10 @@ async function isEmptyOrMissing(dir: string): Promise<boolean> {
 }
 
 ipcMain.handle('deck:initialPath', () => initialDeckPath());
+
+ipcMain.handle('window:setFullScreen', (e, on: boolean) => {
+  BrowserWindow.fromWebContents(e.sender)?.setFullScreen(on);
+});
 
 ipcMain.handle('deck:chooseOpen', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
@@ -152,6 +156,37 @@ ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: stri
   await writeFile(target, await renderPdf(deckJson, await liveUrls(liveIds)));
   return target;
 });
+
+/**
+ * Export every slide as `<name>-NN.png` at `dpi`. Without `dir`, asks for a folder. Returns the
+ * files written, or null if cancelled.
+ */
+ipcMain.handle(
+  'deck:exportPng',
+  async (e, deckJson: string, name: string, dpi: number, dir?: string, liveIds: string[] = []) => {
+    let target = dir ?? null;
+    if (!target) {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const options: Electron.OpenDialogOptions = {
+        title: 'Export PNG — choose a folder',
+        properties: ['openDirectory', 'createDirectory'],
+      };
+      const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      if (result.canceled || !result.filePaths[0]) return null;
+      target = result.filePaths[0];
+    }
+    const pngs = await renderPngs(deckJson, await liveUrls(liveIds), dpi);
+    const digits = Math.max(2, String(pngs.length).length);
+    const safe = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'slide';
+    const files: string[] = [];
+    for (const [i, png] of pngs.entries()) {
+      const file = join(target, `${safe}-${String(i + 1).padStart(digits, '0')}.png`);
+      await writeFile(file, png);
+      files.push(file);
+    }
+    return files;
+  },
+);
 
 ipcMain.handle('deck:close', async () => {
   await bundle?.close();

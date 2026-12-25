@@ -1,7 +1,7 @@
 import { UNITS, type Unit } from '@combodeck/core';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
-import { dispatch, useEditor } from '../editor/store.ts';
+import { dispatch, setPngDpi, useEditor } from '../editor/store.ts';
 import {
   FONT_FAMILIES,
   FONT_SIZES,
@@ -14,7 +14,7 @@ import {
 import { useTextEditor } from '../text/active.ts';
 import { Icon } from './icons.tsx';
 
-const TABS = ['File', 'Home', 'Insert', 'Design'] as const;
+const TABS = ['File', 'Home', 'Insert', 'Design', 'Slide Show'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.roundRect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text']);
 type Tab = (typeof TABS)[number];
 
@@ -85,6 +85,24 @@ function UnitsSelect(): ReactElement {
   );
 }
 
+const DPI_CHOICES = [96, 150, 192, 300];
+
+function DpiSelect(): ReactElement {
+  const dpi = useEditor((s) => s.pngDpi);
+  return (
+    <label className="rb-field">
+      <span>PNG resolution</span>
+      <select value={dpi} onChange={(e) => setPngDpi(Number(e.target.value))}>
+        {DPI_CHOICES.map((d) => (
+          <option key={d} value={d}>
+            {d} dpi
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function FileTab(): ReactElement {
   const dir = useEditor((s) => s.dir);
   return (
@@ -96,6 +114,8 @@ function FileTab(): ReactElement {
       </Group>
       <Group label="Export">
         <Cmd id="file.exportPdf" label="PDF" large />
+        <Cmd id="file.exportPng" label="PNG" large />
+        <DpiSelect />
       </Group>
       <div className="rb-path" title={dir ?? undefined}>
         {dir ? (
@@ -342,6 +362,12 @@ export function Ribbon(): ReactElement {
         {tab === 'Home' && <HomeTab />}
         {tab === 'Insert' && <InsertTab />}
         {tab === 'Design' && <DesignTab />}
+        {tab === 'Slide Show' && (
+          <Group label="Start Slide Show">
+            <Cmd id="show.fromStart" large />
+            <Cmd id="show.fromCurrent" large />
+          </Group>
+        )}
       </div>
     </header>
   );

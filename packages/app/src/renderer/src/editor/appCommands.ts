@@ -7,6 +7,7 @@ import { SLIDE_SIZE_PRESETS } from '@combodeck/core';
 import {
   dispatch,
   exportPdf,
+  exportPng,
   flushSave,
   newDeck,
   openDeck,
@@ -16,8 +17,10 @@ import {
   session,
   setCurrentSlide,
   setTool,
+  setPngDpi,
   setZoom,
   startEditing,
+  startPresenting,
   undo,
   useEditor,
   type DrawTool,
@@ -145,6 +148,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.open', title: 'Open…', run: openDeck },
   { id: 'file.saveAs', title: 'Save As…', run: saveDeckAs },
   { id: 'file.exportPdf', title: 'Export PDF…', run: async () => void (await exportPdf()) },
+  { id: 'file.exportPng', title: 'Export PNG…', run: async () => void (await exportPng()) },
   { id: 'file.save', title: 'Save now', run: flushSave },
   { id: 'edit.undo', title: 'Undo', run: undo, enabled: (s) => s.undoLabel !== undefined },
   { id: 'edit.redo', title: 'Redo', run: redo, enabled: (s) => s.redoLabel !== undefined },
@@ -216,6 +220,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     run: () => distribute('vertical'),
     enabled: (s) => s.selection.length >= (s.alignTo === 'slide' ? 1 : 3),
   },
+  { id: 'show.fromStart', title: 'From Beginning', run: () => startPresenting(false), enabled: (s) => s.deck.slides.length > 0 },
+  { id: 'show.fromCurrent', title: 'From Current Slide', run: () => startPresenting(true), enabled: hasSlide },
   { id: 'view.zoomIn', title: 'Zoom in', run: () => setZoom(nextZoom(state().zoom, 1)) },
   { id: 'view.zoomOut', title: 'Zoom out', run: () => setZoom(nextZoom(state().zoom, -1)) },
   { id: 'view.zoomFit', title: 'Fit slide to window', run: () => setZoom(state().zoom, true) },
@@ -277,6 +283,8 @@ export const KEYMAP: Readonly<Record<string, string>> = {
   'Ctrl+B': 'format.bold',
   'Ctrl+I': 'format.italic',
   'Ctrl+U': 'format.underline',
+  F5: 'show.fromStart',
+  'Shift+F5': 'show.fromCurrent',
   'Ctrl+G': 'arrange.group',
   'Ctrl+Shift+G': 'arrange.ungroup',
 };
@@ -304,5 +312,5 @@ export function handleKeyDown(e: KeyboardEvent): void {
 
 /** Exposed for tests and the smoke run. */
 export function debugHandle() {
-  return { session, state, runAppCommand, exportPdf, insertPicture, changeSource, pictures: () => usePictures.getState() };
+  return { session, state, runAppCommand, exportPdf, exportPng, setPngDpi, insertPicture, changeSource, pictures: () => usePictures.getState() };
 }

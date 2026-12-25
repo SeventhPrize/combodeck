@@ -73,8 +73,13 @@ const api = {
     /** Export to PDF; asks for a file unless `path` is given. Resolves to the path or null. */
     exportPdf: (deckJson: string, suggestedName: string, path?: string, liveIds?: string[]): Promise<string | null> =>
       ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path, liveIds),
+    exportPng: (deckJson: string, name: string, dpi: number, dir?: string, liveIds?: string[]): Promise<string[] | null> =>
+      ipcRenderer.invoke('deck:exportPng', deckJson, name, dpi, dir, liveIds),
     onExternal: (cb: (change: ExternalBundleChange) => void) => subscribe('deck:external', cb),
     onWatchError: (cb: (message: string) => void) => subscribe('deck:watchError', cb),
+  },
+  window: {
+    setFullScreen: (on: boolean): Promise<void> => ipcRenderer.invoke('window:setFullScreen', on),
   },
   /** Used by the hidden print page during export. */
   print: {

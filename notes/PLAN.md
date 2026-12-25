@@ -124,7 +124,7 @@ shortcut, and looks right in PDF.
 watcher and API refresh; stale/missing badge; snapshot in the bundle; freeze; convert to static.
 *Done when:* S3's matplotlib loop drives a live figure in the app with no glitches.
 
-**M5 · Present and export.** Presentation mode (full screen, next/prev, counter); PDF export of
+**M5 · Present and export.** *(done: decision 0009, `packages/app/e2e/m5-present.test.mjs`.)* Presentation mode (full screen, next/prev, counter); PDF export of
 all slides (done in M2); PNG export per slide.
 
 **M6 · Hook v0.** Published JSON Schema; `docs/format.md`; CLI `export`, `refresh`, `render --png`,

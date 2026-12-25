@@ -67,6 +67,10 @@ export interface EditorState {
   editingId: string | null;
   /** Where to put the caret when editing starts: a client point, the whole text, or the end. */
   editCaret: { x: number; y: number } | 'all' | null;
+  /** Resolution for PNG export. */
+  pngDpi: number;
+  /** Slide show running, from this slide index. */
+  presenting: { index: number } | null;
 }
 
 export type DrawTool = 'rect' | 'roundRect' | 'ellipse' | 'line' | 'arrow' | 'text';
@@ -97,6 +101,8 @@ function initialState(deck: Deck): EditorState {
     macrosDialog: false,
     editingId: null,
     editCaret: null,
+    presenting: null,
+    pngDpi: 192,
   };
 }
 
@@ -372,14 +378,47 @@ export async function saveDeckTo(dir: string): Promise<void> {
 export async function exportPdf(path?: string): Promise<string | null> {
   const deck = session.deck;
   try {
-    const liveIds = deck.slides.flatMap((s) => [...walkObjects(s.objects)].filter((o) => o.type === 'image' && o.live).map((o) => o.id));
-    const out = await bridge().exportPdf(JSON.stringify(deck), deck.title || 'deck', path, liveIds);
+    const out = await bridge().exportPdf(JSON.stringify(deck), deck.title || 'deck', path, liveIdsOf(deck));
     if (out) notify(`Exported ${out}`);
     return out;
   } catch (e) {
     set({ dialog: { title: 'Could not export PDF', message: String(e) } });
     return null;
   }
+}
+
+function liveIdsOf(deck: Deck): string[] {
+  return deck.slides.flatMap((s) => [...walkObjects(s.objects)].filter((o) => o.type === 'image' && o.live).map((o) => o.id));
+}
+
+/** Export every slide as a PNG at the chosen resolution; asks for a folder unless `dir` is given. */
+export async function exportPng(dir?: string): Promise<string[] | null> {
+  const deck = session.deck;
+  try {
+    const files = await bridge().exportPng(JSON.stringify(deck), deck.title || 'slide', get().pngDpi, dir, liveIdsOf(deck));
+    if (files) notify(`Exported ${files.length} PNG${files.length === 1 ? '' : 's'}`);
+    return files;
+  } catch (e) {
+    set({ dialog: { title: 'Could not export PNG', message: String(e) } });
+    return null;
+  }
+}
+
+export function setPngDpi(dpi: number): void {
+  set({ pngDpi: dpi });
+}
+
+/** Start the slide show at the first slide, or at the current one. */
+export function startPresenting(fromCurrent: boolean): void {
+  const { deck, currentSlideId } = get();
+  if (deck.slides.length === 0) return;
+  stopEditing();
+  const index = fromCurrent ? Math.max(0, deck.slides.findIndex((s) => s.id === currentSlideId)) : 0;
+  set({ presenting: { index }, tool: null });
+}
+
+export function stopPresenting(): void {
+  set({ presenting: null });
 }
 
 export function setTool(tool: DrawTool | null): void {

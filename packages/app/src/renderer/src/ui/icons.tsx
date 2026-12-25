@@ -117,6 +117,21 @@ const PATHS: Record<string, ReactElement> = {
   'format.alignCenter': <path d="M3.5 5h13M5.5 8.5h9M3.5 12h13M5.5 15.5h9" />,
   'format.alignRight': <path d="M3.5 5h13M7.5 8.5h9M3.5 12h13M7.5 15.5h9" />,
   'format.justify': <path d="M3.5 5h13M3.5 8.5h13M3.5 12h13M3.5 15.5h13" />,
+  'show.fromStart': (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="10" rx="1" />
+      <path d="M8.5 6.5v4l3.5-2z" fill="currentColor" />
+      <path d="M10 13.5v3M7 16.5h6" />
+    </>
+  ),
+  'show.fromCurrent': (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="10" rx="1" />
+      <path d="M9 6.5v4l3.5-2z" fill="currentColor" />
+      <path d="M5.5 6.5v4" />
+      <path d="M10 13.5v3M7 16.5h6" />
+    </>
+  ),
   'insert.picture': (
     <>
       <rect x="2.5" y="4" width="15" height="12" rx="1" />
@@ -145,6 +160,13 @@ const PATHS: Record<string, ReactElement> = {
     <>
       <path d="M5 2.5h6.5l3.5 3.5v11.5H5z" />
       <path d="M7.5 12h5M10 9.5V14.5" transform="rotate(45 10 12)" />
+    </>
+  ),
+  'file.exportPng': (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="1" />
+      <circle cx="7" cy="8" r="1.5" />
+      <path d="M3 15l4.5-4.5 3 3 2.5-2.5 4.5 4.5" />
     </>
   ),
   'arrange.front': (
