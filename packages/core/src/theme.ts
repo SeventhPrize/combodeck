@@ -7,6 +7,10 @@
  * writes from it) so plots match the slides.
  *
  * Every field of a theme file is optional: what it leaves out comes from `DEFAULT_THEME`.
+ *
+ * A theme also holds named object styles (decision 0023): sets of fill, outline and text settings
+ * that objects link to by name (`"namedStyle": "callout"`), and the colours of code listings and
+ * block headings.
  */
 import { z } from 'zod';
 
@@ -30,6 +34,60 @@ export type FontRole = (typeof FONT_ROLES)[number];
 
 const LineStyleSchema = z.strictObject({ color: ColorSchema, width: z.number().nonnegative() });
 
+/** Dash presets scale with the stroke width (like PowerPoint); an array gives exact lengths in pt. */
+export const DASH_PRESETS = ['solid', 'dash', 'dot', 'dashDot', 'longDash'] as const;
+export const LINE_CAPS = ['butt', 'round', 'square'] as const;
+export const LINE_JOINS = ['miter', 'round', 'bevel'] as const;
+export const TEXT_ALIGNS = ['left', 'center', 'right', 'justify'] as const;
+/** Styled block kinds (decision 0014): theorem-like blocks share one counter; algorithms have their own. */
+export const BLOCK_KINDS = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'remark', 'proof', 'algorithm'] as const;
+
+/** A named style's name: a letter, then letters, digits, spaces, `-` or `_` (`callout`, `Key result`). */
+export const STYLE_NAME = /^[A-Za-z][A-Za-z0-9 _-]*$/;
+
+/**
+ * A named object style (decision 0023): the settings it gives the objects linked to it. Each object
+ * takes the settings it has (a line has no fill; only text boxes and shapes with text take `text`).
+ */
+export const ObjectStyleSchema = z.strictObject({
+  /** Fill colour (literal or theme name), or `none`. */
+  fill: z.union([z.literal('none'), ColorSchema]).optional(),
+  /** Outline (`null`: none). Lines and connectors take its colour, width and dash. */
+  stroke: z
+    .strictObject({
+      color: ColorSchema,
+      width: z.number().nonnegative(),
+      dash: z.union([z.enum(DASH_PRESETS), z.array(z.number().nonnegative()).min(2)]).optional(),
+      cap: z.enum(LINE_CAPS).optional(),
+      join: z.enum(LINE_JOINS).optional(),
+    })
+    .nullable()
+    .optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  /** Corner radius of rectangles, in points. */
+  cornerRadius: z.number().nonnegative().optional(),
+  /** Inset of a text box's text, in points. */
+  padding: z.strictObject({ top: z.number().nonnegative(), right: z.number().nonnegative(), bottom: z.number().nonnegative(), left: z.number().nonnegative() }).optional(),
+  /** Box-level text style of text boxes and of shapes holding text. */
+  text: z
+    .strictObject({
+      fontFamily: z.string().min(1),
+      fontSize: z.number().positive(),
+      color: ColorSchema,
+      bold: z.boolean(),
+      italic: z.boolean(),
+      align: z.enum(TEXT_ALIGNS),
+      lineHeight: z.number().positive(),
+    })
+    .partial()
+    .optional(),
+});
+export type ObjectStyle = z.infer<typeof ObjectStyleSchema>;
+
+/** Token colours of code listings (highlight.js classes). */
+export const CODE_TOKENS = ['keyword', 'string', 'number', 'comment', 'function', 'type'] as const;
+export type CodeToken = (typeof CODE_TOKENS)[number];
+
 /** A theme file as written: everything optional. */
 export const ThemeSchema = z.strictObject({
   /** For editors: the JSON Schema this file follows. */
@@ -51,6 +109,15 @@ export const ThemeSchema = z.strictObject({
     })
     .partial()
     .optional(),
+  /** Named object styles (decision 0023), by name. */
+  styles: z.record(z.string().regex(STYLE_NAME, 'style names start with a letter, then letters, digits, spaces, - or _'), ObjectStyleSchema).optional(),
+  /** Colours of code listings' tokens. */
+  code: z.strictObject({ keyword: ColorSchema, string: ColorSchema, number: ColorSchema, comment: ColorSchema, function: ColorSchema, type: ColorSchema }).partial().optional(),
+  /**
+   * Heading (and side bar) colour of each block kind; `none` (or a kind left out) uses the text's
+   * colour. Theorem-like kinds default to `accent1`.
+   */
+  blocks: z.partialRecord(z.enum(BLOCK_KINDS), z.union([z.literal('none'), ColorSchema])).optional(),
 });
 export type ThemeFile = z.infer<typeof ThemeSchema>;
 
@@ -64,6 +131,9 @@ export interface Theme {
     line: { color: string; width: number };
     text: { color: string; fontSize: number; fontFamily: string };
   };
+  styles: Record<string, ObjectStyle>;
+  code: Record<CodeToken, string>;
+  blocks: Partial<Record<(typeof BLOCK_KINDS)[number], string>>;
 }
 
 /**
@@ -90,6 +160,10 @@ export const DEFAULT_THEME: Theme = {
     line: { color: 'text', width: 1.5 },
     text: { color: 'text', fontSize: 20, fontFamily: 'body' },
   },
+  styles: {},
+  // A light, GitHub-like palette.
+  code: { keyword: '#cf222e', string: '#0a3069', number: '#0550ae', comment: '#6e7781', function: '#8250df', type: '#953800' },
+  blocks: { theorem: 'accent1', lemma: 'accent1', proposition: 'accent1', corollary: 'accent1', definition: 'accent1' },
 };
 
 /** The entries of `o` that are set (Zod's partial objects may hold explicit undefined). */
@@ -110,6 +184,9 @@ export function resolveTheme(file: ThemeFile = {}): Theme {
       line: { ...d.line, ...defined(fd.line) },
       text: { ...d.text, ...defined(fd.text) },
     },
+    styles: { ...file.styles },
+    code: { ...DEFAULT_THEME.code, ...defined(file.code) },
+    blocks: { ...DEFAULT_THEME.blocks, ...defined(file.blocks) },
   };
 }
 
@@ -160,6 +237,9 @@ export function themeFileText(theme: Theme, schemaRef?: string): string {
   file.colors = theme.colors;
   file.fonts = theme.fonts;
   file.defaults = theme.defaults;
+  if (Object.keys(theme.styles).length) file.styles = theme.styles;
+  file.code = theme.code;
+  file.blocks = theme.blocks;
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 

@@ -10,8 +10,9 @@ import { walkObjects, type Deck, type RichNode, type Slide, type SlideObject } f
 import { objectMath, textFields, textScale } from './textHost.ts';
 import { resolveColor, resolveFont, type Theme } from './theme.ts';
 import { objectBounds } from './transform.ts';
+import { deviatesFrom } from './styles.ts';
 
-export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow', 'equation-ref'] as const;
+export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow', 'equation-ref', 'named-style', 'symbol'] as const;
 export type LintRule = (typeof LINT_RULES)[number];
 
 export interface LintFinding {
@@ -34,7 +35,7 @@ export function lintDeck(deck: Deck, theme: Theme): LintFinding[] {
   return deck.slides.flatMap((s) => lintSlide(deck, s, theme));
 }
 
-export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize'>, slide: Slide, theme: Theme): LintFinding[] {
+export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'>, slide: Slide, theme: Theme): LintFinding[] {
   const out: LintFinding[] = [];
   const { width: W, height: H } = deck.slideSize;
   const minText = MIN_TEXT_PT * Math.sqrt(H / 540);
@@ -49,6 +50,16 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize'>, slide: Slide
     const name = describe(o);
     if (b.maxX <= 0 || b.maxY <= 0 || b.minX >= W || b.minY >= H) add('off-slide', `${name} is entirely off the slide`, o.id);
     else if (b.minX < -1 || b.minY < -1 || b.maxX > W + 1 || b.maxY > H + 1) add('off-slide', `${name} extends past the slide edge`, o.id);
+  }
+
+  // Links to styles the theme lacks, objects that drifted from their style, and missing symbols (decision 0023).
+  for (const o of walkObjects(slide.objects)) {
+    if (o.namedStyle !== undefined) {
+      const def = theme.styles[o.namedStyle];
+      if (!def) add('named-style', `${describe(o)} follows the style "${o.namedStyle}", which the theme does not have`, o.id);
+      else if (deviatesFrom(o, def)) add('named-style', `${describe(o)} differs from its style "${o.namedStyle}" (update styles to restyle it)`, o.id);
+    }
+    if (o.type === 'symbol' && !deck.symbols?.some((s) => s.id === o.symbol)) add('symbol', `${describe(o)} is an instance of the symbol "${o.symbol}", which the deck does not have`, o.id);
   }
 
   // References to equation labels no equation has, and labels used twice (decision 0021).
@@ -129,7 +140,7 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize'>, slide: Slide
 }
 
 function describe(o: SlideObject): string {
-  const kind = o.type === 'text' ? 'text box' : o.type === 'image' ? 'picture' : o.type;
+  const kind = o.type === 'text' ? 'text box' : o.type === 'image' ? 'picture' : o.type === 'symbol' ? 'symbol instance' : o.type;
   return o.name ? `${kind} "${o.name}"` : `${kind} "${o.id}"`;
 }
 

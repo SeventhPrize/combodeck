@@ -5,7 +5,7 @@
  */
 import { latexUrls } from './latex.ts';
 import { setCurrentProject } from './project.ts';
-import { effectiveMacros, formatBundleErrors, lastSteps, slideObjects, visibleSlides, walkObjects } from '@combodeck/core';
+import { effectiveMacros, formatBundleErrors, lastSteps, slideObjects, syncedDeck, visibleSlides, walkObjects } from '@combodeck/core';
 import { loadBundle, loadProject, loadTheme, writeFileAtomic } from '@combodeck/core/node';
 import { join, resolve } from 'node:path';
 import { renderPdf, renderPngs } from './exportPdf.ts';
@@ -71,7 +71,8 @@ export async function runExportJob(exportJob: ExportJob): Promise<number> {
     setCurrentProject(project); // LaTeX renders made during export use it
     if (project.status === 'invalid') console.error(`warning: ${project.path} is invalid (${project.error ?? ''}); using the copy in the bundle`);
     for (const w of project.warnings) console.error(`warning: project: ${w}`);
-    const printable = { ...deck, macros: effectiveMacros(deck.macros, project.macros) };
+    // Objects linked to named styles show the theme's current styles (decision 0023).
+    const printable = { ...syncedDeck(deck, theme.theme), macros: effectiveMacros(deck.macros, project.macros) };
     const job = { deck: JSON.stringify(printable), live, theme: JSON.stringify(theme.theme), slides: pages.map((s) => s.id), citations: JSON.stringify({ references: project.references, citeStyle: project.citeStyle }), notes: exportJob.notes === true };
     const files: string[] = [];
     if (exportJob.pdf) {

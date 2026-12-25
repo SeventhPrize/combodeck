@@ -197,7 +197,7 @@ through MCP that needed no manual fixing.
   slide and a section footer field; CSL citation styles and `\cite[p. 3]{key}`.
 - **M17 · Markdown structures and speaker notes.** *(done: decision 0022, `packages/app/e2e/m17-markdown.test.mjs`.)* Pipe tables → tables, fenced code → code,
   callouts (`> [!theorem]`) → styled blocks, wherever Markdown is accepted; speaker notes per slide.
-- **M18 · Named styles and symbols.** Named object styles in `theme.json` (blocks and code take
+- **M18 · Named styles and symbols.** *(done: decision 0023, `packages/app/e2e/m18-styles.test.mjs`.)* Named object styles in `theme.json` (blocks and code take
   theme colours); symbols: a reusable object whose instances update with it and may override text.
 - **M19 · Data merge (nanDeck-style).** A template slide with `{{field}}` placeholders and a linked
   CSV/TSV makes one child slide per row (key column keeps ids; copies column; `{{#}}`/`{{##}}`

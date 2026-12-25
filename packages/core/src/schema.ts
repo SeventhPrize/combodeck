@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { ColorSchema, HexColorSchema, ThemeSchema } from './theme.ts';
+import { BLOCK_KINDS, ColorSchema, DASH_PRESETS, HexColorSchema, LINE_CAPS, LINE_JOINS, STYLE_NAME, TEXT_ALIGNS, ThemeSchema } from './theme.ts';
+
+// Defined in theme.ts (named styles use them); re-exported here, where they belong.
+export { BLOCK_KINDS, DASH_PRESETS, LINE_CAPS, LINE_JOINS, TEXT_ALIGNS };
 import { UNITS } from './units.ts';
 
 /** Format version of the deck bundle. Bump on breaking changes and add a migration. */
@@ -43,10 +46,7 @@ export const SLIDE_SIZE_LABELS: Record<keyof typeof SLIDE_SIZE_PRESETS, string> 
 };
 
 /** Dash presets scale with the stroke width (like PowerPoint); an array gives exact lengths in pt. */
-export const DASH_PRESETS = ['solid', 'dash', 'dot', 'dashDot', 'longDash'] as const;
 export type DashPreset = (typeof DASH_PRESETS)[number];
-export const LINE_CAPS = ['butt', 'round', 'square'] as const;
-export const LINE_JOINS = ['miter', 'round', 'bevel'] as const;
 
 export const StrokeSchema = z.strictObject({
   /** `#rrggbb`, or a theme colour name such as `accent1` (decision 0011). */
@@ -96,6 +96,11 @@ const common = {
   alert: z.boolean().optional(),
   /** `human`: scripts and agents (CLI `apply`, local API, MCP) may not change or delete it. */
   owner: z.literal('human').optional(),
+  /**
+   * The theme's named style this object follows (decision 0023): editing the style in the theme
+   * restyles the object; changing a setting the style controls unlinks it.
+   */
+  namedStyle: z.string().regex(STYLE_NAME).optional(),
 };
 
 /**
@@ -217,7 +222,6 @@ export const RichDocValueSchema = z.strictObject({
 export const RichDocSchema = RichDocValueSchema.default({ type: 'doc', content: [{ type: 'paragraph' }] });
 export type RichDoc = z.infer<typeof RichDocSchema>;
 
-export const TEXT_ALIGNS = ['left', 'center', 'right', 'justify'] as const;
 export const VERTICAL_ALIGNS = ['top', 'middle', 'bottom'] as const;
 
 /** Box-level text defaults; marks in the content override them per run. */
@@ -245,7 +249,6 @@ export const PaddingSchema = z.strictObject({
 });
 
 /** Styled block kinds (decision 0014): theorem-like blocks share one counter; algorithms have their own. */
-export const BLOCK_KINDS = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'remark', 'proof', 'algorithm'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 /**
@@ -654,6 +657,20 @@ export const CodeSchema = z.strictObject({
 export type CodeObject = z.infer<typeof CodeSchema>;
 
 /**
+ * An instance of a symbol (decision 0023): the deck's symbol `symbol` (`deck.json` › `symbols`)
+ * drawn scaled into this box. Every instance updates when the symbol is redefined. `text` replaces
+ * the text of the symbol's text boxes and shapes in this instance, by their id in the symbol.
+ */
+export const SymbolInstanceSchema = z.strictObject({
+  type: z.literal('symbol'),
+  ...common,
+  ...box,
+  symbol: IdSchema,
+  text: z.record(IdSchema, RichDocValueSchema).optional(),
+});
+export type SymbolInstance = z.infer<typeof SymbolInstanceSchema>;
+
+/**
  * A references list (SCOPE §6.4, decision 0014): every key cited in the deck, formatted in the
  * project's citation style from its bibliography. It updates as citations change.
  */
@@ -668,7 +685,7 @@ export const ReferencesSchema = z.strictObject({
 export type ReferencesObject = z.infer<typeof ReferencesSchema>;
 
 /** Objects with a box (x, y, width, height, rotation). */
-export type BoxObject = Rect | Ellipse | ShapeObject | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject;
+export type BoxObject = Rect | Ellipse | ShapeObject | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | SymbolInstance;
 
 /**
  * A group: its children move, scale and rotate together. Children keep slide coordinates; the
@@ -683,12 +700,13 @@ export interface Group {
   locked?: boolean | undefined;
   alert?: boolean | undefined;
   owner?: 'human' | undefined;
+  namedStyle?: string | undefined;
   /** Clipping mask: the topmost child is the mask shape; the others show only inside it. */
   clip?: boolean | undefined;
   children: SlideObject[];
 }
 
-export type SlideObject = Rect | Ellipse | ShapeObject | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | Line | PathObject | ConnectorObject | Group;
+export type SlideObject = Rect | Ellipse | ShapeObject | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | SymbolInstance | Line | PathObject | ConnectorObject | Group;
 export type SlideObjectType = SlideObject['type'];
 
 export const GroupSchema = z.strictObject({
@@ -704,12 +722,23 @@ export const GroupSchema = z.strictObject({
 
 /** Every kind of slide object. */
 export const SlideObjectSchema: z.ZodType<SlideObject, unknown> = z.lazy(() =>
-  z.discriminatedUnion('type', [RectSchema, EllipseSchema, ShapeSchema, TextSchema, ImageSchema, TableSchema, LatexSchema, ReferencesSchema, CodeSchema, LineSchema, PathSchema, ConnectorSchema, GroupSchema]),
+  z.discriminatedUnion('type', [RectSchema, EllipseSchema, ShapeSchema, TextSchema, ImageSchema, TableSchema, LatexSchema, ReferencesSchema, CodeSchema, SymbolInstanceSchema, LineSchema, PathSchema, ConnectorSchema, GroupSchema]),
 );
 
 export function isBoxObject(o: SlideObject): o is BoxObject {
-  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code';
+  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code' || o.type === 'symbol';
 }
+
+/**
+ * A symbol (decision 0023): objects kept once in `deck.json` and drawn by every instance on the
+ * slides. Its frame is the bounds of its objects; instances scale it into their boxes.
+ */
+export const SymbolDefSchema = z.strictObject({
+  id: IdSchema,
+  name: z.string().min(1),
+  objects: z.array(SlideObjectSchema).min(1),
+});
+export type SymbolDef = z.infer<typeof SymbolDefSchema>;
 
 /** Depth-first walk over objects and their group children. */
 export function* walkObjects(objects: readonly SlideObject[]): Generator<SlideObject> {
@@ -805,6 +834,8 @@ const deckSettings = {
   grid: GridSchema.optional(),
   /** Arrow keys move the selection by this many points (Shift: ten times as far). Default 1. */
   nudge: z.number().positive().optional(),
+  /** Symbols (decision 0023): reusable objects that `symbol` objects on the slides draw. */
+  symbols: z.array(SymbolDefSchema).optional(),
 };
 
 /** The in-memory document: settings plus the slides themselves, in presentation order. */

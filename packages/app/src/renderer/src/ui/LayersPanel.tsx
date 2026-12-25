@@ -22,6 +22,7 @@ const TYPE_LABEL: Record<SlideObject['type'], string> = {
   code: 'Code',
   path: 'Path',
   connector: 'Connector',
+  symbol: 'Symbol',
 };
 
 /** A row's label: its name, else a short description of what it is. */

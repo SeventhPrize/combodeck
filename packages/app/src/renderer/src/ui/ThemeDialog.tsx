@@ -7,7 +7,9 @@
  * theme), links an existing one or unlinks it, moves the theme between a file and the deck, and
  * writes a matplotlib style sheet so figures use the same colours and fonts.
  */
-import { FONT_ROLES, THEME_NAME, themeFileText, themeToMplstyle, type Theme, type ThemeFile } from '@combodeck/core';
+import { BLOCK_KINDS, BLOCK_NAMES, CODE_TOKENS, FONT_ROLES, THEME_NAME, themeFileText, themeToMplstyle, type CodeToken, type Theme, type ThemeFile } from '@combodeck/core';
+
+const TOKEN_NAMES: Record<CodeToken, string> = { keyword: 'Keywords', string: 'Strings', number: 'Numbers', comment: 'Comments', function: 'Function names', type: 'Type names' };
 import { useState, type ReactElement } from 'react';
 import { dispatch, notify, useEditor } from '../editor/store.ts';
 import { ColorPicker } from './ColorPicker.tsx';
@@ -282,6 +284,56 @@ function ThemeForm(): ReactElement {
             ))}
           </select>
         </div>
+
+        <h3>Code and blocks</h3>
+        <p className="muted">Code listings colour their keywords, strings, numbers, comments, function names and type names with these colours. Block headings take the colour of their kind.</p>
+        <div className="theme-code-colors">
+          {CODE_TOKENS.map((t) => (
+            <div className="field" key={t}>
+              <span className="field-label wide">{TOKEN_NAMES[t]}</span>
+              <ColorPicker label={`Code ${TOKEN_NAMES[t].toLowerCase()} color`} value={draft.code[t]} onChange={(c) => setDraft((d) => ({ ...d, code: { ...d.code, [t]: c } }))} />
+            </div>
+          ))}
+          {BLOCK_KINDS.filter((k) => k !== 'proof').map((k) => (
+            <div className="field" key={k}>
+              <span className="field-label wide">{BLOCK_NAMES[k]}</span>
+              <ColorPicker
+                label={`${BLOCK_NAMES[k]} heading color`}
+                value={draft.blocks[k] ?? 'none'}
+                none="Text colour"
+                onChange={(c) => setDraft((d) => ({ ...d, blocks: { ...d.blocks, [k]: c } }))}
+              />
+            </div>
+          ))}
+        </div>
+
+        <h3>Named styles</h3>
+        {Object.keys(draft.styles).length === 0 ? (
+          <p className="muted">The theme has no named styles. To make one, select an object and use Save style in the Format pane.</p>
+        ) : (
+          <ul className="theme-styles">
+            {Object.keys(draft.styles).map((name) => (
+              <li key={name} data-theme-style={name}>
+                <span>{name}</span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={`Remove the style ${name}`}
+                  aria-label={`Remove the style ${name}`}
+                  onClick={() =>
+                    setDraft((d) => {
+                      const styles = { ...d.styles };
+                      delete styles[name];
+                      return { ...d, styles };
+                    })
+                  }
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div className="dialog-buttons">
           <button type="button" onClick={close}>

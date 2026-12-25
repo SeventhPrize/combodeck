@@ -66,12 +66,16 @@ import {
   BLOCK_KINDS,
   BLOCK_NAMES,
   ITALIC_BLOCKS,
+  STYLE_NAME,
+  styleFromObject,
+  symbolTextIds,
+  type SymbolInstance,
 } from '@combodeck/core';
 import { CODE_LANGUAGES } from '@combodeck/render';
 import { useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
-import { dispatch, isolateGroup, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
+import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { ColorPicker } from './ColorPicker.tsx';
@@ -593,6 +597,122 @@ function LineTransform({ slideId, line, units }: { slideId: string; line: Line; 
 
 // --- style -------------------------------------------------------------------------------------
 
+/**
+ * The theme's named styles (decision 0023): link the selection to one, or save the look of the
+ * selected object as a new style in the theme.
+ */
+function NamedStyleSection({ slideId, objects }: { slideId: string; objects: SlideObject[] }): ReactElement | null {
+  const theme = useEditor((s) => s.theme);
+  const [name, setName] = useState('');
+  const styled = objects.filter((o) => o.type !== 'group' && o.type !== 'symbol');
+  if (styled.length === 0) return null;
+  const names = Object.keys(theme.styles);
+  const linked = new Set(styled.map((o) => o.namedStyle ?? ''));
+  const value = linked.size === 1 ? [...linked][0]! : '*';
+  const trimmed = name.trim();
+  const nameError = trimmed === '' ? null : !STYLE_NAME.test(trimmed) ? 'A style name starts with a letter and uses letters, digits, spaces, hyphens and underscores.' : null;
+  const save = async () => {
+    if (!trimmed || nameError) return;
+    const exists = trimmed in theme.styles;
+    if (await saveNamedStyle(trimmed, styleFromObject(styled[0]!))) {
+      dispatch('object.applyStyle', { slide: slideId, ids: styled.map((o) => o.id), style: trimmed }, { label: 'Apply Style' });
+      notify(exists ? `The style "${trimmed}" now has the look of the selected object.` : `The theme has a new style "${trimmed}", and the selected object follows it.`);
+      setName('');
+    }
+  };
+  return (
+    <section className="named-style-section">
+      <h3>Style</h3>
+      <label className="field">
+        <span className="field-label wide">Named style</span>
+        <select
+          aria-label="Named style"
+          value={value}
+          onChange={(e) => dispatch('object.applyStyle', { slide: slideId, ids: styled.map((o) => o.id), style: e.target.value || null }, { label: e.target.value ? 'Apply Style' : 'Unlink Style' })}
+        >
+          {value === '*' && <option value="*">(mixed)</option>}
+          <option value="">None</option>
+          {names.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+          {value !== '*' && value !== '' && !names.includes(value) && <option value={value}>{value} (not in the theme)</option>}
+        </select>
+      </label>
+      {styled.length === 1 && (
+        <div className="field save-style">
+          <input aria-label="New style name" placeholder="New style name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void save()} />
+          <button type="button" disabled={!trimmed || nameError !== null} onClick={() => void save()}>
+            Save style
+          </button>
+        </div>
+      )}
+      {nameError && <p className="error-text">{nameError}</p>}
+      <p className="muted">
+        {value !== '' && value !== '*'
+          ? `This object follows the style "${value}". Editing the style in the theme restyles it; changing its fill, outline or text style here unlinks it.`
+          : 'Save style stores the look of the selected object in the theme under a new name.'}
+      </p>
+    </section>
+  );
+}
+
+/** A symbol instance (decision 0023): the symbol's name, the instance's own text, and detaching. */
+function SymbolSection({ slideId, instance }: { slideId: string; instance: SymbolInstance }): ReactElement {
+  const def = useEditor((s) => s.deck.symbols?.find((d) => d.id === instance.symbol));
+  if (!def) {
+    return (
+      <section>
+        <h3>Symbol</h3>
+        <p className="error-text">The deck has no symbol "{instance.symbol}". Delete this instance or restore the symbol in deck.json.</p>
+      </section>
+    );
+  }
+  const children = [...walkObjects(def.objects)];
+  const textIds = symbolTextIds(def);
+  return (
+    <section className="symbol-section">
+      <h3>Symbol</h3>
+      <TextField label="Symbol name" value={def.name} onCommit={(v) => v && dispatch('symbol.rename', { symbol: def.id, name: v }, { label: 'Rename Symbol' })} />
+      {textIds.map((id) => {
+        const child = children.find((c) => c.id === id)!;
+        const own = textFields(child)?.content;
+        const replaced = instance.text?.[id];
+        return (
+          <SymbolTextField
+            key={id}
+            label={`Text of ${child.name ?? id}`}
+            value={plainText(replaced ?? own ?? { type: 'doc' })}
+            replaced={replaced !== undefined}
+            onCommit={(text) => dispatch('symbol.setText', { slide: slideId, id: instance.id, child: id, text }, { label: 'Symbol Text' })}
+          />
+        );
+      })}
+      <button type="button" className="wide-button" onClick={() => runAppCommand('symbol.detach')}>
+        Detach from the symbol
+      </button>
+      <p className="muted">Every instance of the symbol "{def.name}" updates when the symbol is redefined (Insert › Symbols › Redefine). Text typed here belongs to this instance only.</p>
+    </section>
+  );
+}
+
+function SymbolTextField({ label, value, replaced, onCommit }: { label: string; value: string; replaced: boolean; onCommit: (text: string | null) => void }): ReactElement {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  return (
+    <div className="field symbol-text">
+      <span className="field-label wide">{label}</span>
+      <textarea aria-label={label} rows={2} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== value && onCommit(text)} />
+      {replaced && (
+        <button type="button" onClick={() => onCommit(null)}>
+          Use the symbol's text
+        </button>
+      )}
+    </div>
+  );
+}
+
 function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObject[] }): ReactElement | null {
   const strokeUnit = useEditor((s) => s.strokeUnit);
   const theme = useEditor((s) => s.theme);
@@ -601,7 +721,7 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
     (o): o is Rect | Ellipse | ShapeObject | TextBox | PathObject | CodeObject =>
       o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'text' || o.type === 'path' || o.type === 'code',
   );
-  const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image' && o.type !== 'table' && o.type !== 'latex' && o.type !== 'references') as Exclude<SlideObject, { type: 'group' | 'image' | 'table' | 'latex' | 'references' }>[];
+  const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image' && o.type !== 'table' && o.type !== 'latex' && o.type !== 'references' && o.type !== 'symbol') as Exclude<SlideObject, { type: 'group' | 'image' | 'table' | 'latex' | 'references' | 'symbol' }>[];
   /** Objects with arrowheads: lines, connectors and open paths. */
   const lines = objects.filter((o): o is Line | ConnectorObject | PathObject => o.type === 'line' || o.type === 'connector' || (o.type === 'path' && !o.closed));
   const first = objects[0];
@@ -1126,7 +1246,7 @@ function LiveSettings({ slideId, table: t }: { slideId: string; table: TableObje
     <label className="field live-settings">
       <span className="field-label wide">Settings (JSON)</span>
       <textarea aria-label="Live table settings" spellCheck={false} rows={8} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
-      {error && <span className="field-error">{error}</span>}
+      {error && <span className="error-text">{error}</span>}
     </label>
   );
 }
@@ -1298,6 +1418,7 @@ const TYPE_NAMES: Record<SlideObject['type'], string> = {
   code: 'Code',
   path: 'Path',
   connector: 'Connector',
+  symbol: 'Symbol',
 };
 
 export function PropertiesPanel(): ReactElement {
@@ -1356,6 +1477,8 @@ function FormatPane(): ReactElement {
           )}
           {only?.type === 'connector' && <ConnectorSection slideId={slide.id} connector={only} />}
           {only?.type === 'text' && <BlockSection slideId={slide.id} box={only} />}
+          {only?.type === 'symbol' && <SymbolSection slideId={slide.id} instance={only} />}
+          <NamedStyleSection slideId={slide.id} objects={selected} />
           <StyleSection slideId={slide.id} objects={selected} />
           {/* A shape's text options come after its fill and outline. */}
           {selected.every((o) => canHoldText(o)) && !selected.every((o) => o.type === 'text') && (

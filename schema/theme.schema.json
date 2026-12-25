@@ -115,6 +115,217 @@
         }
       },
       "additionalProperties": false
+    },
+    "styles": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "fill": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "none"
+              },
+              {
+                "$ref": "#/$defs/Color"
+              }
+            ]
+          },
+          "stroke": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "color": {
+                    "$ref": "#/$defs/Color"
+                  },
+                  "width": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "dash": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "solid",
+                          "dash",
+                          "dot",
+                          "dashDot",
+                          "longDash"
+                        ]
+                      },
+                      {
+                        "minItems": 2,
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    ]
+                  },
+                  "cap": {
+                    "type": "string",
+                    "enum": [
+                      "butt",
+                      "round",
+                      "square"
+                    ]
+                  },
+                  "join": {
+                    "type": "string",
+                    "enum": [
+                      "miter",
+                      "round",
+                      "bevel"
+                    ]
+                  }
+                },
+                "required": [
+                  "color",
+                  "width"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "cornerRadius": {
+            "type": "number",
+            "minimum": 0
+          },
+          "padding": {
+            "type": "object",
+            "properties": {
+              "top": {
+                "type": "number",
+                "minimum": 0
+              },
+              "right": {
+                "type": "number",
+                "minimum": 0
+              },
+              "bottom": {
+                "type": "number",
+                "minimum": 0
+              },
+              "left": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "top",
+              "right",
+              "bottom",
+              "left"
+            ],
+            "additionalProperties": false
+          },
+          "text": {
+            "type": "object",
+            "properties": {
+              "fontFamily": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fontSize": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "color": {
+                "$ref": "#/$defs/Color"
+              },
+              "bold": {
+                "type": "boolean"
+              },
+              "italic": {
+                "type": "boolean"
+              },
+              "align": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "center",
+                  "right",
+                  "justify"
+                ]
+              },
+              "lineHeight": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "code": {
+      "type": "object",
+      "properties": {
+        "keyword": {
+          "$ref": "#/$defs/Color"
+        },
+        "string": {
+          "$ref": "#/$defs/Color"
+        },
+        "number": {
+          "$ref": "#/$defs/Color"
+        },
+        "comment": {
+          "$ref": "#/$defs/Color"
+        },
+        "function": {
+          "$ref": "#/$defs/Color"
+        },
+        "type": {
+          "$ref": "#/$defs/Color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "blocks": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "theorem",
+          "lemma",
+          "proposition",
+          "corollary",
+          "definition",
+          "example",
+          "remark",
+          "proof",
+          "algorithm"
+        ]
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "none"
+          },
+          {
+            "$ref": "#/$defs/Color"
+          }
+        ]
+      }
     }
   },
   "additionalProperties": false,

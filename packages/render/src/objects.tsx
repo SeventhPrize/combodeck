@@ -22,9 +22,14 @@ import {
   objectBounds,
   type TableObject,
   type ShapeHost,
+  type SymbolInstance,
   canHoldText,
+  instanceContent,
+  instanceScale,
+  symbolFrame,
 } from '@combodeck/core';
-import { useId, type ReactElement, type SVGProps } from 'react';
+import { createContext, useContext, useId, type ReactElement, type SVGProps } from 'react';
+import { useSlideInfo } from './context.tsx';
 import { ImageView } from './image.tsx';
 import { ShapeTextView, TextBoxView } from './text.tsx';
 import { TableView } from './table.tsx';
@@ -278,6 +283,7 @@ export function ObjectShape({ object: o, html = true }: { object: SlideObject; h
       {o.type === 'path' && <PathShape o={o} />}
       {o.type === 'connector' && <ConnectorShape o={o} />}
       {o.type === 'group' && <GroupShape o={o} />}
+      {o.type === 'symbol' && <SymbolShape o={o} />}
       {html && (o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code' || (canHoldText(o) && o.text)) && <HtmlInGroup o={o} />}
     </g>
   );
@@ -321,6 +327,43 @@ function GroupShape({ o }: { o: Group }): ReactElement {
         ))}
       </g>
     </>
+  );
+}
+
+/** How many symbol instances deep the drawing is (a symbol may hold instances of other symbols). */
+const SymbolDepth = createContext(0);
+
+/**
+ * A symbol instance (decision 0023): the symbol's objects, with the instance's text, drawn from the
+ * symbol's frame into the instance's box and rotated with it. Everything scales, text included.
+ */
+function SymbolShape({ o }: { o: SymbolInstance }): ReactElement {
+  const def = useSlideInfo()?.symbols?.get(o.symbol);
+  const depth = useContext(SymbolDepth);
+  const rot = o.rotation ? `rotate(${o.rotation} ${o.x + o.width / 2} ${o.y + o.height / 2})` : undefined;
+  if (!def || depth > 8) {
+    return (
+      <g data-symbol-missing={o.symbol}>
+        <rect x={o.x} y={o.y} width={o.width} height={o.height} fill="#f6f7f8" stroke="#b3261e" strokeWidth={1} strokeDasharray="4 3" transform={rot} />
+        <text x={o.x + 6} y={o.y + 14} fontSize={10} fill="#b3261e" fontFamily="'Source Sans 3', sans-serif" transform={rot}>
+          {def ? 'Symbols nest too deeply' : `Missing symbol "${o.symbol}"`}
+        </text>
+      </g>
+    );
+  }
+  const frame = symbolFrame(def);
+  const { sx, sy } = instanceScale(o, frame);
+  const transform = `${rot ? `${rot} ` : ''}translate(${o.x} ${o.y}) scale(${sx} ${sy}) translate(${-frame.x} ${-frame.y})`;
+  return (
+    <g className="cd-symbol-content" transform={transform}>
+      <SymbolDepth value={depth + 1}>
+        {instanceContent(o, def)
+          .filter((c) => !c.hidden)
+          .map((c) => (
+            <ObjectShape key={c.id} object={c} />
+          ))}
+      </SymbolDepth>
+    </g>
   );
 }
 

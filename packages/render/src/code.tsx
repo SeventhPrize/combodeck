@@ -2,7 +2,7 @@
  * Code listings (decision 0014): plain source highlighted with highlight.js into static HTML, so a
  * listing looks the same in the editor, thumbnails and export. Lines never wrap.
  */
-import { CODE_LINE_HEIGHT, CODE_PADDING, codeLines, resolveColor, resolveFont, type CodeObject } from '@combodeck/core';
+import { CODE_LINE_HEIGHT, CODE_PADDING, CODE_TOKENS, codeLines, resolveColor, resolveFont, type CodeObject } from '@combodeck/core';
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
 import c from 'highlight.js/lib/languages/c';
@@ -75,6 +75,8 @@ export function CodeView({ object: o }: { object: CodeObject }): ReactElement {
         color: resolveColor(theme, 'text'),
         display: 'flex',
         gap: '1em',
+        // Token colours from the theme (decision 0023).
+        ...Object.fromEntries(CODE_TOKENS.map((t) => [`--cd-code-${t}`, resolveColor(theme, theme.code[t])])),
         ...(o.opacity !== 1 ? { opacity: o.opacity } : {}),
       }}
     >
@@ -91,17 +93,17 @@ export function CodeView({ object: o }: { object: CodeObject }): ReactElement {
   );
 }
 
-/** Listing layout and token colours (a light, GitHub-like palette). */
+/** Listing layout and token colours (the theme's `code` colours; a light, GitHub-like palette by default). */
 export const CODE_CSS = `
 .cd-code pre { margin: 0; font: inherit; white-space: pre; tab-size: 4; }
 .cd-code-gutter { text-align: right; opacity: 0.45; user-select: none; }
 .cd-code-text { flex: 1 1 auto; min-width: 0; }
-.cd-code .hljs-keyword, .cd-code .hljs-selector-tag, .cd-code .hljs-doctag { color: #cf222e; }
-.cd-code .hljs-string, .cd-code .hljs-regexp, .cd-code .hljs-template-tag { color: #0a3069; }
-.cd-code .hljs-number, .cd-code .hljs-literal, .cd-code .hljs-symbol, .cd-code .hljs-variable.constant_, .cd-code .hljs-attr, .cd-code .hljs-meta { color: #0550ae; }
-.cd-code .hljs-comment, .cd-code .hljs-quote { color: #6e7781; font-style: italic; }
-.cd-code .hljs-title, .cd-code .hljs-title.function_, .cd-code .hljs-section { color: #8250df; }
-.cd-code .hljs-built_in, .cd-code .hljs-type, .cd-code .hljs-title.class_ { color: #953800; }
+.cd-code .hljs-keyword, .cd-code .hljs-selector-tag, .cd-code .hljs-doctag { color: var(--cd-code-keyword, #cf222e); }
+.cd-code .hljs-string, .cd-code .hljs-regexp, .cd-code .hljs-template-tag { color: var(--cd-code-string, #0a3069); }
+.cd-code .hljs-number, .cd-code .hljs-literal, .cd-code .hljs-symbol, .cd-code .hljs-variable.constant_, .cd-code .hljs-attr, .cd-code .hljs-meta { color: var(--cd-code-number, #0550ae); }
+.cd-code .hljs-comment, .cd-code .hljs-quote { color: var(--cd-code-comment, #6e7781); font-style: italic; }
+.cd-code .hljs-title, .cd-code .hljs-title.function_, .cd-code .hljs-section { color: var(--cd-code-function, #8250df); }
+.cd-code .hljs-built_in, .cd-code .hljs-type, .cd-code .hljs-title.class_ { color: var(--cd-code-type, #953800); }
 .cd-code .hljs-variable, .cd-code .hljs-template-variable, .cd-code .hljs-params { color: inherit; }
 .cd-code .hljs-emphasis { font-style: italic; }
 .cd-code .hljs-strong { font-weight: 700; }

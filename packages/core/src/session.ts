@@ -7,6 +7,7 @@ import { CommandError, type Actor, type CommandRegistry } from './commands.ts';
 import type { ScriptResult, ScriptStep } from './script.ts';
 import { reconcile } from './reconcile.ts';
 import type { Deck } from './schema.ts';
+import type { Theme } from './theme.ts';
 
 export interface HistoryEntry {
   /** What the user sees on the Undo button ("Undo Add slide"). */
@@ -46,6 +47,8 @@ export class DocumentSession {
   #redo: HistoryEntry[] = [];
   #listeners = new Set<(change: SessionChange) => void>();
   #version = 0;
+  /** The deck's theme, once loaded: commands apply named styles from it (decision 0023). */
+  theme: Theme | undefined;
 
   constructor(deck: Deck, registry: CommandRegistry, historyLimit = 500) {
     this.#deck = deck;
@@ -77,7 +80,7 @@ export class DocumentSession {
 
   /** Run a registered command. Throws `CommandError` (and changes nothing) on failure. */
   execute<R = unknown>(id: string, args?: unknown, options: ExecuteOptions = {}): R {
-    const out = this.registry.run<R>(this.#deck, id, args, options.actor ? { actor: options.actor } : {});
+    const out = this.registry.run<R>(this.#deck, id, args, { ...(options.actor ? { actor: options.actor } : {}), theme: this.theme });
     if (out.patches.length === 0) return out.result;
     if (options.amend) {
       const last = this.#undo.at(-1);
@@ -105,7 +108,7 @@ export class DocumentSession {
     const results: ScriptResult['results'] = [];
     steps.forEach((step, i) => {
       try {
-        const r = this.registry.run(deck, step.command, step.args, options.actor ? { actor: options.actor } : {});
+        const r = this.registry.run(deck, step.command, step.args, { ...(options.actor ? { actor: options.actor } : {}), theme: this.theme });
         deck = r.deck;
         patches.push(...r.patches);
         inverse.unshift(...r.inverse);

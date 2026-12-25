@@ -1,7 +1,7 @@
 import { COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
-import { appCommand, runAppCommand } from '../editor/appCommands.ts';
+import { appCommand, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, setPngDpi, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
@@ -437,6 +437,71 @@ function BlockMenu(): ReactElement {
   );
 }
 
+/**
+ * A ribbon button with a menu of the deck's symbols (decision 0023): Insert Symbol puts one on the
+ * slide; Redefine Symbol makes the selection a symbol's new content.
+ */
+function SymbolMenu({ kind }: { kind: 'insert' | 'redefine' }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const popStyle = useDropdownStyle(anchor, open);
+  const symbols = useEditor((s) => s.deck.symbols);
+  const enabled = useEditor((s) => s.currentSlideId !== null && (symbols?.length ?? 0) > 0 && (kind === 'insert' || (s.selection.length > 0 && s.editingId === null)));
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('.symbol-menu')) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  const label = kind === 'insert' ? 'Insert Symbol' : 'Redefine Symbol';
+  return (
+    <div className="block-menu symbol-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb"
+        disabled={!enabled}
+        title={kind === 'insert' ? 'Put an instance of one of the deck\'s symbols on the slide' : 'Make the selected objects the new content of a symbol; every instance updates'}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-command={`symbol.${kind}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name={`symbol.${kind}`} />
+        <span>{kind === 'insert' ? 'Insert' : 'Redefine'} ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label={label} style={popStyle}>
+          {(symbols ?? []).map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              role="menuitem"
+              data-symbol={d.id}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setOpen(false);
+                if (kind === 'insert') placeSymbol(d.id);
+                else redefineSymbol(d.id);
+              }}
+            >
+              {d.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function InsertTab(): ReactElement {
   return (
     <>
@@ -484,6 +549,14 @@ function InsertTab(): ReactElement {
       <Group label="Connectors">
         <Cmd id="insert.connector" large />
         <Cmd id="insert.elbow" large />
+      </Group>
+      <Group label="Symbols">
+        <Cmd id="symbol.make" large />
+        <div className="rb-stack">
+          <SymbolMenu kind="insert" />
+          <SymbolMenu kind="redefine" />
+          <Cmd id="symbol.detach" short="Detach" />
+        </div>
       </Group>
     </>
   );

@@ -178,6 +178,10 @@
               "type": "string",
               "const": "human"
             },
+            "namedStyle": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+            },
             "x": {
               "type": "number"
             },
@@ -676,6 +680,10 @@
               "type": "string",
               "const": "human"
             },
+            "namedStyle": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+            },
             "x": {
               "type": "number"
             },
@@ -749,6 +757,10 @@
             "owner": {
               "type": "string",
               "const": "human"
+            },
+            "namedStyle": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
             },
             "x": {
               "type": "number"
@@ -826,6 +838,10 @@
               "type": "string",
               "const": "human"
             },
+            "namedStyle": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+            },
             "x": {
               "type": "number"
             },
@@ -897,6 +913,105 @@
           "additionalProperties": false
         },
         {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "symbol"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "opacity": {
+              "default": 1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "alert": {
+              "type": "boolean"
+            },
+            "owner": {
+              "type": "string",
+              "const": "human"
+            },
+            "namedStyle": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rotation": {
+              "default": 0,
+              "type": "number"
+            },
+            "symbol": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "text": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "doc"
+                  },
+                  "content": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/RichNode"
+                    }
+                  }
+                },
+                "required": [
+                  "type",
+                  "content"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "x",
+            "y",
+            "width",
+            "height",
+            "symbol"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/Line"
         },
         {
@@ -931,6 +1046,10 @@
             "owner": {
               "type": "string",
               "const": "human"
+            },
+            "namedStyle": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
             },
             "points": {
               "minItems": 2,
@@ -1089,6 +1208,10 @@
               "type": "string",
               "const": "human"
             },
+            "namedStyle": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+            },
             "from": {
               "type": "object",
               "properties": {
@@ -1240,6 +1363,10 @@
         "owner": {
           "type": "string",
           "const": "human"
+        },
+        "namedStyle": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
         },
         "x": {
           "type": "number"
@@ -1551,6 +1678,10 @@
           "type": "string",
           "const": "human"
         },
+        "namedStyle": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+        },
         "x": {
           "type": "number"
         },
@@ -1638,6 +1769,10 @@
         "owner": {
           "type": "string",
           "const": "human"
+        },
+        "namedStyle": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
         },
         "x": {
           "type": "number"
@@ -1768,6 +1903,10 @@
         "owner": {
           "type": "string",
           "const": "human"
+        },
+        "namedStyle": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
         },
         "x": {
           "type": "number"
@@ -1997,6 +2136,10 @@
           "type": "string",
           "const": "human"
         },
+        "namedStyle": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+        },
         "x": {
           "type": "number"
         },
@@ -2149,6 +2292,10 @@
           "type": "string",
           "const": "human"
         },
+        "namedStyle": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+        },
         "x1": {
           "type": "number"
         },
@@ -2234,6 +2381,10 @@
         "owner": {
           "type": "string",
           "const": "human"
+        },
+        "namedStyle": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
         },
         "clip": {
           "type": "boolean"

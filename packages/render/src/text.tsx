@@ -392,8 +392,10 @@ function BlockHead({ object: o, block }: { object: TextBox; block: Block }): Rea
   const theme = useTheme();
   const info = useSlideInfo();
   const h = blockHeading(block, info?.blocks?.get(o.id));
-  const accent = resolveColor(theme, 'accent1');
   const text = resolveColor(theme, o.style.color);
+  // The kind's colour from the theme (decision 0023); kinds without one use the text's colour.
+  const kindColor = theme.blocks[block.kind];
+  const accent = kindColor && kindColor !== 'none' ? resolveColor(theme, kindColor) : text;
   const algorithm = block.kind === 'algorithm';
   const head = h.number ? `${h.name} ${h.number}` : h.name;
   return (
@@ -409,7 +411,7 @@ function BlockHead({ object: o, block }: { object: TextBox; block: Block }): Rea
           fontFamily: fontStack(theme, o.style.fontFamily),
           fontSize: `${o.style.fontSize}pt`,
           lineHeight: o.style.lineHeight,
-          color: THEOREM_LIKE.has(block.kind) ? accent : text,
+          color: accent,
           ...(algorithm ? { borderBottom: `0.75pt solid ${text}`, paddingBottom: '2pt' } : {}),
         }}
       >

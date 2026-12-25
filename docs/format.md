@@ -50,7 +50,8 @@ file first and then add its id here. `macros` are TeX macros for every equation,
 theme file the deck's colours and fonts come from, or holds the theme itself (see [Themes](#themes)). `project` (optional)
 names the TeX project file (see [The TeX environment](#the-tex-environment)); without it the
 nearest `project.toml` beside the bundle or up to three folders above is used. Macros support an
-optional first argument as `[body, number of arguments, default]`.
+optional first argument as `[body, number of arguments, default]`. `symbols` (optional) holds the
+deck's symbols (see [Symbols](#symbols)).
 
 Editing aids (decision 0015), all optional and never drawn in slides or exports:
 
@@ -89,7 +90,8 @@ canvas; the layers panel can still select it) and `owner: "human"` (scripts and 
 change or delete it: `combodeck apply`, the local API and the MCP server refuse the whole script;
 `apply --human` runs a script as the user). The app's layers panel sets them
 (`object.setFlags`). `alert: true` draws the object's text in the theme's `alert` colour (else
-`accent2`), like beamer's `\alert` (decision 0021).
+`accent2`), like beamer's `\alert` (decision 0021). `namedStyle` links the object to one of the
+theme's named styles (see [Themes](#themes), decision 0023).
 
 | `type` | Fields (default) |
 |---|---|
@@ -102,6 +104,7 @@ change or delete it: `combodeck apply`, the local API and the MCP server refuse 
 | `path` | `points` (at least 2 `{x, y}`, optional `r`: corner radius, optional `in` / `out`: Bézier control points), `closed` (true), `smooth` (false), `fill` (`"none"`), `stroke` (1.5 pt, `text`), `startArrow` / `endArrow` (open paths) |
 | `connector` | `from` / `to` (`{object, anchor}`, optional), `routing` (`straight` or `elbow`), `points`, `stroke`, `startArrow` (`none`), `endArrow` (`triangle`) |
 | `group` | `children`: objects (in slide coordinates) that move together; `clip` (false): a clipping mask |
+| `symbol` | `x y width height`, `rotation` (0), `symbol`: a symbol's id, `text` (none): replaced text by object id (see [Symbols](#symbols)) |
 
 A **colour** (`fill`, a stroke's `color`, text colours) is `#rrggbb` or the name of a theme colour
 such as `accent1` (see [Themes](#themes)). A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus
@@ -260,6 +263,34 @@ connector attaches to the copies of the objects it joined. Commands that take se
 objects from one list: the slide's top level or the children of one group (the app edits the
 children of a group when it is isolated). `object.add` with `group` adds the object into that
 group.
+
+### Symbols
+
+A **symbol** (decision 0023) is a reusable drawing kept once in `deck.json` › `symbols`:
+
+```json
+"symbols": [
+  { "id": "symbol-card", "name": "Card", "objects": [ { "type": "rect", "id": "card", … }, { "type": "text", "id": "label", … } ] }
+]
+```
+
+A `symbol` object on a slide is an **instance**: a box that draws the symbol's objects scaled
+from the symbol's frame (the bounds of its objects) into the box, text and outlines included, and
+rotated with it.
+
+```json
+{ "type": "symbol", "id": "symbol-1a2b3c4d", "symbol": "symbol-card", "x": 400, "y": 200, "width": 400, "height": 200,
+  "text": { "label": { "type": "doc", "content": [ … ] } } }
+```
+
+- `text` (optional) replaces, in this instance only, the text of the symbol's text boxes and shapes
+  with text, by their id in the symbol (`symbol.setText` takes Markdown).
+- Redefining the symbol (`symbol.redefine` from objects on a slide) updates every instance; each
+  keeps its box.
+- `symbol.create` makes a symbol from objects and puts an instance in their place; `symbol.place`
+  adds an instance (without a size, the symbol's own); `symbol.detach` turns an instance back into
+  plain objects; `symbol.rename`; `symbol.delete` (refused while instances use it).
+- An instance of a symbol the deck does not have draws a dashed placeholder, and `check` reports it.
 
 ### Clipping masks
 
@@ -486,6 +517,26 @@ it is optional and merges over the built-in theme:
   uses that copy (the app shows a badge, `check` warns).
 - Link a theme with the `deck.setTheme` command (`{ "path": "../theme.json" }`, `null` to unlink),
   by editing `deck.json`, or with Design › Theme… in the app.
+- **Named styles** (decision 0023): `styles` names sets of settings objects can follow:
+
+  ```json
+  "styles": {
+    "callout": { "fill": "light", "stroke": { "color": "accent1", "width": 2 }, "cornerRadius": 8,
+                 "text": { "bold": true, "color": "accent1" } }
+  }
+  ```
+
+  A style may set `fill`, `stroke` (`null`: none), `opacity`, `cornerRadius`, `padding` and `text`
+  (box-level `fontFamily`, `fontSize`, `color`, `bold`, `italic`, `align`, `lineHeight`). An object
+  with `"namedStyle": "callout"` has those settings written into it and follows edits of the
+  style; changing one of them on the object unlinks it (it keeps its look). Each object takes what
+  it has (a line has no fill). `object.applyStyle` links or unlinks objects; `deck.syncStyles`
+  restyles linked objects after the theme's styles change outside the app (the app and exports do
+  this themselves). Names start with a letter, then letters, digits, spaces, `-` or `_`.
+- **Code and block colours** (decision 0023): `code` sets the token colours of code listings
+  (`keyword`, `string`, `number`, `comment`, `function`, `type`); `blocks` sets the heading colour
+  of each block kind (`theorem`, `lemma`, …, `algorithm`; `none` uses the text colour; theorem-like
+  kinds default to `accent1`).
 - **A theme inside the deck** (decision 0020): `deck.json` › `theme` may hold the theme itself (the
   same fields as a theme file) instead of a path, for a talk that shares its theme with nothing
   else. `deck.setTheme` with `{ "theme": { … } }` embeds one. Design › Theme… moves a theme

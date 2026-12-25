@@ -296,6 +296,32 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="13" cy="13" r="2.5" />
     </>
   ),
+  // A symbol: a shape with a link ring (one source, many instances).
+  'symbol.make': (
+    <>
+      <rect x="2.5" y="4" width="9" height="7" rx="1" />
+      <circle cx="14" cy="13" r="3.5" />
+      <path d="M11.5 11l1 1" />
+    </>
+  ),
+  'symbol.insert': (
+    <>
+      <circle cx="10" cy="10" r="6.5" />
+      <rect x="7" y="7.5" width="6" height="5" rx="0.8" />
+    </>
+  ),
+  'symbol.redefine': (
+    <>
+      <circle cx="10" cy="10" r="6.5" />
+      <path d="M7 10a3 3 0 0 1 5.4-1.8M13 10a3 3 0 0 1-5.4 1.8M12.6 6.4v2h-2M7.4 13.6v-2h2" />
+    </>
+  ),
+  'symbol.detach': (
+    <>
+      <circle cx="7" cy="10" r="4" />
+      <circle cx="14" cy="10" r="4" strokeDasharray="2 1.5" />
+    </>
+  ),
   'arrange.ungroup': (
     <>
       <rect x="3" y="3" width="6" height="6" />

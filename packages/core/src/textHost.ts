@@ -35,6 +35,11 @@ export function canHoldText(o: SlideObject): o is TextHost {
   return o.type === 'text' || isShapeHost(o);
 }
 
+/** Whether the object is a shape that can take text (not a text box). */
+export function isShapeTextHost(o: SlideObject): o is ShapeHost {
+  return o.type !== 'text' && isShapeHost(o);
+}
+
 /** The object's text, or null if it has none. Shapes never grow with their text. */
 export function textFields(o: SlideObject): TextFields | null {
   if (o.type === 'text') return o;

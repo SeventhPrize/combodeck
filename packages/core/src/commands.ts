@@ -6,6 +6,7 @@
 import { enablePatches, produceWithPatches, type Draft, type Patch } from 'immer';
 import { z } from 'zod';
 import { walkObjects, type Deck, type SlideObject } from './schema.ts';
+import type { Theme } from './theme.ts';
 
 enablePatches();
 
@@ -22,7 +23,12 @@ export interface CommandSpec<A, R> {
   /** Argument schema; also published for scripts and LLMs. */
   args: z.ZodType<A>;
   /** Mutate the draft. Throw `CommandError` to abort with no change. */
-  run(deck: Draft<Deck>, args: A): R;
+  run(deck: Draft<Deck>, args: A, env: CommandEnv): R;
+}
+
+/** What a command may know beyond the deck: the deck's theme, once loaded (named styles need it). */
+export interface CommandEnv {
+  theme?: Theme | undefined;
 }
 
 /** A command with its argument type erased, as stored in the registry. */
@@ -32,7 +38,7 @@ export interface RegisteredCommand {
   description: string;
   args: z.ZodType;
   /** Validate `rawArgs` and apply the command to the draft. */
-  apply(deck: Draft<Deck>, rawArgs: unknown): unknown;
+  apply(deck: Draft<Deck>, rawArgs: unknown, env?: CommandEnv): unknown;
 }
 
 /** Who runs a command: the user in the app, or a script or agent (decision 0016). */
@@ -41,6 +47,8 @@ export type Actor = 'user' | 'agent';
 export interface RunOptions {
   /** `agent`: changes to human-owned objects are refused. Default `user`. */
   actor?: Actor;
+  /** The deck's theme (named styles apply from it; decision 0023). */
+  theme?: Theme | undefined;
 }
 
 export interface CommandResult<R = unknown> {
@@ -56,13 +64,13 @@ export function defineCommand<A, R>(spec: CommandSpec<A, R>): CommandSpec<A, R> 
 
 export class CommandRegistry {
   readonly #commands = new Map<string, RegisteredCommand>();
-  readonly #derive: ((deck: Draft<Deck>) => void)[] = [];
+  readonly #derive: ((deck: Draft<Deck>, env: CommandEnv) => void)[] = [];
 
   /**
    * Keep derived state in step: `f` runs after every command, in the same change (so it undoes
    * with it). Connectors use it to follow the objects they join (decision 0015).
    */
-  addDerivation(f: (deck: Draft<Deck>) => void): void {
+  addDerivation(f: (deck: Draft<Deck>, env: CommandEnv) => void): void {
     this.#derive.push(f);
   }
 
@@ -73,12 +81,12 @@ export class CommandRegistry {
       title: spec.title,
       description: spec.description,
       args: spec.args,
-      apply: (deck, rawArgs) => {
+      apply: (deck, rawArgs, env = {}) => {
         const parsed = spec.args.safeParse(rawArgs ?? {});
         if (!parsed.success) {
           throw new CommandError(`${spec.id}: invalid arguments\n${z.prettifyError(parsed.error)}`);
         }
-        return spec.run(deck, parsed.data);
+        return spec.run(deck, parsed.data, env);
       },
     });
   }
@@ -96,9 +104,10 @@ export class CommandRegistry {
     const command = this.#commands.get(id);
     if (!command) throw new CommandError(`unknown command "${id}"`);
     let result: unknown;
+    const env: CommandEnv = { theme: options.theme };
     const [next, patches, inverse] = produceWithPatches(deck, (draft) => {
-      result = command.apply(draft, args);
-      for (const f of this.#derive) f(draft);
+      result = command.apply(draft, args, env);
+      for (const f of this.#derive) f(draft, env);
     });
     if (options.actor === 'agent' && patches.length) {
       const touched = humanOwnedChange(deck, next);

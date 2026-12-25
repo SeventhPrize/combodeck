@@ -1,7 +1,7 @@
 /** Built-in document commands. Each one is also documented for scripts in `docs/commands.md`. */
 import { current, type Draft } from 'immer';
 import { z } from 'zod';
-import { CommandError, CommandRegistry, defineCommand } from './commands.ts';
+import { CommandError, CommandRegistry, defineCommand, type CommandEnv } from './commands.ts';
 import { boxCenter, type Box } from './geometry.ts';
 import { clearParagraphAlign, isEmptyDoc, setList, stripMarks } from './richtext.ts';
 import { markdownToDoc } from './markdown.ts';
@@ -32,6 +32,8 @@ import {
   type Slide,
   type SlideObject,
   type ConnectorEnd,
+  type SymbolDef,
+  type SymbolInstance,
 } from './schema.ts';
 import {
   boundsToBox,
@@ -43,7 +45,7 @@ import {
   translateObject,
   unionBounds,
 } from './transform.ts';
-import { canHoldText, emptyShapeText, expandShorthand, expandUpdateShorthand, textFields, type TextHost } from './textHost.ts';
+import { canHoldText, emptyShapeText, expandShorthand, expandUpdateShorthand, isShapeTextHost, textFields, type TextHost } from './textHost.ts';
 import { inheritableIds, inheritedObjects, parentProblem } from './inherit.ts';
 import {
   deleteColumns,
@@ -55,11 +57,13 @@ import {
   setCellContent,
   splitCell,
 } from './table.ts';
-import { ColorSchema, ThemeSchema } from './theme.ts';
+import { ColorSchema, ThemeSchema, type ObjectStyle } from './theme.ts';
 import { codeHeight } from './blocks.ts';
 import { markdownToObjects } from './mdblocks.ts';
 import { rerouteConnectors, toPathObject } from './paths.ts';
 import { UNITS } from './units.ts';
+import { applyNamedStyle, deviatesFrom, keepNamedStyles } from './styles.ts';
+import { detachedObjects, findSymbol, symbolFrame, symbolTextIds, symbolUse } from './symbols.ts';
 
 type DeckDraft = Draft<Deck>;
 
@@ -97,13 +101,14 @@ function withFreshIds(deck: DeckDraft, o: SlideObject, taken: Set<string>): Slid
 }
 
 /**
- * Copies of `objects` (and their group children) with new ids. A connector copied together with an
- * object it is attached to attaches to that object's copy.
+ * Copies of `objects` (and their group children) with new ids (with `keep`, their own ids where
+ * those are not taken). A connector copied together with an object it is attached to attaches to
+ * that object's copy.
  */
-function copiesWithFreshIds(deck: DeckDraft, objects: readonly SlideObject[], taken: Set<string>): SlideObject[] {
+function copiesWithFreshIds(deck: DeckDraft, objects: readonly SlideObject[], taken: Set<string>, keep = false): SlideObject[] {
   const renamed = new Map<string, string>();
   const rekey = (o: SlideObject): SlideObject => {
-    const id = freshId(deck, o.type, taken);
+    const id = keep && !taken.has(o.id) ? (taken.add(o.id), o.id) : freshId(deck, o.type, taken);
     renamed.set(o.id, id);
     return o.type === 'group' ? { ...o, id, children: o.children.map(rekey) } : { ...o, id };
   };
@@ -561,7 +566,10 @@ export const objectAdd = defineCommand({
           : {};
       // A connector may be added by its ends alone; the route is filled in after the command.
       const route = raw['type'] === 'connector' && raw['points'] === undefined ? { points: [{ x: 0, y: 0 }, { x: 0, y: 0 }] } : {};
-      return { ...raw, id, ...children, ...fit, ...route };
+      // A symbol instance without a size has the symbol's.
+      const def = raw['type'] === 'symbol' && typeof raw['symbol'] === 'string' ? findSymbol(current(deck) as Deck, raw['symbol']) : undefined;
+      const size = def ? { width: symbolFrame(def).width, height: symbolFrame(def).height } : {};
+      return { ...size, ...raw, id, ...children, ...fit, ...route };
     };
     // Convenience for scripts: text as plain text with `$math$` (see expandShorthand).
     const parsed = SlideObjectSchema.safeParse(fill(expandShorthand(object)));
@@ -1401,6 +1409,252 @@ export const objectConvertToPath = defineCommand({
   },
 });
 
+// --- named styles and symbols (decision 0023) ---------------------------------------------------
+
+/** A symbol's content from selected objects: a lone plain group (a detached instance) gives its children. */
+function symbolContent(objects: SlideObject[]): SlideObject[] {
+  const only = objects.length === 1 ? objects[0]! : null;
+  const list = only?.type === 'group' && !only.clip && only.opacity === 1 ? only.children : objects;
+  return list.map(({ owner: _, ...o }) => o as SlideObject);
+}
+
+/** The theme's style `name`, or an error naming the styles there are. */
+function themeStyle(env: CommandEnv, name: string): ObjectStyle {
+  const styles = env.theme?.styles ?? {};
+  const def = styles[name];
+  if (!def) {
+    const names = Object.keys(styles);
+    throw new CommandError(`the theme has no style "${name}"${names.length ? ` (it has ${names.map((n) => `"${n}"`).join(', ')})` : ' (it has no named styles)'}`);
+  }
+  return def;
+}
+
+export const objectApplyStyle = defineCommand({
+  id: 'object.applyStyle',
+  title: 'Apply style',
+  description:
+    "Link objects to the theme's named style `style` (theme.json › styles) and give them its settings; `null` unlinks them, keeping their look. A linked object follows later edits of the style; changing a setting the style controls on the object unlinks it.",
+  args: z.object({ slide: IdSchema, ids: IdsSchema, style: z.string().nullable() }),
+  run(deck, { slide: slideId, ids, style }, env) {
+    const slide = findSlide(deck, slideId);
+    const def = style === null ? null : themeStyle(env, style);
+    for (const id of ids) {
+      const { object, replace } = locate(slide, id);
+      if (def === null || style === null) {
+        if (object.namedStyle === undefined) continue;
+        const { namedStyle: _, ...rest } = object;
+        replace(rest as SlideObject);
+      } else if (object.type !== 'group') {
+        replace({ ...applyNamedStyle(object, def), namedStyle: style });
+      }
+    }
+  },
+});
+
+export const deckSyncStyles = defineCommand({
+  id: 'deck.syncStyles',
+  title: 'Update styles',
+  description:
+    "Give every object linked to a named style the style's current settings (after the theme's styles changed). Objects linked to a style the theme does not have are left alone. Returns `{ count }`: the objects changed.",
+  args: z.object({}),
+  run(deck, _args, env) {
+    const styles = env.theme?.styles ?? {};
+    let count = 0;
+    const visit = (list: Draft<SlideObject>[]) => {
+      list.forEach((o, i) => {
+        if (o.type === 'group') visit(o.children);
+        const def = o.namedStyle === undefined ? undefined : styles[o.namedStyle];
+        if (!def) return;
+        const now = current(o) as SlideObject;
+        if (!deviatesFrom(now, def)) return;
+        list[i] = applyNamedStyle(now, def);
+        count++;
+      });
+    };
+    for (const s of deck.slides) visit(s.objects);
+    return { count };
+  },
+});
+
+function findSymbolDraft(deck: DeckDraft, id: string): Draft<SymbolDef> {
+  const def = deck.symbols?.find((s) => s.id === id);
+  if (!def) throw new CommandError(`no symbol "${id}"${deck.symbols?.length ? ` (the deck has ${deck.symbols.map((s) => `"${s.id}"`).join(', ')})` : ' (the deck has no symbols)'}`);
+  return def;
+}
+
+/** A symbol id from its name (`Logo block` → `symbol-logo-block`), unused in the deck. */
+function symbolId(deck: DeckDraft, name: string): string {
+  const base = `symbol-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'symbol'}`;
+  const taken = new Set([...allIds(deck), ...(deck.symbols ?? []).map((s) => s.id)]);
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/** An instance of `def` filling `frame`. */
+function instanceAt(id: string, def: SymbolDef, frame: Box): SlideObject {
+  return { type: 'symbol', id, opacity: 1, symbol: def.id, x: frame.x, y: frame.y, width: frame.width, height: frame.height, rotation: frame.rotation ?? 0 };
+}
+
+export const symbolCreate = defineCommand({
+  id: 'symbol.create',
+  title: 'Make symbol',
+  description:
+    'Make a symbol (a reusable object, decision 0023) from objects that sit side by side, and put an instance of it in their place. The symbol is kept in deck.json › symbols. Returns `{ symbol, id }`: the symbol\'s id and the instance\'s.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, name: z.string().min(1), symbol: IdSchema.optional() }),
+  run(deck, { slide: slideId, ids, name, symbol }) {
+    const slide = findSlide(deck, slideId);
+    const s = siblings(slide, ids);
+    if (symbol !== undefined && (deck.symbols ?? []).some((d) => d.id === symbol)) throw new CommandError(`symbol "${symbol}" already exists`);
+    const indices = [...s.indices].sort((a, b) => a - b);
+    const objects = indices.map((i) => current(s.list[i]!) as SlideObject);
+    const def: SymbolDef = { id: symbol ?? symbolId(deck, name), name, objects: symbolContent(objects) };
+    (deck.symbols ??= []).push(def);
+    const instance = instanceAt(freshId(deck, 'symbol'), def, symbolFrame(def));
+    const moving = new Set(ids);
+    const at = indices.at(-1)! - (indices.length - 1);
+    const rest = s.list.map((o) => current(o) as SlideObject).filter((o) => !moving.has(o.id));
+    rest.splice(at, 0, instance);
+    s.set(rest);
+    return { symbol: def.id, id: instance.id };
+  },
+});
+
+export const symbolPlace = defineCommand({
+  id: 'symbol.place',
+  title: 'Insert symbol',
+  description:
+    'Put an instance of symbol `symbol` on slide `slide`, on top. Without `x`/`y` it is centred on the slide; without `width`/`height` it has the symbol\'s own size. Returns `{ id }`.',
+  args: z.object({ slide: IdSchema, symbol: IdSchema, x: z.number().optional(), y: z.number().optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), id: IdSchema.optional() }),
+  run(deck, { slide: slideId, symbol, x, y, width, height, id }) {
+    const slide = findSlide(deck, slideId);
+    const def = current(findSymbolDraft(deck, symbol)) as SymbolDef;
+    const frame = symbolFrame(def);
+    const w = width ?? frame.width;
+    const h = height ?? frame.height;
+    if (id !== undefined) requireUnused(deck, id);
+    const instance = instanceAt(id ?? freshId(deck, 'symbol'), def, {
+      x: x ?? (deck.slideSize.width - w) / 2,
+      y: y ?? (deck.slideSize.height - h) / 2,
+      width: w,
+      height: h,
+      rotation: 0,
+    });
+    slide.objects.push(instance);
+    return { id: instance.id };
+  },
+});
+
+export const symbolDetach = defineCommand({
+  id: 'symbol.detach',
+  title: 'Detach symbol',
+  description:
+    'Replace symbol instances by plain objects that look the same (a group when the symbol has several), no longer updated with the symbol. The objects keep their ids in the symbol where no slide object has them, so `symbol.redefine` from them keeps instances\' replaced text. Returns `{ ids }`.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema }),
+  run(deck, { slide: slideId, ids }) {
+    const slide = findSlide(deck, slideId);
+    const out: string[] = [];
+    const taken = allIds(deck);
+    for (const id of ids) {
+      const { object, replace } = locate(slide, id);
+      if (object.type !== 'symbol') throw new CommandError(`"${id}" is not a symbol instance`);
+      const def = current(findSymbolDraft(deck, object.symbol)) as SymbolDef;
+      const parts = copiesWithFreshIds(deck, detachedObjects(object, def), taken, true);
+      const next: SlideObject =
+        parts.length === 1
+          ? { ...parts[0]!, ...(object.name !== undefined ? { name: object.name } : {}) }
+          : { type: 'group', id: object.id, opacity: object.opacity, children: parts, ...(object.name !== undefined ? { name: object.name } : {}) };
+      if (parts.length === 1 && object.opacity !== 1) next.opacity = object.opacity * next.opacity;
+      replace(next);
+      out.push(next.id);
+    }
+    return { ids: out };
+  },
+});
+
+export const symbolRedefine = defineCommand({
+  id: 'symbol.redefine',
+  title: 'Redefine symbol',
+  description:
+    "Make objects that sit side by side the new content of symbol `symbol`, and put an instance in their place. Every instance updates: it keeps its box, so the new content is scaled into it. Replaced text stays for the symbol's objects that keep their ids. Returns `{ id }`: the new instance.",
+  args: z.object({ slide: IdSchema, ids: IdsSchema, symbol: IdSchema }),
+  run(deck, { slide: slideId, ids, symbol }) {
+    const slide = findSlide(deck, slideId);
+    const def = findSymbolDraft(deck, symbol);
+    const s = siblings(slide, ids);
+    const indices = [...s.indices].sort((a, b) => a - b);
+    const objects = indices.map((i) => current(s.list[i]!) as SlideObject);
+    if (objects.some((o) => [...walkObjects([o])].some((x) => x.type === 'symbol' && x.symbol === symbol))) {
+      throw new CommandError(`a symbol cannot contain an instance of itself`);
+    }
+    def.objects = symbolContent(objects);
+    const kept = new Set(symbolTextIds(current(def) as SymbolDef));
+    const instance = instanceAt(freshId(deck, 'symbol'), current(def) as SymbolDef, symbolFrame(current(def) as SymbolDef));
+    const moving = new Set(ids);
+    const at = indices.at(-1)! - (indices.length - 1);
+    const rest = s.list.map((o) => current(o) as SlideObject).filter((o) => !moving.has(o.id));
+    rest.splice(at, 0, instance);
+    s.set(rest);
+    // Replaced text of objects the symbol no longer has goes.
+    for (const sl of deck.slides) {
+      for (const o of walkObjects(sl.objects as SlideObject[])) {
+        if (o.type !== 'symbol' || o.symbol !== symbol || !o.text) continue;
+        const d = o as Draft<SymbolInstance>;
+        for (const k of Object.keys(d.text!)) if (!kept.has(k)) delete d.text![k];
+        if (Object.keys(d.text!).length === 0) delete d.text;
+      }
+    }
+    return { id: instance.id };
+  },
+});
+
+export const symbolSetText = defineCommand({
+  id: 'symbol.setText',
+  title: 'Symbol text',
+  description:
+    "In symbol instance `id`, replace the text of the symbol's text box or shape `child` (its id in the symbol) by `text`: Markdown (with `$…$` math) or rich text. `null` goes back to the symbol's own text.",
+  args: z.object({ slide: IdSchema, id: IdSchema, child: IdSchema, text: z.union([z.string(), RichDocSchema]).nullable() }),
+  run(deck, { slide: slideId, id, child, text }) {
+    const slide = findSlide(deck, slideId);
+    const { object, replace } = locate(slide, id);
+    if (object.type !== 'symbol') throw new CommandError(`"${id}" is not a symbol instance`);
+    const def = current(findSymbolDraft(deck, object.symbol)) as SymbolDef;
+    const ids = symbolTextIds(def);
+    if (!ids.includes(child)) throw new CommandError(`symbol "${def.id}" has no text box or shape with text "${child}"${ids.length ? ` (it has ${ids.map((i) => `"${i}"`).join(', ')})` : ''}`);
+    const own = [...walkObjects(def.objects)].find((o) => o.id === child)!;
+    const ownText = own.type === 'text' ? own.content : isShapeTextHost(own) ? own.text?.content : undefined;
+    const doc = text === null ? null : typeof text === 'string' ? markdownToDoc(text) : text;
+    const next = { ...(object.text ?? {}) };
+    if (doc === null || JSON.stringify(doc) === JSON.stringify(ownText)) delete next[child];
+    else next[child] = doc;
+    const { text: _, ...rest } = object;
+    replace(Object.keys(next).length ? { ...rest, text: next } : rest);
+  },
+});
+
+export const symbolRename = defineCommand({
+  id: 'symbol.rename',
+  title: 'Rename symbol',
+  description: 'Rename symbol `symbol` (its id stays).',
+  args: z.object({ symbol: IdSchema, name: z.string().min(1) }),
+  run(deck, { symbol, name }) {
+    findSymbolDraft(deck, symbol).name = name;
+  },
+});
+
+export const symbolDelete = defineCommand({
+  id: 'symbol.delete',
+  title: 'Delete symbol',
+  description: 'Delete symbol `symbol`. Refused while instances use it: detach or delete them first.',
+  args: z.object({ symbol: IdSchema }),
+  run(deck, { symbol }) {
+    findSymbolDraft(deck, symbol);
+    const n = symbolUse(deck as Deck).get(symbol) ?? 0;
+    if (n) throw new CommandError(`symbol "${symbol}" is used by ${n} instance${n === 1 ? '' : 's'}: detach or delete ${n === 1 ? 'it' : 'them'} first`);
+    deck.symbols = deck.symbols!.filter((s) => s.id !== symbol);
+    if (deck.symbols.length === 0) delete deck.symbols;
+  },
+});
+
 export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
@@ -1463,6 +1717,15 @@ export const BUILTIN_COMMANDS = [
   objectConvertToPath,
   objectDuplicate,
   objectRepeat,
+  objectApplyStyle,
+  deckSyncStyles,
+  symbolCreate,
+  symbolPlace,
+  symbolDetach,
+  symbolRedefine,
+  symbolSetText,
+  symbolRename,
+  symbolDelete,
 ] as const;
 
 /** A registry holding every built-in command. */
@@ -1470,5 +1733,6 @@ export function createRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
   for (const command of BUILTIN_COMMANDS) registry.register<unknown, unknown>(command);
   registry.addDerivation((deck) => rerouteConnectors(deck as Deck));
+  registry.addDerivation(keepNamedStyles);
   return registry;
 }

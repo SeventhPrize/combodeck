@@ -301,7 +301,9 @@ export async function applyToBundle(
 ): Promise<{ results: ScriptResult['results']; snapshots?: string[] }> {
   const { deck, files } = await readDeck(dir);
   const steps = await fillPictureBoxes(script, dir, deck);
-  const result = runScript(deck, createRegistry(), steps, { actor: options.human ? 'user' : 'agent' });
+  // Named styles apply from the deck's theme (decision 0023).
+  const theme = await loadTheme(dir, deck);
+  const result = runScript(deck, createRegistry(), steps, { actor: options.human ? 'user' : 'agent', theme: theme.theme });
   let snapshots: SnapshotReport[] = [];
   if (!options.dryRun) {
     await saveBundle(dir, result.deck, files);

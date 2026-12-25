@@ -28,8 +28,12 @@ import {
   serializeDeck,
   textFields,
   walkObjects,
+  styledObjects,
+  themeFileText,
   type Deck,
   type Theme,
+  type ThemeFile,
+  type ObjectStyle,
   type ExecuteOptions,
   type RefPoint,
   type Unit,
@@ -188,6 +192,15 @@ export const useEditor = create<EditorState>(() => initialState(session.deck));
 
 const set = useEditor.setState;
 const get = useEditor.getState;
+
+// Commands apply named styles from the deck's theme; when the theme changes, linked objects follow
+// it (decision 0023). The restyling folds into the previous undo step: it is not an edit of the user's.
+session.theme = get().theme;
+useEditor.subscribe((s, prev) => {
+  if (s.theme === prev.theme) return;
+  session.theme = s.theme;
+  if (Object.keys(s.theme.styles).length && !styledObjects(session.deck).next().done) dispatch('deck.syncStyles', {}, { amend: true });
+});
 const bridge = () => window.combodeck.deck;
 
 /** Canonical text of every file as last known on disk; saving writes the difference. */
@@ -518,6 +531,37 @@ function listen(): void {
 }
 
 // --- theme -------------------------------------------------------------------------------------
+
+/**
+ * Add (or with `style` null, remove) the theme's named style `name` (decision 0023), where the
+ * theme is kept: its file, or the deck (a deck on the built-in theme gets its own copy). Linked
+ * objects follow at once. False if the theme file cannot be written.
+ */
+export async function saveNamedStyle(name: string, style: ObjectStyle | null): Promise<boolean> {
+  const { theme, themeInfo } = get();
+  if (themeInfo.status === 'invalid' || themeInfo.status === 'loading') {
+    notify('The theme file has an error or is still loading, so the style was not saved', 'error');
+    return false;
+  }
+  const styles = { ...theme.styles };
+  if (style) styles[name] = style;
+  else delete styles[name];
+  const next: Theme = { ...theme, styles };
+  const text = themeFileText(next);
+  if ((themeInfo.status === 'ok' || themeInfo.status === 'missing') && themeInfo.path) {
+    try {
+      await window.combodeck.theme.write(themeInfo.path, text);
+    } catch (e) {
+      notify(`The theme file could not be written: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      return false;
+    }
+    set({ theme: next });
+  } else {
+    set({ theme: next });
+    dispatch('deck.setTheme', { theme: JSON.parse(text) as ThemeFile }, { label: style ? 'New Style' : 'Delete Style' });
+  }
+  return true;
+}
 
 let themeRequest = 0;
 /** Load the deck's theme file (and follow it). */

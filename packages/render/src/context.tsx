@@ -3,6 +3,7 @@
  * shows placeholder prompts; output does not) and what its fields show (slide number, count,
  * deck title).
  */
+import type { SymbolDef } from '@combodeck/core';
 import { createContext, useContext } from 'react';
 
 /** `edit`: the editing canvas (placeholder prompts visible). `output`: thumbnails, show, export. */
@@ -31,6 +32,8 @@ export interface SlideInfo {
   section?: string;
   /** Numbers of the deck's labelled equations: `\label` key → number (decision 0021). */
   equations?: ReadonlyMap<string, string>;
+  /** The deck's symbols by id, which `symbol` objects draw (decision 0023). */
+  symbols?: ReadonlyMap<string, SymbolDef>;
 }
 
 /** Without a deck (a lone slide), fields show PowerPoint's `‹#›`-style markers. */

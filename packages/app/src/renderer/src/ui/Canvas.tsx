@@ -291,7 +291,8 @@ function inheritedPlaceholderHit(target: Element, inherited: readonly SlideObjec
  */
 function topLevelHit(target: Element): string | undefined {
   if (target.closest('.cd-inherited')) return undefined; // inherited objects are locked (decision 0012)
-  const textOf = target.closest<HTMLElement>('[data-text-of]')?.dataset['textOf'];
+  // A shape's text belongs to the shape, unless the shape is part of a symbol instance (decision 0023).
+  const textOf = target.closest('.cd-symbol-content') ? undefined : target.closest<HTMLElement>('[data-text-of]')?.dataset['textOf'];
   if (textOf) return textOf;
   let el = target.closest<HTMLElement>('.cd-object');
   let id: string | undefined;

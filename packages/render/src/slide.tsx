@@ -1,4 +1,4 @@
-import { blockNumbers, equationLabels, inheritedObjects, slideSections, type Sections, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize } from '@combodeck/core';
+import { blockNumbers, equationLabels, inheritedObjects, slideSections, type Sections, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize, type SymbolDef } from '@combodeck/core';
 import { Fragment, useMemo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { RenderModeContext, SlideInfoContext, useSlideInfo, type RenderMode, type SlideInfo } from './context.tsx';
 import { ObjectView } from './objects.tsx';
@@ -12,7 +12,7 @@ export interface SlideContentProps {
    * The deck the slide belongs to. When given, the objects the slide inherits from its parent chain
    * are drawn beneath its own (in a `.cd-inherited` layer) and fields show its number (decision 0012).
    */
-  deck?: Pick<Deck, 'slides' | 'title'>;
+  deck?: Pick<Deck, 'slides' | 'title' | 'symbols'>;
   /** `edit` shows placeholder prompts; default `output`. */
   mode?: RenderMode;
   /** Rendered on top of the objects, in slide coordinates (selection, handles). */
@@ -27,9 +27,22 @@ export interface SlideContentProps {
 const numbersCache = new WeakMap<object, Map<string, { number: number; count: number }>>();
 const blocksCache = new WeakMap<object, Map<string, string>>();
 const sectionsCache = new WeakMap<object, Sections>();
+const symbolsCache = new WeakMap<object, Map<string, SymbolDef>>();
+const NO_SYMBOLS: ReadonlyMap<string, SymbolDef> = new Map();
+
+/** The deck's symbols by id (decision 0023). */
+function symbolMap(symbols: readonly SymbolDef[] | undefined): ReadonlyMap<string, SymbolDef> {
+  if (!symbols) return NO_SYMBOLS;
+  let map = symbolsCache.get(symbols);
+  if (!map) {
+    map = new Map(symbols.map((s) => [s.id, s]));
+    symbolsCache.set(symbols, map);
+  }
+  return map;
+}
 
 /** What fields on `slide` show. */
-export function slideInfo(deck: Pick<Deck, 'slides' | 'title'>, slide: Slide): SlideInfo {
+export function slideInfo(deck: Pick<Deck, 'slides' | 'title' | 'symbols'>, slide: Slide): SlideInfo {
   let numbers = numbersCache.get(deck.slides);
   if (!numbers) {
     numbers = slideNumbers(deck);
@@ -53,6 +66,7 @@ export function slideInfo(deck: Pick<Deck, 'slides' | 'title'>, slide: Slide): S
     blocks,
     equations: equationLabels(deck),
     sections: sections.titles,
+    symbols: symbolMap(deck.symbols),
     ...(at !== undefined ? { sectionIndex: at, section: sections.titles[at]! } : {}),
   };
 }

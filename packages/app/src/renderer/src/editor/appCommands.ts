@@ -191,6 +191,46 @@ function cropPicture(): void {
   else startEditing(id);
 }
 
+// --- symbols (decision 0023) ---
+
+const selectedInstances = (s: EditorState) =>
+  [...walkObjects(s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects ?? [])].filter((o) => o.type === 'symbol' && s.selection.includes(o.id));
+
+/** Make a symbol from the selection, named "Symbol N"; its instance takes the selection's place. */
+function makeSymbol(): void {
+  const { currentSlideId, selection, deck } = state();
+  if (!currentSlideId || selection.length === 0) return;
+  const names = new Set((deck.symbols ?? []).map((d) => d.name));
+  let n = (deck.symbols?.length ?? 0) + 1;
+  while (names.has(`Symbol ${n}`)) n++;
+  const r = dispatch<{ id: string }>('symbol.create', { slide: currentSlideId, ids: selection, name: `Symbol ${n}` }, { label: 'Make Symbol' });
+  if (r) select([r.id]);
+}
+
+function detachSymbol(): void {
+  const { currentSlideId } = state();
+  const ids = selectedInstances(state()).map((o) => o.id);
+  if (!currentSlideId || ids.length === 0) return;
+  const r = dispatch<{ ids: string[] }>('symbol.detach', { slide: currentSlideId, ids }, { label: 'Detach Symbol' });
+  if (r) select(r.ids);
+}
+
+/** Put an instance of symbol `id` in the middle of the current slide. */
+export function placeSymbol(id: string): void {
+  const { currentSlideId } = state();
+  if (!currentSlideId) return;
+  const r = dispatch<{ id: string }>('symbol.place', { slide: currentSlideId, symbol: id }, { label: 'Insert Symbol' });
+  if (r) select([r.id]);
+}
+
+/** Make the selection the new content of symbol `id`. */
+export function redefineSymbol(id: string): void {
+  const { currentSlideId, selection } = state();
+  if (!currentSlideId || selection.length === 0) return;
+  const r = dispatch<{ id: string }>('symbol.redefine', { slide: currentSlideId, ids: selection, symbol: id }, { label: 'Redefine Symbol' });
+  if (r) select([r.id]);
+}
+
 const selectedClipGroup = (s: EditorState) =>
   [...walkObjects(s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects ?? [])].find((o) => o.type === 'group' && o.clip && s.selection.includes(o.id));
 
@@ -391,6 +431,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'arrange.backward', title: 'Send Backward', run: () => onSelection('object.order', { to: 'backward' }), enabled: hasSelection },
   { id: 'arrange.back', title: 'Send to Back', run: () => onSelection('object.order', { to: 'back' }), enabled: hasSelection },
   { id: 'arrange.group', title: 'Group', run: () => group(), enabled: hasMany(2) },
+  { id: 'symbol.make', title: 'Make Symbol', run: makeSymbol, enabled: (s) => s.selection.length > 0 && s.editingId === null },
+  { id: 'symbol.detach', title: 'Detach Symbol', run: detachSymbol, enabled: (s) => selectedInstances(s).length > 0 },
   { id: 'arrange.clip', title: 'Make Clipping Mask', run: () => group(true), enabled: hasMany(2) },
   { id: 'arrange.releaseClip', title: 'Release Clipping Mask', run: releaseClip, enabled: (s) => selectedClipGroup(s) !== undefined },
   { id: 'arrange.repeat', title: 'Repeat…', run: () => useEditor.setState({ repeatDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },

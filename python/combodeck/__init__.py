@@ -187,6 +187,22 @@ class Deck:
         """Set a slide's speaker notes (Markdown with `$…$` math), or remove them with None."""
         self.run("slide.setNotes", id=slide, notes=notes)
 
+    def apply_style(self, slide: str, ids: list[str], style: str | None) -> None:
+        """Link objects to the theme's named style (theme.json › styles), or unlink them with None."""
+        self.run("object.applyStyle", slide=slide, ids=ids, style=style)
+
+    def make_symbol(self, slide: str, ids: list[str], name: str) -> dict[str, str]:
+        """Make a symbol from objects; an instance takes their place. Returns {'symbol': id, 'id': instance id}."""
+        return self.run("symbol.create", slide=slide, ids=ids, name=name)
+
+    def place_symbol(self, slide: str, symbol: str, **box: float) -> str:
+        """Put an instance of a symbol on a slide (optional x, y, width, height in pt); returns its id."""
+        return self.run("symbol.place", slide=slide, symbol=symbol, **box)["id"]
+
+    def set_symbol_text(self, slide: str, instance: str, child: str, text: str | None) -> None:
+        """Replace the text of a symbol's text box or shape in one instance (Markdown), or restore it with None."""
+        self.run("symbol.setText", slide=slide, id=instance, child=child, text=text)
+
 
 class Batch:
     """Commands collected by `Deck.batch()`; `results` is filled in when the block ends."""
