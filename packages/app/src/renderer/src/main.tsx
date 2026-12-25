@@ -2,10 +2,16 @@ import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { PrintRoot } from './PrintRoot.tsx';
+import { TEXT_CSS } from '@combodeck/render';
+import './text/fonts.ts';
 import './styles.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root element');
+
+const textCss = document.createElement('style');
+textCss.textContent = TEXT_CSS;
+document.head.appendChild(textCss);
 
 // Throwaway spike pages (M0) load with ?spike=s1 / ?spike=s2. See docs/decisions/.
 const params = new URLSearchParams(window.location.search);

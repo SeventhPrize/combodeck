@@ -1,5 +1,24 @@
 import type { ReactElement } from 'react';
 
+/** A letter drawn as an icon (B, I, U, S). */
+function glyph(ch: string, style: { fontWeight?: number; fontStyle?: string; fontFamily?: string; x?: number }): ReactElement {
+  return (
+    <text
+      x={style.x ?? 10}
+      y="15"
+      fontSize="13"
+      textAnchor="middle"
+      fill="currentColor"
+      stroke="none"
+      fontWeight={style.fontWeight ?? 500}
+      fontStyle={style.fontStyle}
+      fontFamily={style.fontFamily ?? 'Source Sans 3, sans-serif'}
+    >
+      {ch}
+    </text>
+  );
+}
+
 /** Small line icons for the ribbon, 20×20, drawn in currentColor. */
 const PATHS: Record<string, ReactElement> = {
   'slide.new': (
@@ -23,6 +42,81 @@ const PATHS: Record<string, ReactElement> = {
   'edit.undo': <path d="M7 5L3.5 8.5 7 12M4 8.5h8a4.5 4.5 0 0 1 0 9H9" />,
   'edit.redo': <path d="M13 5l3.5 3.5L13 12M16 8.5H8a4.5 4.5 0 0 0 0 9h3" />,
   'edit.delete': <path d="M4.5 6h11M8 6V4h4v2M6 6l.8 10.5h6.4L14 6" />,
+  'insert.text': (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="13" rx="0.5" strokeDasharray="2 1.5" />
+      <path d="M6.5 7h7M10 7v6.5" />
+    </>
+  ),
+  'insert.equation': <path d="M14.5 5H5.5l5 5-5 5h9" />,
+  'insert.displayEquation': (
+    <>
+      <path d="M13 6.5H7l3.5 3.5L7 13.5h6" />
+      <path d="M3 3.5v13M17 3.5v13" />
+    </>
+  ),
+  'design.macros': (
+    <>
+      <path d="M5 4.5c-1.5 0-1.5 1-1.5 2.5S3 9.5 2 10c1 .5 1.5 1.5 1.5 3s0 2.5 1.5 2.5" />
+      <path d="M15 4.5c1.5 0 1.5 1 1.5 2.5s.5 2.5 1.5 3c-1 .5-1.5 1.5-1.5 3s0 2.5-1.5 2.5" />
+      <path d="M8 13l4-6M8 7l4 6" />
+    </>
+  ),
+  'format.bold': glyph('B', { fontWeight: 700 }),
+  'format.italic': glyph('I', { fontStyle: 'italic', fontFamily: 'Source Serif 4, serif' }),
+  'format.underline': (
+    <>
+      {glyph('U', {})}
+      <path d="M5.5 17.5h9" />
+    </>
+  ),
+  'format.strike': (
+    <>
+      {glyph('S', {})}
+      <path d="M4.5 10.5h11" />
+    </>
+  ),
+  'format.subscript': (
+    <>
+      {glyph('x', { x: 8 })}
+      <text x="15" y="18" fontSize="8" fill="currentColor" stroke="none" textAnchor="middle">
+        2
+      </text>
+    </>
+  ),
+  'format.superscript': (
+    <>
+      {glyph('x', { x: 8 })}
+      <text x="15" y="9" fontSize="8" fill="currentColor" stroke="none" textAnchor="middle">
+        2
+      </text>
+    </>
+  ),
+  'format.bullets': (
+    <>
+      <circle cx="4" cy="5.5" r="0.9" fill="currentColor" />
+      <circle cx="4" cy="10" r="0.9" fill="currentColor" />
+      <circle cx="4" cy="14.5" r="0.9" fill="currentColor" />
+      <path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9" />
+    </>
+  ),
+  'format.numbering': (
+    <>
+      <text x="4" y="8" fontSize="6" fill="currentColor" stroke="none" textAnchor="middle">
+        1
+      </text>
+      <text x="4" y="16" fontSize="6" fill="currentColor" stroke="none" textAnchor="middle">
+        2
+      </text>
+      <path d="M7.5 6h9M7.5 14h9" />
+    </>
+  ),
+  'format.indent': <path d="M3.5 4.5h13M9 8.5h7.5M9 12h7.5M3.5 15.5h13M3.5 8l2.5 2-2.5 2" />,
+  'format.outdent': <path d="M3.5 4.5h13M9 8.5h7.5M9 12h7.5M3.5 15.5h13M6 8l-2.5 2L6 12" />,
+  'format.alignLeft': <path d="M3.5 5h13M3.5 8.5h9M3.5 12h13M3.5 15.5h9" />,
+  'format.alignCenter': <path d="M3.5 5h13M5.5 8.5h9M3.5 12h13M5.5 15.5h9" />,
+  'format.alignRight': <path d="M3.5 5h13M7.5 8.5h9M3.5 12h13M7.5 15.5h9" />,
+  'format.justify': <path d="M3.5 5h13M3.5 8.5h13M3.5 12h13M3.5 15.5h13" />,
   'insert.rect': <rect x="3" y="5" width="14" height="10" rx="0.5" />,
   'insert.roundRect': <rect x="3" y="5" width="14" height="10" rx="3" />,
   'insert.ellipse': <ellipse cx="10" cy="10" rx="7" ry="5.5" />,

@@ -19,7 +19,7 @@ const deckSlides = async () => (await readJson('deck.json')).slides;
 
 test('opens the deck given on the command line', async () => {
   await eventually(async () => (await ctx.page.title()) === 'ComboDeck demo — ComboDeck', { message: 'deck title' });
-  assert.equal(await thumbs(), 3);
+  assert.equal(await thumbs(), 4);
   assert.equal(await ctx.page.locator('[data-save-state=saved]').count(), 1);
 });
 
@@ -44,7 +44,7 @@ test('adding a slide by hand (slide file, then deck.json) shows it', async () =>
   const deck = await readJson('deck.json');
   deck.slides.splice(1, 0, 'added');
   await writeFile(join(ctx.deck, 'deck.json'), JSON.stringify(deck, null, 2));
-  await eventually(async () => (await thumbs()) === 4, { message: '4 thumbnails' });
+  await eventually(async () => (await thumbs()) === 5, { message: '5 thumbnails' });
   assert.equal(await ctx.page.locator('.sidebar .thumb').nth(1).getAttribute('data-slide-id'), 'added');
 });
 
@@ -52,7 +52,7 @@ test('a broken file keeps the last good deck and shows an error until fixed', as
   const good = await readFile(join(ctx.deck, 'slides/shapes.json'), 'utf8');
   await writeFile(join(ctx.deck, 'slides/shapes.json'), '{ "id": "shapes", "objects": [ ');
   await ctx.page.locator('.badge-error').waitFor();
-  assert.equal(await thumbs(), 4);
+  assert.equal(await thumbs(), 5);
   await writeFile(join(ctx.deck, 'slides/shapes.json'), good);
   await ctx.page.locator('.badge-error').waitFor({ state: 'detached' });
 });
@@ -60,21 +60,21 @@ test('a broken file keeps the last good deck and shows an error until fixed', as
 test('ribbon commands autosave, and undo/redo write back', async () => {
   await ctx.page.locator('.sidebar .thumb').first().click();
   await ctx.page.locator('[data-command="slide.new"]').click();
-  await eventually(async () => (await deckSlides()).length === 5, { message: 'new slide saved' });
+  await eventually(async () => (await deckSlides()).length === 6, { message: 'new slide saved' });
   const added = (await deckSlides())[1];
   assert.ok(added && added !== 'added', 'new slide goes after the current one');
   await ctx.page.locator('.canvas').click({ position: { x: 5, y: 5 } });
   await ctx.page.keyboard.press('Control+Z');
-  await eventually(async () => (await deckSlides()).length === 4, { message: 'undo saved' });
+  await eventually(async () => (await deckSlides()).length === 5, { message: 'undo saved' });
   await ctx.page.keyboard.press('Control+Y');
-  await eventually(async () => (await deckSlides()).length === 5, { message: 'redo saved' });
+  await eventually(async () => (await deckSlides()).length === 6, { message: 'redo saved' });
   // Redo shows the slide it brought back.
   assert.equal(await ctx.page.getByTestId('slide-canvas').getAttribute('data-slide-id'), added);
   // Our own writes are not reported back as external edits (which would be an undo step).
   await new Promise((r) => setTimeout(r, 600));
   assert.equal(await ctx.page.evaluate(() => window.__combodeckDebug.session.undoLabel), 'New slide');
   await ctx.page.locator('[data-command="slide.delete"]').click();
-  await eventually(async () => (await deckSlides()).length === 4, { message: 'delete saved' });
+  await eventually(async () => (await deckSlides()).length === 5, { message: 'delete saved' });
   assert.ok(!(await deckSlides()).includes(added));
 });
 
@@ -116,7 +116,7 @@ test('slides reorder by drag and drop', async () => {
   const last = ctx.page.locator('.sidebar .thumb').last();
   const before = await deckSlides();
   await first.dragTo(last, { targetPosition: { x: 20, y: 60 } });
-  await eventually(async () => (await deckSlides())[3] === before[0], { message: 'reorder saved' });
+  await eventually(async () => (await deckSlides()).at(-1) === before[0], { message: 'reorder saved' });
 });
 
 test('Ctrl+wheel zooms the canvas', async () => {

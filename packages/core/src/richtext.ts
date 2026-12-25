@@ -1,0 +1,212 @@
+/**
+ * Pure operations on rich-text JSON (see `RichNode` in schema.ts), shared by commands, the CLI and
+ * the app. They never mutate their input.
+ */
+import type { RichDoc, RichMark, RichNode } from './schema.ts';
+
+export function emptyDoc(): RichDoc {
+  return { type: 'doc', content: [{ type: 'paragraph' }] };
+}
+
+/** One paragraph per line of `text`. */
+export function docFromText(text: string): RichDoc {
+  const lines = text.split(/\r?\n/);
+  return {
+    type: 'doc',
+    content: lines.map((line) => (line ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph' })),
+  };
+}
+
+const BLOCKS = new Set(['paragraph', 'heading', 'listItem', 'displayMath']);
+
+/** The text a reader sees, with blocks on separate lines and math as `$…$`. */
+export function plainText(node: RichNode): string {
+  if (node.type === 'text') return node.text ?? '';
+  if (node.type === 'hardBreak') return '\n';
+  if (node.type === 'inlineMath') return `$${String(node.attrs?.['latex'] ?? '')}$`;
+  if (node.type === 'displayMath') return `$$${String(node.attrs?.['latex'] ?? '')}$$`;
+  const parts = (node.content ?? []).map(plainText);
+  if (node.type === 'doc' || node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'listItem') {
+    return parts.filter((p) => p !== '').join('\n');
+  }
+  return parts.join('');
+}
+
+/** Rebuild the tree bottom-up with `f` applied to every node. */
+export function mapNodes(node: RichNode, f: (n: RichNode) => RichNode): RichNode {
+  const content = node.content?.map((c) => mapNodes(c, f));
+  return f(content ? { ...node, content } : node);
+}
+
+export function mapDoc(doc: RichDoc, f: (n: RichNode) => RichNode): RichDoc {
+  return mapNodes(doc, f) as RichDoc;
+}
+
+/** Every TeX source in the document, with whether it is display math. */
+export function collectMath(node: RichNode, out: { latex: string; display: boolean }[] = []): { latex: string; display: boolean }[] {
+  if (node.type === 'inlineMath' || node.type === 'displayMath') {
+    out.push({ latex: String(node.attrs?.['latex'] ?? ''), display: node.type === 'displayMath' });
+  }
+  for (const c of node.content ?? []) collectMath(c, out);
+  return out;
+}
+
+const sameMarks = (a: RichNode, b: RichNode): boolean => JSON.stringify(a.marks ?? []) === JSON.stringify(b.marks ?? []);
+
+/** Join neighbouring text runs that carry the same marks. */
+export function mergeTextRuns(doc: RichDoc): RichDoc {
+  return mapDoc(doc, (n) => {
+    if (!n.content?.some((c, i) => i > 0 && c.type === 'text' && n.content![i - 1]!.type === 'text')) return n;
+    const content: RichNode[] = [];
+    for (const c of n.content) {
+      const prev = content.at(-1);
+      if (prev && prev.type === 'text' && c.type === 'text' && sameMarks(prev, c)) {
+        content[content.length - 1] = { ...prev, text: (prev.text ?? '') + (c.text ?? '') };
+      } else content.push(c);
+    }
+    return { ...n, content };
+  });
+}
+
+/**
+ * Remove marks of the given types, and the given `textStyle` attributes (dropping a `textStyle`
+ * mark left with none), so box-level style shows through.
+ */
+export function stripMarks(doc: RichDoc, types: readonly string[], textStyleAttrs: readonly string[] = []): RichDoc {
+  const drop = new Set(types);
+  return mergeTextRuns(mapDoc(doc, (n) => {
+    if (!n.marks) return n;
+    const marks: RichMark[] = [];
+    for (const m of n.marks) {
+      if (drop.has(m.type)) continue;
+      if (m.type === 'textStyle' && textStyleAttrs.length && m.attrs) {
+        const attrs = Object.fromEntries(Object.entries(m.attrs).filter(([k, v]) => !textStyleAttrs.includes(k) && v != null));
+        if (Object.keys(attrs).length) marks.push({ ...m, attrs });
+        continue;
+      }
+      marks.push(m);
+    }
+    const { marks: _old, ...rest } = n;
+    return marks.length ? { ...rest, marks } : rest;
+  }));
+}
+
+/** Remove per-paragraph alignment so the box's alignment applies. */
+export function clearParagraphAlign(doc: RichDoc): RichDoc {
+  return mapDoc(doc, (n) => {
+    if ((n.type !== 'paragraph' && n.type !== 'heading') || !n.attrs || !('textAlign' in n.attrs)) return n;
+    const { textAlign: _a, ...attrs } = n.attrs;
+    const { attrs: _old, ...rest } = n;
+    return Object.keys(attrs).length ? { ...rest, attrs } : rest;
+  });
+}
+
+export type ListKind = 'bullet' | 'ordered' | 'none';
+
+/** Paragraph-like blocks of the document in order, lists flattened (nesting is lost). */
+function flatBlocks(nodes: readonly RichNode[]): RichNode[] {
+  const out: RichNode[] = [];
+  for (const n of nodes) {
+    if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'listItem') out.push(...flatBlocks(n.content ?? []));
+    else out.push(n);
+  }
+  return out;
+}
+
+/** Make every paragraph of the box one list (or no list). */
+export function setList(doc: RichDoc, kind: ListKind): RichDoc {
+  const blocks = flatBlocks(doc.content);
+  if (kind === 'none') return { type: 'doc', content: blocks.length ? blocks : [{ type: 'paragraph' }] };
+  const items = blocks.map((b) => ({ type: 'listItem', content: [b.type === 'heading' ? { ...b, type: 'paragraph' } : b] }));
+  return { type: 'doc', content: [{ type: kind === 'bullet' ? 'bulletList' : 'orderedList', content: items }] };
+}
+
+/** The list kind if the whole document is one list. */
+export function listKind(doc: RichDoc): ListKind {
+  if (doc.content.length !== 1) return 'none';
+  const t = doc.content[0]!.type;
+  return t === 'bulletList' ? 'bullet' : t === 'orderedList' ? 'ordered' : 'none';
+}
+
+/**
+ * Tidy a document coming from the editor: drop null/undefined attributes, empty `attrs` objects
+ * and `textStyle` marks left with no attributes, so the file holds only what was set.
+ */
+export function compactDoc(doc: RichDoc): RichDoc {
+  const clean = (attrs: Record<string, unknown> | undefined): Record<string, unknown> | undefined => {
+    if (!attrs) return undefined;
+    const kept = Object.entries(attrs).filter(([, v]) => v !== null && v !== undefined);
+    return kept.length ? Object.fromEntries(kept) : undefined;
+  };
+  return mergeTextRuns(mapDoc(doc, (n) => {
+    const { attrs: rawAttrs, marks: rawMarks, ...rest } = n;
+    const out: RichNode = { ...rest };
+    const attrs = clean(rawAttrs);
+    if (attrs && n.type === 'orderedList' && attrs['start'] === 1) delete attrs['start']; // the default
+    if (attrs && Object.keys(attrs).length) out.attrs = attrs;
+    if (rawMarks) {
+      const marks: RichMark[] = [];
+      for (const m of rawMarks) {
+        const a = clean(m.attrs);
+        if (m.type === 'textStyle' && !a) continue;
+        marks.push(a ? { type: m.type, attrs: a } : { type: m.type });
+      }
+      if (marks.length) out.marks = marks;
+    }
+    return out;
+  }));
+}
+
+/** Whether every text run of the document carries a mark of this type (false if there is no text). */
+export function hasMarkEverywhere(doc: RichDoc, type: string): boolean {
+  let runs = 0;
+  let marked = 0;
+  mapDoc(doc, (n) => {
+    if (n.type === 'text') {
+      runs++;
+      if (n.marks?.some((m) => m.type === type)) marked++;
+    }
+    return n;
+  });
+  return runs > 0 && runs === marked;
+}
+
+/** Add a mark (e.g. `underline`) to every text run, or remove it from all. */
+export function setMarkEverywhere(doc: RichDoc, type: string, on: boolean): RichDoc {
+  if (!on) return stripMarks(doc, [type]);
+  return mapDoc(doc, (n) => {
+    if (n.type !== 'text' || n.marks?.some((m) => m.type === type)) return n;
+    return { ...n, marks: [...(n.marks ?? []), { type }] };
+  });
+}
+
+/** List layout of a text box: `indent` (left margin of items) and `hanging` (bullet to text), in pt. */
+export interface ListLayout {
+  indent?: number | undefined;
+  hanging?: number | undefined;
+}
+
+/** The layout of the first list in the document, if any. */
+export function listLayout(doc: RichDoc): ListLayout | null {
+  let found: ListLayout | null = null;
+  mapDoc(doc, (n) => {
+    if (!found && (n.type === 'bulletList' || n.type === 'orderedList')) {
+      const indent = n.attrs?.['indent'];
+      const hanging = n.attrs?.['hanging'];
+      found = { indent: typeof indent === 'number' ? indent : undefined, hanging: typeof hanging === 'number' ? hanging : undefined };
+    }
+    return n;
+  });
+  return found;
+}
+
+/** Set indent and/or hanging on every list of the document. */
+export function setListLayout(doc: RichDoc, layout: ListLayout): RichDoc {
+  return mapDoc(doc, (n) => {
+    if (n.type !== 'bulletList' && n.type !== 'orderedList') return n;
+    const attrs = { ...n.attrs };
+    if (layout.indent !== undefined) attrs['indent'] = layout.indent;
+    if (layout.hanging !== undefined) attrs['hanging'] = layout.hanging;
+    return { ...n, attrs };
+  });
+}

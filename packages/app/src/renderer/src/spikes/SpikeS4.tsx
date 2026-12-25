@@ -1,7 +1,7 @@
 // Spike S4: multi-page PDF export at an arbitrary page size via Chromium's printToPDF.
 // Each "slide" is one page; geometry is in points, exactly as the deck model stores it.
 import { useEffect, useState } from 'react';
-import { renderTeX } from './mathjax.ts';
+import { renderTeX } from '../text/mathjax.ts';
 
 interface PageSize {
   width: number;

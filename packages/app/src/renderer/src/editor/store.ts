@@ -15,6 +15,7 @@ import {
   formatBundleErrors,
   mergeExternal,
   parseBundle,
+  plainText,
   serializeDeck,
   type Deck,
   type ExecuteOptions,
@@ -58,9 +59,15 @@ export interface EditorState {
   strokeUnit: Unit;
   /** Custom slide size dialog is open. */
   slideSizeDialog: boolean;
+  /** Deck macros dialog is open. */
+  macrosDialog: boolean;
+  /** The text box being edited in place (it is also the selection). */
+  editingId: string | null;
+  /** Where to put the caret when editing starts: a client point, the whole text, or the end. */
+  editCaret: { x: number; y: number } | 'all' | null;
 }
 
-export type DrawTool = 'rect' | 'roundRect' | 'ellipse' | 'line' | 'arrow';
+export type DrawTool = 'rect' | 'roundRect' | 'ellipse' | 'line' | 'arrow' | 'text';
 
 export const session = new DocumentSession(createDeck(), createRegistry());
 
@@ -85,6 +92,9 @@ function initialState(deck: Deck): EditorState {
     alignTo: 'selection',
     strokeUnit: 'pt',
     slideSizeDialog: false,
+    macrosDialog: false,
+    editingId: null,
+    editCaret: null,
   };
 }
 
@@ -124,12 +134,14 @@ session.subscribe((change) => {
   if (index >= 0) lastSlideIndex = index;
   else current = deck.slides[Math.min(lastSlideIndex, deck.slides.length - 1)]?.id ?? null;
   const objects = new Set(deck.slides.find((s) => s.id === current)?.objects.map((o) => o.id));
+  const { editingId } = get();
   set({
     deck,
     undoLabel: session.undoLabel,
     redoLabel: session.redoLabel,
     currentSlideId: current,
     selection: current === currentSlideId ? selection.filter((id) => objects.has(id)) : [],
+    ...(editingId && (current !== currentSlideId || !objects.has(editingId)) ? { editingId: null } : {}),
   });
   if (change.kind !== 'reset') scheduleSave();
 });
@@ -153,21 +165,54 @@ export function dispatch<R = unknown>(id: string, args?: unknown, options?: Exec
 }
 
 export function undo(): void {
+  stopEditing();
   session.undo();
 }
 
 export function redo(): void {
+  stopEditing();
   session.redo();
 }
 
 // --- view state --------------------------------------------------------------------------------
 
 export function setCurrentSlide(id: string): void {
-  if (get().currentSlideId !== id) set({ currentSlideId: id, selection: [] });
+  if (get().currentSlideId === id) return;
+  stopEditing();
+  set({ currentSlideId: id, selection: [] });
 }
 
 export function select(ids: string[]): void {
+  const { editingId } = get();
+  if (editingId && !(ids.length === 1 && ids[0] === editingId)) stopEditing();
   set({ selection: ids });
+}
+
+/** A text box made with the Text Box tool that has not been typed into yet. */
+let freshTextBox: string | null = null;
+
+/** Edit a text box in place. */
+export function startEditing(id: string, caret: EditorState['editCaret'] = null, fresh = false): void {
+  const { editingId } = get();
+  if (editingId === id) return;
+  if (editingId) stopEditing();
+  freshTextBox = fresh ? id : null;
+  set({ editingId: id, editCaret: caret, selection: [id], tool: null });
+}
+
+/** Leave text editing; the box stays selected. A new box left empty is removed, as in PowerPoint. */
+export function stopEditing(): void {
+  const { editingId, currentSlideId } = get();
+  if (!editingId) return;
+  set({ editingId: null, editCaret: null });
+  const created = freshTextBox;
+  freshTextBox = null;
+  if (created !== editingId || !currentSlideId) return;
+  const box = session.deck.slides.find((s) => s.id === currentSlideId)?.objects.find((o) => o.id === created);
+  if (box?.type === 'text' && plainText(box.content).trim() === '') {
+    dispatch('object.delete', { slide: currentSlideId, ids: [created] }, { amend: true });
+    set({ selection: [] });
+  }
 }
 
 export function setZoom(zoom: number, fit = false): void {
@@ -333,6 +378,7 @@ export async function exportPdf(path?: string): Promise<string | null> {
 }
 
 export function setTool(tool: DrawTool | null): void {
+  if (tool) stopEditing();
   set({ tool, ...(tool ? { selection: [] } : {}) });
 }
 

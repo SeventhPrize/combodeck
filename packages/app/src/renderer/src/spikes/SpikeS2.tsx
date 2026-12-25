@@ -3,8 +3,8 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { useEffect, useState } from 'react';
 import { nextFrames } from './harness.ts';
-import { InlineMath } from './InlineMath.tsx';
-import { fontFilesLoaded, loadPreamble, renderUncached } from './mathjax.ts';
+import { InlineMath } from '../text/mathNodes.tsx';
+import { fontFilesLoaded, loadPreamble, renderUncached } from '../text/mathjax.ts';
 
 const PREAMBLE = String.raw`\newcommand{\norm}[1]{\left\lVert #1 \right\rVert} \DeclareMathOperator{\Tr}{Tr}`;
 

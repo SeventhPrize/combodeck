@@ -17,8 +17,16 @@ export interface HistoryEntry {
 }
 
 export interface ExecuteOptions {
+  /** Undo-button label for this step (default: the command's title). */
+  label?: string;
   /** Merge into the previous undo step if it has the same key. */
   coalesceKey?: string;
+  /**
+   * Fold into the previous undo step whatever it is, without clearing redo: for derived values
+   * the app keeps in step with the rendering (e.g. an auto-height text box's measured height).
+   * With no previous step the change is applied but not recorded.
+   */
+  amend?: boolean;
 }
 
 export type SessionChange =
@@ -68,8 +76,17 @@ export class DocumentSession {
   execute<R = unknown>(id: string, args?: unknown, options: ExecuteOptions = {}): R {
     const out = this.registry.run<R>(this.#deck, id, args);
     if (out.patches.length === 0) return out.result;
-    const title = this.registry.get(id)?.title ?? id;
-    this.#record({ label: title, patches: out.patches, inverse: out.inverse, ...options });
+    if (options.amend) {
+      const last = this.#undo.at(-1);
+      if (last) {
+        last.patches = [...last.patches, ...out.patches];
+        last.inverse = [...out.inverse, ...last.inverse];
+      }
+      this.#commit(out.deck, { kind: 'command', id, patches: out.patches });
+      return out.result;
+    }
+    const { label = this.registry.get(id)?.title ?? id, coalesceKey } = options;
+    this.#record({ label, patches: out.patches, inverse: out.inverse, ...(coalesceKey !== undefined ? { coalesceKey } : {}) });
     this.#commit(out.deck, { kind: 'command', id, patches: out.patches });
     return out.result;
   }

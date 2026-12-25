@@ -1,0 +1,228 @@
+/**
+ * Static rendering of text boxes: rich-text JSON → HTML with the same structure TipTap produces
+ * (`p`, `ul > li > p`, marks as inline elements), so a box looks the same while editing and in the
+ * canvas, thumbnails and PDF. Math is drawn by whatever `MathContext` provides (the app plugs in
+ * MathJax); the fallback shows the TeX source.
+ */
+import { dashArray, type RichMark, type RichNode, type SlideSize, type TextBox } from '@combodeck/core';
+import { Fragment, createContext, useContext, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+
+export interface MathProps {
+  latex: string;
+  display: boolean;
+}
+
+function SourceMath({ latex, display }: MathProps): ReactElement {
+  return <code className={display ? 'cd-math-source display' : 'cd-math-source'}>{latex}</code>;
+}
+
+/** The component that draws an equation. */
+export const MathContext = createContext<(props: MathProps) => ReactElement>(SourceMath);
+
+function MathView(props: MathProps): ReactElement {
+  const Math = useContext(MathContext);
+  return <Math {...props} />;
+}
+
+/** Shared CSS for text, in the static view and the editor alike. Include it once per document. */
+export const TEXT_CSS = `
+.cd-text { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: visible; }
+.cd-text.auto { position: relative; inset: auto; }
+.cd-text.v-middle { justify-content: center; }
+.cd-text.v-bottom { justify-content: flex-end; }
+.cd-flow, .cd-text .ProseMirror { outline: none; white-space: pre-wrap; white-space: break-spaces; word-wrap: break-word; overflow-wrap: break-word; font-variant-ligatures: normal; font-feature-settings: normal; }
+.cd-text p, .cd-text h1, .cd-text h2, .cd-text h3 { margin: 0; }
+.cd-text h1 { font-size: 1.6em; font-weight: 700; }
+.cd-text h2 { font-size: 1.3em; font-weight: 700; }
+.cd-text h3 { font-size: 1.1em; font-weight: 700; }
+.cd-text ul, .cd-text ol { margin: 0; padding-left: var(--cd-indent, 1.1em); list-style: none; }
+.cd-text li { position: relative; }
+.cd-text ul > li::before { content: var(--cd-bullet, "\\2022"); position: absolute; left: calc(-1 * var(--cd-hanging, 0.8em)); }
+.cd-text ul ul > li::before { content: "\\2013"; }
+.cd-text ol { counter-reset: cd-item; }
+.cd-text ol > li { counter-increment: cd-item; }
+.cd-text ol > li::before { content: counter(cd-item) "."; position: absolute; left: calc(-1 * var(--cd-hanging, 1.1em)); }
+.cd-text code { font-family: 'Source Code Pro', ui-monospace, monospace; font-size: 0.9em; }
+.cd-text .cd-display-math, .cd-text div[data-type="display-math"] { display: block; text-align: center; margin: 0.15em 0; }
+.cd-math-source { color: #b3261e; }
+.cd-math { display: inline; }
+.cd-text mjx-container[display="true"] { margin: 0.25em 0 !important; }
+`;
+
+function listStyle(n: RichNode): CSSProperties {
+  const style: Record<string, string> = {};
+  const indent = n.attrs?.['indent'];
+  const hanging = n.attrs?.['hanging'];
+  if (typeof indent === 'number') style['--cd-indent'] = `${indent}pt`;
+  if (typeof hanging === 'number') style['--cd-hanging'] = `${hanging}pt`;
+  if (typeof n.attrs?.['bullet'] === 'string') style['--cd-bullet'] = JSON.stringify(n.attrs['bullet']);
+  return style as CSSProperties;
+}
+
+function blockStyle(n: RichNode): CSSProperties | undefined {
+  const align = n.attrs?.['textAlign'];
+  return typeof align === 'string' ? { textAlign: align as CSSProperties['textAlign'] } : undefined;
+}
+
+function withMark(mark: RichMark, child: ReactNode, key: number): ReactElement {
+  switch (mark.type) {
+    case 'bold':
+      return <strong key={key}>{child}</strong>;
+    case 'italic':
+      return <em key={key}>{child}</em>;
+    case 'underline':
+      return <u key={key}>{child}</u>;
+    case 'strike':
+      return <s key={key}>{child}</s>;
+    case 'code':
+      return <code key={key}>{child}</code>;
+    case 'subscript':
+      return <sub key={key}>{child}</sub>;
+    case 'superscript':
+      return <sup key={key}>{child}</sup>;
+    case 'textStyle': {
+      const a = mark.attrs ?? {};
+      const style: CSSProperties = {};
+      if (typeof a['color'] === 'string') style.color = a['color'];
+      if (typeof a['fontSize'] === 'string') style.fontSize = a['fontSize'];
+      if (typeof a['fontFamily'] === 'string') style.fontFamily = a['fontFamily'];
+      return (
+        <span key={key} style={style}>
+          {child}
+        </span>
+      );
+    }
+    default:
+      return <span key={key}>{child}</span>;
+  }
+}
+
+function renderNode(n: RichNode, key: number): ReactNode {
+  const children = () => n.content?.map(renderNode);
+  switch (n.type) {
+    case 'text':
+      return <Fragment key={key}>{(n.marks ?? []).reduceRight<ReactNode>((child, m, i) => withMark(m, child, i), n.text ?? '')}</Fragment>;
+    case 'paragraph':
+      return (
+        <p key={key} style={blockStyle(n)}>
+          {children()}
+          {!n.content?.length && <br />}
+        </p>
+      );
+    case 'heading': {
+      const level = Math.min(3, Math.max(1, Number(n.attrs?.['level'] ?? 1)));
+      const H = `h${level}` as 'h1' | 'h2' | 'h3';
+      return (
+        <H key={key} style={blockStyle(n)}>
+          {children()}
+        </H>
+      );
+    }
+    case 'bulletList':
+      return (
+        <ul key={key} style={listStyle(n)}>
+          {children()}
+        </ul>
+      );
+    case 'orderedList': {
+      const start = Number(n.attrs?.['start'] ?? 1);
+      return (
+        <ol key={key} style={{ ...listStyle(n), ...(start !== 1 ? { counterReset: `cd-item ${start - 1}` } : {}) }}>
+          {children()}
+        </ol>
+      );
+    }
+    case 'listItem':
+      return <li key={key}>{children()}</li>;
+    case 'hardBreak':
+      return <br key={key} />;
+    case 'inlineMath':
+      return <MathView key={key} latex={String(n.attrs?.['latex'] ?? '')} display={false} />;
+    case 'displayMath':
+      return (
+        <div key={key} className="cd-display-math">
+          <MathView latex={String(n.attrs?.['latex'] ?? '')} display />
+        </div>
+      );
+    default:
+      return n.content ? <span key={key}>{children()}</span> : n.text ? n.text : null;
+  }
+}
+
+/** The rich-text content alone (used inside a text box). */
+export function RichContent({ doc }: { doc: RichNode }): ReactElement {
+  return <div className="cd-flow">{doc.content?.map(renderNode)}</div>;
+}
+
+/** CSS for the text area of a box: padding, box-level style, vertical alignment. */
+export function textAreaStyle(o: TextBox): CSSProperties {
+  const s = o.style;
+  return {
+    padding: `${o.padding.top}pt ${o.padding.right}pt ${o.padding.bottom}pt ${o.padding.left}pt`,
+    fontFamily: `'${s.fontFamily}', 'Source Sans 3', sans-serif`,
+    fontSize: `${s.fontSize}pt`,
+    color: s.color,
+    fontWeight: s.bold ? 700 : 400,
+    fontStyle: s.italic ? 'italic' : 'normal',
+    textAlign: s.align,
+    lineHeight: s.lineHeight,
+  };
+}
+
+export function textAreaClass(o: TextBox): string {
+  if (o.autoHeight) return 'cd-text auto';
+  return o.verticalAlign === 'top' ? 'cd-text' : `cd-text v-${o.verticalAlign}`;
+}
+
+/**
+ * The positioned box element of a text box. Placed with `transform: translate()` in pt, which is
+ * not snapped to whole pixels (decision 0006). `children` is the text area: static content, or the
+ * editor while editing. An auto-height box takes the height of its text; the stored `height` is
+ * kept in step by the editor (it is what handles, alignment and the file report).
+ */
+export function TextBoxFrame({ object: o, children }: { object: TextBox; children: ReactNode }): ReactElement {
+  const stroke = o.stroke && o.stroke.width > 0 ? o.stroke : null;
+  return (
+    <div
+      className="cd-object cd-textbox"
+      data-object-id={o.id}
+      data-object-type="text"
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: `${o.width}pt`,
+        ...(o.autoHeight ? {} : { height: `${o.height}pt` }),
+        transform: `translate(${o.x}pt, ${o.y}pt)${o.rotation ? ` rotate(${o.rotation}deg)` : ''}`,
+        transformOrigin: 'center center',
+        ...(o.opacity !== 1 ? { opacity: o.opacity } : {}),
+      }}
+    >
+      {(o.fill !== 'none' || stroke) && (
+        <svg width="100%" height="100%" overflow="visible" style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
+          <rect
+            x={0}
+            y={0}
+            width="100%"
+            height="100%"
+            fill={o.fill}
+            {...(stroke
+              ? { stroke: stroke.color, strokeWidth: `${stroke.width}pt`, strokeDasharray: dashArray(stroke)?.map((d) => `${d}pt`).join(' ') }
+              : { stroke: 'none' })}
+          />
+        </svg>
+      )}
+      {children}
+    </div>
+  );
+}
+
+export function TextBoxView({ object }: { object: TextBox; size?: SlideSize }): ReactElement {
+  return (
+    <TextBoxFrame object={object}>
+      <div className={textAreaClass(object)} style={textAreaStyle(object)}>
+        <RichContent doc={object.content} />
+      </div>
+    </TextBoxFrame>
+  );
+}

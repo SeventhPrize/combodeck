@@ -13,17 +13,20 @@ import {
   boundsToBox,
   fromPt,
   isBoxObject,
+  listLayout,
   moveAnchorTo,
   normalizeAngle,
   objectBounds,
   resizeAbout,
   rotateAbout,
+  setListLayout,
   toPt,
   unionBounds,
   type Box,
   type Line,
   type SlideObject,
   type Stroke,
+  type TextBox,
   type Unit,
 } from '@combodeck/core';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
@@ -398,7 +401,84 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   );
 }
 
-const TYPE_NAMES: Record<SlideObject['type'], string> = { rect: 'Rectangle', ellipse: 'Oval', line: 'Line', group: 'Group' };
+/** Box options of text boxes: auto height, vertical alignment, line spacing, insets. */
+function TextSection({ slideId, boxes }: { slideId: string; boxes: TextBox[] }): ReactElement | null {
+  const strokeUnit = useEditor((s) => s.strokeUnit);
+  const first = boxes[0];
+  if (!first) return null;
+  const each = (props: (o: TextBox) => Record<string, unknown>) => {
+    const key = editKey();
+    for (const o of boxes) dispatch('object.update', { slide: slideId, id: o.id, props: props(o) }, { coalesceKey: key });
+  };
+  const lists = listLayout(first.content);
+  const pad = (side: keyof TextBox['padding'], label: string) => (
+    <NumberField
+      label={label}
+      value={fromPt(first.padding[side], strokeUnit)}
+      suffix={strokeUnit}
+      min={0}
+      onCommit={(v) => each((o) => ({ padding: { ...o.padding, [side]: toPt(v, strokeUnit) } }))}
+    />
+  );
+  return (
+    <section>
+      <h3>Text box</h3>
+      <label className="check">
+        <input type="checkbox" checked={first.autoHeight} onChange={(e) => each(() => ({ autoHeight: e.target.checked }))} />
+        Resize box to fit text
+      </label>
+      {!first.autoHeight && (
+        <Select
+          label="Vertical align"
+          value={first.verticalAlign}
+          options={['top', 'middle', 'bottom'] as const}
+          onChange={(verticalAlign) => each(() => ({ verticalAlign }))}
+        />
+      )}
+      <NumberField
+        label="Line spacing"
+        value={first.style.lineHeight}
+        min={0.5}
+        onCommit={(lineHeight) => dispatch('text.setStyle', { slide: slideId, ids: boxes.map((o) => o.id), lineHeight })}
+      />
+      {lists && (
+        <div className="field-row insets">
+          <NumberField
+            label="Indent"
+            value={fromPt(lists.indent ?? first.style.fontSize * 1.1, strokeUnit)}
+            suffix={strokeUnit}
+            min={0}
+            onCommit={(v) => each((o) => ({ content: setListLayout(o.content, { indent: toPt(v, strokeUnit) }) }))}
+          />
+          <NumberField
+            label="Hanging"
+            value={fromPt(lists.hanging ?? first.style.fontSize * 0.8, strokeUnit)}
+            suffix={strokeUnit}
+            min={0}
+            onCommit={(v) => each((o) => ({ content: setListLayout(o.content, { hanging: toPt(v, strokeUnit) }) }))}
+          />
+        </div>
+      )}
+      <h4 className="subhead">Insets</h4>
+      <div className="field-row insets">
+        {pad('left', 'Left')}
+        {pad('right', 'Right')}
+      </div>
+      <div className="field-row insets">
+        {pad('top', 'Top')}
+        {pad('bottom', 'Bottom')}
+      </div>
+    </section>
+  );
+}
+
+const TYPE_NAMES: Record<SlideObject['type'], string> = {
+  rect: 'Rectangle',
+  ellipse: 'Oval',
+  text: 'Text box',
+  line: 'Line',
+  group: 'Group',
+};
 
 export function PropertiesPanel(): ReactElement {
   const deck = useEditor((s) => s.deck);
@@ -420,6 +500,9 @@ export function PropertiesPanel(): ReactElement {
             <LineTransform slideId={slide.id} line={only} units={units} />
           ) : (
             <BoxTransform slideId={slide.id} objects={selected} units={units} />
+          )}
+          {selected.every((o) => o.type === 'text') && (
+            <TextSection slideId={slide.id} boxes={selected.filter((o): o is TextBox => o.type === 'text')} />
           )}
           <StyleSection slideId={slide.id} objects={selected} />
         </>

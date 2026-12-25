@@ -1,5 +1,5 @@
-import type { Slide, SlideSize } from '@combodeck/core';
-import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import type { Slide, SlideObject, SlideSize } from '@combodeck/core';
+import { Fragment, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { ObjectView } from './objects.tsx';
 
 export interface SlideContentProps {
@@ -9,13 +9,15 @@ export interface SlideContentProps {
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
+  /** Draw some objects differently (the app swaps in an editor for the text box being edited). */
+  renderObject?: (object: SlideObject) => ReactNode | undefined;
 }
 
 /**
  * One slide at 100%: a white page of `size` points with its objects in z-order. Callers zoom it
  * with a single CSS `transform: scale()` on a wrapper (decision 0001).
  */
-export function SlideContent({ slide, size, children, className, style }: SlideContentProps): ReactElement {
+export function SlideContent({ slide, size, children, className, style, renderObject }: SlideContentProps): ReactElement {
   return (
     <div
       className={className ? `cd-slide ${className}` : 'cd-slide'}
@@ -29,9 +31,10 @@ export function SlideContent({ slide, size, children, className, style }: SlideC
         ...style,
       }}
     >
-      {slide.objects.map((o) => (
-        <ObjectView key={o.id} object={o} size={size} />
-      ))}
+      {slide.objects.map((o) => {
+        const custom = renderObject?.(o);
+        return custom !== undefined ? <Fragment key={o.id}>{custom}</Fragment> : <ObjectView key={o.id} object={o} size={size} />;
+      })}
       {children}
     </div>
   );

@@ -1,0 +1,64 @@
+/**
+ * The TipTap schema for text boxes. It must accept every node, mark and attribute the rich-text
+ * JSON may hold (schema.ts in core), or the editor would drop them when a box is opened.
+ */
+import { Extension, type Extensions } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import { Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style';
+import TextAlign from '@tiptap/extension-text-align';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
+import { DisplayMath, InlineMath } from './mathNodes.tsx';
+
+/** List layout attributes (`indent`, `hanging` in pt; `bullet` character), kept on round trip. */
+const ListLayout = Extension.create({
+  name: 'listLayout',
+  addGlobalAttributes() {
+    const num = (name: string, cssVar: string) => ({
+      default: null,
+      parseHTML: (el: HTMLElement) => {
+        const v = parseFloat(el.style.getPropertyValue(cssVar));
+        return Number.isFinite(v) ? v : null;
+      },
+      renderHTML: (attrs: Record<string, unknown>) =>
+        typeof attrs[name] === 'number' ? { style: `${cssVar}: ${String(attrs[name])}pt` } : {},
+    });
+    return [
+      {
+        types: ['bulletList', 'orderedList'],
+        attributes: {
+          indent: num('indent', '--cd-indent'),
+          hanging: num('hanging', '--cd-hanging'),
+          bullet: {
+            default: null,
+            parseHTML: () => null,
+            renderHTML: (attrs: Record<string, unknown>) =>
+              typeof attrs['bullet'] === 'string' ? { style: `--cd-bullet: ${JSON.stringify(attrs['bullet'])}` } : {},
+          },
+        },
+      },
+    ];
+  },
+});
+
+export const TEXT_EXTENSIONS: Extensions = [
+  StarterKit.configure({
+    heading: { levels: [1, 2, 3] },
+    blockquote: false,
+    codeBlock: false,
+    horizontalRule: false,
+    link: false,
+    trailingNode: false,
+    dropcursor: false,
+  }),
+  TextStyle,
+  Color,
+  FontSize,
+  FontFamily,
+  TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
+  Subscript,
+  Superscript,
+  InlineMath,
+  DisplayMath,
+  ListLayout,
+];

@@ -27,6 +27,8 @@ export async function measurePdf(file) {
     const stack = [];
     const strokes = [];
     let images = 0;
+    let fills = 0;
+    const fontIds = new Set();
     for (let i = 0; i < ops.fnArray.length; i++) {
       const fn = ops.fnArray[i];
       const args = ops.argsArray[i];
@@ -37,8 +39,10 @@ export async function measurePdf(file) {
       else if (fn === OPS.setGState) {
         for (const [k, v] of args[0]) if (k === 'LW') lineWidth = v;
       } else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject) images++;
+      else if (fn === OPS.setFont) fontIds.add(args[0]);
       else if (fn === OPS.constructPath) {
         const isStroke = args[0] === OPS.stroke || args[0] === OPS.closeStroke;
+        if (args[0] === OPS.fill || args[0] === OPS.eoFill) fills++;
         if (!isStroke) continue;
         const [mnx, mny, mxx, mxy] = args[2];
         const a = apply(ctm, mnx, mny);
@@ -53,7 +57,13 @@ export async function measurePdf(file) {
         });
       }
     }
-    pages.push({ width: x1 - x0, height: H, strokes, images });
+    const content = await page.getTextContent();
+    const text = content.items.map((item) => ('str' in item ? item.str : '')).join(' ');
+    const fonts = [...fontIds].map((id) => {
+      const font = page.commonObjs.has(id) ? page.commonObjs.get(id) : null;
+      return { name: font?.name ?? String(id), embedded: font ? !font.missingFile : false };
+    });
+    pages.push({ width: x1 - x0, height: H, strokes, images, fills, text, fonts });
   }
   return pages;
 }

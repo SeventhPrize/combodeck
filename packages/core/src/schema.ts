@@ -128,8 +128,94 @@ export const LineSchema = z.strictObject({
 });
 export type Line = z.infer<typeof LineSchema>;
 
+// --- rich text ---------------------------------------------------------------------------------
+
+/**
+ * Rich text is a ProseMirror/TipTap JSON document: `{ type: 'doc', content: [...] }` with nodes
+ * `paragraph`, `heading` (attrs.level), `bulletList` / `orderedList` (attrs.indent, attrs.hanging
+ * in pt), `listItem`, `text` (with `marks`), `hardBreak`, `inlineMath` and `displayMath`
+ * (attrs.latex). Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`,
+ * `superscript`, `textStyle` (attrs.color, attrs.fontSize like "24pt", attrs.fontFamily).
+ * Validation here is structural; the editor's schema decides what it can show.
+ */
+export interface RichMark {
+  type: string;
+  attrs?: Record<string, unknown> | undefined;
+}
+export interface RichNode {
+  type: string;
+  attrs?: Record<string, unknown> | undefined;
+  content?: RichNode[] | undefined;
+  marks?: RichMark[] | undefined;
+  text?: string | undefined;
+}
+
+export const RichMarkSchema = z.strictObject({
+  type: z.string().min(1),
+  attrs: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const RichNodeSchema: z.ZodType<RichNode, unknown> = z.lazy(() =>
+  z.strictObject({
+    type: z.string().min(1),
+    attrs: z.record(z.string(), z.unknown()).optional(),
+    content: z.array(RichNodeSchema).optional(),
+    marks: z.array(RichMarkSchema).optional(),
+    text: z.string().optional(),
+  }),
+);
+
+export const RichDocSchema = z
+  .strictObject({
+    type: z.literal('doc'),
+    content: z.array(RichNodeSchema).min(1),
+  })
+  .default({ type: 'doc', content: [{ type: 'paragraph' }] });
+export type RichDoc = z.infer<typeof RichDocSchema>;
+
+export const TEXT_ALIGNS = ['left', 'center', 'right', 'justify'] as const;
+export const VERTICAL_ALIGNS = ['top', 'middle', 'bottom'] as const;
+
+/** Box-level text defaults; marks in the content override them per run. */
+export const TextStyleSchema = z.strictObject({
+  fontFamily: z.string().min(1).default('Source Sans 3'),
+  /** Points. */
+  fontSize: z.number().positive().default(20),
+  color: ColorSchema.default('#1f2328'),
+  bold: z.boolean().default(false),
+  italic: z.boolean().default(false),
+  align: z.enum(TEXT_ALIGNS).default('left'),
+  /** Multiple of the font size. */
+  lineHeight: z.number().positive().default(1.2),
+});
+export type TextStyle = z.infer<typeof TextStyleSchema>;
+export const DEFAULT_TEXT_STYLE: TextStyle = TextStyleSchema.parse({});
+
+/** Insets between the box edge and the text, in points (PowerPoint's defaults). */
+export const PaddingSchema = z.strictObject({
+  top: z.number().nonnegative(),
+  right: z.number().nonnegative(),
+  bottom: z.number().nonnegative(),
+  left: z.number().nonnegative(),
+});
+
+/** A text box: rich text in a box. With `autoHeight` the box grows with its text. */
+export const TextSchema = z.strictObject({
+  type: z.literal('text'),
+  ...common,
+  ...box,
+  autoHeight: z.boolean().default(true),
+  verticalAlign: z.enum(VERTICAL_ALIGNS).default('top'),
+  padding: PaddingSchema.default({ top: 3.6, right: 7.2, bottom: 3.6, left: 7.2 }),
+  fill: FillSchema.default('none'),
+  stroke: StrokeSchema.nullable().default(null),
+  style: TextStyleSchema.default(DEFAULT_TEXT_STYLE),
+  content: RichDocSchema,
+});
+export type TextBox = z.infer<typeof TextSchema>;
+
 /** Objects with a box (x, y, width, height, rotation). */
-export type BoxObject = Rect | Ellipse;
+export type BoxObject = Rect | Ellipse | TextBox;
 
 /**
  * A group: its children move, scale and rotate together. Children keep slide coordinates; the
@@ -143,7 +229,7 @@ export interface Group {
   children: SlideObject[];
 }
 
-export type SlideObject = Rect | Ellipse | Line | Group;
+export type SlideObject = Rect | Ellipse | TextBox | Line | Group;
 export type SlideObjectType = SlideObject['type'];
 
 export const GroupSchema = z.strictObject({
@@ -157,11 +243,11 @@ export const GroupSchema = z.strictObject({
 
 /** Every kind of slide object. Text and live objects join this union in M3–M4. */
 export const SlideObjectSchema: z.ZodType<SlideObject, unknown> = z.lazy(() =>
-  z.discriminatedUnion('type', [RectSchema, EllipseSchema, LineSchema, GroupSchema]),
+  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, LineSchema, GroupSchema]),
 );
 
 export function isBoxObject(o: SlideObject): o is BoxObject {
-  return o.type === 'rect' || o.type === 'ellipse';
+  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'text';
 }
 
 /** Depth-first walk over objects and their group children. */
@@ -191,6 +277,12 @@ export const SlideSchema = z
   });
 export type Slide = z.infer<typeof SlideSchema>;
 
+export const MacrosSchema = z.record(
+  z.string().regex(/^[A-Za-z]+$/, 'macro names are letters only'),
+  z.union([z.string(), z.tuple([z.string(), z.number().int().min(1).max(9)])]),
+);
+export type Macros = z.infer<typeof MacrosSchema>;
+
 /** Deck-wide settings (everything in `deck.json` except the slide order). */
 const deckSettings = {
   format: z.literal('combodeck'),
@@ -199,6 +291,11 @@ const deckSettings = {
   /** Unit shown in the UI. Storage is always points. */
   units: z.enum(UNITS).default('in'),
   slideSize: SlideSizeSchema.default({ ...SLIDE_SIZE_PRESETS['16:9'] }),
+  /**
+   * TeX macros for every equation in the deck, MathJax style: `{ "R": "\\mathbb{R}" }` or, with
+   * arguments, `{ "norm": ["\\left\\lVert #1 \\right\\rVert", 1] }`.
+   */
+  macros: MacrosSchema.default({}),
 };
 
 /** The in-memory document: settings plus the slides themselves, in presentation order. */
@@ -237,6 +334,7 @@ export function createDeck(title = 'Untitled deck'): Deck {
     title,
     units: 'in',
     slideSize: { ...SLIDE_SIZE_PRESETS['16:9'] },
+    macros: {},
     slides: [{ id: newId('slide'), objects: [] }],
   };
 }

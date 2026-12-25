@@ -7,3 +7,5 @@ export * from './reconcile.ts';
 export * from './session.ts';
 export * from './geometry.ts';
 export * from './transform.ts';
+export * from './richtext.ts';
+export * from './macros.ts';

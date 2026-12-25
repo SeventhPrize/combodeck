@@ -67,6 +67,7 @@ export function objectBounds(o: SlideObject): Bounds {
   switch (o.type) {
     case 'rect':
     case 'ellipse':
+    case 'text':
       return boxBounds(o);
     case 'line':
       return boundsOfPoints([
@@ -112,6 +113,7 @@ export function translateObject<T extends SlideObject>(o: T, dx: number, dy: num
   switch (o.type) {
     case 'rect':
     case 'ellipse':
+    case 'text':
       return { ...o, x: o.x + dx, y: o.y + dy };
     case 'line':
       return { ...o, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy };
@@ -126,7 +128,8 @@ export function rotateObject<T extends SlideObject>(o: T, c: Point, deg: number)
   if (!deg) return o;
   switch (o.type) {
     case 'rect':
-    case 'ellipse': {
+    case 'ellipse':
+    case 'text': {
       const center = rotatePoint(boxCenter(o), c, deg);
       return {
         ...o,
@@ -160,7 +163,8 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
   });
   switch (o.type) {
     case 'rect':
-    case 'ellipse': {
+    case 'ellipse':
+    case 'text': {
       const r = ((o.rotation ?? 0) * Math.PI) / 180;
       const cos = Math.cos(r);
       const sin = Math.sin(r);

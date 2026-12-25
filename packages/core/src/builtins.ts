@@ -3,9 +3,13 @@ import { current, type Draft } from 'immer';
 import { z } from 'zod';
 import { CommandError, CommandRegistry, defineCommand } from './commands.ts';
 import { boxCenter, type Box } from './geometry.ts';
+import { clearParagraphAlign, setList, stripMarks } from './richtext.ts';
 import {
   IdSchema,
+  MacrosSchema,
   SlideObjectSchema,
+  TEXT_ALIGNS,
+  type TextBox,
   SlideSizeSchema,
   newId,
   walkObjects,
@@ -93,6 +97,16 @@ export const deckSetSlideSize = defineCommand({
   args: SlideSizeSchema,
   run(deck, { width, height }) {
     deck.slideSize = { width, height };
+  },
+});
+
+export const deckSetMacros = defineCommand({
+  id: 'deck.setMacros',
+  title: 'Edit macros',
+  description: 'Replace the deck\'s TeX macros (used by every equation), e.g. `{ "R": "\\\\mathbb{R}" }`.',
+  args: z.object({ macros: MacrosSchema }),
+  run(deck, { macros }) {
+    deck.macros = macros;
   },
 });
 
@@ -495,10 +509,63 @@ export const objectDistribute = defineCommand({
   },
 });
 
+// --- text --------------------------------------------------------------------------------------
+
+/** Text boxes among the top-level ids (others are skipped). */
+function textBoxes(slide: Draft<Slide>, ids: readonly string[]): number[] {
+  return topLevel(slide, ids).filter((i) => slide.objects[i]!.type === 'text');
+}
+
+export const textSetStyle = defineCommand({
+  id: 'text.setStyle',
+  title: 'Format text',
+  description:
+    'Set box-level text style on text boxes (`fontFamily`, `fontSize` in pt, `color`, `bold`, `italic`, `align`, `lineHeight`). The whole box takes it: matching run-level formatting is removed. Non-text objects are skipped.',
+  args: z.object({
+    slide: IdSchema,
+    ids: IdsSchema,
+    fontFamily: z.string().min(1).optional(),
+    fontSize: z.number().positive().optional(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).optional(),
+    bold: z.boolean().optional(),
+    italic: z.boolean().optional(),
+    align: z.enum(TEXT_ALIGNS).optional(),
+    lineHeight: z.number().positive().optional(),
+  }),
+  run(deck, { slide: slideId, ids, ...style }) {
+    const slide = findSlide(deck, slideId);
+    const set = Object.fromEntries(Object.entries(style).filter(([, v]) => v !== undefined));
+    const markTypes = [...('bold' in set ? ['bold'] : []), ...('italic' in set ? ['italic'] : [])];
+    const attrs = ['fontFamily', 'fontSize', 'color'].filter((k) => k in set);
+    for (const i of textBoxes(slide, ids)) {
+      updateAt(slide, i, (o) => {
+        const t = o as TextBox;
+        let content = stripMarks(t.content, markTypes, attrs);
+        if ('align' in set) content = clearParagraphAlign(content);
+        return { ...t, style: { ...t.style, ...set }, content };
+      });
+    }
+  },
+});
+
+export const textSetList = defineCommand({
+  id: 'text.setList',
+  title: 'Bullets',
+  description: 'Turn all paragraphs of text boxes into a bulleted (`bullet`) or numbered (`ordered`) list, or plain paragraphs (`none`).',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, list: z.enum(['bullet', 'ordered', 'none']) }),
+  run(deck, { slide: slideId, ids, list }) {
+    const slide = findSlide(deck, slideId);
+    for (const i of textBoxes(slide, ids)) {
+      updateAt(slide, i, (o) => ({ ...(o as TextBox), content: setList((o as TextBox).content, list) }));
+    }
+  },
+});
+
 export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
   deckSetSlideSize,
+  deckSetMacros,
   slideAdd,
   slideDuplicate,
   slideDelete,
@@ -515,6 +582,8 @@ export const BUILTIN_COMMANDS = [
   objectUngroup,
   objectAlign,
   objectDistribute,
+  textSetStyle,
+  textSetList,
 ] as const;
 
 /** A registry holding every built-in command. */

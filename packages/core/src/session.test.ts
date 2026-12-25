@@ -90,6 +90,20 @@ describe('undo and redo', () => {
     expect(s.redoLabel).toBeUndefined();
   });
 
+  it('amends the previous undo step without clearing redo', () => {
+    const s = session();
+    const { id } = s.execute<{ id: string }>('object.add', { slide: 's1', object: rect });
+    s.execute('object.update', { slide: 's1', id, props: { x: 50 } });
+    s.execute('object.update', { slide: 's1', id, props: { y: 60 } });
+    s.undo();
+    s.execute('object.update', { slide: 's1', id, props: { width: 33 } }, { amend: true });
+    expect(s.redoLabel).toBeDefined();
+    s.undo();
+    const r = s.deck.slides[0]!.objects[0]! as { x: number; width: number };
+    expect(r.x).not.toBe(50);
+    expect(r.width).not.toBe(33);
+  });
+
   it('coalesces commands with the same key into one undo step', () => {
     const s = session();
     const { id } = s.execute<{ id: string }>('object.add', { slide: 's1', object: rect });

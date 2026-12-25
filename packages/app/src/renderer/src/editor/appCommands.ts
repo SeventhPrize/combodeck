@@ -17,11 +17,13 @@ import {
   setCurrentSlide,
   setTool,
   setZoom,
+  startEditing,
   undo,
   useEditor,
   type DrawTool,
   type EditorState,
 } from './store.ts';
+import { hasText, indent, insertEquation, selectedTextBoxes, setAlign, toggleList, toggleMark } from './textCommands.ts';
 
 export interface AppCommand {
   id: string;
@@ -75,6 +77,11 @@ const hasMany = (n: number) => (s: EditorState) => s.selection.length >= n;
 function onSelection(id: string, args: Record<string, unknown> = {}): void {
   const { currentSlideId, selection } = state();
   if (currentSlideId && selection.length) dispatch(id, { slide: currentSlideId, ids: selection, ...args });
+}
+
+function editText(): void {
+  const box = selectedTextBoxes()[0];
+  if (box) startEditing(box.id, 'all');
 }
 
 function toggleTool(tool: DrawTool): void {
@@ -158,6 +165,24 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'insert.ellipse', title: 'Oval', run: () => toggleTool('ellipse'), enabled: hasSlide },
   { id: 'insert.line', title: 'Line', run: () => toggleTool('line'), enabled: hasSlide },
   { id: 'insert.arrow', title: 'Arrow', run: () => toggleTool('arrow'), enabled: hasSlide },
+  { id: 'insert.text', title: 'Text Box', run: () => toggleTool('text'), enabled: hasSlide },
+  { id: 'insert.equation', title: 'Equation', run: () => insertEquation(false), enabled: hasSlide },
+  { id: 'insert.displayEquation', title: 'Display Equation', run: () => insertEquation(true), enabled: hasSlide },
+  { id: 'edit.editText', title: 'Edit text', run: editText, enabled: (s) => s.editingId === null && selectedTextBoxes(s).length === 1 },
+  { id: 'format.bold', title: 'Bold', run: () => toggleMark('bold'), enabled: hasText },
+  { id: 'format.italic', title: 'Italic', run: () => toggleMark('italic'), enabled: hasText },
+  { id: 'format.underline', title: 'Underline', run: () => toggleMark('underline'), enabled: hasText },
+  { id: 'format.strike', title: 'Strikethrough', run: () => toggleMark('strike'), enabled: hasText },
+  { id: 'format.subscript', title: 'Subscript', run: () => toggleMark('subscript'), enabled: hasText },
+  { id: 'format.superscript', title: 'Superscript', run: () => toggleMark('superscript'), enabled: hasText },
+  { id: 'format.bullets', title: 'Bullets', run: () => toggleList('bullet'), enabled: hasText },
+  { id: 'format.numbering', title: 'Numbering', run: () => toggleList('ordered'), enabled: hasText },
+  { id: 'format.indent', title: 'Increase List Level', run: () => indent(true), enabled: (s) => s.editingId !== null },
+  { id: 'format.outdent', title: 'Decrease List Level', run: () => indent(false), enabled: (s) => s.editingId !== null },
+  { id: 'format.alignLeft', title: 'Align Text Left', run: () => setAlign('left'), enabled: hasText },
+  { id: 'format.alignCenter', title: 'Center Text', run: () => setAlign('center'), enabled: hasText },
+  { id: 'format.alignRight', title: 'Align Text Right', run: () => setAlign('right'), enabled: hasText },
+  { id: 'format.justify', title: 'Justify', run: () => setAlign('justify'), enabled: hasText },
   { id: 'arrange.front', title: 'Bring to Front', run: () => onSelection('object.order', { to: 'front' }), enabled: hasSelection },
   { id: 'arrange.forward', title: 'Bring Forward', run: () => onSelection('object.order', { to: 'forward' }), enabled: hasSelection },
   { id: 'arrange.backward', title: 'Send Backward', run: () => onSelection('object.order', { to: 'backward' }), enabled: hasSelection },
@@ -197,6 +222,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     run: () => void dispatch('deck.setSlideSize', SLIDE_SIZE_PRESETS['4:3']),
   },
   { id: 'design.customSize', title: 'Custom Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
+  { id: 'design.macros', title: 'Math Macros…', run: () => useEditor.setState({ macrosDialog: true }) },
 ];
 
 const byId = new Map(APP_COMMANDS.map((c) => [c.id, c]));
@@ -237,6 +263,11 @@ export const KEYMAP: Readonly<Record<string, string>> = {
   'Shift+ArrowRight': 'edit.nudgeRightMore',
   'Shift+ArrowUp': 'edit.nudgeUpMore',
   'Shift+ArrowDown': 'edit.nudgeDownMore',
+  Enter: 'edit.editText',
+  F2: 'edit.editText',
+  'Ctrl+B': 'format.bold',
+  'Ctrl+I': 'format.italic',
+  'Ctrl+U': 'format.underline',
   'Ctrl+G': 'arrange.group',
   'Ctrl+Shift+G': 'arrange.ungroup',
 };

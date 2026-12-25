@@ -14,6 +14,49 @@
       "cornerRadius": 0,
       "fill": "#2b6f77",
       "stroke": null
+    },
+    {
+      "type": "text",
+      "id": "title-text",
+      "opacity": 1,
+      "x": 72,
+      "y": 222,
+      "width": 816,
+      "height": 59.984,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "Source Sans 3",
+        "fontSize": 44,
+        "color": "#ffffff",
+        "bold": true,
+        "italic": false,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "ComboDeck demo"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

@@ -27,17 +27,19 @@ import {
   type Point,
   type SlideObject,
 } from '@combodeck/core';
-import { ObjectView, SlideContent } from '@combodeck/render';
+import { ObjectView, SlideContent, TextBoxFrame, textAreaClass, textAreaStyle } from '@combodeck/render';
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from 'react';
-import { dispatch, select, setTool, setZoom, useEditor, type DrawTool } from '../editor/store.ts';
+import { dispatch, select, setTool, setZoom, startEditing, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
+import { TextEditor } from '../text/TextEditor.tsx';
 
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
@@ -80,7 +82,7 @@ function describeSelection(objects: readonly SlideObject[], selection: readonly 
 }
 
 type Gesture =
-  | { kind: 'move'; start: Point; applied: Point; key: string; moved: boolean; press: string | null }
+  | { kind: 'move'; start: Point; applied: Point; key: string; moved: boolean; press: string | null; edit: string | null; client: Point }
   | { kind: 'resize'; u: number; v: number; start: Box; single: boolean; applied: Box; key: string }
   | { kind: 'rotate'; center: Point; startAngle: number; single: BoxObject | null; applied: number; key: string }
   | { kind: 'endpoint'; line: Line; end: 1 | 2; key: string }
@@ -115,8 +117,18 @@ function snap45(a: Point, b: Point): Point {
 
 const SHAPE_STYLE = { fill: '#d9e6e8', stroke: { color: ACCENT, width: 1 } };
 
+/** Default width of a text box made by clicking with the Text Box tool, in points. */
+const TEXT_BOX_WIDTH = 288;
+
 /** The object a drawing tool makes from a drag (or a click: default size at the point). */
 function drawnObject(tool: DrawTool, a: Point, b: Point, moved: boolean, constrain: boolean): Record<string, unknown> {
+  if (tool === 'text') {
+    // Width from the drag; height follows the text.
+    const width = moved ? Math.max(Math.abs(b.x - a.x), 18) : TEXT_BOX_WIDTH;
+    const x = moved ? Math.min(a.x, b.x) : a.x;
+    const y = moved ? Math.min(a.y, b.y) : a.y;
+    return { type: 'text', x, y, width, height: 31.2, autoHeight: true, content: { type: 'doc', content: [{ type: 'paragraph' }] } };
+  }
   if (tool === 'line' || tool === 'arrow') {
     const end = moved ? (constrain ? snap45(a, b) : b) : { x: a.x + 144, y: a.y };
     return { type: 'line', x1: a.x, y1: a.y, x2: end.x, y2: end.y, ...(tool === 'arrow' ? { endArrow: 'triangle' } : {}) };
@@ -165,6 +177,7 @@ function previewObject(raw: Record<string, unknown>): SlideObject {
     rotation: 0,
   };
   const stroke = { color: ACCENT, width: 1, dash: 'solid' as const, cap: 'butt' as const, join: 'miter' as const };
+  if (raw['type'] === 'text') return { ...common, type: 'rect', ...box, cornerRadius: 0, fill: 'none', stroke: { ...stroke, dash: 'dash' } };
   if (raw['type'] === 'ellipse') return { ...common, type: 'ellipse', ...box, fill: SHAPE_STYLE.fill, stroke };
   return { ...common, type: 'rect', ...box, cornerRadius: (raw['cornerRadius'] as number) ?? 0, fill: SHAPE_STYLE.fill, stroke };
 }
@@ -286,6 +299,7 @@ export function Canvas(): ReactElement {
   const zoom = useEditor((s) => s.zoom);
   const fit = useEditor((s) => s.fit);
   const tool = useEditor((s) => s.tool);
+  const editingId = useEditor((s) => s.editingId);
   const viewport = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -389,6 +403,10 @@ export function Canvas(): ReactElement {
       return;
     }
     if (e.button !== 0 || !slide) return;
+    const target = e.target as Element;
+    // Clicks inside the text being edited (or its equation popover) belong to the editor.
+    if (editingId && target.closest('.ProseMirror, .math-popover')) return;
+    if (editingId) stopEditing();
     el.focus();
     const p = toSlide(e.clientX, e.clientY);
 
@@ -419,12 +437,15 @@ export function Canvas(): ReactElement {
     const hit = topLevelHit(e.target as Element);
     if (hit) {
       let press: string | null = null;
+      let edit: string | null = null;
       if (additive) {
         select(selection.includes(hit) ? selection.filter((id) => id !== hit) : [...selection, hit]);
         if (selection.includes(hit)) return; // toggled off: nothing to drag
       } else if (!selection.includes(hit)) select([hit]);
+      else if (selection.length === 1 && objects.find((o) => o.id === hit)?.type === 'text') edit = hit; // click again to type
       else press = hit; // clicking one of several selected objects selects just it, unless it drags
-      begin({ kind: 'move', start: p, applied: { x: 0, y: 0 }, key: nextKey(), moved: false, press }, e);
+      const client = { x: e.clientX, y: e.clientY };
+      begin({ kind: 'move', start: p, applied: { x: 0, y: 0 }, key: nextKey(), moved: false, press, edit, client }, e);
       return;
     }
     begin({ kind: 'marquee', start: p, additive, base: additive ? selection : [], moved: false }, e);
@@ -546,13 +567,60 @@ export function Canvas(): ReactElement {
     if (!g || !slide) return;
     if (g.kind === 'marquee' && !g.moved && !g.additive) select([]);
     if (g.kind === 'move' && !g.moved && g.press) select([g.press]);
+    if (g.kind === 'move' && !g.moved && g.edit) startEditing(g.edit, g.client);
     if (g.kind === 'draw') {
       const object = drawnObject(g.tool, g.start, g.current, g.moved, e.shiftKey);
       const r = dispatch<{ id: string }>('object.add', { slide: slide.id, object });
       setTool(null);
-      if (r) select([r.id]);
+      if (r && g.tool === 'text') startEditing(r.id, null, true);
+      else if (r) select([r.id]);
     }
   };
+
+  const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (tool || !slide) return;
+    const target = e.target as Element;
+    if (target.closest('.ProseMirror, .math-popover')) return;
+    const hit = topLevelHit(target);
+    if (hit && objects.find((o) => o.id === hit)?.type === 'text') startEditing(hit, { x: e.clientX, y: e.clientY });
+  };
+
+  // Auto-height text boxes take the height of their text; keep the stored height (used by the
+  // handles, alignment and the file) in step, folded into the change that caused it.
+  useEffect(() => {
+    const pg = page.current;
+    if (!pg || !slide) return;
+    const slideId = slide.id;
+    const measure = () => {
+      const current = useEditor.getState().deck.slides.find((s) => s.id === slideId);
+      if (!current) return;
+      const k = PX_PER_PT * useEditor.getState().zoom;
+      for (const o of current.objects) {
+        if (o.type !== 'text' || !o.autoHeight) continue;
+        const el = pg.querySelector<HTMLElement>(`.cd-slide > .cd-textbox[data-object-id="${CSS.escape(o.id)}"]`);
+        if (!el) continue;
+        const h = o.rotation === 0 ? el.getBoundingClientRect().height / k : el.offsetHeight / PX_PER_PT;
+        // Half a point of slack: font rasterization differs a little between machines, and a deck
+        // should not be rewritten just because it was opened elsewhere.
+        if (h > 0 && Math.abs(h - o.height) > 0.5) {
+          dispatch('object.update', { slide: slideId, id: o.id, props: { height: Math.round(h * 1000) / 1000 } }, { amend: true });
+        }
+      }
+    };
+    const observer = new ResizeObserver(measure);
+    for (const el of pg.querySelectorAll('.cd-slide > .cd-textbox')) observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, [slide, zoom]);
+
+  const renderObject = (o: SlideObject) =>
+    o.id === editingId && o.type === 'text' && slide ? (
+      <TextBoxFrame object={o}>
+        <div className={`${textAreaClass(o)} editing`} style={textAreaStyle(o)}>
+          <TextEditor slideId={slide.id} object={o} />
+        </div>
+      </TextBoxFrame>
+    ) : undefined;
 
   const className = ['canvas', spaceDown ? 'panning' : '', tool ? 'drawing' : ''].filter(Boolean).join(' ');
   return (
@@ -564,6 +632,7 @@ export function Canvas(): ReactElement {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onDoubleClick={onDoubleClick}
     >
       <div className="canvas-sizer" style={{ width: widthPx + 2 * PAD, height: heightPx + 2 * PAD, padding: PAD }}>
         {slide ? (
@@ -575,7 +644,7 @@ export function Canvas(): ReactElement {
             style={{ width: widthPx, height: heightPx }}
           >
             <div style={{ transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
-              <SlideContent slide={slide} size={size}>
+              <SlideContent slide={slide} size={size} renderObject={renderObject}>
                 {preview && (
                   <div className="draw-preview" style={{ opacity: 0.6 }}>
                     <ObjectView object={preview} size={size} />

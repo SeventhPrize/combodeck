@@ -114,7 +114,7 @@ rotate handles; transform panel with 9-point reference and document units; fill,
 width, dash, caps, joins), opacity; z-order; group/ungroup; align/distribute; slide size setting.
 *Done when:* a 25.4 mm × 10 mm rectangle with a 0.1 mm stroke measures exactly that in exported PDF.
 
-**M3 · Text.** TipTap text boxes; Home-ribbon character and paragraph formatting; bullets and
+**M3 · Text.** *(done: decision 0007, `packages/app/e2e/m3-text.test.mjs`.)* TipTap text boxes; Home-ribbon character and paragraph formatting; bullets and
 numbering with custom indent/hanging margin; Markdown input rules; inline and display math with
 the source popover; deck-level macros.
 *Done when:* a slide of bulleted text with mixed inline math is built without touching a keyboard

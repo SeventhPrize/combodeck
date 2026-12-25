@@ -7,8 +7,17 @@
     "width": 960,
     "height": 540
   },
+  "macros": {
+    "R": "\\mathbb{R}",
+    "E": "\\mathbb{E}",
+    "norm": [
+      "\\left\\lVert #1 \\right\\rVert",
+      1
+    ]
+  },
   "slides": [
     "title",
+    "math",
     "shapes",
     "precision"
   ]

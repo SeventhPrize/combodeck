@@ -1,10 +1,21 @@
 import { UNITS, type Unit } from '@combodeck/core';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, useEditor } from '../editor/store.ts';
+import {
+  FONT_FAMILIES,
+  FONT_SIZES,
+  setColor,
+  setFontFamily,
+  setFontSize,
+  textState,
+  type TextState,
+} from '../editor/textCommands.ts';
+import { useTextEditor } from '../text/active.ts';
 import { Icon } from './icons.tsx';
 
 const TABS = ['File', 'Home', 'Insert', 'Design'] as const;
+const TOOL_COMMANDS = new Set(['insert.rect', 'insert.roundRect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text']);
 type Tab = (typeof TABS)[number];
 
 /** A ribbon button bound to an app command; disabled when the command is. */
@@ -13,15 +24,18 @@ function Cmd({
   label,
   large = false,
   iconOnly = false,
+  pressed: pressedProp,
 }: {
   id: string;
   label?: string;
   large?: boolean;
   iconOnly?: boolean;
+  pressed?: boolean;
 }): ReactElement {
   const command = appCommand(id);
   const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
-  const pressed = useEditor((s) => (id.startsWith('insert.') ? s.tool === id.slice('insert.'.length) : undefined));
+  const toolPressed = useEditor((s) => (TOOL_COMMANDS.has(id) ? s.tool === id.slice('insert.'.length) : undefined));
+  const pressed = pressedProp ?? toolPressed;
   const undoLabel = useEditor((s) => (id === 'edit.undo' ? s.undoLabel : id === 'edit.redo' ? s.redoLabel : undefined));
   const title = undoLabel ? `${command.title} ${undoLabel}` : command.title;
   return (
@@ -33,6 +47,8 @@ function Cmd({
       aria-label={label ?? command.title}
       {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
       data-command={id}
+      // Keep the focus (and the text selection) where it is.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={() => runAppCommand(id)}
     >
       <Icon name={id} />
@@ -117,11 +133,113 @@ function HomeTab(): ReactElement {
           <Cmd id="arrange.ungroup" />
         </div>
       </Group>
+      <FontGroup />
+      <ParagraphGroup />
       <AlignGroup />
       <Group label="Editing">
         <Cmd id="edit.delete" />
       </Group>
     </>
+  );
+}
+
+/** Re-render on editor transactions and document changes; null when no text is selected. */
+function useTextState(): TextState | null {
+  useTextEditor((s) => s.tick);
+  useEditor((s) => s.deck);
+  useEditor((s) => s.selection);
+  useEditor((s) => s.editingId);
+  return textState();
+}
+
+function FontGroup(): ReactElement {
+  const t = useTextState();
+  const [size, setSize] = useState('');
+  const shownSize = t ? String(Number(t.fontSize.toFixed(1))) : '';
+  useEffect(() => setSize(shownSize), [shownSize]);
+  const commitSize = () => {
+    const v = Number(size);
+    if (t && Number.isFinite(v) && v > 0 && v <= 1000 && String(v) !== shownSize) setFontSize(v);
+    else setSize(shownSize);
+  };
+  return (
+    <Group label="Font">
+      <div className="rb-stack">
+        <div className="rb-row">
+          <select
+            aria-label="Font"
+            className="rb-font"
+            disabled={!t}
+            value={t?.fontFamily ?? ''}
+            onChange={(e) => setFontFamily(e.target.value)}
+          >
+            {t && !FONT_FAMILIES.includes(t.fontFamily as (typeof FONT_FAMILIES)[number]) && <option value={t.fontFamily}>{t.fontFamily}</option>}
+            {FONT_FAMILIES.map((f) => (
+              <option key={f} value={f} style={{ fontFamily: f }}>
+                {f}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="Font size"
+            className="rb-size"
+            list="cd-font-sizes"
+            disabled={!t}
+            value={size}
+            onChange={(e) => setSize(e.target.value)}
+            onBlur={commitSize}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitSize();
+              else if (e.key === 'Escape') setSize(shownSize);
+            }}
+          />
+          <datalist id="cd-font-sizes">
+            {FONT_SIZES.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+        </div>
+        <div className="rb-row">
+          <Cmd id="format.bold" iconOnly pressed={t?.marks.bold ?? false} />
+          <Cmd id="format.italic" iconOnly pressed={t?.marks.italic ?? false} />
+          <Cmd id="format.underline" iconOnly pressed={t?.marks.underline ?? false} />
+          <Cmd id="format.strike" iconOnly pressed={t?.marks.strike ?? false} />
+          <Cmd id="format.subscript" iconOnly pressed={t?.marks.subscript ?? false} />
+          <Cmd id="format.superscript" iconOnly pressed={t?.marks.superscript ?? false} />
+          <label className="rb-color" title="Font color">
+            <input
+              type="color"
+              aria-label="Font color"
+              disabled={!t}
+              value={t?.color.slice(0, 7) ?? '#000000'}
+              onChange={(e) => setColor(e.target.value)}
+            />
+          </label>
+        </div>
+      </div>
+    </Group>
+  );
+}
+
+function ParagraphGroup(): ReactElement {
+  const t = useTextState();
+  return (
+    <Group label="Paragraph">
+      <div className="rb-stack">
+        <div className="rb-row">
+          <Cmd id="format.bullets" iconOnly pressed={t?.list === 'bullet'} />
+          <Cmd id="format.numbering" iconOnly pressed={t?.list === 'ordered'} />
+          <Cmd id="format.outdent" iconOnly />
+          <Cmd id="format.indent" iconOnly />
+        </div>
+        <div className="rb-row">
+          <Cmd id="format.alignLeft" iconOnly pressed={t?.align === 'left'} />
+          <Cmd id="format.alignCenter" iconOnly pressed={t?.align === 'center'} />
+          <Cmd id="format.alignRight" iconOnly pressed={t?.align === 'right'} />
+          <Cmd id="format.justify" iconOnly pressed={t?.align === 'justify'} />
+        </div>
+      </div>
+    </Group>
   );
 }
 
@@ -156,13 +274,20 @@ function AlignGroup(): ReactElement {
 
 function InsertTab(): ReactElement {
   return (
-    <Group label="Shapes">
-      <Cmd id="insert.rect" large />
-      <Cmd id="insert.roundRect" large />
-      <Cmd id="insert.ellipse" large />
-      <Cmd id="insert.line" large />
-      <Cmd id="insert.arrow" large />
-    </Group>
+    <>
+      <Group label="Text">
+        <Cmd id="insert.text" large />
+        <Cmd id="insert.equation" large />
+        <Cmd id="insert.displayEquation" large />
+      </Group>
+      <Group label="Shapes">
+        <Cmd id="insert.rect" large />
+        <Cmd id="insert.roundRect" large />
+        <Cmd id="insert.ellipse" large />
+        <Cmd id="insert.line" large />
+        <Cmd id="insert.arrow" large />
+      </Group>
+    </>
   );
 }
 
@@ -173,6 +298,9 @@ function DesignTab(): ReactElement {
         <Cmd id="design.size16x9" label="16:9" large />
         <Cmd id="design.size4x3" label="4:3" large />
         <Cmd id="design.customSize" label="Custom…" large />
+      </Group>
+      <Group label="Math">
+        <Cmd id="design.macros" label="Macros…" large />
       </Group>
       <Group label="Document">
         <UnitsSelect />
