@@ -3,7 +3,8 @@ import { current, type Draft } from 'immer';
 import { z } from 'zod';
 import { CommandError, CommandRegistry, defineCommand } from './commands.ts';
 import { boxCenter, type Box } from './geometry.ts';
-import { clearParagraphAlign, docFromPlainText, setList, stripMarks } from './richtext.ts';
+import { clearParagraphAlign, setList, stripMarks } from './richtext.ts';
+import { markdownToDoc } from './markdown.ts';
 import {
   IdSchema,
   MacrosSchema,
@@ -38,7 +39,7 @@ import {
   translateObject,
   unionBounds,
 } from './transform.ts';
-import { canHoldText, emptyShapeText, expandShorthand, textFields, type TextHost } from './textHost.ts';
+import { canHoldText, emptyShapeText, expandShorthand, expandUpdateShorthand, textFields, type TextHost } from './textHost.ts';
 import { inheritableIds, inheritedObjects, parentProblem } from './inherit.ts';
 import {
   deleteColumns,
@@ -463,7 +464,7 @@ export const objectUpdate = defineCommand({
     if ('id' in props || 'type' in props) throw new CommandError('object.update cannot change `id` or `type`');
     for (const target of ids ?? [id!]) {
       const { object, replace } = locate(slide, target);
-      const parsed = SlideObjectSchema.safeParse({ ...object, ...props });
+      const parsed = SlideObjectSchema.safeParse({ ...object, ...expandUpdateShorthand(object, props) });
       if (!parsed.success) {
         throw new CommandError(`object.update: invalid result for "${target}"\n${z.prettifyError(parsed.error)}`);
       }
@@ -919,10 +920,10 @@ function editTable(deck: DeckDraft, slideId: string, id: string, f: (t: TableObj
 export const tableSetCell = defineCommand({
   id: 'table.setCell',
   title: 'Edit cell',
-  description: 'Set the content of cell (`row`, `col`), counted from 0: rich-text JSON, or a string (one paragraph per line, `$…$` math). A position inside a merged cell edits that cell.',
+  description: 'Set the content of cell (`row`, `col`), counted from 0: rich-text JSON, or a Markdown string (one paragraph per line, `$…$` math). A position inside a merged cell edits that cell.',
   args: z.object({ ...TableRef, row: Index, col: Index, content: z.union([z.string(), RichDocSchema]) }),
   run(deck, { slide, id, row, col, content }) {
-    const doc = typeof content === 'string' ? docFromPlainText(content) : content;
+    const doc = typeof content === 'string' ? markdownToDoc(content) : content;
     editTable(deck, slide, id, (t) => setCellContent(t, row, col, doc));
   },
 });

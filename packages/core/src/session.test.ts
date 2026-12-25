@@ -154,3 +154,29 @@ describe('undo and redo', () => {
     expect(s.version).toBe(4);
   });
 });
+
+describe('executeScript', () => {
+  it('runs every step as one undo step', () => {
+    const s = session();
+    const r = s.executeScript([
+      { command: 'object.add', args: { slide: 's1', object: rect } },
+      { command: 'object.add', args: { slide: 's1', object: rect } },
+    ]);
+    expect(r.results).toHaveLength(2);
+    expect(s.deck.slides[0]!.objects).toHaveLength(2);
+    s.undo();
+    expect(s.deck.slides[0]!.objects).toHaveLength(0);
+  });
+
+  it('changes nothing when a step fails', () => {
+    const s = session();
+    expect(() =>
+      s.executeScript([
+        { command: 'object.add', args: { slide: 's1', object: rect } },
+        { command: 'no.such', args: {} },
+      ]),
+    ).toThrow(/step 2/);
+    expect(s.deck.slides[0]!.objects).toHaveLength(0);
+    expect(s.undoLabel).toBeUndefined();
+  });
+});

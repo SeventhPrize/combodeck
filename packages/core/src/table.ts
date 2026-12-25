@@ -3,6 +3,7 @@
  * and LLMs may write, and live tables (CSV/TSV → formatted rows). Pure functions, no DOM.
  */
 import { docFromPlainText, plainText } from './richtext.ts';
+import { markdownToDoc } from './markdown.ts';
 import {
   type LiveColumn,
   type LiveTable,
@@ -209,9 +210,9 @@ const DEFAULT_ROW_HEIGHT = 24;
 
 function cellFrom(v: unknown): unknown {
   if (v === null) return null;
-  if (typeof v === 'string' || typeof v === 'number') return { content: docFromPlainText(String(v)) };
+  if (typeof v === 'string' || typeof v === 'number') return { content: markdownToDoc(String(v)) };
   if (typeof v === 'object' && typeof (v as Record<string, unknown>)['content'] === 'string') {
-    return { ...(v as object), content: docFromPlainText((v as Record<string, string>)['content']!) };
+    return { ...(v as object), content: markdownToDoc((v as Record<string, string>)['content']!) };
   }
   return v;
 }

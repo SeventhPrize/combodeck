@@ -236,3 +236,15 @@ describe('combodeck CLI', () => {
     expect((await run(['new', join(tmp, 'fresh.combodeck')])).code).toBe(2);
   });
 });
+
+describe('outline', () => {
+  it('prints the outline and one slide', async () => {
+    const r = await run(['outline', deck]);
+    expect(r.code).toBe(0);
+    const outline = JSON.parse(r.out);
+    expect(outline[0].index).toBe(1);
+    const one = await run(['outline', deck, '--slide', outline[0].id]);
+    expect(JSON.parse(one.out).id).toBe(outline[0].id);
+    expect((await run(['outline', deck, '--slide', 'nope'])).code).toBe(1);
+  });
+});

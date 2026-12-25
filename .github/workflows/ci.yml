@@ -17,6 +17,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Python SDK tests (on deck files, through the CLI)
+        run: python3 -m unittest discover -s python/tests -v
       - name: Smoke test (launch Electron under a virtual display)
         run: |
           # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox needs.

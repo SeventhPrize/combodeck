@@ -3,7 +3,8 @@
  * from Immer patches. The app, CLI (`apply`) and local API each drive one of these.
  */
 import { applyPatches, produceWithPatches, type Patch } from 'immer';
-import type { Actor, CommandRegistry } from './commands.ts';
+import { CommandError, type Actor, type CommandRegistry } from './commands.ts';
+import type { ScriptResult, ScriptStep } from './script.ts';
 import { reconcile } from './reconcile.ts';
 import type { Deck } from './schema.ts';
 
@@ -91,6 +92,33 @@ export class DocumentSession {
     this.#record({ label, patches: out.patches, inverse: out.inverse, ...(coalesceKey !== undefined ? { coalesceKey } : {}) });
     this.#commit(out.deck, { kind: 'command', id, patches: out.patches });
     return out.result;
+  }
+
+  /**
+   * Run a script (decision 0017): every step, all or nothing, as one undo step. Throws
+   * `CommandError` naming the failing step, with no change.
+   */
+  executeScript(steps: readonly ScriptStep[], options: { label?: string; actor?: Actor } = {}): ScriptResult {
+    let deck = this.#deck;
+    const patches: Patch[] = [];
+    const inverse: Patch[] = [];
+    const results: ScriptResult['results'] = [];
+    steps.forEach((step, i) => {
+      try {
+        const r = this.registry.run(deck, step.command, step.args, options.actor ? { actor: options.actor } : {});
+        deck = r.deck;
+        patches.push(...r.patches);
+        inverse.unshift(...r.inverse);
+        results.push({ command: step.command, result: r.result });
+      } catch (e) {
+        throw new CommandError(`step ${i + 1} (${step.command}): ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+    if (patches.length) {
+      this.#record({ label: options.label ?? (steps.length === 1 ? (this.registry.get(steps[0]!.command)?.title ?? 'Script') : `Script (${steps.length} steps)`), patches, inverse });
+      this.#commit(deck, { kind: 'command', id: 'script', patches });
+    }
+    return { deck, results };
   }
 
   undo(): boolean {

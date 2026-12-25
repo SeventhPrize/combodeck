@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, type ReactElement } from 'react';
 import { debugHandle, handleKeyDown } from './editor/appCommands.ts';
 import { startup, useEditor } from './editor/store.ts';
+import { listenForApi } from './editor/agentApi.ts';
 import { Canvas } from './ui/Canvas.tsx';
 import { Dialog } from './ui/Dialog.tsx';
 import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
@@ -56,6 +57,7 @@ export function App(): ReactElement {
 
   useEffect(() => {
     window.__combodeckDebug = debugHandle();
+    listenForApi();
     void startup();
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);

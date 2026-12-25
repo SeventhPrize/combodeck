@@ -146,6 +146,8 @@ test('inserts an equation from the ribbon and edits macros', async () => {
   await source.waitFor();
   await source.fill('\\frac{a}{b} + \\E[X]');
   await source.press('Enter');
+  // Enter commits the source and closes the field; leave the box only after that (slow machines).
+  await source.waitFor({ state: 'hidden' });
   await ctx.page.keyboard.press('Escape');
   const objects = await objectsOn(slide);
   assert.equal(objects.length, 2);

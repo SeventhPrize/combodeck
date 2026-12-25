@@ -18,6 +18,9 @@ import {
   formatBundleErrors,
   imageMime,
   pictureSourceMime,
+  lintDeck,
+  outlineDeck,
+  type LintFinding,
   imageSize,
   inheritableIds,
   parseScript,
@@ -27,6 +30,7 @@ import {
   walkObjects,
   deckCitations,
   type Deck,
+  type ScriptResult,
   type ScriptStep,
   type Theme,
 } from '@combodeck/core';
@@ -81,11 +85,14 @@ Usage:
                                                    --handout: last build step of each)
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh]
                                                    render visible slides to <slide id>.png
+  combodeck outline <deck> [--slide id]            print the deck's outline as JSON (or one slide)
   combodeck commands [--json]                      list commands and their arguments
   combodeck schema [--write <dir>]                 print or write the JSON Schemas
   combodeck theme <deck | theme.json> [--json] [--mplstyle out.mplstyle]
                                                    show a theme; write a matplotlib style from it
   combodeck theme --init <theme.json>              write a starter theme file to edit
+  combodeck mcp [deck]                             serve the deck to an agent over MCP (stdio);
+                                                   without a deck, the one open in the app
 
 A script is [{ "command": "slide.add", "args": { "id": "intro" } }, …]; it applies all or
 nothing. See docs/format.md. Exit codes: 0 ok, 1 failed, 2 usage or invalid deck.`;
@@ -110,7 +117,7 @@ function deckDir(path: string | undefined): string {
   return resolve(path);
 }
 
-async function readDeck(dir: string): Promise<{ deck: Deck; files: Map<string, string> }> {
+export async function readDeck(dir: string): Promise<{ deck: Deck; files: Map<string, string> }> {
   if (!existsSync(join(dir, 'deck.json'))) throw new UsageError(`${dir} is not a deck bundle (no deck.json)`);
   const loaded = await loadBundle(dir);
   if (!loaded.ok) throw new UsageError(`the deck is not valid:\n${formatBundleErrors(loaded.errors)}`);
@@ -133,12 +140,14 @@ export interface CheckResult {
   warnings: string[];
   slides: number;
   objects: number;
+  /** Lint findings (decision 0017); also listed in `warnings`. */
+  lint: LintFinding[];
 }
 
 export async function checkDeck(dir: string): Promise<CheckResult> {
-  if (!existsSync(join(dir, 'deck.json'))) return { errors: ['deck.json: missing'], warnings: [], slides: 0, objects: 0 };
+  if (!existsSync(join(dir, 'deck.json'))) return { errors: ['deck.json: missing'], warnings: [], slides: 0, objects: 0, lint: [] };
   const loaded = await loadBundle(dir);
-  if (!loaded.ok) return { errors: loaded.errors.map((e) => `${e.file}: ${e.message}`), warnings: [], slides: 0, objects: 0 };
+  if (!loaded.ok) return { errors: loaded.errors.map((e) => `${e.file}: ${e.message}`), warnings: [], slides: 0, objects: 0, lint: [] };
   const errors: string[] = [];
   const warnings: string[] = [];
   const listed = new Set(loaded.deck.slides.map((s) => s.id));
@@ -192,7 +201,9 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
       warnings.push(`colour "${color}" (on ${slides.map((s) => `slides/${s}.json`).join(', ')}) is not in the theme; it shows as magenta`);
     }
   }
-  return { errors, warnings, slides: loaded.deck.slides.length, objects };
+  const lint = lintDeck(loaded.deck, theme.theme);
+  for (const f of lint) warnings.push(`slides/${f.slide}.json: ${f.message} [${f.rule}]`);
+  return { errors, warnings, slides: loaded.deck.slides.length, objects, lint };
 }
 
 // --- apply ---------------------------------------------------------------------------------------
@@ -262,19 +273,31 @@ async function cmdApply(argv: string[], io: Io): Promise<number> {
   const scriptArg = positionals[1];
   if (!scriptArg) throw new UsageError('missing the script: a JSON file, or - for standard input');
   const text = scriptArg === '-' ? await io.stdin() : await readFile(resolve(scriptArg), 'utf8');
+  const r = await applyToBundle(dir, parseScript(text), { human: values['human'] === true, dryRun: values['dry-run'] === true });
+  io.out(JSON.stringify(r, null, 2));
+  return 0;
+}
+
+/**
+ * Apply a script to a deck on disk, all or nothing, and save it. Scripts run as agents: human-owned
+ * objects are read-only to them unless `human` (decision 0016).
+ */
+export async function applyToBundle(
+  dir: string,
+  script: ScriptStep[],
+  options: { human?: boolean; dryRun?: boolean } = {},
+): Promise<{ results: ScriptResult['results']; snapshots?: string[] }> {
   const { deck, files } = await readDeck(dir);
-  const steps = await fillPictureBoxes(parseScript(text), dir, deck);
-  // Scripts run as agents: human-owned objects are read-only to them, unless --human (decision 0016).
-  const result = runScript(deck, createRegistry(), steps, { actor: values['human'] ? 'user' : 'agent' });
+  const steps = await fillPictureBoxes(script, dir, deck);
+  const result = runScript(deck, createRegistry(), steps, { actor: options.human ? 'user' : 'agent' });
   let snapshots: SnapshotReport[] = [];
-  if (!values['dry-run']) {
+  if (!options.dryRun) {
     await saveBundle(dir, result.deck, files);
     // New live tables get their rows, and new live pictures their snapshot, now, so the deck opens anywhere.
     await refreshTables(dir);
     snapshots = (await refreshSnapshots(dir, result.deck)).filter((r) => r.status === 'updated');
   }
-  io.out(JSON.stringify({ results: result.results, ...(snapshots.length ? { snapshots: snapshots.map((s) => s.snapshot) } : {}) }, null, 2));
-  return 0;
+  return { results: result.results, ...(snapshots.length ? { snapshots: snapshots.flatMap((s) => (s.snapshot ? [s.snapshot] : [])) } : {}) };
 }
 
 function formatReport(r: SnapshotReport): string {
@@ -322,12 +345,17 @@ function formatLatexReport(r: LatexReport): string {
   return `${r.slide}/${r.id} LaTeX: ${r.status === 'error' ? `error: ${r.error ?? ''}; keeping the last render` : r.status}`;
 }
 
+/** Refresh every live picture, live table and LaTeX box of a deck on disk. */
+export async function refreshBundle(dir: string): Promise<{ pictures: SnapshotReport[]; tables: TableReport[]; latex: LatexReport[] }> {
+  const { tables, latex } = await refreshDerived(dir);
+  const { deck } = await readDeck(dir);
+  return { pictures: await refreshSnapshots(dir, deck), tables, latex };
+}
+
 async function cmdRefresh(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
   const dir = deckDir(positionals[0]);
-  const { tables, latex } = await refreshDerived(dir);
-  const { deck } = await readDeck(dir);
-  const reports = await refreshSnapshots(dir, deck);
+  const { pictures: reports, tables, latex } = await refreshBundle(dir);
   if (values['json']) {
     io.out(
       JSON.stringify(
@@ -412,6 +440,27 @@ async function cmdCommands(argv: string[], io: Io): Promise<number> {
   return 0;
 }
 
+/** `outline <deck>`: slide ids, titles and objects in brief (decision 0017); `--slide`: one slide's JSON. */
+async function cmdOutline(argv: string[], io: Io): Promise<number> {
+  const { values, positionals } = parse(argv, { slide: { type: 'string' } });
+  const { deck } = await readDeck(deckDir(positionals[0]));
+  const id = values['slide'];
+  if (typeof id === 'string') {
+    const slide = deck.slides.find((s) => s.id === id);
+    if (!slide) throw new CommandError(`no slide "${id}"`);
+    io.out(JSON.stringify(slide, null, 2));
+  } else io.out(JSON.stringify(outlineDeck(deck), null, 2));
+  return 0;
+}
+
+/** `mcp [deck]`: a Model Context Protocol server on stdio (decision 0017). Stdout is the protocol. */
+async function cmdMcp(argv: string[]): Promise<number> {
+  const { positionals } = parse(argv, {});
+  const { serveMcp } = await import('./mcp.ts');
+  await serveMcp(positionals[0] ? { deck: deckDir(positionals[0]) } : {});
+  return 0;
+}
+
 async function cmdSchema(argv: string[], io: Io): Promise<number> {
   const { values } = parse(argv, { write: { type: 'string' } });
   const schemas = publishedSchemas();
@@ -475,6 +524,8 @@ const COMMANDS: Record<string, (argv: string[], io: Io) => Promise<number>> = {
   export: cmdExport,
   render: cmdRender,
   commands: cmdCommands,
+  outline: cmdOutline,
+  mcp: cmdMcp,
   schema: cmdSchema,
   theme: cmdTheme,
 };

@@ -450,3 +450,4 @@ export async function loadTheme(dir: string, deck: Pick<Deck, 'theme'>): Promise
 }
 export * from './latex.ts';
 export * from './pdf.ts';
+export * from './instances.ts';

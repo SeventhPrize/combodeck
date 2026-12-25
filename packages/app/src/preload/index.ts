@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { LoadedProject, LoadedTheme } from '@combodeck/core/node';
 import type { LatexRenderReply, LatexRenderRequest, MathRenderReply, MathRenderRequest } from '../main/latex.ts';
+import type { ApiReply, ApiRequest } from '../main/api.ts';
+
+export type { ApiReply, ApiRequest };
 
 export interface LiveFileUpdateMessage {
   id: string;
@@ -168,6 +171,11 @@ const api = {
     refresh: (id: string): Promise<void> => ipcRenderer.invoke('live:refresh', id),
     onUpdate: (cb: (u: LiveFileUpdateMessage) => void) => subscribe('live:update', cb),
     onStatus: (cb: (s: LiveFileStatusMessage) => void) => subscribe('live:status', cb),
+  },
+  /** The local API (decision 0017): main forwards each HTTP request; the editor answers it. */
+  api: {
+    onRequest: (cb: (req: ApiRequest) => void) => subscribe('api:request', cb),
+    reply: (id: number, reply: ApiReply): Promise<void> => ipcRenderer.invoke('api:reply', id, reply),
   },
 };
 

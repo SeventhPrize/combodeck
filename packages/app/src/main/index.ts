@@ -16,6 +16,7 @@ function citationsJson(): string | undefined {
   return c ? JSON.stringify(c) : undefined;
 }
 import { latexUrls, registerLatexIpc } from './latex.ts';
+import { startApi, type RunningApi } from './api.ts';
 import { registerTableIpc } from './liveTables.ts';
 
 registerScheme();
@@ -79,6 +80,7 @@ async function openBundle(owner: WebContents, dir: string): Promise<{ dir: strin
   );
   const files = await bundle.open();
   setDeckDir(dir);
+  await api?.update();
   return { dir, files };
 }
 
@@ -223,7 +225,30 @@ ipcMain.handle('deck:close', async () => {
   await bundle?.close();
   bundle = undefined;
   setDeckDir(null);
+  await api?.update();
 });
+
+/** The local API (decision 0017), served for the editor window. */
+let api: RunningApi | null = null;
+let editor: BrowserWindow | null = null;
+
+async function startLocalApi(): Promise<void> {
+  try {
+    api = await startApi({
+      owner: () => (editor && !editor.isDestroyed() ? editor.webContents : undefined),
+      deckDir: () => bundle?.dir ?? null,
+      png: async (job) => {
+        const deck = JSON.parse(job.deck) as Deck;
+        const live = { ...(await liveUrls(job.liveIds)), ...(await latexUrls(deck)) };
+        const [png] = await renderPngs({ deck: job.deck, live, theme: job.theme, slides: [job.slide], citations: citationsJson() }, job.dpi);
+        if (!png) throw new Error(`slide ${job.slide} did not render`);
+        return png;
+      },
+    });
+  } catch (e) {
+    console.error(`ComboDeck: local API not started: ${String(e)}`);
+  }
+}
 
 /**
  * Smoke mode (used by `pnpm smoke` and CI): open the window, optionally save a
@@ -350,9 +375,10 @@ void app.whenReady().then(async () => {
     app.exit(await runExportJob(EXPORT_JOB));
     return;
   }
-  createWindow();
+  editor = createWindow();
+  await startLocalApi();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) editor = createWindow();
   });
 });
 

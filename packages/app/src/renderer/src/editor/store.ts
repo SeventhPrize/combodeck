@@ -568,7 +568,7 @@ export async function saveDeckTo(dir: string): Promise<void> {
 }
 
 /** The deck as sent to the print page: with the project's preamble macros merged in. */
-function printableDeck(deck: Deck): string {
+export function printableDeck(deck: Deck): string {
   const project = get().project;
   return JSON.stringify(project ? { ...deck, macros: effectiveMacros(deck.macros, project.macros) } : deck);
 }
@@ -591,7 +591,7 @@ export async function exportPdf(path?: string, handout = false): Promise<string 
   }
 }
 
-function liveIdsOf(deck: Deck): string[] {
+export function liveIdsOf(deck: Deck): string[] {
   return deck.slides.flatMap((s) => [...walkObjects(s.objects)].filter((o) => o.type === 'image' && o.live).map((o) => o.id));
 }
 

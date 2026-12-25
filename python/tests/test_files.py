@@ -1,0 +1,88 @@
+"""The SDK on deck files, through the combodeck command (needs node on PATH)."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import combodeck  # noqa: E402
+
+DEMO = Path(__file__).resolve().parents[2] / "examples" / "demo.combodeck"
+
+
+class FilesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp(prefix="combodeck-py-")
+        self.path = os.path.join(self.tmp, "talk.combodeck")
+        shutil.copytree(DEMO, self.path)
+        # No running app is found here, so the SDK uses the files.
+        self.saved = os.environ.get("COMBODECK_STATE_DIR")
+        os.environ["COMBODECK_STATE_DIR"] = os.path.join(self.tmp, "state")
+        self.deck = combodeck.open(self.path)
+
+    def tearDown(self) -> None:
+        if self.saved is None:
+            os.environ.pop("COMBODECK_STATE_DIR", None)
+        else:
+            os.environ["COMBODECK_STATE_DIR"] = self.saved
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def slide_file(self, slide_id: str) -> dict:
+        return json.loads(Path(self.path, "slides", f"{slide_id}.json").read_text(encoding="utf-8"))
+
+    def test_reads(self) -> None:
+        self.assertEqual(self.deck.mode, "files")
+        outline = self.deck.slides()
+        self.assertEqual(outline[0]["index"], 1)
+        first = outline[0]["id"]
+        self.assertEqual(self.deck.slide(first)["id"], first)
+        self.assertEqual(len(self.deck.json()["slides"]), len(outline))
+        self.assertTrue(any(c["id"] == "object.add" for c in self.deck.commands()))
+        self.assertEqual(self.deck.check()["errors"], [])
+
+    def test_adds_a_slide_with_markdown(self) -> None:
+        s = self.deck.add_slide(id="py-results")
+        self.assertEqual(s, "py-results")
+        t = self.deck.add_text(s, "# Results\n- loss is **lower**\n- $x^2$", x=60, y=40, width=600)
+        content = next(o for o in self.slide_file(s)["objects"] if o["id"] == t)["content"]["content"]
+        self.assertEqual([b["type"] for b in content], ["heading", "bulletList"])
+        self.deck.set_text(s, t, "Replaced")
+        content = next(o for o in self.slide_file(s)["objects"] if o["id"] == t)["content"]["content"]
+        self.assertEqual(content[0]["content"][0]["text"], "Replaced")
+
+    def test_batch_is_all_or_nothing(self) -> None:
+        first = self.deck.slide_ids()[0]
+        before = self.slide_file(first)
+        with self.assertRaises(combodeck.ComboDeckError):
+            with self.deck.batch() as b:
+                b.run("object.add", slide=first, object={"type": "rect", "x": 0, "y": 0, "width": 10, "height": 10})
+                b.run("no.such.command")
+        self.assertEqual(self.slide_file(first), before)
+        with self.deck.batch() as b:
+            b.run("object.add", slide=first, object={"type": "rect", "id": "py-rect", "x": 0, "y": 0, "width": 10, "height": 10})
+        self.assertEqual(b.results[0]["id"], "py-rect")
+
+    def test_human_owned_objects_are_refused(self) -> None:
+        first = self.deck.slide_ids()[0]
+        self.deck.apply([{"command": "object.add", "args": {"slide": first, "object": {"type": "rect", "id": "mine", "x": 0, "y": 0, "width": 9, "height": 9, "owner": "human"}}}], human=True)
+        with self.assertRaises(combodeck.ComboDeckError) as e:
+            self.deck.run("object.delete", slide=first, ids=["mine"])
+        self.assertIn("human", str(e.exception))
+        self.deck.apply([{"command": "object.delete", "args": {"slide": first, "ids": ["mine"]}}], human=True)
+
+    def test_selection_needs_the_app(self) -> None:
+        with self.assertRaises(combodeck.ComboDeckError):
+            self.deck.selection()
+        with self.assertRaises(combodeck.ComboDeckError):
+            combodeck.open(self.path, live=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,7 +4,7 @@
  * through these helpers.
  */
 import type { Box } from './geometry.ts';
-import { docFromPlainText } from './richtext.ts';
+import { markdownToDoc } from './markdown.ts';
 import { ShapeTextSchema, type Ellipse, type Rect, type RichDoc, type ShapeText, type SlideObject, type TextBox } from './schema.ts';
 import { expandTableShorthand } from './table.ts';
 
@@ -52,23 +52,41 @@ export function textProps(o: TextHost, patch: Partial<ShapeText>): Record<string
 /**
  * Shorthand that scripts and LLMs may write in an object, expanded to the stored form: a text
  * box's `content` as a string, a shape's `text` as a string, or a shape's `text.content` as a
- * string. Strings follow `docFromPlainText` (one paragraph per line, `$…$` math). Group children
+ * string. Strings are Markdown (`markdownToDoc`: one paragraph per line, lists, emphasis, `$…$` math). Group children
  * are expanded too.
  */
 export function expandShorthand(raw: Record<string, unknown>): Record<string, unknown> {
   const out = { ...raw };
-  if (out['type'] === 'text' && typeof out['content'] === 'string') out['content'] = docFromPlainText(out['content']);
+  if (out['type'] === 'text' && typeof out['content'] === 'string') out['content'] = markdownToDoc(out['content']);
   if (out['type'] === 'rect' || out['type'] === 'ellipse') {
     const text = out['text'];
-    if (typeof text === 'string') out['text'] = { content: docFromPlainText(text) };
+    if (typeof text === 'string') out['text'] = { content: markdownToDoc(text) };
     else if (typeof text === 'object' && text !== null && typeof (text as Record<string, unknown>)['content'] === 'string') {
-      out['text'] = { ...text, content: docFromPlainText((text as Record<string, string>)['content']!) };
+      out['text'] = { ...text, content: markdownToDoc((text as Record<string, string>)['content']!) };
     }
   }
   if (Array.isArray(out['children'])) {
     out['children'] = (out['children'] as Record<string, unknown>[]).map((c) => expandShorthand(c));
   }
   if (out['type'] === 'table') return expandTableShorthand(out);
+  return out;
+}
+
+/**
+ * The same shorthand in `object.update` props, for an existing object: a text box's `content`, or a
+ * shape's `text` (or `text.content`) as a Markdown string. A shape keeps its text style.
+ */
+export function expandUpdateShorthand(object: SlideObject, props: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...props };
+  if (object.type === 'text' && typeof out['content'] === 'string') out['content'] = markdownToDoc(out['content']);
+  if (object.type === 'rect' || object.type === 'ellipse') {
+    const text = out['text'];
+    const base = object.text ?? emptyShapeText();
+    if (typeof text === 'string') out['text'] = { ...base, content: markdownToDoc(text) };
+    else if (typeof text === 'object' && text !== null && typeof (text as Record<string, unknown>)['content'] === 'string') {
+      out['text'] = { ...base, ...text, content: markdownToDoc((text as Record<string, string>)['content']!) };
+    }
+  }
   return out;
 }
 

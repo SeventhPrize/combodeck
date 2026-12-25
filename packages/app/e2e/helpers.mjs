@@ -26,13 +26,16 @@ export async function launchOnDemo() {
   };
 }
 
-/** Launch the app on a deck folder and wait for the canvas. */
-export async function launchOn(deck) {
+/**
+ * Launch the app on a deck folder and wait for the canvas. The local API's discovery files go to a
+ * temp folder unless `env` names one.
+ */
+export async function launchOn(deck, env = {}) {
   const app = await _electron.launch({
     executablePath: electronPath,
     args: ['.'],
     cwd: APP_DIR,
-    env: { ...process.env, COMBODECK_DECK: deck },
+    env: { ...process.env, COMBODECK_STATE_DIR: join(tmpdir(), 'combodeck-e2e-state'), COMBODECK_DECK: deck, ...env },
   });
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid=slide-canvas]');

@@ -84,8 +84,8 @@ shows, beneath its own objects), `hidden` (`true`: a master, not presented or ex
 Layer flags (decision 0016), optional and left out when off: `hidden: true` (drawn nowhere: not in
 the editor, the show or exports), `locked: true` (cannot be clicked, dragged or nudged on the
 canvas; the layers panel can still select it) and `owner: "human"` (scripts and agents may not
-change or delete it: `combodeck apply`, and later the local API and MCP server, refuse the whole
-script; `apply --human` runs a script as the user). The app's layers panel sets them
+change or delete it: `combodeck apply`, the local API and the MCP server refuse the whole script;
+`apply --human` runs a script as the user). The app's layers panel sets them
 (`object.setFlags`).
 
 | `type` | Fields (default) |
@@ -138,11 +138,21 @@ and `join`.
 - Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, and
   `textStyle` with attrs `color`, `fontSize` (like `"24pt"`), `fontFamily`.
 
-Through `combodeck apply` (below), `content` may instead be a **string**: one paragraph per line,
-`$…$` for inline math, a line `$$…$$` for display math, `\$` for a dollar sign, and
-`\cite{key1,key2}` (or `\citep`, `\citet`) for a citation. Dollar signs follow
-Pandoc's rule: the opening `$` must be followed by a non-space and the closing one preceded by a
-non-space and not followed by a digit, so `$5 and $10` stays text.
+In scripts (`combodeck apply`, the local API, MCP, Python), `content` may instead be a **Markdown
+string** (decision 0017), also in `object.update` props:
+
+- One paragraph per line; `#`, `##`, `###` headings.
+- Lists: `-`, `*` or `+` for bullets, `1.` for numbers (the first number is the start); indent
+  two spaces or a tab per level to nest.
+- `**bold**`, `*italic*` or `_italic_`, `~~strike~~`, `` `code` ``, `^superscript^`,
+  `~subscript~`; links keep their text.
+- `$…$` for inline math, `$$…$$` for display math (on one line, or `$$` lines around a block),
+  `\$` for a dollar sign, `\cite{key1,key2}` (or `\citep`, `\citet`) for a citation. Dollar signs
+  follow Pandoc's rule: the opening `$` must be followed by a non-space and the closing one
+  preceded by a non-space and not followed by a digit, so `$5 and $10` stays text.
+- `[text]{color=accent1 size=28 font=mono}` styles a span (any of the three); `{align=center}`
+  (or `left`, `right`, `justify`) at the end of a line aligns that paragraph.
+- A backslash escapes the next punctuation character.
 
 ### Text in shapes
 
@@ -401,7 +411,11 @@ text box (with `$…$` math), and an image on the clipboard as a picture.
 ## Validation
 
 `combodeck check talk.combodeck` reports every problem with its file and field, e.g.
-`slides/results.json: objects.2.width: Too small: expected number to be >=0`. If the files are
+`slides/results.json: objects.2.width: Too small: expected number to be >=0`. It also lints the
+slides (warnings, decision 0017): `off-slide` (an object past the slide's edge), `small-text`
+(under 12 pt on a 16:9 slide, more on bigger slides), `mixed-fonts` (more than two families),
+`low-contrast` (text under 3:1 against what is behind it) and `overflow` (text taller than its
+fixed-height box). If the files are
 invalid while the app has the deck open, the app keeps showing the last good version and lists the
 errors in its status bar until the files are fixed.
 
@@ -419,7 +433,9 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
 | `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |
 | `theme --init theme.json` | Write a starter theme file with every value |
+| `outline <deck> [--slide id]` | The outline as JSON: slide ids, titles, objects with box and text excerpt (`--slide`: that slide's JSON) |
 | `commands [--json]` | Every command with its arguments (JSON Schema with `--json`) |
+| `mcp [deck]` | An MCP server on stdio for agents (see [Agents](#agents-the-local-api-mcp-and-python)) |
 | `schema [--write dir]` | Print or write the JSON Schemas |
 
 `export` and `render` refresh snapshots and live tables first (`--no-refresh` to skip) and draw with the app's own
@@ -451,6 +467,46 @@ lists them all. It is applied in order, and nothing is written if any step fails
 - New live pictures get their snapshot right away.
 
 Output is JSON: each step's result (e.g. the new id) and any snapshots written.
+
+## Agents: the local API, MCP and Python
+
+Decision 0017. Every route runs the same named commands; edits are all or nothing and, in the app,
+one undo step; agents may not change human-owned objects.
+
+**Local API.** While the app runs it serves `http://127.0.0.1:<port>/v1/` with a bearer token. Port,
+token and open deck are in `~/.combodeck/instances/<pid>.json` (or under `COMBODECK_STATE_DIR`);
+`COMBODECK_API=0` turns it off, `COMBODECK_API_PORT` fixes the port. Requests with an `Origin`
+header or a `Host` other than `127.0.0.1`/`localhost` are refused.
+
+| Request | Answer |
+|---|---|
+| `GET status` | Deck folder, title, slide count, document version, current slide, selection |
+| `GET deck` | The whole deck JSON |
+| `GET slides` | The outline (as `combodeck outline`) |
+| `GET slides/<id>` | One slide's JSON |
+| `GET slides/<id>/png?dpi=96` | The slide as PNG, drawn as in export |
+| `GET commands` | The command list with JSON Schemas |
+| `POST commands` | Body: a script, or `{ "steps": [...], "label": "…", "human": false }`; answer `{ results, version }`; 400 with `{ error }` if refused |
+| `POST refresh` | Body `{ "ids"?: [...] }`: re-read live pictures and tables; their states |
+| `GET selection` / `POST selection` | Current slide and selected ids / `{ "slide", "objects" }` to show and select |
+| `GET check` | `{ findings }` (the lint rules above) |
+
+```sh
+TOKEN=$(jq -r .token ~/.combodeck/instances/*.json); PORT=$(jq -r .port ~/.combodeck/instances/*.json)
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:$PORT/v1/slides
+```
+
+**MCP.** `combodeck mcp [deck]` serves tools `list_slides`, `get_slide` (JSON and a PNG),
+`apply_commands`, `refresh_live`, `get_selection`, `check` and `list_commands` on stdio. When the app
+has the deck open the tools go through the local API (changes show at once); otherwise they work on
+the files. Without a deck argument it uses the deck open in the only running window. For Claude
+Code: `claude mcp add combodeck -- node /path/to/combodeck/packages/cli/bin/combodeck.mjs mcp`.
+
+**Python.** `python/combodeck` (no dependencies; `pip install -e python`):
+`combodeck.open("talk.combodeck")` uses the app if it has the deck open, else the `combodeck`
+command; `slides()`, `slide(id)`, `png(id)`, `apply(steps)`, `run(command, **args)`, `batch()`,
+`add_slide()`, `add_text(slide, markdown, x=, y=, width=)`, `add_picture(slide, path)`,
+`set_text()`, `refresh()`, `check()`, `selection()`. See `python/README.md`.
 
 ## Editing the files directly
 
