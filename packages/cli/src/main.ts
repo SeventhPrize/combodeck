@@ -104,6 +104,10 @@ Usage:
       [--sheet a4|letter|210x297mm] [--landscape] [--margin 12mm] [--gap 0] [--bleed 3mm] [--no-marks]
                                                    print the slides N-up on paper at their exact
                                                    size, with bleed and crop marks (cards, badges)
+      --cut svg|dxf [-o dir] [--hairline] [--no-fills]
+                                                   laser-cut files <slide id>.svg|.dxf in mm: text
+                                                   as outlines, one layer per colour; --hairline:
+                                                   0.01 mm lines; --no-fills: SVG without fills
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh] [--run-scripts]
                                                    render visible slides to <slide id>.png
   combodeck outline <deck> [--slide id]            print the deck's outline as JSON (or one slide)
@@ -499,8 +503,13 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
     'no-marks': { type: 'boolean' },
     'no-refresh': { type: 'boolean' },
     'run-scripts': { type: 'boolean' },
+    cut: { type: 'string' },
+    hairline: { type: 'boolean' },
+    'no-fills': { type: 'boolean' },
   });
   const dir = deckDir(positionals[0]);
+  if (values['cut'] !== undefined) return exportCut(dir, values, io);
+  for (const k of ['hairline', 'no-fills']) if (values[k] !== undefined) throw new UsageError(`--${k} needs --cut`);
   const sheet = sheetOption(values);
   const deck = await prepareRender(dir, values, io);
   if (sheet) {
@@ -516,6 +525,22 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
   const pdf = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}.pdf`);
   const slides = slidesOption(values);
   const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}), ...(handout ? { handout } : {}), ...(notes ? { notes } : {}), ...(sheet ? { sheet } : {}) });
+  for (const f of files) io.out(f);
+  return 0;
+}
+
+/** `export --cut svg|dxf`: laser-cut files, one per slide (decision 0028). */
+async function exportCut(dir: string, values: Values, io: Io): Promise<number> {
+  const format = values['cut'];
+  if (format !== 'svg' && format !== 'dxf') throw new UsageError('--cut must be svg or dxf');
+  const other = ['handout', 'notes', 'sheet'].find((k) => values[k] !== undefined);
+  if (other) throw new UsageError(`--cut cannot be combined with --${other}`);
+  if (format === 'dxf' && values['no-fills']) throw new UsageError('--no-fills is for SVG: a DXF file has no fills');
+  await prepareRender(dir, values, io);
+  const out = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}-cut`);
+  const slides = slidesOption(values);
+  const cut = { dir: out, format, hairline: values['hairline'] === true, fills: values['no-fills'] !== true } as const;
+  const files = await runRender({ deck: dir, cut, ...(slides ? { slides } : {}) }, { onWarning: (m) => io.err(`warning: ${m}`) });
   for (const f of files) io.out(f);
   return 0;
 }

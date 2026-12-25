@@ -141,6 +141,7 @@ function FileTab(): ReactElement {
         <Cmd id="file.exportNotes" label="Notes" large />
         <Cmd id="file.exportSheet" label="Sheet" large />
         <Cmd id="file.exportPng" label="PNG" large />
+        <Cmd id="file.exportCut" label="Cut File" large />
         <DpiSelect />
       </Group>
       <div className="rb-path" title={dir ?? undefined}>

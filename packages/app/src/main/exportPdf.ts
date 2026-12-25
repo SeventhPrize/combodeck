@@ -123,6 +123,18 @@ export async function renderPngs(job: PrintJob, dpi: number): Promise<Uint8Array
   }, true);
 }
 
+/** A laser-cut file of one slide (decision 0028), as the print page writes it. */
+export interface CutFile {
+  slide: string;
+  text: string;
+  skipped: string[];
+}
+
+/** Laser-cut files (SVG or DXF) of the job's slides, text converted to outlines on the print page. */
+export async function renderCut(job: PrintJob, req: { format: 'svg' | 'dxf'; hairline: boolean; fills: boolean }): Promise<CutFile[]> {
+  return withPrintPage(job, async (win) => (await win.webContents.executeJavaScript(`window.__combodeckCut(${JSON.stringify(req)})`)) as CutFile[]);
+}
+
 /** Chromium rounds odd page sizes; set every page box to exactly `width` × `height` points. */
 export async function fixPageBoxes(bytes: Uint8Array, width: number, height: number): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(bytes);

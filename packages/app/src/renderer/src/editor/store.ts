@@ -107,6 +107,8 @@ export interface EditorState {
   repeatDialog: boolean;
   /** The Recolor dialog (decision 0027) is open. */
   recolorDialog: boolean;
+  /** The Export Cut File dialog (decision 0028) is open. */
+  cutDialog: boolean;
   /** The Export Print Sheet dialog (decision 0024). */
   sheetDialog: boolean;
   /** The Insert Value dialog (decision 0025), with the data file it opens on. */
@@ -169,6 +171,7 @@ function initialState(deck: Deck): EditorState {
     macrosDialog: false,
     repeatDialog: false,
     recolorDialog: false,
+    cutDialog: false,
     sheetDialog: false,
     valueDialog: null,
     isolated: null,
@@ -728,6 +731,27 @@ export async function exportPng(dir?: string): Promise<string[] | null> {
     return files;
   } catch (e) {
     set({ dialog: { title: 'Could not export PNG', message: String(e) } });
+    return null;
+  }
+}
+
+/**
+ * Export laser-cut files (decision 0028) of `slides` (default: the current slide). Asks where to
+ * save unless `target` is given. Things a slide could not cut are listed in a dialog.
+ */
+export async function exportCut(options: { format: 'svg' | 'dxf'; hairline: boolean; fills: boolean }, slides?: string[], target?: string): Promise<string[] | null> {
+  const deck = session.deck;
+  const ids = slides ?? (get().currentSlideId ? [get().currentSlideId!] : []);
+  if (!ids.length) return null;
+  try {
+    const r = await bridge().exportCut(printableDeck(deck), deck.title || 'slide', options, ids, target, liveIdsOf(deck), JSON.stringify(get().theme));
+    if (!r) return null;
+    if (r.skipped.length) {
+      set({ dialog: { title: 'Some objects are not in the cut file', message: `These objects have no outlines to cut, so the file leaves them out: ${r.skipped.join('; ')}. Pictures, tables, LaTeX boxes and code are not drawings. Draw them with shapes, or leave them out.` } });
+    } else notify(`Exported ${r.files.length === 1 ? r.files[0] : `${r.files.length} cut files`}`);
+    return r.files;
+  } catch (e) {
+    set({ dialog: { title: 'Could not export the cut file', message: String(e) } });
     return null;
   }
 }

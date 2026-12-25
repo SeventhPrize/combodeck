@@ -5,7 +5,7 @@ import { readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
 import { exportJobFromEnv, runExportJob } from './batch.ts';
-import { renderPdf, renderPngs } from './exportPdf.ts';
+import { renderCut, renderPdf, renderPngs } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
 import { copyBundleMedia, handleProtocol, liveUrls, registerClipboardIpc, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
 import { registerThemeIpc } from './theme.ts';
@@ -237,6 +237,44 @@ ipcMain.handle(
       files.push(file);
     }
     return files;
+  },
+);
+
+/**
+ * Laser-cut files (decision 0028): one slide goes to a file the user picks, several into a folder
+ * (`<name>-<slide id>.svg`). Returns the files and what each slide left out, or null if cancelled.
+ */
+ipcMain.handle(
+  'deck:exportCut',
+  async (e, deckJson: string, name: string, options: { format: 'svg' | 'dxf'; hairline: boolean; fills: boolean }, slides: string[], target?: string, liveIds: string[] = [], themeJson?: string) => {
+    const ext = options.format;
+    const safe = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'slide';
+    let path = target ?? null;
+    if (!path) {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      if (slides.length === 1) {
+        const o: Electron.SaveDialogOptions = { title: 'Export Cut File', defaultPath: `${safe}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] };
+        const r = win ? await dialog.showSaveDialog(win, o) : await dialog.showSaveDialog(o);
+        if (r.canceled || !r.filePath) return null;
+        path = r.filePath;
+      } else {
+        const o: Electron.OpenDialogOptions = { title: 'Export Cut Files — choose a folder', properties: ['openDirectory', 'createDirectory'] };
+        const r = win ? await dialog.showOpenDialog(win, o) : await dialog.showOpenDialog(o);
+        if (r.canceled || !r.filePaths[0]) return null;
+        path = r.filePaths[0];
+      }
+    }
+    const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(JSON.parse(deckJson) as Deck)) };
+    const cuts = await renderCut({ deck: deckJson, live, theme: themeJson, slides, citations: citationsJson() }, options);
+    const files: string[] = [];
+    const skipped: string[] = [];
+    for (const c of cuts) {
+      const file = slides.length === 1 ? path : join(path, `${safe}-${c.slide}.${ext}`);
+      await writeFile(file, c.text);
+      files.push(file);
+      skipped.push(...c.skipped.map((s) => (slides.length === 1 ? s : `${s} (slide ${c.slide})`)));
+    }
+    return { files, skipped };
   },
 );
 

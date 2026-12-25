@@ -89,6 +89,12 @@ const api = {
       ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path, liveIds, themeJson, slides, notes, sheet),
     exportPng: (deckJson: string, name: string, dpi: number, dir?: string, liveIds?: string[], themeJson?: string): Promise<string[] | null> =>
       ipcRenderer.invoke('deck:exportPng', deckJson, name, dpi, dir, liveIds, themeJson),
+    /**
+     * Laser-cut files (decision 0028) of `slides`: one slide asks for a file, several for a folder,
+     * unless `target` is given. Resolves to the files and what each left out, or null.
+     */
+    exportCut: (deckJson: string, name: string, options: { format: 'svg' | 'dxf'; hairline: boolean; fills: boolean }, slides: string[], target?: string, liveIds?: string[], themeJson?: string): Promise<{ files: string[]; skipped: string[] } | null> =>
+      ipcRenderer.invoke('deck:exportCut', deckJson, name, options, slides, target, liveIds, themeJson),
     onExternal: (cb: (change: ExternalBundleChange) => void) => subscribe('deck:external', cb),
     onWatchError: (cb: (message: string) => void) => subscribe('deck:watchError', cb),
   },

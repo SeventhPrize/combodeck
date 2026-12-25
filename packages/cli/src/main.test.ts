@@ -73,6 +73,19 @@ describe('combodeck CLI', () => {
     expect((await run(['frobnicate'])).code).toBe(2);
   });
 
+  it('checks the laser-cut flags before exporting', async () => {
+    const fail = async (args: string[], message: RegExp) => {
+      const r = await run(['export', deck, ...args]);
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(message);
+    };
+    await fail(['--cut', 'pdf'], /--cut must be svg or dxf/);
+    await fail(['--hairline'], /--hairline needs --cut/);
+    await fail(['--cut', 'svg', '--notes'], /--cut cannot be combined with --notes/);
+    await fail(['--cut', 'dxf', '--no-fills'], /--no-fills is for SVG/);
+    expect((await run(['help'])).out).toContain('--cut svg|dxf');
+  });
+
   it('removes snapshots of deleted objects with check --fix', async () => {
     await mkdir(join(deck, 'snapshots'), { recursive: true });
     await writeFile(join(deck, 'snapshots', 'deleted-picture.png'), 'x');

@@ -682,6 +682,26 @@ plt.style.use("theme.mplstyle")
 Other tools can read `theme.json` directly; `combodeck theme <deck> --json` prints the merged theme
 with every value filled in.
 
+## Laser cutting
+
+A slide the size of the material (Design › Slide size, in mm) exports as a cut file for a laser
+cutter (decision 0028): File › Export › Cut File in the app, or `combodeck export deck --cut svg`
+(or `dxf`).
+
+- The file has the slide's exact size in millimetres. SVG keeps the coordinates in points and maps
+  them with its view box; DXF (R12) is in millimetres with y up from the slide's bottom-left corner.
+- Shapes, paths and lines are outlines. Curves become short straight segments within 0.01 mm. Dashed
+  lines are cut into their dashes, and arrowheads are outlined.
+- Text becomes the outlines of its letters (as Shape Format › Text to Outlines does), equations,
+  bullets and underlines included.
+- Each colour is its own SVG group (`color-ff0000`) or DXF layer (`FF0000`): give each colour its cut,
+  score or engrave setting in the laser program.
+- `--hairline` (in the app, the hairline box) draws every line 0.01 mm wide, which laser programs
+  cut; otherwise each line keeps its width.
+- SVG keeps fills (for engraving) unless `--no-fills`; without fills, and always in DXF, a shape with
+  only a fill is cut along its edge.
+- Pictures, tables, LaTeX boxes and code are not drawings: they are left out with a warning.
+
 ## The clipboard
 
 Copying objects in the app puts plain JSON on the clipboard, so it can be pasted into an editor or
@@ -721,6 +741,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `refresh <deck> [--json] [--run-scripts]` | Copy live-picture sources into their snapshots; rebuild live tables, data merges and live values from their files; compile changed LaTeX boxes (paper floats too). `--run-scripts` runs live scripts first |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes]` | PDF, one page per visible slide (`--handout`: last build step of each; `--notes`: each slide with its speaker notes below, on a page twice as tall), exact slide size |
 | `export <deck> --sheet a4 [--landscape] [--margin m] [--gap g] [--bleed b] [--no-marks]` | PDF print sheets: the slides N-up on paper at their exact size, with bleed and crop marks ([Data merge](#data-merge)) |
+| `export <deck> --cut svg\|dxf [-o dir] [--hairline] [--no-fills] [--slides a,b]` | Laser-cut files, one `<slide id>.svg` or `.dxf` per slide, at the exact size in mm, text as outlines ([Laser cutting](#laser-cutting)) |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
 | `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |
 | `theme --init theme.json` | Write a starter theme file with every value |

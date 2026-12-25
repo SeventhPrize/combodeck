@@ -207,7 +207,8 @@ through MCP that needed no manual fixing.
 - **M21 · Media.** *(done: decision 0026, `packages/app/e2e/m21-media.test.mjs`.)* Video and animated GIF on slides (play in the show; export uses a chosen frame).
 - **M22 · Illustrator depth.** *(done: decision 0027, `packages/app/e2e/m22-illustrator.test.mjs`.)* Gradients; pathfinder; outline stroke; text to outlines; recolor;
   advanced masks.
-- **M23 · SVG/DXF laser-cut export.**
+- **M23 · SVG/DXF laser-cut export.** *(done: decision 0028, `packages/app/e2e/m23-cut.test.mjs`.)* Exact mm, hairline option,
+  text as outlines, one layer per colour.
 
 ### Phase 3 — Aesthetic and polish (the project is complete after Phases 3 and 3.5)
 

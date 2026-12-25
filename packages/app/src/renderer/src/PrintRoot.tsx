@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { MathSvg } from './text/MathSvg.tsx';
 import { prerender, setMacros } from './text/mathjax.ts';
 import { ensureFullMath } from './latex/fullMath.tsx';
+import { cutFiles, type CutRequest } from './text/cutFiles.ts';
 
 /** Render every equation of the deck first, so the slides show them on first paint. */
 async function prepare(deck: Deck, slides: readonly Slide[]): Promise<void> {
@@ -86,6 +87,8 @@ export function PrintRoot(): ReactElement | null {
 
   useEffect(() => {
     if (!deck) return;
+    // Laser-cut export (decision 0028): main asks the page for the files once it is ready.
+    window.__combodeckCut = (req: CutRequest) => cutFiles(deck, pages, theme, req, [...document.querySelectorAll('.print-page')]);
     // Wait for layout, fonts and pictures, then let main print.
     const pictures = [...document.images].map((img) => img.decode().catch(() => undefined));
     void Promise.all([document.fonts.ready, ...pictures]).then(() =>

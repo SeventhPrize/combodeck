@@ -8,7 +8,7 @@ import { setCurrentProject } from './project.ts';
 import { SheetSchema, effectiveMacros, formatBundleErrors, lastSteps, slideObjects, syncedDeck, visibleSlides, walkObjects, type Sheet } from '@combodeck/core';
 import { loadBundle, loadProject, loadTheme, writeFileAtomic } from '@combodeck/core/node';
 import { join, resolve } from 'node:path';
-import { renderPdf, renderPngs } from './exportPdf.ts';
+import { renderCut, renderPdf, renderPngs } from './exportPdf.ts';
 import { liveUrls, setDeckDir } from './pictures.ts';
 
 export interface ExportJob {
@@ -26,6 +26,8 @@ export interface ExportJob {
   notes?: boolean;
   /** Print sheet: the slides N-up on paper (`Sheet` fields, decision 0024); PDF only. */
   sheet?: Partial<Sheet>;
+  /** Write `<slide id>.svg` or `.dxf` laser-cut files into `dir` (decision 0028). */
+  cut?: { dir: string; format: 'svg' | 'dxf'; hairline?: boolean; fills?: boolean };
 }
 
 export function exportJobFromEnv(): ExportJob | null {
@@ -89,6 +91,16 @@ export async function runExportJob(exportJob: ExportJob): Promise<number> {
         const out = join(resolve(jobPng.dir), `${pages[i]!.id}.png`);
         await writeFileAtomic(out, png);
         files.push(out);
+      }
+    }
+    const jobCut = exportJob.cut;
+    if (jobCut) {
+      const cuts = await renderCut({ ...job, sheet: undefined, notes: false }, { format: jobCut.format, hairline: jobCut.hairline === true, fills: jobCut.fills !== false });
+      for (const c of cuts) {
+        const out = join(resolve(jobCut.dir), `${c.slide}.${jobCut.format}`);
+        await writeFileAtomic(out, c.text);
+        files.push(out);
+        for (const s of c.skipped) console.log(`COMBODECK_EXPORT_WARNING slide ${c.slide}: ${s} has no outlines to cut and is left out`);
       }
     }
     console.log(`COMBODECK_EXPORT_OK ${JSON.stringify({ files })}`);

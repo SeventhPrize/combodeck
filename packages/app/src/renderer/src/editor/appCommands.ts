@@ -8,6 +8,7 @@ import {
   dispatch,
   exportPdf,
   exportPng,
+  exportCut,
   newDeck,
   openDeck,
   redo,
@@ -323,6 +324,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.exportNotes', title: 'Export Notes PDF… (each slide with its speaker notes)', run: async () => void (await exportPdf(undefined, false, true)) },
   { id: 'file.exportSheet', title: 'Export Print Sheet PDF… (slides side by side on paper, with crop marks)', run: () => useEditor.setState({ sheetDialog: true }) },
   { id: 'file.exportPng', title: 'Export PNG…', run: async () => void (await exportPng()) },
+  { id: 'file.exportCut', title: 'Export Cut File… (SVG or DXF for a laser cutter)', run: () => useEditor.setState({ cutDialog: true }), enabled: hasSlide },
   { id: 'file.save', title: 'Save', run: () => void saveNow() },
   { id: 'file.toggleAutosave', title: 'AutoSave', run: () => setAutosave(!state().autosave) },
   { id: 'edit.undo', title: 'Undo', run: undo, enabled: (s) => s.undoLabel !== undefined },
@@ -685,5 +687,6 @@ export function debugHandle() {
     insertCode,
     latexBoxes: () => useLatexBoxes.getState(),
     select,
+    exportCut,
   };
 }

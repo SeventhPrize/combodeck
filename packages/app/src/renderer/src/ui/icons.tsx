@@ -362,6 +362,12 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="12" cy="10" r="5.5" />
     </>
   ),
+  'file.exportCut': (
+    <>
+      <path d="M3.5 16.5l4-9h5l4 9z" strokeDasharray="1.6 1.4" />
+      <path d="M10 2.5v4M8.5 5l1.5 1.5L11.5 5" />
+    </>
+  ),
   'arrange.mask': (
     <>
       <defs>

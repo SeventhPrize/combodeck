@@ -22,6 +22,13 @@ export interface RenderJob {
   notes?: boolean;
   /** Print sheet: the slides N-up on paper (decision 0024). */
   sheet?: Sheet;
+  /** Laser-cut files `<slide id>.svg` or `.dxf` in `dir` (decision 0028). */
+  cut?: { dir: string; format: 'svg' | 'dxf'; hairline?: boolean; fills?: boolean };
+}
+
+export interface RenderOptions {
+  /** Called with each warning the export prints (things left out of a cut file). */
+  onWarning?: (message: string) => void;
 }
 
 const APP_DIR = fileURLToPath(new URL('../../app/', import.meta.url));
@@ -40,7 +47,7 @@ function electronBinary(): string {
 }
 
 /** Run an export job in Electron; resolves with the files written. */
-export async function runRender(job: RenderJob): Promise<string[]> {
+export async function runRender(job: RenderJob, options: RenderOptions = {}): Promise<string[]> {
   const bin = electronBinary();
   const env: NodeJS.ProcessEnv = { ...process.env, COMBODECK_EXPORT: JSON.stringify(job) };
   delete env['ELECTRON_RUN_AS_NODE'];
@@ -55,6 +62,7 @@ export async function runRender(job: RenderJob): Promise<string[]> {
     child.on('close', resolve);
   });
   const ok = /^COMBODECK_EXPORT_OK (.*)$/m.exec(out);
+  for (const m of out.matchAll(/^COMBODECK_EXPORT_WARNING (.*)$/gm)) options.onWarning?.(m[1]!);
   if (code === 0 && ok) return (JSON.parse(ok[1]!) as { files: string[] }).files;
   const marked = /COMBODECK_EXPORT_ERROR ([\s\S]*)/.exec(err);
   throw new RenderError(marked ? marked[1]!.trim() : `Electron exited with code ${code}\n${err.trim()}`);

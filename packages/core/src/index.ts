@@ -38,3 +38,4 @@ export * from './liveScript.ts';
 export * from './texfloat.ts';
 export * from './pathfinder.ts';
 export * from './gradient.ts';
+export * from './cut.ts';
