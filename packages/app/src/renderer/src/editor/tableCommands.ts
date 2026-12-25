@@ -2,7 +2,7 @@
  * Table editing for the ribbon, keys and canvas (decision 0013). Every change is a core `table.*`
  * command; the cell cursor (`state.cell`) says which cell, row or column they act on.
  */
-import { cellAnchor, emptyTable, type ColumnAlign, type TableBorders, type TableObject } from '@combodeck/core';
+import { cellAnchor, emptyTable, type ColumnAlign, type ColumnRule, type TableBorders, type TableObject, type TableVerticals } from '@combodeck/core';
 import { dispatch, notify, select, selectCell, startEditing, useEditor, type EditorState } from './store.ts';
 import { applyTableText, refreshLiveTable } from '../table/liveTables.ts';
 
@@ -169,6 +169,20 @@ export function setBorders(borders: TableBorders): void {
   const t = selectedTable(s);
   if (!t || !s.currentSlideId) return;
   dispatch('table.setStyle', { slide: s.currentSlideId, ids: [t.id], borders });
+}
+
+/** Vertical lines of the selected table; null follows the border preset. */
+export function setVerticals(verticals: TableVerticals | null): void {
+  const s = state();
+  const t = selectedTable(s);
+  if (!t || !s.currentSlideId) return;
+  dispatch('table.setStyle', { slide: s.currentSlideId, ids: [t.id], verticals }, { label: 'Vertical Lines' });
+}
+
+/** A vertical line beside the cursor's columns (null: none of their own). */
+export function setColumnRule(rule: ColumnRule | null): void {
+  const { c0, c1 } = cellRange();
+  run('table.setColumns', { columns: range(c0, c1), rule }, 'Column Lines');
 }
 
 /** Align the cursor's columns. */

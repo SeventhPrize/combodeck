@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -71,6 +71,17 @@ describe('combodeck CLI', () => {
     expect((await run(['help'])).out).toContain('combodeck apply');
     expect((await run([])).code).toBe(2);
     expect((await run(['frobnicate'])).code).toBe(2);
+  });
+
+  it('removes snapshots of deleted objects with check --fix', async () => {
+    await mkdir(join(deck, 'snapshots'), { recursive: true });
+    await writeFile(join(deck, 'snapshots', 'deleted-picture.png'), 'x');
+    await writeFile(join(deck, 'snapshots', 'theme.json'), '{}');
+    expect((await run(['check', deck])).out).not.toContain('removed');
+    const r = await run(['check', deck, '--fix']);
+    expect(r.out).toContain('removed snapshots/deleted-picture.png');
+    expect(existsSync(join(deck, 'snapshots', 'deleted-picture.png'))).toBe(false);
+    expect(existsSync(join(deck, 'snapshots', 'theme.json'))).toBe(true);
   });
 
   it('checks a valid deck and reports a broken one by file', async () => {

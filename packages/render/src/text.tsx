@@ -22,6 +22,7 @@ import {
   type SlideSize,
   type TextBox,
   type TextFields,
+  type ShapeHost,
   type Theme,
 } from '@combodeck/core';
 import { Fragment, createContext, useContext, type CSSProperties, type ReactElement, type ReactNode } from 'react';
@@ -360,7 +361,7 @@ export function TextBoxView({ object }: { object: TextBox; size?: SlideSize }): 
  * It carries `data-text-of` rather than the object id, so the shape stays one object for hit
  * testing; `children` is the static content or the editor.
  */
-export function ShapeTextFrame({ object: o, children }: { object: Rect | Ellipse; children: ReactNode }): ReactElement {
+export function ShapeTextFrame({ object: o, children }: { object: ShapeHost; children: ReactNode }): ReactElement {
   const a = textArea(o);
   return (
     <div
@@ -372,7 +373,7 @@ export function ShapeTextFrame({ object: o, children }: { object: Rect | Ellipse
         top: 0,
         width: `${a.width}pt`,
         height: `${a.height}pt`,
-        transform: `translate(${a.x}pt, ${a.y}pt)${o.rotation ? ` rotate(${o.rotation}deg)` : ''}`,
+        transform: `translate(${a.x}pt, ${a.y}pt)${a.rotation ? ` rotate(${a.rotation}deg)` : ''}`,
         transformOrigin: 'center center',
         ...(o.opacity !== 1 ? { opacity: o.opacity } : {}),
       }}
@@ -383,7 +384,7 @@ export function ShapeTextFrame({ object: o, children }: { object: Rect | Ellipse
 }
 
 /** A shape's text, drawn over the shape; nothing if it has none. */
-export function ShapeTextView({ object }: { object: Rect | Ellipse }): ReactElement | null {
+export function ShapeTextView({ object }: { object: ShapeHost }): ReactElement | null {
   const theme = useTheme();
   const fields = textFields(object);
   if (!fields) return null;

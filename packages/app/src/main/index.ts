@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron';
-import { BUNDLE_EXTENSION, DECK_FILE, type Deck } from '@combodeck/core';
-import { readBundleFiles } from '@combodeck/core/node';
+import { BUNDLE_EXTENSION, DECK_FILE, parseBundle, type Deck } from '@combodeck/core';
+import { pruneSnapshots, readBundleFiles } from '@combodeck/core/node';
 import { readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
@@ -15,7 +15,7 @@ function citationsJson(): string | undefined {
   const c = currentCitations();
   return c ? JSON.stringify(c) : undefined;
 }
-import { latexUrls, registerLatexIpc } from './latex.ts';
+import { fullMathKeys, latexUrls, registerLatexIpc } from './latex.ts';
 import { startApi, type RunningApi } from './api.ts';
 import { registerTableIpc } from './liveTables.ts';
 
@@ -67,7 +67,23 @@ function initialDeckPath(): string | null {
   return arg ? resolve(base, arg) : null;
 }
 
+/**
+ * Remove snapshots the deck on disk no longer uses (decision 0018). Only on opening and closing a
+ * deck, where undo cannot bring a deleted object back. Closing also removes renders of full-LaTeX
+ * equations that changed (their keys depend on the project, which is still loaded then).
+ */
+async function pruneDeck(dir: string, closing: boolean): Promise<void> {
+  try {
+    const parsed = parseBundle(await readBundleFiles(dir));
+    if (!parsed.ok) return;
+    await pruneSnapshots(dir, parsed.deck, closing ? fullMathKeys(parsed.deck) : undefined);
+  } catch (e) {
+    console.warn(`Snapshot cleanup skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 async function openBundle(owner: WebContents, dir: string): Promise<{ dir: string; files: FileList }> {
+  if (bundle) await pruneDeck(bundle.dir, true);
   await bundle?.close();
   bundle = new OpenBundle(
     dir,
@@ -79,6 +95,7 @@ async function openBundle(owner: WebContents, dir: string): Promise<{ dir: strin
     },
   );
   const files = await bundle.open();
+  await pruneDeck(dir, false);
   setDeckDir(dir);
   await api?.update();
   return { dir, files };
@@ -222,6 +239,7 @@ ipcMain.handle(
 );
 
 ipcMain.handle('deck:close', async () => {
+  if (bundle) await pruneDeck(bundle.dir, true);
   await bundle?.close();
   bundle = undefined;
   setDeckDir(null);
@@ -380,6 +398,16 @@ void app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) editor = createWindow();
   });
+});
+
+// Quitting closes the deck: tidy its snapshots first (at most 3 s).
+let tidied = false;
+app.on('before-quit', (e) => {
+  if (tidied || !bundle || EXPORT_JOB) return;
+  tidied = true;
+  e.preventDefault();
+  const done = pruneDeck(bundle.dir, true);
+  void Promise.race([done, new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
 });
 
 app.on('window-all-closed', () => {

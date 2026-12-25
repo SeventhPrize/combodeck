@@ -19,6 +19,8 @@ import {
   pathData,
   objectBounds,
   type TableObject,
+  type ShapeHost,
+  canHoldText,
 } from '@combodeck/core';
 import { useId, type ReactElement, type SVGProps } from 'react';
 import { ImageView } from './image.tsx';
@@ -252,13 +254,13 @@ export function ObjectShape({ object: o, html = true }: { object: SlideObject; h
       {o.type === 'path' && <PathShape o={o} />}
       {o.type === 'connector' && <ConnectorShape o={o} />}
       {o.type === 'group' && <GroupShape o={o} />}
-      {html && (o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code' || ((o.type === 'rect' || o.type === 'ellipse') && o.text)) && <HtmlInGroup o={o} />}
+      {html && (o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code' || (canHoldText(o) && o.text)) && <HtmlInGroup o={o} />}
     </g>
   );
 }
 
 /** A text box or picture inside a group: HTML in a foreignObject spanning the slide. */
-function HtmlInGroup({ o }: { o: TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | Rect | Ellipse }): ReactElement {
+function HtmlInGroup({ o }: { o: TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | ShapeHost }): ReactElement {
   return (
     <foreignObject x={0} y={0} width="100%" height="100%" overflow="visible" style={{ overflow: 'visible' }}>
       {/* CSS px inside equal user units (pt here); scale so CSS pt come out right. */}
@@ -319,7 +321,7 @@ export function ObjectView({ object, size }: { object: SlideObject; size: SlideS
   if (object.type === 'references') return <ReferencesView object={object} />;
   if (object.type === 'code') return <CodeView object={object} />;
   const layer = <ShapeLayer object={object} size={size} />;
-  if ((object.type === 'rect' || object.type === 'ellipse') && object.text) {
+  if (canHoldText(object) && object.text) {
     return (
       <>
         {layer}

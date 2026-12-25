@@ -31,6 +31,21 @@ describe('TableView', () => {
     expect(cellBorders(outer, 1, 1, 1, 1)).toEqual({ right: { width: 1 } });
   });
 
+  it('adds vertical lines from `verticals` and from column rules, keeping booktabs rules', () => {
+    const t = table({ data: [['a', 'b', 'c'], ['1', '2', '3']], style: { borders: 'booktabs', borderWidth: 1 } });
+    const inner = { ...t, style: { ...t.style, verticals: 'inner' as const } };
+    expect(cellBorders(inner, 0, 0, 0, 0)).toEqual({ top: { width: 1.5 }, bottom: { width: 0.75 }, right: { width: 1 } });
+    expect(cellBorders(inner, 1, 1, 1, 1)).toEqual({ bottom: { width: 1.5 }, left: { width: 1 }, right: { width: 1 } });
+    // `l|rr`: a rule after the first column only, drawn on both sides of that edge.
+    const ruled = { ...t, columns: t.columns.map((c, i) => (i === 0 ? { ...c, rule: 'right' as const } : c)) };
+    expect(cellBorders(ruled, 1, 0, 1, 0).right).toEqual({ width: 1 });
+    expect(cellBorders(ruled, 1, 1, 1, 1).left).toEqual({ width: 1 });
+    expect(cellBorders(ruled, 1, 1, 1, 1).right).toBeUndefined();
+    // `verticals` overrides the preset: `all` without its verticals.
+    const plain = { ...t, style: { ...t.style, borders: 'all' as const, verticals: 'none' as const } };
+    expect(cellBorders(plain, 1, 1, 1, 1)).toEqual({ top: { width: 1 }, bottom: { width: 1 } });
+  });
+
   it('lines up a decimal column on the point, keeping marks', () => {
     const s = splitAtDecimal([{ type: 'text', text: '93.4% \u00b1 1.2%', marks: [{ type: 'bold' }] }]);
     expect(s).toMatchObject({ leftLength: 2, rightLength: 10 });

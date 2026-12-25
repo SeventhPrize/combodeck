@@ -57,5 +57,5 @@ For the live table:
 ## Deferred
 
 - Shrink-font-to-fit for live tables (rows grow instead), JSON/Parquet sources, encodings other
-  than UTF-8, per-cell borders, column resizing by dragging the grid lines (widths are set in the
-  Properties panel), and cell text styling from the ribbon beyond what the text editor offers.
+  than UTF-8, per-cell borders, and cell text styling from the ribbon beyond what the text editor
+  offers. Column resizing by dragging and vertical lines came in M13 (decision 0018).

@@ -1,5 +1,6 @@
-import { TABLE_BORDERS, UNITS, fromPt, toPt, type TableBorders, type Unit } from '@combodeck/core';
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useDropdownStyle } from './dropdown.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, setPngDpi, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
@@ -14,7 +15,7 @@ import {
   type TextState,
 } from '../editor/textCommands.ts';
 import { useTextEditor } from '../text/active.ts';
-import { hasTable, insertTable, selectedTable, setBorders } from '../editor/tableCommands.ts';
+import { hasTable, insertTable, selectedTable, setBorders, setColumnRule, setVerticals } from '../editor/tableCommands.ts';
 import { Icon } from './icons.tsx';
 
 const TABS = ['File', 'Home', 'Insert', 'Design', 'View', 'Slide Show', 'Table'] as const;
@@ -371,6 +372,8 @@ function PolygonSides(): ReactElement {
 /** Insert › Block: a menu of styled blocks (decision 0014). */
 function BlockMenu(): ReactElement {
   const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const popStyle = useDropdownStyle(anchor, open);
   const enabled = useEditor((s) => s.currentSlideId !== null);
   useEffect(() => {
     if (!open) return;
@@ -401,7 +404,7 @@ function BlockMenu(): ReactElement {
     </button>
   );
   return (
-    <div className="block-menu">
+    <div className="block-menu" ref={anchor}>
       <button
         type="button"
         className="rb rb-large"
@@ -418,7 +421,7 @@ function BlockMenu(): ReactElement {
         <span>Block ▾</span>
       </button>
       {open && (
-        <div className="block-menu-pop" role="menu" aria-label="Blocks">
+        <div className="block-menu-pop" role="menu" aria-label="Blocks" style={popStyle}>
           {BLOCK_MENU.map(item)}
           <hr />
           {item('insert.latexAlgorithm')}
@@ -478,6 +481,8 @@ const PICKER_COLS = 10;
 /** Insert › Table: a button with a rows × columns grid to pick the size from. */
 function TablePicker(): ReactElement {
   const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const popStyle = useDropdownStyle(anchor, open);
   const [hover, setHover] = useState<[number, number]>([0, 0]);
   const enabled = useEditor((s) => s.currentSlideId !== null);
   useEffect(() => {
@@ -495,7 +500,7 @@ function TablePicker(): ReactElement {
   }, [open]);
   const [hr, hc] = hover;
   return (
-    <div className="table-picker">
+    <div className="table-picker" ref={anchor}>
       <button
         type="button"
         className="rb rb-large"
@@ -515,7 +520,7 @@ function TablePicker(): ReactElement {
         <span>Table ▾</span>
       </button>
       {open && (
-        <div className="table-picker-pop" role="dialog" aria-label="Table size">
+        <div className="table-picker-pop" role="dialog" aria-label="Table size" style={popStyle}>
           <div className="table-picker-label">{hr > 0 ? `${hc} × ${hr} table` : 'Insert table'}</div>
           <div className="table-picker-grid" style={{ gridTemplateColumns: `repeat(${PICKER_COLS}, 14px)` }} onMouseLeave={() => setHover([0, 0])}>
             {Array.from({ length: PICKER_ROWS * PICKER_COLS }, (_, i) => {
@@ -560,6 +565,53 @@ function BordersSelect(): ReactElement {
   );
 }
 
+const VERTICAL_LABELS: Record<TableVerticals | 'preset', string> = {
+  preset: 'As the borders',
+  none: 'None',
+  inner: 'Between columns',
+  outer: 'Left and right edges',
+  all: 'All',
+};
+
+/** Vertical lines for the whole table, overriding the border preset's. */
+function VerticalsSelect(): ReactElement {
+  const verticals = useEditor((s) => selectedTable(s)?.style.verticals ?? 'preset');
+  return (
+    <label className="rb-field">
+      <span>Vertical lines</span>
+      <select value={verticals} aria-label="Vertical lines" onChange={(e) => setVerticals(e.target.value === 'preset' ? null : (e.target.value as TableVerticals))}>
+        {(['preset', ...TABLE_VERTICALS] as const).map((v) => (
+          <option key={v} value={v}>
+            {VERTICAL_LABELS[v]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const RULE_LABELS: Record<ColumnRule | 'none', string> = { none: 'None', left: 'Left side', right: 'Right side', both: 'Both sides' };
+
+/** A vertical line beside the cursor's column, like `|` in a LaTeX column spec. */
+function ColumnRuleSelect(): ReactElement {
+  const rule = useEditor((s) => {
+    const t = selectedTable(s);
+    return (t && t.columns[s.cell?.col ?? 0]?.rule) ?? 'none';
+  });
+  return (
+    <label className="rb-field">
+      <span>Column lines</span>
+      <select value={rule} aria-label="Column lines" onChange={(e) => setColumnRule(e.target.value === 'none' ? null : (e.target.value as ColumnRule))}>
+        {(['none', ...COLUMN_RULES] as const).map((r) => (
+          <option key={r} value={r}>
+            {RULE_LABELS[r]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** The contextual Table tab, shown while a table is selected. */
 function TableTab(): ReactElement {
   const style = useEditor((s) => selectedTable(s)?.style);
@@ -594,7 +646,11 @@ function TableTab(): ReactElement {
           <Cmd id="table.firstColumn" pressed={style?.firstColumn ?? false} />
           <Cmd id="table.bandedRows" pressed={style?.bandedRows ?? false} />
         </div>
-        <BordersSelect />
+        <div className="rb-stack">
+          <BordersSelect />
+          <VerticalsSelect />
+          <ColumnRuleSelect />
+        </div>
       </Group>
       {live && (
         <Group label="Live">

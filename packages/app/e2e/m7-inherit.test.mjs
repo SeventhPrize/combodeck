@@ -55,7 +55,7 @@ test('a master slide is hidden, badged, and holds a slide number and a placehold
   assert.equal((await slideById(master)).hidden, true);
   const thumb = ctx.page.locator(`.sidebar .thumb[data-slide-id="${master}"]`);
   assert.match((await thumb.getAttribute('class')) ?? '', /hidden-slide/);
-  assert.equal(await thumb.locator('.thumb-badge').textContent(), 'Master');
+  assert.equal(await thumb.locator('.thumb-badge').textContent(), 'Hidden');
   await eventually(async () => (await ctx.page.locator('.status').textContent()).includes('(hidden)'), { message: 'status shows hidden' });
 
   // Slide number: a footer text box holding a field.

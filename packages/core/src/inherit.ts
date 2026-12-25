@@ -137,6 +137,21 @@ export function childSlides(deck: Pick<Deck, 'slides'>, id: string): Slide[] {
   return deck.slides.filter((s) => s.parent === id);
 }
 
+/**
+ * Where a new child of `id` goes: after the run of its descendants that follows it in the deck, so
+ * children keep the order they were added in. The id of the slide to insert after (`id` itself when
+ * no descendant follows it).
+ */
+export function childInsertPoint(deck: Pick<Deck, 'slides'>, id: string): string {
+  const at = deck.slides.findIndex((s) => s.id === id);
+  let last = id;
+  for (const s of deck.slides.slice(at + 1)) {
+    if (!ancestors(deck, s).some((a) => a.id === id)) break;
+    last = s.id;
+  }
+  return last;
+}
+
 /** Every object id on any slide (for hide lists, which may name only inheritable ids). */
 export function objectIdsOf(slide: Slide): string[] {
   return [...walkObjects(slide.objects)].map((o) => o.id);

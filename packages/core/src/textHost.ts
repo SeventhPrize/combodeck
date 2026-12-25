@@ -1,27 +1,36 @@
 /**
- * Objects that hold rich text: text boxes, and rectangles and ovals with `text` (as in PowerPoint,
- * any shape can take text). The editor, the formatting commands and the renderer treat them alike
+ * Objects that hold rich text: text boxes, and rectangles, ovals and closed paths with `text` (as in
+ * PowerPoint, any shape can take text). The editor, the formatting commands and the renderer treat them alike
  * through these helpers.
  */
-import type { Box } from './geometry.ts';
+import { boundsOfPoints, type Box } from './geometry.ts';
 import { markdownToDoc } from './markdown.ts';
-import { ShapeTextSchema, type Ellipse, type Rect, type RichDoc, type ShapeText, type SlideObject, type TextBox } from './schema.ts';
+import { ShapeTextSchema, type Ellipse, type PathObject, type Rect, type RichDoc, type ShapeText, type SlideObject, type TextBox } from './schema.ts';
+
 import { expandTableShorthand } from './table.ts';
 
-export type TextHost = TextBox | Rect | Ellipse;
+export type TextHost = TextBox | Rect | Ellipse | PathObject;
+
+/** Objects whose text lives in a `text` field (everything but a text box). */
+export type ShapeHost = Rect | Ellipse | PathObject;
+
+/** Whether a shape (not a text box) can take `text`: rectangles, ovals and closed paths. */
+function isShapeHost(o: { type: string; closed?: boolean }): boolean {
+  return o.type === 'rect' || o.type === 'ellipse' || (o.type === 'path' && o.closed !== false);
+}
 
 /** The text-related fields shared by text boxes and shape text. */
 export type TextFields = Pick<TextBox, 'content' | 'style' | 'padding' | 'verticalAlign' | 'autoHeight'>;
 
 /** Whether the object can take text (it may not have any yet). */
 export function canHoldText(o: SlideObject): o is TextHost {
-  return o.type === 'text' || o.type === 'rect' || o.type === 'ellipse';
+  return o.type === 'text' || isShapeHost(o);
 }
 
 /** The object's text, or null if it has none. Shapes never auto-fit. */
 export function textFields(o: SlideObject): TextFields | null {
   if (o.type === 'text') return o;
-  if ((o.type === 'rect' || o.type === 'ellipse') && o.text) return { ...o.text, autoHeight: false };
+  if ((o.type === 'rect' || o.type === 'ellipse' || o.type === 'path') && isShapeHost(o) && o.text) return { ...o.text, autoHeight: false };
   return null;
 }
 
@@ -58,7 +67,7 @@ export function textProps(o: TextHost, patch: Partial<ShapeText>): Record<string
 export function expandShorthand(raw: Record<string, unknown>): Record<string, unknown> {
   const out = { ...raw };
   if (out['type'] === 'text' && typeof out['content'] === 'string') out['content'] = markdownToDoc(out['content']);
-  if (out['type'] === 'rect' || out['type'] === 'ellipse') {
+  if (isShapeHost(out as { type: string; closed?: boolean })) {
     const text = out['text'];
     if (typeof text === 'string') out['text'] = { content: markdownToDoc(text) };
     else if (typeof text === 'object' && text !== null && typeof (text as Record<string, unknown>)['content'] === 'string') {
@@ -79,7 +88,7 @@ export function expandShorthand(raw: Record<string, unknown>): Record<string, un
 export function expandUpdateShorthand(object: SlideObject, props: Record<string, unknown>): Record<string, unknown> {
   const out = { ...props };
   if (object.type === 'text' && typeof out['content'] === 'string') out['content'] = markdownToDoc(out['content']);
-  if (object.type === 'rect' || object.type === 'ellipse') {
+  if (object.type !== 'text' && canHoldText(object)) {
     const text = out['text'];
     const base = object.text ?? emptyShapeText();
     if (typeof text === 'string') out['text'] = { ...base, content: markdownToDoc(text) };
@@ -93,8 +102,15 @@ export function expandUpdateShorthand(object: SlideObject, props: Record<string,
 /** 1 − 1/√2: an oval's inscribed rectangle leaves this fraction of each axis outside. */
 const OVAL_INSET = 1 - Math.SQRT1_2;
 
-/** Where the text goes, in the object's unrotated frame: the box, or an oval's inscribed rectangle. */
+/**
+ * Where the text goes, in the object's unrotated frame: the box, an oval's inscribed rectangle, or a
+ * path's bounding box.
+ */
 export function textArea(o: TextHost): Box {
+  if (o.type === 'path') {
+    const b = boundsOfPoints(o.points);
+    return { x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY, rotation: 0 };
+  }
   if (o.type !== 'ellipse') return { x: o.x, y: o.y, width: o.width, height: o.height, rotation: o.rotation };
   const dx = (o.width * OVAL_INSET) / 2;
   const dy = (o.height * OVAL_INSET) / 2;

@@ -3,7 +3,7 @@
  * points, rows at least their stored height, cells holding rich text (math included). Borders come
  * from the style's preset; `decimal` columns line numbers up on their decimal point.
  */
-import { resolveColor, type ColumnAlign, type RichNode, type TableCell, type TableObject, type Theme } from '@combodeck/core';
+import { resolveColor, type TableVerticals, type ColumnAlign, type RichNode, type TableCell, type TableObject, type Theme } from '@combodeck/core';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { RichContent, RichNodes, fontStack } from './text.tsx';
 import { useTheme } from './theme.tsx';
@@ -28,29 +28,50 @@ interface CellBorders {
   right?: Edge;
 }
 
-/** Which edges of the cell spanning rows r0…r1, columns c0…c1 carry a rule, and how heavy. */
+/** The vertical lines a border preset brings (`verticals` overrides them). */
+function presetVerticals(borders: TableObject['style']['borders']): TableVerticals {
+  return borders === 'all' ? 'all' : borders === 'outer' ? 'outer' : 'none';
+}
+
+/**
+ * Which edges of the cell spanning rows r0…r1, columns c0…c1 carry a rule, and how heavy. Horizontal
+ * rules come from the `borders` preset; vertical ones from `verticals` (else the preset) plus each
+ * column's own `rule`.
+ */
 export function cellBorders(t: Pick<TableObject, 'style' | 'rows' | 'columns'>, r0: number, c0: number, r1: number, c1: number): CellBorders {
   const w = t.style.borderWidth;
   const R = t.rows.length - 1;
   const C = t.columns.length - 1;
   const rule = { width: w };
+  const out: CellBorders = {};
   switch (t.style.borders) {
     case 'all':
-      return { top: rule, bottom: rule, left: rule, right: rule };
-    case 'outer':
-      return { ...(r0 === 0 ? { top: rule } : {}), ...(r1 === R ? { bottom: rule } : {}), ...(c0 === 0 ? { left: rule } : {}), ...(c1 === C ? { right: rule } : {}) };
     case 'horizontal':
-      return { top: rule, bottom: rule };
-    case 'booktabs': {
-      const out: CellBorders = {};
+      out.top = rule;
+      out.bottom = rule;
+      break;
+    case 'outer':
+      if (r0 === 0) out.top = rule;
+      if (r1 === R) out.bottom = rule;
+      break;
+    case 'booktabs':
       if (r0 === 0) out.top = { width: w * 1.5 };
       if (r1 === R) out.bottom = { width: w * 1.5 };
       else if (t.style.headerRow && r1 === 0) out.bottom = { width: w * 0.75 };
-      return out;
-    }
+      break;
     case 'none':
-      return {};
+      break;
   }
+  const v = t.style.verticals ?? presetVerticals(t.style.borders);
+  const has = (c: number, side: 'left' | 'right') => {
+    const r = t.columns[c]?.rule;
+    return r === side || r === 'both';
+  };
+  const edgeLeft = c0 === 0 ? v === 'all' || v === 'outer' : v === 'all' || v === 'inner';
+  const edgeRight = c1 === C ? v === 'all' || v === 'outer' : v === 'all' || v === 'inner';
+  if (edgeLeft || has(c0, 'left') || (c0 > 0 && has(c0 - 1, 'right'))) out.left = rule;
+  if (edgeRight || has(c1, 'right') || (c1 < C && has(c1 + 1, 'left'))) out.right = rule;
+  return out;
 }
 
 function borderCss(b: CellBorders, color: string): CSSProperties {

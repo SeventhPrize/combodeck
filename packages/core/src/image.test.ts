@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from './builtins.ts';
-import { defaultPictureBox, extensionOf, imageMime, imageSize, snapshotPath } from './image.ts';
+import { defaultPictureBox, extensionOf, imageMime, imageSize, sniffImageMime, snapshotPath, webImageName } from './image.ts';
 import { createDeck, SlideObjectSchema, type Deck, type ImageObject } from './schema.ts';
 import { DocumentSession } from './session.ts';
 
@@ -33,6 +33,26 @@ describe('image helpers', () => {
     const big = defaultPictureBox({ width: 4000, height: 1000 }, { width: 960, height: 540 });
     expect(big.width).toBeCloseTo(576);
     expect(big.height).toBeCloseTo(144);
+  });
+});
+
+describe('web images', () => {
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  it('tells PNG, JPEG and SVG apart by content', () => {
+    expect(sniffImageMime(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe('image/png');
+    expect(sniffImageMime(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
+    expect(sniffImageMime(bytes('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBe('image/svg+xml');
+    expect(sniffImageMime(bytes('<html><body>not found</body></html>'))).toBeUndefined();
+    expect(sniffImageMime(bytes('GIF89a'))).toBeUndefined();
+  });
+  it('names a download after the last part of its path', () => {
+    expect(webImageName('https://example.org/img/Loss%20curve.webp?x=1', 'image/png')).toBe('Loss-curve.png');
+    expect(webImageName('https://example.org/', 'image/jpeg')).toBe('web-image.jpg');
+    expect(webImageName('https://example.org/a/fig.svg', 'image/svg+xml')).toBe('fig.svg');
+  });
+  it('keeps a picture source URL', () => {
+    const o = SlideObjectSchema.parse({ type: 'image', id: 'p', x: 0, y: 0, width: 10, height: 10, src: 'assets/a.png', sourceUrl: 'https://example.org/a.png' });
+    expect((o as ImageObject).sourceUrl).toBe('https://example.org/a.png');
   });
 });
 

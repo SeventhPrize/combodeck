@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from './builtins.ts';
 import { parseBundle, serializeDeck } from './bundle.ts';
-import { inheritedObjects, lastSteps, slideNumbers, slideObjects, visibleSlides } from './inherit.ts';
+import { childInsertPoint, inheritedObjects, lastSteps, slideNumbers, slideObjects, visibleSlides } from './inherit.ts';
 import { createDeck, type Deck } from './schema.ts';
 import { DocumentSession } from './session.ts';
 
@@ -95,5 +95,18 @@ describe('slide inheritance', () => {
     const broken = parseBundle(files);
     expect(broken.ok).toBe(false);
     expect(!broken.ok && broken.errors.map((e) => e.message).join('\n')).toMatch(/loops back/);
+  });
+});
+
+describe('where a new child slide goes', () => {
+  const deck = (slides: { id: string; parent?: string }[]) => ({ slides: slides.map((s) => ({ ...s, objects: [] })) });
+  it('goes after the existing children and their own children', () => {
+    const d = deck([{ id: 'p' }, { id: 'c1', parent: 'p' }, { id: 'g', parent: 'c1' }, { id: 'c2', parent: 'p' }, { id: 'next' }]);
+    expect(childInsertPoint(d, 'p')).toBe('c2');
+    expect(childInsertPoint(d, 'c1')).toBe('g');
+  });
+  it('goes right after a slide with no children, and ignores children moved elsewhere', () => {
+    const d = deck([{ id: 'p' }, { id: 'other' }, { id: 'far', parent: 'p' }]);
+    expect(childInsertPoint(d, 'p')).toBe('p');
   });
 });

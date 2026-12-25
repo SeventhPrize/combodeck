@@ -63,7 +63,7 @@ import { CODE_LANGUAGES } from '@combodeck/render';
 import { useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
-import { dispatch, useEditor } from '../editor/store.ts';
+import { dispatch, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { ColorPicker } from './ColorPicker.tsx';
@@ -354,8 +354,8 @@ function BlockSection({ slideId, box }: { slideId: string; box: TextBox }): Reac
 
 /** A path: closed or open, straight or smooth, and its corner radii (decision 0015). */
 function PathSection({ slideId, path, units }: { slideId: string; path: PathObject; units: Unit }): ReactElement {
-  const editing = useEditor((s) => s.editingId === path.id);
-  const vertex = useEditor((s) => (s.editingId === path.id ? s.pathVertex : null));
+  const editing = useEditor((s) => s.editingId === path.id && s.editPoints);
+  const vertex = useEditor((s) => (s.editingId === path.id && s.editPoints ? s.pathVertex : null));
   const set = (props: Partial<PathObject>) => dispatch('object.update', { slide: slideId, id: path.id, props }, { label: 'Edit path' });
   const radii = vertex !== null ? [path.points[vertex]?.r ?? 0] : path.points.map((p) => p.r ?? 0);
   const shown = radii.every((r) => r === radii[0]) ? radii[0]! : 0;
@@ -379,10 +379,15 @@ function PathSection({ slideId, path, units }: { slideId: string; path: PathObje
           />
         </div>
       )}
+      <button type="button" className="wide-button" aria-pressed={editing} onClick={() => (editing ? stopEditing() : startEditingPoints(path.id))}>
+        {editing ? 'Done editing points' : 'Edit points'}
+      </button>
       <p className="muted">
         {editing
-          ? `${path.points.length} points. Drag a point to move it; double-click the outline to add one; Delete removes the selected point.`
-          : `${path.points.length} points. Double-click the path to edit its points; a selected point rounds on its own.`}
+          ? `This path has ${path.points.length} points. Drag a point to move it. Double-click the outline to add a point. Press Delete to remove the selected point. Set the corner radius above to round only the selected point.`
+          : path.closed
+            ? `This path has ${path.points.length} points. Click Edit points to move, add or delete them. Double-click the path to type text in it.`
+            : `This path has ${path.points.length} points. Double-click the path, or click Edit points, to move, add or delete them.`}
       </p>
     </section>
   );
@@ -994,6 +999,14 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
         <dd>
           <code title={state?.path ?? live?.path ?? picture.src}>{live?.path ?? picture.src}</code>
         </dd>
+        {picture.sourceUrl && (
+          <>
+            <dt>From</dt>
+            <dd data-testid="picture-url">
+              <code title="The web address this picture was downloaded from">{picture.sourceUrl}</code>
+            </dd>
+          </>
+        )}
         <dt>Status</dt>
         <dd data-testid="picture-status">{status}</dd>
         {state?.message && (

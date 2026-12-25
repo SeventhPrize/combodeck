@@ -41,6 +41,7 @@ import {
   loadTheme,
   refreshLiveTables,
   renderLatexBoxes,
+  pruneSnapshots,
   refreshSnapshots,
   resolveLiveSource,
   saveBundle,
@@ -76,7 +77,8 @@ export const USAGE = `combodeck — ComboDeck from the command line
 
 Usage:
   combodeck new <deck.combodeck> [--title T]       create an empty deck
-  combodeck check <deck> [--json]                  validate the bundle and its pictures
+  combodeck check <deck> [--json] [--fix]          validate the bundle and its pictures;
+                                                   --fix removes snapshots of deleted objects
   combodeck apply <deck> <script.json | -> [--dry-run] [--human]
                                                    apply a JSON list of commands
   combodeck refresh <deck> [--json]                update live-picture snapshots from their files
@@ -253,9 +255,17 @@ async function cmdNew(argv: string[], io: Io): Promise<number> {
 }
 
 async function cmdCheck(argv: string[], io: Io): Promise<number> {
-  const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
-  const r = await checkDeck(deckDir(positionals[0]));
-  if (values['json']) io.out(JSON.stringify(r, null, 2));
+  const { values, positionals } = parse(argv, { json: { type: 'boolean' }, fix: { type: 'boolean' } });
+  const dir = deckDir(positionals[0]);
+  const r = await checkDeck(dir);
+  // --fix: snapshots of objects that no longer exist (decision 0018). Equation renders stay: their
+  // keys depend on the TeX setup, and the app tidies them when it closes the deck.
+  let removed: string[] = [];
+  if (values['fix'] && !r.errors.length) {
+    const loaded = await loadBundle(dir);
+    if (loaded.ok) removed = await pruneSnapshots(dir, loaded.deck);
+  }
+  if (values['json']) io.out(JSON.stringify(values['fix'] ? { ...r, removed } : r, null, 2));
   else {
     for (const e of r.errors) io.err(`error: ${e}`);
     for (const w of r.warnings) io.err(`warning: ${w}`);
@@ -263,6 +273,7 @@ async function cmdCheck(argv: string[], io: Io): Promise<number> {
       const warn = r.warnings.length ? `, ${plural(r.warnings.length, 'warning')}` : '';
       io.out(`ok: ${plural(r.slides, 'slide')}, ${plural(r.objects, 'object')}${warn}`);
     }
+    for (const f of removed) io.out(`removed ${f}`);
   }
   return r.errors.length ? 1 : 0;
 }

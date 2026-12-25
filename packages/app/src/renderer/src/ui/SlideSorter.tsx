@@ -51,6 +51,11 @@ export function SlideSorter(): ReactElement {
   const size = useEditor((s) => s.deck.slideSize);
   const current = useEditor((s) => s.currentSlideId);
   const [dragging, setDragging] = useState<string | null>(null);
+  /** The position (1-based) in the slide list of a child slide's parent, or null. */
+  const parentNumber = (slide: Slide): number | null => {
+    const i = slide.parent === undefined ? -1 : slides.findIndex((s) => s.id === slide.parent);
+    return i < 0 ? null : i + 1;
+  };
   const [dropAt, setDropAt] = useState<number | null>(null);
 
   const onDragOver = (e: DragEvent, index: number) => {
@@ -78,7 +83,7 @@ export function SlideSorter(): ReactElement {
           <button
             type="button"
             className={['thumb', slide.id === current ? 'active' : '', slide.hidden ? 'hidden-slide' : '', slide.parent !== undefined ? 'child' : ''].join(' ').replace(/\s+/g, ' ').trim()}
-            title={slide.hidden ? 'Hidden slide (a master): not presented or exported' : undefined}
+            title={slide.hidden ? 'This slide is hidden: it is not presented or exported. Other slides can build on it, as on a master.' : undefined}
             data-slide-id={slide.id}
             draggable
             onDragStart={(e) => {
@@ -93,8 +98,15 @@ export function SlideSorter(): ReactElement {
             onClick={() => setCurrentSlide(slide.id)}
             onFocus={() => setCurrentSlide(slide.id)}
           >
-            <span className="thumb-number">{index + 1}</span>
-            {slide.hidden && <span className="thumb-badge">Master</span>}
+            <span className="thumb-number">
+              {index + 1}
+              {parentNumber(slide) !== null && (
+                <span className="thumb-parent" title={`This slide builds on slide ${parentNumber(slide)}.`}>
+                  ↳{parentNumber(slide)}
+                </span>
+              )}
+            </span>
+            {slide.hidden && <span className="thumb-badge">Hidden</span>}
             <Thumbnail slide={slide} size={size} deck={deck} width={THUMB_WIDTH_PX - indentOf(slide)} />
           </button>
           {dropAt === slides.length && index === slides.length - 1 && <div className="drop-line" />}

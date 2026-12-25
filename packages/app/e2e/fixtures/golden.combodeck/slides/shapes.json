@@ -1,0 +1,384 @@
+{
+  "id": "shapes",
+  "objects": [
+    {
+      "type": "text",
+      "id": "shapes-title",
+      "opacity": 1,
+      "x": 48,
+      "y": 24,
+      "width": 860,
+      "height": 50,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "body",
+        "fontSize": 20,
+        "color": "text",
+        "bold": false,
+        "italic": false,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Shapes and text in shapes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "rect",
+      "id": "box-a",
+      "opacity": 1,
+      "x": 48,
+      "y": 110,
+      "width": 180,
+      "height": 90,
+      "rotation": 0,
+      "cornerRadius": 12,
+      "fill": "light",
+      "stroke": {
+        "color": "accent1",
+        "width": 2,
+        "dash": "solid",
+        "cap": "butt",
+        "join": "miter"
+      },
+      "text": {
+        "content": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Rounded "
+                },
+                {
+                  "type": "text",
+                  "marks": [
+                    {
+                      "type": "bold"
+                    }
+                  ],
+                  "text": "box"
+                }
+              ]
+            }
+          ]
+        },
+        "style": {
+          "fontFamily": "body",
+          "fontSize": 20,
+          "color": "text",
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "lineHeight": 1.2
+        },
+        "verticalAlign": "middle",
+        "padding": {
+          "top": 3.6,
+          "right": 7.2,
+          "bottom": 3.6,
+          "left": 7.2
+        }
+      }
+    },
+    {
+      "type": "ellipse",
+      "id": "oval-b",
+      "opacity": 1,
+      "x": 400,
+      "y": 110,
+      "width": 180,
+      "height": 90,
+      "rotation": 0,
+      "fill": "accent3",
+      "stroke": null,
+      "text": {
+        "content": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "marks": [
+                    {
+                      "type": "textStyle",
+                      "attrs": {
+                        "color": "background"
+                      }
+                    }
+                  ],
+                  "text": "Oval "
+                },
+                {
+                  "type": "inlineMath",
+                  "attrs": {
+                    "latex": "x^2"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "style": {
+          "fontFamily": "body",
+          "fontSize": 20,
+          "color": "text",
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "lineHeight": 1.2
+        },
+        "verticalAlign": "middle",
+        "padding": {
+          "top": 3.6,
+          "right": 7.2,
+          "bottom": 3.6,
+          "left": 7.2
+        }
+      }
+    },
+    {
+      "type": "connector",
+      "id": "link",
+      "opacity": 1,
+      "from": {
+        "object": "box-a",
+        "anchor": "right"
+      },
+      "to": {
+        "object": "oval-b",
+        "anchor": "left"
+      },
+      "routing": "elbow",
+      "points": [
+        {
+          "x": 228,
+          "y": 155
+        },
+        {
+          "x": 400,
+          "y": 155
+        }
+      ],
+      "stroke": {
+        "color": "text",
+        "width": 1.5,
+        "dash": "solid",
+        "cap": "butt",
+        "join": "miter"
+      },
+      "startArrow": "none",
+      "endArrow": "triangle"
+    },
+    {
+      "type": "path",
+      "id": "arrow",
+      "opacity": 1,
+      "points": [
+        {
+          "x": 48,
+          "y": 260
+        },
+        {
+          "x": 248,
+          "y": 260
+        },
+        {
+          "x": 248,
+          "y": 235
+        },
+        {
+          "x": 308,
+          "y": 290
+        },
+        {
+          "x": 248,
+          "y": 345
+        },
+        {
+          "x": 248,
+          "y": 320
+        },
+        {
+          "x": 48,
+          "y": 320
+        }
+      ],
+      "closed": true,
+      "smooth": false,
+      "fill": "accent2",
+      "stroke": null,
+      "startArrow": "none",
+      "endArrow": "none",
+      "text": {
+        "content": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "marks": [
+                    {
+                      "type": "textStyle",
+                      "attrs": {
+                        "color": "background"
+                      }
+                    }
+                  ],
+                  "text": "Block arrow"
+                }
+              ]
+            }
+          ]
+        },
+        "style": {
+          "fontFamily": "body",
+          "fontSize": 20,
+          "color": "text",
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "lineHeight": 1.2
+        },
+        "verticalAlign": "middle",
+        "padding": {
+          "top": 3.6,
+          "right": 7.2,
+          "bottom": 3.6,
+          "left": 7.2
+        }
+      }
+    },
+    {
+      "type": "path",
+      "id": "hexagon",
+      "opacity": 1,
+      "points": [
+        {
+          "x": 400,
+          "y": 290,
+          "r": 8
+        },
+        {
+          "x": 440,
+          "y": 240,
+          "r": 8
+        },
+        {
+          "x": 520,
+          "y": 240,
+          "r": 8
+        },
+        {
+          "x": 560,
+          "y": 290,
+          "r": 8
+        },
+        {
+          "x": 520,
+          "y": 340,
+          "r": 8
+        },
+        {
+          "x": 440,
+          "y": 340,
+          "r": 8
+        }
+      ],
+      "closed": true,
+      "smooth": false,
+      "fill": "none",
+      "stroke": {
+        "color": "text",
+        "width": 3,
+        "dash": "solid",
+        "cap": "butt",
+        "join": "miter"
+      },
+      "startArrow": "none",
+      "endArrow": "none"
+    },
+    {
+      "type": "line",
+      "id": "dashed",
+      "opacity": 1,
+      "x1": 620,
+      "y1": 260,
+      "x2": 900,
+      "y2": 340,
+      "stroke": {
+        "color": "accent5",
+        "width": 3,
+        "dash": "dash",
+        "cap": "butt",
+        "join": "miter"
+      },
+      "startArrow": "none",
+      "endArrow": "triangle"
+    },
+    {
+      "type": "group",
+      "id": "masked",
+      "opacity": 1,
+      "clip": true,
+      "children": [
+        {
+          "type": "rect",
+          "id": "masked-fill",
+          "opacity": 1,
+          "x": 640,
+          "y": 100,
+          "width": 260,
+          "height": 120,
+          "rotation": 0,
+          "cornerRadius": 0,
+          "fill": "accent4",
+          "stroke": null
+        },
+        {
+          "type": "ellipse",
+          "id": "masked-shape",
+          "opacity": 1,
+          "x": 680,
+          "y": 100,
+          "width": 180,
+          "height": 120,
+          "rotation": 0,
+          "fill": "none",
+          "stroke": null
+        }
+      ]
+    }
+  ],
+  "parent": "master"
+}

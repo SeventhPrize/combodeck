@@ -1,5 +1,5 @@
 /** Insert › Picture / Live Picture and the live-picture actions (refresh, freeze, make static). */
-import { defaultPictureBox, walkObjects, type ImageObject, type Point } from '@combodeck/core';
+import { defaultPictureBox, walkObjects, webImageName, type ImageObject, type Point } from '@combodeck/core';
 import { refreshPicture } from '../picture/pictures.ts';
 import { dispatch, notify, select, session, useEditor, type EditorState } from './store.ts';
 
@@ -92,5 +92,84 @@ export async function rebaseLiveSources(fromDir: string, toDir: string): Promise
       const path = await bridge().rebase(fromDir, toDir, o.live.path);
       if (path !== o.live.path) dispatch('image.setSource', { slide: slide.id, id: o.id, path }, { coalesceKey: key, label: 'Save As' });
     }
+  }
+}
+
+// --- web images (decision 0018) ------------------------------------------------------------------
+
+/** Types stored as they are; anything else a browser can decode (WebP, GIF, AVIF, BMP) becomes PNG. */
+const STORED_TYPES = new Set(['image/png', 'image/jpeg', 'image/svg+xml']);
+
+/**
+ * The image address in something dragged from a web page: the `<img>` in its HTML (an image inside
+ * a link drags the link as its URL), else a URL that names an image file. Null for anything else,
+ * such as a plain link or text.
+ */
+export function webImageUrl(data: DataTransfer): string | null {
+  const html = data.getData('text/html');
+  if (html) {
+    // DOMParser builds an inert document: no scripts run and nothing loads.
+    const src = new DOMParser().parseFromString(html, 'text/html').querySelector('img[src]')?.getAttribute('src')?.trim();
+    if (src && /^(https?:\/\/|data:image\/)/i.test(src)) return src;
+  }
+  const uri = data
+    .getData('text/uri-list')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l && !l.startsWith('#'));
+  if (uri && /^https?:\/\/[^\s]+\.(png|jpe?g|gif|webp|svg|avif|bmp)(\?[^\s]*)?$/i.test(uri)) return uri;
+  return null;
+}
+
+/** The bytes and type of a `data:image/…` URL. */
+function decodeDataUrl(url: string): { bytes: Uint8Array; mime: string } {
+  const m = /^data:([^;,]+)((?:;[^;,]*)*),(.*)$/s.exec(url);
+  if (!m) throw new Error('the image data is not readable');
+  const mime = m[1]!.toLowerCase();
+  const payload = m[3]!;
+  if (/;base64/i.test(m[2]!)) {
+    const raw = atob(payload);
+    return { bytes: Uint8Array.from(raw, (c) => c.charCodeAt(0)), mime };
+  }
+  return { bytes: new TextEncoder().encode(decodeURIComponent(payload)), mime };
+}
+
+/** Re-encode an image the browser can decode as PNG (an animated GIF keeps its first frame). */
+async function toPng(bytes: Uint8Array, mime: string): Promise<Uint8Array> {
+  const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: mime }));
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+}
+
+/**
+ * Insert an image dragged from a web page: download it, store it in the deck's assets folder and
+ * place it with its top-left corner at `at`. The picture keeps the address in `sourceUrl`. False
+ * (after telling the user why) if the image could not be fetched or read.
+ */
+export async function insertWebImage(url: string, at: Point): Promise<boolean> {
+  const s = state();
+  if (!s.currentSlideId) return false;
+  if (!s.dir) {
+    notify('Save the deck first (File › Save As…), so pictures can be stored with it.', 'error');
+    return true;
+  }
+  const slideId = s.currentSlideId;
+  const fromData = url.startsWith('data:');
+  try {
+    let { bytes, mime } = fromData ? decodeDataUrl(url) : await bridge().fetch(url);
+    if (!STORED_TYPES.has(mime)) {
+      bytes = await toPng(bytes, mime);
+      mime = 'image/png';
+    }
+    const { src, size } = await bridge().importBytes(webImageName(fromData ? 'data:,' : url, mime), bytes);
+    const box = { ...defaultPictureBox(size ?? undefined, s.deck.slideSize), x: at.x, y: at.y };
+    const r = dispatch<{ id: string }>('object.add', { slide: slideId, object: { type: 'image', ...box, src, ...(fromData ? {} : { sourceUrl: url }) } }, { label: 'Insert web picture' });
+    if (r) select([r.id]);
+    return true;
+  } catch (e) {
+    notify(`The image could not be inserted from the web: ${message(e)}. Its address was inserted as text instead.`, 'error');
+    return false;
   }
 }

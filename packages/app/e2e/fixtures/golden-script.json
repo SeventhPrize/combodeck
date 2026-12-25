@@ -1,0 +1,35 @@
+[
+  { "command": "slide.add", "args": { "id": "master", "hidden": true } },
+  { "command": "object.add", "args": { "slide": "master", "object": { "type": "rect", "id": "band", "x": 0, "y": 500, "width": 960, "height": 40, "fill": "accent1", "stroke": null } } },
+  { "command": "object.add", "args": { "slide": "master", "object": { "type": "text", "id": "footer", "x": 24, "y": 506, "width": 600, "height": 28, "content": "[Golden images]{color=background}", "style": { "fontSize": 16 } } } },
+
+  { "command": "slide.add", "args": { "id": "shapes", "parent": "master" } },
+  { "command": "object.add", "args": { "slide": "shapes", "object": { "type": "text", "id": "shapes-title", "x": 48, "y": 24, "width": 860, "height": 50, "content": "# Shapes and text in shapes" } } },
+  { "command": "object.add", "args": { "slide": "shapes", "object": { "type": "rect", "id": "box-a", "x": 48, "y": 110, "width": 180, "height": 90, "cornerRadius": 12, "fill": "light", "stroke": { "color": "accent1", "width": 2 }, "text": "Rounded **box**" } } },
+  { "command": "object.add", "args": { "slide": "shapes", "object": { "type": "ellipse", "id": "oval-b", "x": 400, "y": 110, "width": 180, "height": 90, "fill": "accent3", "stroke": null, "text": "[Oval $x^2$]{color=background}" } } },
+  { "command": "object.add", "args": { "slide": "shapes", "object": { "type": "connector", "id": "link", "from": { "object": "box-a", "anchor": "right" }, "to": { "object": "oval-b", "anchor": "left" }, "routing": "elbow", "points": [{ "x": 0, "y": 0 }, { "x": 1, "y": 1 }], "endArrow": "triangle" } } },
+  { "command": "object.add", "args": { "slide": "shapes", "object": { "type": "path", "id": "arrow", "points": [{ "x": 48, "y": 260 }, { "x": 248, "y": 260 }, { "x": 248, "y": 235 }, { "x": 308, "y": 290 }, { "x": 248, "y": 345 }, { "x": 248, "y": 320 }, { "x": 48, "y": 320 }], "fill": "accent2", "stroke": null, "text": "[Block arrow]{color=background}" } } },
+  { "command": "object.add", "args": { "slide": "shapes", "object": { "type": "path", "id": "hexagon", "points": [{ "x": 400, "y": 290, "r": 8 }, { "x": 440, "y": 240, "r": 8 }, { "x": 520, "y": 240, "r": 8 }, { "x": 560, "y": 290, "r": 8 }, { "x": 520, "y": 340, "r": 8 }, { "x": 440, "y": 340, "r": 8 }], "fill": "none", "stroke": { "color": "text", "width": 3 } } } },
+  { "command": "object.add", "args": { "slide": "shapes", "object": { "type": "line", "id": "dashed", "x1": 620, "y1": 260, "x2": 900, "y2": 340, "stroke": { "color": "accent5", "width": 3, "dash": "dash" }, "endArrow": "triangle" } } },
+  { "command": "object.add", "args": { "slide": "shapes", "object": { "type": "group", "id": "masked", "clip": true, "children": [
+      { "type": "rect", "id": "masked-fill", "x": 640, "y": 100, "width": 260, "height": 120, "fill": "accent4", "stroke": null },
+      { "type": "ellipse", "id": "masked-shape", "x": 680, "y": 100, "width": 180, "height": 120, "fill": "none", "stroke": null }
+  ] } } },
+
+  { "command": "slide.add", "args": { "id": "tables", "parent": "master" } },
+  { "command": "object.add", "args": { "slide": "tables", "object": { "type": "text", "id": "tables-title", "x": 48, "y": 24, "width": 860, "height": 50, "content": "# Tables" } } },
+  { "command": "object.add", "args": { "slide": "tables", "object": { "type": "table", "id": "booktabs", "x": 48, "y": 100, "columns": 3, "width": 420, "data": [["Method", "Acc", "$\\ell$"], ["SGD", "0.912", "0.301"], ["Adam", "0.927", "0.262"], ["AdamW", "**0.931**", "0.249"]], "style": { "borders": "booktabs", "verticals": "inner" } } } },
+  { "command": "table.setColumns", "args": { "slide": "tables", "id": "booktabs", "columns": [0], "rule": "right" } },
+  { "command": "table.setColumns", "args": { "slide": "tables", "id": "booktabs", "columns": [1, 2], "align": "decimal" } },
+  { "command": "object.add", "args": { "slide": "tables", "object": { "type": "table", "id": "grid", "x": 520, "y": 100, "columns": 2, "width": 360, "data": [["Header", "Value"], ["banded", "1"], ["rows", "2"], ["here", "3"]], "style": { "borders": "all", "bandedRows": true, "headerFill": "light" } } } },
+
+  { "command": "slide.add", "args": { "id": "text", "parent": "master" } },
+  { "command": "object.add", "args": { "slide": "text", "object": { "type": "text", "id": "text-title", "x": 48, "y": 24, "width": 860, "height": 50, "content": "# Text, math and blocks" } } },
+  { "command": "object.add", "args": { "slide": "text", "object": { "type": "text", "id": "bullets", "x": 48, "y": 90, "width": 420, "height": 200, "autoHeight": true, "content": "- **Bold**, *italic* and `code`\n- Inline $\\sum_{i=1}^n x_i^2$\n  - Nested item\n\n$$\\int_0^1 f(x)\\,dx = F(1) - F(0)$$" } } },
+  { "command": "object.add", "args": { "slide": "text", "object": { "type": "text", "id": "theorem", "x": 500, "y": 90, "width": 420, "height": 80, "block": { "kind": "theorem", "title": "Cauchy–Schwarz" }, "style": { "italic": true }, "content": "For all $u, v$: $|\\langle u, v \\rangle| \\le \\|u\\| \\|v\\|$." } } },
+  { "command": "object.add", "args": { "slide": "text", "object": { "type": "code", "id": "sgd", "x": 500, "y": 220, "width": 420, "language": "python", "fontSize": 14, "lineNumbers": true, "source": "for x, y in batches:\n    w -= lr * grad(w, x, y)\n" } } },
+
+  { "command": "slide.add", "args": { "id": "text-2", "parent": "text" } },
+  { "command": "slide.hideInherited", "args": { "slide": "text-2", "ids": ["sgd"], "hidden": true } },
+  { "command": "object.add", "args": { "slide": "text-2", "object": { "type": "rect", "id": "highlight", "x": 44, "y": 86, "width": 428, "height": 60, "fill": "none", "stroke": { "color": "accent2", "width": 3 } } } }
+]

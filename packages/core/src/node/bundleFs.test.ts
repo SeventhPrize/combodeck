@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDeck } from '../schema.ts';
-import { loadBundle, refreshSnapshots, saveBundle } from './index.ts';
+import { loadBundle, pruneSnapshots, refreshSnapshots, saveBundle } from './index.ts';
 
 let dir: string;
 beforeEach(async () => {
@@ -66,5 +66,32 @@ describe('live-picture snapshots', () => {
     await refreshSnapshots(dir, deckWith({ path: 'plot.png', frozen: false }));
     await refreshSnapshots(dir, deckWith({ path: 'plot.svg', frozen: false }));
     expect(await readdir(join(dir, 'snapshots'))).toEqual(['fig.svg']);
+  });
+});
+
+describe('pruning snapshots', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'combodeck-prune-'));
+    await mkdir(join(dir, 'snapshots'));
+    for (const name of ['kept.png', 'gone.svg', 'math-used.svg', 'math-old.svg', 'math-pic.png', 'theme.json', 'project.json']) {
+      await writeFile(join(dir, 'snapshots', name), 'x');
+    }
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  const deck = {
+    slides: [
+      { id: 's', objects: [{ type: 'group', id: 'g', children: [{ type: 'image', id: 'kept' }, { type: 'image', id: 'math-pic' }] }] },
+    ],
+  } as unknown as Parameters<typeof pruneSnapshots>[1]; // only ids matter here
+
+  it('removes snapshots of deleted objects, keeping math and settings snapshots without keys', async () => {
+    expect(await pruneSnapshots(dir, deck)).toEqual(['snapshots/gone.svg']);
+    expect((await readdir(join(dir, 'snapshots'))).sort()).toEqual(['kept.png', 'math-old.svg', 'math-pic.png', 'math-used.svg', 'project.json', 'theme.json']);
+  });
+
+  it('removes math snapshots whose key was not used', async () => {
+    expect((await pruneSnapshots(dir, deck, new Set(['used']))).sort()).toEqual(['snapshots/gone.svg', 'snapshots/math-old.svg']);
   });
 });

@@ -118,6 +118,14 @@
                       "decimal"
                     ]
                   },
+                  "rule": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right",
+                      "both"
+                    ]
+                  },
                   "key": {
                     "type": "string"
                   }
@@ -284,6 +292,15 @@
                     "horizontal",
                     "booktabs",
                     "none"
+                  ]
+                },
+                "verticals": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "inner",
+                    "outer",
+                    "all"
                   ]
                 },
                 "borderColor": {
@@ -885,6 +902,9 @@
                 "open",
                 "circle"
               ]
+            },
+            "text": {
+              "$ref": "#/$defs/ShapeText"
             }
           },
           "required": [
@@ -1293,7 +1313,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "Text inside a rectangle or oval."
+      "description": "Text inside a rectangle, oval or closed path."
     },
     "RichNode": {
       "description": "A ProseMirror/TipTap JSON node (see docs/format.md).",
@@ -1799,6 +1819,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "sourceUrl": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

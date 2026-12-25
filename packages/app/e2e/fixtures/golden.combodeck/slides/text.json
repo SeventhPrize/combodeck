@@ -1,0 +1,268 @@
+{
+  "id": "text",
+  "objects": [
+    {
+      "type": "text",
+      "id": "text-title",
+      "opacity": 1,
+      "x": 48,
+      "y": 24,
+      "width": 860,
+      "height": 50,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "body",
+        "fontSize": 20,
+        "color": "text",
+        "bold": false,
+        "italic": false,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Text, math and blocks"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "id": "bullets",
+      "opacity": 1,
+      "x": 48,
+      "y": 90,
+      "width": 420,
+      "height": 200,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "body",
+        "fontSize": 20,
+        "color": "text",
+        "bold": false,
+        "italic": false,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ],
+                        "text": "Bold"
+                      },
+                      {
+                        "type": "text",
+                        "text": ", "
+                      },
+                      {
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "italic"
+                          }
+                        ],
+                        "text": "italic"
+                      },
+                      {
+                        "type": "text",
+                        "text": " and "
+                      },
+                      {
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "code"
+                          }
+                        ],
+                        "text": "code"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Inline "
+                      },
+                      {
+                        "type": "inlineMath",
+                        "attrs": {
+                          "latex": "\\sum_{i=1}^n x_i^2"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "bulletList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Nested item"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph"
+          },
+          {
+            "type": "displayMath",
+            "attrs": {
+              "latex": "\\int_0^1 f(x)\\,dx = F(1) - F(0)"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "id": "theorem",
+      "opacity": 1,
+      "x": 500,
+      "y": 90,
+      "width": 420,
+      "height": 80,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "body",
+        "fontSize": 20,
+        "color": "text",
+        "bold": false,
+        "italic": true,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "For all "
+              },
+              {
+                "type": "inlineMath",
+                "attrs": {
+                  "latex": "u, v"
+                }
+              },
+              {
+                "type": "text",
+                "text": ": "
+              },
+              {
+                "type": "inlineMath",
+                "attrs": {
+                  "latex": "|\\langle u, v \\rangle| \\le \\|u\\| \\|v\\|"
+                }
+              },
+              {
+                "type": "text",
+                "text": "."
+              }
+            ]
+          }
+        ]
+      },
+      "block": {
+        "kind": "theorem",
+        "title": "Cauchy–Schwarz",
+        "numbered": true
+      }
+    },
+    {
+      "type": "code",
+      "id": "sgd",
+      "opacity": 1,
+      "x": 500,
+      "y": 220,
+      "width": 420,
+      "height": 54.6,
+      "rotation": 0,
+      "source": "for x, y in batches:\n    w -= lr * grad(w, x, y)\n",
+      "language": "python",
+      "fontSize": 14,
+      "lineNumbers": true,
+      "fill": "light",
+      "stroke": null
+    }
+  ],
+  "parent": "master"
+}

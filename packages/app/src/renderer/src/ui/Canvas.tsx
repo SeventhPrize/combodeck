@@ -36,6 +36,7 @@ import {
   connectorRoute,
   type Point,
   type Rect,
+  type TableObject,
   type SlideObject,
   type Theme,
 } from '@combodeck/core';
@@ -61,14 +62,15 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from 'react';
-import { dispatch, select, selectCell, setTool, setZoom, startEditing, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
+import { dispatch, select, selectCell, setTool, setZoom, startEditing, startEditingPoints, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
 import { CellEditor, TextEditor } from '../text/TextEditor.tsx';
 import { cellRange, editCell, moveCell } from '../editor/tableCommands.ts';
 import { focusLatexSource } from '../latex/latexCommands.ts';
 import { CodeEditor } from '../blocks/CodeEditor.tsx';
-import { CLOSE_PX, PATH_TOOLS, cropFromHandle, fullImageBox, dedupePoints, freeformObject, nearestAnchor, nearestSegment, pathToolObject, previewPath, type Attachment, type PathTool } from './drawTools.ts';
+import { CLOSE_PX, PATH_TOOLS, PREVIEW_ID, cropFromHandle, fullImageBox, dedupePoints, freeformObject, nearestAnchor, nearestSegment, pathToolObject, previewPath, type Attachment, type PathTool } from './drawTools.ts';
 import { liveTableBadge, useLiveTables } from '../table/liveTables.ts';
 import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
+import { insertWebImage, webImageUrl } from '../editor/pictureCommands.ts';
 import { expectTyping } from '../editor/appCommands.ts';
 
 /** CSS px per point. */
@@ -82,6 +84,8 @@ const HANDLE = 8;
 const ROTATE_OFFSET = 24;
 /** Smallest size a resize can reach, in points. */
 const MIN_SIZE = 0.5;
+/** Narrowest a column gets when its line is dragged, in points. */
+const MIN_COLUMN = 12;
 
 const ACCENT = '#2b6f77';
 /** Smart-guide colour and snapping distance (px). */
@@ -113,7 +117,7 @@ type Selected =
   | { kind: 'crop'; object: ImageObject }
   | { kind: 'bounds'; box: Box; objects: SlideObject[] };
 
-function describeSelection(objects: readonly SlideObject[], selection: readonly string[], editingId: string | null): Selected | null {
+function describeSelection(objects: readonly SlideObject[], selection: readonly string[], editingId: string | null, editPoints: boolean): Selected | null {
   const picked = objects.filter((o) => selection.includes(o.id));
   if (picked.length === 0) return null;
   const only = picked.length === 1 ? picked[0]! : undefined;
@@ -121,7 +125,7 @@ function describeSelection(objects: readonly SlideObject[], selection: readonly 
   if (only && isBoxObject(only)) return { kind: 'box', object: only };
   if (only?.type === 'line') return { kind: 'line', object: only };
   if (only?.type === 'connector') return { kind: 'connector', object: only };
-  if (only?.type === 'path' && editingId === only.id) return { kind: 'points', object: only };
+  if (only?.type === 'path' && editingId === only.id && editPoints) return { kind: 'points', object: only };
   return { kind: 'bounds', box: boundsToBox(unionBounds(picked.map(objectBounds))), objects: picked };
 }
 
@@ -140,6 +144,7 @@ type Gesture =
     }
   | { kind: 'resize'; u: number; v: number; start: Box; single: boolean; applied: Box; key: string }
   | { kind: 'radius'; object: Rect; key: string }
+  | { kind: 'column'; table: TableObject; index: number; start: Point; key: string }
   | { kind: 'rotate'; center: Point; startAngle: number; single: BoxObject | null; applied: number; key: string }
   | { kind: 'endpoint'; line: Line; end: 1 | 2; key: string }
   | { kind: 'draw'; tool: DrawTool; start: Point; current: Point; moved: boolean; trail: Point[]; from: Attachment | null; to: Attachment | null }
@@ -337,7 +342,7 @@ function drawnObject(tool: DrawTool, a: Point, b: Point, moved: boolean, constra
 
 /** A drawable stand-in for the object being drawn (defaults filled in by hand, not validated). */
 function previewObject(raw: Record<string, unknown>, theme: Theme): SlideObject {
-  const common = { id: '__preview', opacity: 1 };
+  const common = { id: PREVIEW_ID, opacity: 1 };
   const solid = { dash: 'solid' as const, cap: 'butt' as const, join: 'miter' as const };
   if (raw['type'] === 'line') {
     return {
@@ -469,6 +474,21 @@ function HandlesOverlay({
       </polygon>
     );
   };
+  // A table's inner column lines: drag one to move width between the two columns beside it.
+  const columnHandles = (t: TableObject) => {
+    const c = boxCenter(t);
+    let x = t.x;
+    return t.columns.slice(0, -1).map((col, i) => {
+      x += col.width;
+      const a = px(rotatePoint({ x, y: t.y }, c, t.rotation));
+      const b = px(rotatePoint({ x, y: t.y + t.height }, c, t.rotation));
+      return (
+        <line key={`col:${i}`} data-handle={`col:${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={7} style={{ pointerEvents: 'stroke', cursor: 'col-resize' }}>
+          <title>Drag to change the widths of the columns on either side</title>
+        </line>
+      );
+    });
+  };
   let frame: ReactElement | null = null;
   // Locked objects (selected from the layers panel) get an outline but no handles.
   const lockedOnly = objects.some((o) => selection.includes(o.id)) && objects.filter((o) => selection.includes(o.id)).every((o) => o.locked);
@@ -501,6 +521,7 @@ function HandlesOverlay({
           handle(at(u, v), `${u},${v}`, u === 0.5 ? 'ns-resize' : v === 0.5 ? 'ew-resize' : u === v ? 'nwse-resize' : 'nesw-resize'),
         )}
         {selected.kind === 'box' && selected.object.type === 'rect' && radiusHandle(selected.object)}
+        {selected.kind === 'box' && selected.object.type === 'table' && columnHandles(selected.object)}
       </g>
     );
   }
@@ -653,7 +674,8 @@ export function Canvas(): ReactElement {
   const widthPx = size.width * PX_PER_PT * zoom;
   const heightPx = size.height * PX_PER_PT * zoom;
   const objects = slide?.objects ?? [];
-  const selected = describeSelection(objects, selection, editingId);
+  const editPoints = useEditor((s) => s.editPoints);
+  const selected = describeSelection(objects, selection, editingId, editPoints);
   const pathVertex = useEditor((s) => s.pathVertex);
   /** Points of the freeform path being placed, and the pointer (rubber band). */
   const [freeform, setFreeform] = useState<{ points: Point[]; hover: Point } | null>(null);
@@ -796,7 +818,7 @@ export function Canvas(): ReactElement {
     if (editingId && target.closest('.ProseMirror, .math-popover')) return;
     // Editing a path's points: its vertex handles and its own outline keep the mode.
     const editingType = editingId !== null ? objects.find((o) => o.id === editingId)?.type : undefined;
-    const editingPath = editingType === 'path' || editingType === 'image';
+    const editingPath = (editingType === 'path' && editPoints) || editingType === 'image';
     const onVertex = editingPath && target.closest('[data-handle^="v:"], [data-handle^="crop:"]') !== null;
     if (editingPath && !onVertex && topLevelHit(target) === editingId) {
       e.preventDefault();
@@ -834,6 +856,9 @@ export function Canvas(): ReactElement {
         begin({ kind: 'rotate', center, startAngle: angleDeg(center, p), single, applied: 0, key }, e);
       } else if (handle === 'radius' && selected.kind === 'box' && selected.object.type === 'rect') {
         begin({ kind: 'radius', object: selected.object, key }, e);
+      } else if (handle.startsWith('col:') && selected.kind === 'box' && selected.object.type === 'table') {
+        const t = selected.object;
+        begin({ kind: 'column', table: t, index: Number(handle.slice(4)), start: rotatePoint(p, boxCenter(t), -t.rotation), key }, e);
       } else if ((handle === 'end1' || handle === 'end2') && selected.kind === 'line') {
         begin({ kind: 'endpoint', line: selected.object, end: handle === 'end1' ? 1 : 2, key }, e);
       } else if (handle.startsWith('v:') && selected.kind === 'points') {
@@ -1036,6 +1061,18 @@ export function Canvas(): ReactElement {
         dispatch('object.update', { slide: slideId, id: o.id, props: { cornerRadius: Math.round(r * 100) / 100 } }, { coalesceKey: g.key });
         return;
       }
+      case 'column': {
+        // Width moves from one column to its neighbour; the table keeps its size.
+        const t = g.table;
+        const local = rotatePoint(p, boxCenter(t), -t.rotation);
+        const a = t.columns[g.index]!.width;
+        const b = t.columns[g.index + 1]!.width;
+        const wa = Math.min(Math.max(a + local.x - g.start.x, MIN_COLUMN), a + b - MIN_COLUMN);
+        const round = (w: number) => Math.round(w * 100) / 100;
+        dispatch('table.setColumns', { slide: slideId, id: t.id, columns: [g.index], width: round(wa) }, { coalesceKey: g.key, label: 'Column Width' });
+        dispatch('table.setColumns', { slide: slideId, id: t.id, columns: [g.index + 1], width: round(a + b - round(wa)) }, { coalesceKey: g.key, label: 'Column Width' });
+        return;
+      }
       case 'endpoint': {
         const other = g.end === 1 ? { x: g.line.x2, y: g.line.y2 } : { x: g.line.x1, y: g.line.y1 };
         const q = e.shiftKey ? snap45(other, p) : p;
@@ -1153,17 +1190,20 @@ export function Canvas(): ReactElement {
     if (target.closest('.ProseMirror, .math-popover')) return;
     const hit = unlockedHit(e.clientX, e.clientY, target, objects);
     const o = hit ? objects.find((x) => x.id === hit) : undefined;
-    // Double-click a text box or a rectangle/oval to type in it, or a table cell.
-    if (o && canHoldText(o)) startEditing(o.id, { x: e.clientX, y: e.clientY });
+    // Double-click a text box or a shape (a rectangle, oval or closed path) to type in it, or a
+    // table cell. A path whose points are being edited keeps that mode.
+    const pointsOf = o?.type === 'path' && editingId === o.id && editPoints;
+    if (o && canHoldText(o) && !pointsOf) startEditing(o.id, { x: e.clientX, y: e.clientY });
     if (o?.type === 'code') startEditing(o.id);
     // A picture: crop it with the handles (double-click again, Enter or Escape to finish).
     if (o?.type === 'image') {
       if (editingId === o.id) stopEditing();
       else startEditing(o.id);
     }
-    // A path: edit its points; double-click its outline while editing to add a point there.
-    if (o?.type === 'path') {
-      if (editingId === o.id) {
+    // An open path: edit its points (closed ones use Edit points in the panel); double-click the
+    // outline while editing to add a point there.
+    if (o?.type === 'path' && (pointsOf || !canHoldText(o))) {
+      if (pointsOf) {
         const p = toSlide(e.clientX, e.clientY);
         const at = nearestSegment(o.points, o.closed, p);
         if (at) {
@@ -1171,7 +1211,7 @@ export function Canvas(): ReactElement {
           dispatch('path.setPoints', { slide: slide.id, id: o.id, points }, { label: 'Add point' });
           useEditor.setState({ pathVertex: at.index + 1 });
         }
-      } else startEditing(o.id);
+      } else startEditingPoints(o.id);
     }
     const td = target.closest<HTMLElement>('.cd-table td[data-row]');
     if (o?.type === 'table' && td) {
@@ -1259,7 +1299,7 @@ export function Canvas(): ReactElement {
         </TextBoxFrame>
       );
     }
-    if (o.type === 'rect' || o.type === 'ellipse') {
+    if ((o.type === 'rect' || o.type === 'ellipse' || o.type === 'path') && canHoldText(o) && !editPoints) {
       // A shape without text yet is edited with an empty text area in the default style.
       const fields = textFields(o) ?? { ...emptyShapeText(), autoHeight: false };
       return (
@@ -1276,11 +1316,14 @@ export function Canvas(): ReactElement {
     return undefined;
   };
 
-  // Drop picture files (live; Shift: copied into the deck) or text (a new text box) on the slide.
+  // Drop picture files (live; Shift: copied into the deck), an image from a web page (downloaded
+  // into the deck, decision 0018) or text (a new text box) on the slide.
   const onDragOver = (e: ReactDragEvent<HTMLElement>) => {
-    if (!slide || !(e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/plain'))) return;
+    const types = e.dataTransfer.types;
+    if (!slide || !['Files', 'text/plain', 'text/uri-list', 'text/html'].some((t) => types.includes(t))) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = e.shiftKey ? 'copy' : 'link';
+    // Web pages offer copy (and often link) for a dragged image; files are linked unless Shift.
+    e.dataTransfer.dropEffect = types.includes('Files') && !e.shiftKey ? 'link' : 'copy';
   };
   const onDrop = (e: ReactDragEvent<HTMLElement>) => {
     if (!slide || !page.current) return;
@@ -1292,6 +1335,13 @@ export function Canvas(): ReactElement {
       return;
     }
     const text = e.dataTransfer.getData('text/plain');
+    const web = webImageUrl(e.dataTransfer);
+    if (web) {
+      void insertWebImage(web, at).then((ok) => {
+        if (!ok && text) pasteTextBox(text, at);
+      });
+      return;
+    }
     if (text) pasteTextBox(text, at);
   };
 

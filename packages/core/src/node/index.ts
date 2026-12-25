@@ -115,6 +115,29 @@ export async function findSnapshot(dir: string, id: string): Promise<string | un
   return name ? `${SNAPSHOTS_DIR}/${name}` : undefined;
 }
 
+/**
+ * Delete snapshots nothing in `deck` uses (decision 0018): `snapshots/<id>.<png|jpg|svg>` of objects
+ * that no longer exist, and, when `mathKeys` is given, `snapshots/math-<key>.svg` of full-LaTeX
+ * equations whose key is not in it. `theme.json` and `project.json` stay. Returns the bundle paths
+ * removed. Run it only where undo cannot bring an object back (opening or closing a deck).
+ */
+export async function pruneSnapshots(dir: string, deck: Pick<Deck, 'slides'>, mathKeys?: ReadonlySet<string>): Promise<string[]> {
+  const names = await readdir(join(dir, SNAPSHOTS_DIR)).catch(() => [] as string[]);
+  const ids = new Set(deck.slides.flatMap((s) => [...walkObjects(s.objects)].map((o) => o.id)));
+  const removed: string[] = [];
+  for (const name of names) {
+    const m = /^(.+)\.(png|jpe?g|svg)$/i.exec(name);
+    if (!m) continue;
+    const stem = m[1]!;
+    // An object's own snapshot wins, even if its id happens to start with `math-`.
+    const orphan = ids.has(stem) ? false : stem.startsWith('math-') ? mathKeys !== undefined && !mathKeys.has(stem.slice(5)) : true;
+    if (!orphan) continue;
+    await rm(join(dir, SNAPSHOTS_DIR, name), { force: true });
+    removed.push(`${SNAPSHOTS_DIR}/${name}`);
+  }
+  return removed;
+}
+
 /** Absolute path of a live source: relative paths are relative to the bundle folder. */
 export function resolveLiveSource(dir: string, path: string): string {
   return isAbsolute(path) ? path : resolve(dir, path);

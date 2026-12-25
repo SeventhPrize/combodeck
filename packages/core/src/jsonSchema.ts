@@ -39,7 +39,7 @@ function registry(): z.core.$ZodRegistry<{ id: string; description?: string }> {
   r.add(GroupSchema, { id: 'Group' });
   r.add(StrokeSchema, { id: 'Stroke' });
   r.add(TextStyleSchema, { id: 'TextStyle' });
-  r.add(ShapeTextSchema, { id: 'ShapeText', description: 'Text inside a rectangle or oval.' });
+  r.add(ShapeTextSchema, { id: 'ShapeText', description: 'Text inside a rectangle, oval or closed path.' });
   r.add(ColorSchema, { id: 'Color', description: 'A literal colour "#rrggbb"/"#rrggbbaa", or the name of a theme colour such as "accent1".' });
   r.add(RichNodeSchema, { id: 'RichNode', description: 'A ProseMirror/TipTap JSON node (see docs/format.md).' });
   return r;

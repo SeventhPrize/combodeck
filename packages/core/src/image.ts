@@ -30,6 +30,32 @@ export function pictureSourceMime(path: string): string | undefined {
   return imageMime(path) ?? (extensionOf(path) === 'pdf' ? PDF_MIME : undefined);
 }
 
+/** The image type of `bytes` judged from its content (PNG, JPEG or SVG), whatever its name says. */
+export function sniffImageMime(bytes: Uint8Array): string | undefined {
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  const head = new TextDecoder().decode(bytes.subarray(0, 1024)).replace(/^\uFEFF/, '').trimStart();
+  if ((head.startsWith('<?xml') || head.startsWith('<svg') || head.startsWith('<!--') || head.startsWith('<!DOCTYPE svg')) && /<svg[\s>]/.test(head)) return 'image/svg+xml';
+  return undefined;
+}
+
+/**
+ * A file name for an image downloaded from `url`: the last part of its path, reduced to letters,
+ * digits, `-` and `_`, with the extension of `mime` (`web-image` when the path gives no name).
+ */
+export function webImageName(url: string, mime: string): string {
+  let stem = '';
+  try {
+    const last = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '');
+    stem = last.replace(/\.[A-Za-z0-9]{1,5}$/, '');
+  } catch {
+    stem = '';
+  }
+  stem = stem.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  const ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/svg+xml' ? 'svg' : 'png';
+  return `${stem || 'web-image'}.${ext}`;
+}
+
 export const SNAPSHOTS_DIR = 'snapshots';
 export const ASSETS_DIR = 'assets';
 

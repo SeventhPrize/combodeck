@@ -81,7 +81,7 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize'>, slide: Slide
       if (sizes.length && small < minText - 1e-9) add('small-text', `${name} has ${round(small)} pt text (at least ${round(minText)} pt reads from the back of the room)`, o.id);
       for (const f of textFonts(fields.content, fields.style.fontFamily)) fonts.set(resolveFont(theme, f), o.id);
       // Contrast against the box's own fill, else the slide background.
-      const fill = o.type === 'text' ? o.fill : o.type === 'rect' || o.type === 'ellipse' ? o.fill : 'none';
+      const fill = o.type === 'text' || o.type === 'rect' || o.type === 'ellipse' || o.type === 'path' ? o.fill : 'none';
       const behind = fill && fill !== 'none' ? resolveColor(theme, fill) : behindOf(o);
       for (const c of behind ? textColors(fields.content, fields.style.color) : []) {
         const ratio = contrast(resolveColor(theme, c), behind!);

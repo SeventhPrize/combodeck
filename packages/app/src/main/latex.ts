@@ -8,7 +8,7 @@ import { compileLatex, latexCacheDir, latexKey, svgDepth, svgTag, writeFileAtomi
 import { ipcMain } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { mathLatexSource, svgSize, type LatexError } from '@combodeck/core';
+import { collectMath, mathLatexSource, objectDocs, svgSize, type LatexError } from '@combodeck/core';
 import { currentProject } from './project.ts';
 import { SCHEME, bundleUrl, getDeckDir } from './pictures.ts';
 
@@ -109,8 +109,25 @@ export type MathRenderReply =
  * One equation with full LaTeX (the per-equation fallback): from the bundle's snapshot
  * (`snapshots/math-<key>.svg`), else the cache, else a compile.
  */
+/** Compile options for one full-LaTeX equation under the current project. */
+function mathOptions(latex: string, display: boolean): LatexOptions {
+  return { ...optionsFor({ id: '', source: mathLatexSource(latex, display) }), border: '0pt' };
+}
+
+/**
+ * Keys of every full-LaTeX equation in the deck under the current project: the `math-<key>.svg`
+ * snapshots it uses (decision 0018).
+ */
+export function fullMathKeys(deck: Pick<Deck, 'slides'>): Set<string> {
+  const keys = new Set<string>();
+  for (const s of deck.slides)
+    for (const o of walkObjects(s.objects))
+      for (const doc of objectDocs(o)) for (const m of collectMath(doc)) if (m.full && m.latex) keys.add(latexKey(mathOptions(m.latex, m.display)).hash);
+  return keys;
+}
+
 export async function renderMath(req: MathRenderRequest): Promise<MathRenderReply> {
-  const opts = { ...optionsFor({ id: '', source: mathLatexSource(req.latex, req.display) }), border: '0pt' };
+  const opts = mathOptions(req.latex, req.display);
   const { hash } = latexKey(opts);
   const rel = `snapshots/math-${hash}.svg`;
   const dir = getDeckDir();

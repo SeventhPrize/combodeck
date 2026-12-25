@@ -3,7 +3,7 @@
  * from core or changes view state; none touches the document directly. A future keyboard-shortcut
  * scheme maps keys onto these ids.
  */
-import { SLIDE_SIZE_PRESETS, ancestors, contentProps, type RichDoc, type Slide, type TableObject } from '@combodeck/core';
+import { SLIDE_SIZE_PRESETS, ancestors, childInsertPoint, contentProps, type RichDoc, type Slide, type TableObject } from '@combodeck/core';
 import {
   dispatch,
   exportPdf,
@@ -100,7 +100,7 @@ function newSlide(): void {
 function newChildSlide(): void {
   const cur = currentSlide();
   if (!cur) return;
-  const r = dispatch<{ id: string }>('slide.add', { after: cur.id, parent: cur.id }, { label: 'New Child Slide' });
+  const r = dispatch<{ id: string }>('slide.add', { after: childInsertPoint(state().deck, cur.id), parent: cur.id }, { label: 'New Child Slide' });
   if (r) setCurrentSlide(r.id);
 }
 

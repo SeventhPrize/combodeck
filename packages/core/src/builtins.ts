@@ -10,6 +10,9 @@ import {
   MacrosSchema,
   SlideObjectSchema,
   COLUMN_ALIGNS,
+  COLUMN_RULES,
+  TABLE_VERTICALS,
+  type TableVerticals,
   FillSchema,
   RichDocSchema,
   TableStyleSchema,
@@ -991,13 +994,26 @@ export const tableSplit = defineCommand({
 export const tableSetColumns = defineCommand({
   id: 'table.setColumns',
   title: 'Column format',
-  description: 'Set the `width` (pt; the table grows or shrinks) and/or `align` (`left`, `center`, `right`, `decimal`) of columns by index.',
-  args: z.object({ ...TableRef, columns: z.array(Index).min(1), width: z.number().positive().optional(), align: z.enum(COLUMN_ALIGNS).optional() }),
-  run(deck, { slide, id, columns, width, align }) {
+  description:
+    'Set the `width` (pt; the table grows or shrinks), `align` (`left`, `center`, `right`, `decimal`) and/or `rule` (a vertical line on the column\'s `left`, `right` or `both` sides; `null` removes it) of columns by index.',
+  args: z.object({
+    ...TableRef,
+    columns: z.array(Index).min(1),
+    width: z.number().positive().optional(),
+    align: z.enum(COLUMN_ALIGNS).optional(),
+    rule: z.enum(COLUMN_RULES).nullable().optional(),
+  }),
+  run(deck, { slide, id, columns, width, align, rule }) {
     editTable(deck, slide, id, (t) => {
       const pick = new Set(columns);
       for (const c of pick) if (c >= t.columns.length) throw new CommandError(`no column ${c}`);
-      const cols = t.columns.map((c, i) => (pick.has(i) ? { ...c, ...(width !== undefined ? { width } : {}), ...(align ? { align } : {}) } : c));
+      const cols = t.columns.map((c, i) => {
+        if (!pick.has(i)) return c;
+        const next = { ...c, ...(width !== undefined ? { width } : {}), ...(align ? { align } : {}) };
+        if (rule === null) delete next.rule;
+        else if (rule) next.rule = rule;
+        return next;
+      });
       return { ...t, columns: cols, width: cols.reduce((s, c) => s + c.width, 0) };
     });
   },
@@ -1036,11 +1052,17 @@ export const tableSetStyle = defineCommand({
   id: 'table.setStyle',
   title: 'Table style',
   description:
-    'Change table style fields of tables `ids`: `borders` (`all`, `outer`, `horizontal`, `booktabs`, `none`), `headerRow`, `firstColumn`, `bandedRows`, `fontSize`, `fontFamily`, `color`, `borderColor`, `borderWidth`, `headerFill`, `bandFill`, `padding`, `lineHeight`.',
-  args: z.object({ slide: IdSchema, ids: IdsSchema }).and(TableStyleSchema.partial()),
+    'Change table style fields of tables `ids`: `borders` (`all`, `outer`, `horizontal`, `booktabs`, `none`), `verticals` (`none`, `inner`, `outer`, `all`; `null` follows `borders`), `headerRow`, `firstColumn`, `bandedRows`, `fontSize`, `fontFamily`, `color`, `borderColor`, `borderWidth`, `headerFill`, `bandFill`, `padding`, `lineHeight`.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, verticals: z.enum(TABLE_VERTICALS).nullable().optional() }).and(TableStyleSchema.omit({ verticals: true }).partial()),
   run(deck, args) {
-    const { slide, ids, ...style } = args as { slide: string; ids: string[] } & Record<string, unknown>;
-    for (const id of ids) editTable(deck, slide, id, (t) => ({ ...t, style: { ...t.style, ...style } }));
+    const { slide, ids, verticals, ...style } = args as { slide: string; ids: string[]; verticals?: TableVerticals | null } & Record<string, unknown>;
+    for (const id of ids)
+      editTable(deck, slide, id, (t) => {
+        const next = { ...t.style, ...style };
+        if (verticals === null) delete next.verticals;
+        else if (verticals) next.verticals = verticals;
+        return { ...t, style: next };
+      });
   },
 });
 

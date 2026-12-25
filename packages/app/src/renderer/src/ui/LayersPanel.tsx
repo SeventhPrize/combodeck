@@ -197,7 +197,7 @@ export function LayersPanel(): ReactElement {
           </ul>
         </>
       )}
-      <p className="muted layer-help">Front first. Drag to reorder; double-click a name to rename. Locked objects cannot be clicked on the slide; human-owned ones are read-only to scripts and agents.</p>
+      <p className="muted layer-help">Layers are listed from top to bottom. Drag a layer to reorder it. Double-click a layer's name to rename it. Locked objects cannot be selected or moved on the slide. Human-owned objects cannot be changed by scripts or agents.</p>
     </div>
   );
 }

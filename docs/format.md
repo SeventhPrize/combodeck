@@ -156,10 +156,12 @@ string** (decision 0017), also in `object.update` props:
 
 ### Text in shapes
 
-A `rect` or `ellipse` may hold text: `"text": { "content": …, "style": …, "verticalAlign":
-"middle", "padding": … }`, the same fields as a text box (style defaults to centred). An oval's text
-is laid out in its inscribed rectangle. Through `apply`, `"text": "Label"` is shorthand for the
-content.
+A `rect`, an `ellipse` or a closed `path` (a polygon, block arrow or freeform shape) may hold text:
+`"text": { "content": …, "style": …, "verticalAlign": "middle", "padding": … }`, the same fields as
+a text box (style defaults to centred). An oval's text is laid out in its inscribed rectangle, and a
+path's text in the path's bounding box. Through `apply`, `"text": "Label"` is shorthand for the
+content. In the app, double-click a shape to type in it; a closed path's points are edited with
+**Edit points** in the Path panel.
 
 ### Pictures
 
@@ -169,6 +171,10 @@ content.
   open app shows the new version (never a half-written one). `"frozen": true` stops following and
   keeps the snapshot.
 - PNG, JPEG and SVG. The image is fitted inside its box, aspect kept, centered.
+- **From the web:** an image dragged from a web page onto a slide is downloaded into `assets/`
+  (http or https, no cookies, at most 25 MB). WebP, GIF, AVIF and BMP images are stored as PNG; an
+  animated GIF keeps its first frame. The picture records the address in `"sourceUrl"`, shown in its
+  panel, so it can be cited. If the download fails, the address is inserted as text.
 - The last good version of a live picture is kept in `snapshots/<object id>.<ext>`, so the deck
   shows its figures even where the source is missing. Export uses the snapshot.
 - **PDF figures:** a `.pdf` source (static or live) shows one page as vector SVG, converted with
@@ -221,9 +227,15 @@ A `table` (decision 0013) has `columns`, `rows` and a `style`:
   with the cells to its right and below; those positions are `null`. Every row has one entry per
   column. A cell may set `fill` and `align`.
 - Column `align`: `left`, `center`, `right` or `decimal` (numbers line up on the decimal point).
+- Column `rule`: a vertical line on the column's `left`, `right` or `both` sides, like `|` in a LaTeX
+  column spec (`l|rr` is `"rule": "right"` on the first column).
+- In the app, drag a line between two columns of the selected table to move width from one column to
+  the other (the table keeps its size); the Properties panel sets exact widths.
 - `style`: `fontFamily`, `fontSize`, `color`, `lineHeight`, `headerRow` (bold first row with a rule),
   `firstColumn` (bold), `bandedRows` (with `bandFill`), `headerFill`, `borders` (`all`, `outer`,
-  `horizontal` — the default, `booktabs`, `none`), `borderColor`, `borderWidth`, `padding`.
+  `horizontal` — the default, `booktabs`, `none`), `verticals` (vertical lines, overriding the
+  preset's: `none`, `inner` between columns, `outer` at the left and right edges, `all`; only `all`
+  and `outer` presets have verticals of their own), `borderColor`, `borderWidth`, `padding`.
 - Through `apply`, `"data": [["Method", "Acc"], ["ours", "$0.91$"]]` is shorthand for the rows
   (strings become cells, `$…$` math); `columns` may be a count, `width` is shared equally.
 
@@ -426,7 +438,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | Command | What it does |
 |---|---|
 | `new talk.combodeck [--title T]` | Create a deck with one empty slide |
-| `check <deck> [--json]` | Validate the files; check pictures and snapshots |
+| `check <deck> [--json] [--fix]` | Validate the files; check pictures and snapshots. `--fix` removes snapshots of deleted objects (the app also does this when it opens or closes a deck) |
 | `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
 | `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables from their files; compile changed LaTeX boxes |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout]` | PDF, one page per visible slide (`--handout`: last build step of each), exact slide size |

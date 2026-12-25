@@ -1,0 +1,70 @@
+{
+  "id": "master",
+  "objects": [
+    {
+      "type": "rect",
+      "id": "band",
+      "opacity": 1,
+      "x": 0,
+      "y": 500,
+      "width": 960,
+      "height": 40,
+      "rotation": 0,
+      "cornerRadius": 0,
+      "fill": "accent1",
+      "stroke": null
+    },
+    {
+      "type": "text",
+      "id": "footer",
+      "opacity": 1,
+      "x": 24,
+      "y": 506,
+      "width": 600,
+      "height": 28,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "body",
+        "fontSize": 16,
+        "color": "text",
+        "bold": false,
+        "italic": false,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "marks": [
+                  {
+                    "type": "textStyle",
+                    "attrs": {
+                      "color": "background"
+                    }
+                  }
+                ],
+                "text": "Golden images"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "hidden": true
+}

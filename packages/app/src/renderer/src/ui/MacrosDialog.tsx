@@ -61,8 +61,9 @@ function MacrosForm(): ReactElement {
       >
         <h2>Math macros</h2>
         <p className="muted">
-          One per line, used by every equation in the deck: <code>\R = \mathbb{'{R}'}</code> or with arguments{' '}
-          <code>\norm[1] = \left\lVert #1 \right\rVert</code>.
+          Write one macro per line. Every equation in this deck can use these macros. Write a macro as{' '}
+          <code>\R = \mathbb{'{R}'}</code>, or a macro with arguments as <code>\norm[1] = \left\lVert #1 \right\rVert</code>. You
+          can also paste TeX definitions such as <code>\newcommand{'{\R}{\mathbb{R}}'}</code>.
         </p>
         <textarea aria-label="Macros" autoFocus spellCheck={false} rows={10} value={text} onChange={(e) => setText(e.target.value)} />
         {!parsed.ok && <p className="error-text">{parsed.message}</p>}

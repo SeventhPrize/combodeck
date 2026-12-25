@@ -179,7 +179,8 @@ through MCP that needed no manual fixing.
 
 ### Phase 2 — Depth (revised 2026-12-25 after the Phase 1 sandbox)
 
-- **M13 · Feedback batch and loose ends.** Drawing tools preview while dragging; tables, code,
+- **M13 · Feedback batch and loose ends.** *(done: decision 0018,
+  `packages/app/e2e/m13-feedback.test.mjs`, `packages/app/e2e/golden.test.mjs`.)* Drawing tools preview while dragging; tables, code,
   references and LaTeX boxes drag like other objects; the Insert Table menu sits above the panels;
   closed paths (block arrows, polygons, freeforms) hold text; dropping a web image downloads it into
   the deck; table vertical rules (setting plus per-column edges) and column resizing by dragging;

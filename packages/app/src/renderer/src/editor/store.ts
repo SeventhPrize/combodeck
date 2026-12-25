@@ -95,6 +95,8 @@ export interface EditorState {
   editingId: string | null;
   /** The selected vertex of the path whose points are being edited (decision 0015). */
   pathVertex: number | null;
+  /** The path being edited (`editingId`) has its points edited, not its text. */
+  editPoints: boolean;
   /** Sides of the next regular polygon drawn. */
   polygonSides: number;
   /** Where to put the caret when editing starts: a client point, the whole text, or the end. */
@@ -144,6 +146,7 @@ function initialState(deck: Deck): EditorState {
     macrosDialog: false,
     editingId: null,
     pathVertex: null,
+    editPoints: false,
     polygonSides: 6,
     editCaret: null,
     cell: null,
@@ -285,7 +288,13 @@ export function startEditing(id: string, caret: EditorState['editCaret'] = null,
   if (editingId) stopEditing();
   freshTextBox = fresh ? id : null;
   freshFromPlaceholder = null;
-  set({ editingId: id, editCaret: caret, selection: [id], tool: null, pathVertex: null });
+  set({ editingId: id, editCaret: caret, selection: [id], tool: null, pathVertex: null, editPoints: false });
+}
+
+/** Edit a path's points (decision 0015): drag them, add them on the outline, delete them. */
+export function startEditingPoints(id: string): void {
+  startEditing(id);
+  set({ editPoints: true });
 }
 
 /**
@@ -296,7 +305,7 @@ export function startEditing(id: string, caret: EditorState['editCaret'] = null,
 export function stopEditing(): void {
   const { editingId, currentSlideId } = get();
   if (!editingId) return;
-  set({ editingId: null, editCaret: null, pathVertex: null });
+  set({ editingId: null, editCaret: null, pathVertex: null, editPoints: false });
   const created = freshTextBox;
   const placeholder = freshFromPlaceholder;
   freshTextBox = null;

@@ -157,8 +157,11 @@ export function freeformObject(raw: readonly Point[], closed: boolean, theme: Th
 }
 
 /** A drawable stand-in for a path or connector being drawn (schema defaults filled in). */
+/** Id of the stand-in object drawn while a drawing tool drags (must pass the schema's id rule). */
+export const PREVIEW_ID = 'draw-preview';
+
 export function previewPath(raw: Record<string, unknown>): SlideObject | null {
-  const r = SlideObjectSchema.safeParse({ ...raw, id: '__preview' });
+  const r = SlideObjectSchema.safeParse({ ...raw, id: PREVIEW_ID });
   return r.success ? r.data : null;
 }
 

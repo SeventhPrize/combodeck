@@ -26,3 +26,10 @@ jobs:
           xvfb-run -a pnpm smoke
       - name: End-to-end tests (Playwright driving Electron)
         run: xvfb-run -a pnpm e2e
+      - name: Keep golden-image renders that differ (or are new on Linux)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: packages/app/e2e/golden-failures/
+          if-no-files-found: ignore

@@ -151,6 +151,11 @@ const api = {
     importClipboard: (): Promise<{ src: string; size: { width: number; height: number } | null } | null> =>
       ipcRenderer.invoke('picture:importClipboard'),
     snapshotToAsset: (id: string): Promise<string> => ipcRenderer.invoke('picture:snapshotToAsset', id),
+    /** Download a web image dropped on a slide (http/https only). */
+    fetch: (url: string): Promise<{ bytes: Uint8Array; mime: string }> => ipcRenderer.invoke('picture:fetch', url),
+    /** Store PNG, JPEG or SVG bytes in the bundle's assets folder: their path and size. */
+    importBytes: (name: string, bytes: Uint8Array): Promise<{ src: string; size: { width: number; height: number } | null }> =>
+      ipcRenderer.invoke('picture:importBytes', name, bytes),
     rebase: (fromDir: string, toDir: string, path: string): Promise<string> => ipcRenderer.invoke('picture:rebase', fromDir, toDir, path),
     onUpdate: (cb: (u: PictureUpdateMessage) => void) => subscribe('picture:update', cb),
     onStatus: (cb: (s: LiveFileStatusMessage) => void) => subscribe('picture:status', cb),

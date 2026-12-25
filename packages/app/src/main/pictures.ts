@@ -6,7 +6,7 @@
  * URLs: `combodeck://bundle/<bundle-relative path>` (a file of the open deck, e.g. `assets/a.png`);
  * `combodeck://live/<object id>/<hash>` (the last complete version of a live picture's source).
  */
-import { ASSETS_DIR, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, snapshotPath } from '@combodeck/core';
+import { ASSETS_DIR, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, sniffImageMime, snapshotPath } from '@combodeck/core';
 import { pdfPageToSvg, writeFileAtomic } from '@combodeck/core/node';
 import { latexCacheFile } from './latex.ts';
 import { BrowserWindow, clipboard, dialog, ipcMain, protocol, type WebContents } from 'electron';
@@ -244,6 +244,21 @@ export function registerPictureIpc(): void {
     return { src: rel, size: imageSize(bytes, 'image/png') ?? null };
   });
 
+  /** A web image dropped on a slide: download it (decision 0018). The renderer converts and stores it. */
+  ipcMain.handle('picture:fetch', (_e, url: string) => fetchWebImage(url));
+
+  /** Store a dropped web image (PNG, JPEG or SVG bytes) in the bundle's assets folder. */
+  ipcMain.handle('picture:importBytes', async (_e, name: string, data: Uint8Array) => {
+    if (!deckDir) throw new Error('Save the deck first, so the picture can be stored with it.');
+    const bytes = new Uint8Array(data);
+    const mime = sniffImageMime(bytes);
+    if (!mime) throw new Error('The downloaded file is not a PNG, JPEG or SVG image.');
+    const rel = await freeName(ASSETS_DIR, basename(name), bytes);
+    await mkdir(join(deckDir, ASSETS_DIR), { recursive: true });
+    await writeFileAtomic(join(deckDir, rel), bytes);
+    return { src: rel, size: imageSize(bytes, mime) ?? null };
+  });
+
   /** Copy a live picture's current image into assets (convert to static); returns the path. */
   ipcMain.handle('picture:snapshotToAsset', async (_e, id: string) => {
     if (!deckDir) throw new Error('Save the deck first, so the picture can be stored with it.');
@@ -301,4 +316,52 @@ export function registerClipboardIpc(): void {
   ipcMain.handle('clipboard:readText', () => clipboard.readText());
   ipcMain.handle('clipboard:writeText', (_e, text: string) => clipboard.writeText(text));
   ipcMain.handle('clipboard:hasImage', () => clipboard.has('image/png'));
+}
+
+/** The largest web image a drop downloads. */
+const MAX_WEB_IMAGE = 25 * 1024 * 1024;
+/** How long a web image download may take. */
+const WEB_IMAGE_TIMEOUT_MS = 30_000;
+
+/**
+ * Download an image a user dropped from a web page (decision 0018): http and https only, no cookies
+ * or credentials, at most 25 MiB and 30 s, and the server must say it is an image.
+ */
+export async function fetchWebImage(url: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  const u = new URL(url);
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Only web (http or https) images can be downloaded.');
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), WEB_IMAGE_TIMEOUT_MS);
+  try {
+    const res = await fetch(u, { signal: abort.signal, credentials: 'omit', redirect: 'follow' });
+    if (!res.ok) throw new Error(`the server answered ${res.status} ${res.statusText}`.trim());
+    const mime = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!mime.startsWith('image/')) throw new Error(`the link is not an image (${mime || 'unknown type'})`);
+    if (Number(res.headers.get('content-length') ?? 0) > MAX_WEB_IMAGE) throw new Error('the image is larger than 25 MB');
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = res.body?.getReader();
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > MAX_WEB_IMAGE) {
+        await reader.cancel();
+        throw new Error('the image is larger than 25 MB');
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let at = 0;
+    for (const c of chunks) {
+      bytes.set(c, at);
+      at += c.length;
+    }
+    return { bytes, mime };
+  } catch (e) {
+    if (abort.signal.aborted) throw new Error('the download took longer than 30 s');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }

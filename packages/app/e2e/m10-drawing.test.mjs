@@ -136,8 +136,10 @@ test('draws a regular polygon, a freeform path and a scribble', async () => {
 
 test('edits a path: drags a vertex, adds a point and rounds a corner', async () => {
   const id = await addObject({ type: 'path', points: [{ x: 100, y: 320 }, { x: 300, y: 320 }, { x: 300, y: 480 }, { x: 100, y: 480 }], fill: '#4a90d9' });
+  // A closed path holds text on double-click; its points are edited from the panel.
   const p0 = await screen(200, 400);
-  await ctx.page.mouse.dblclick(p0.x, p0.y);
+  await ctx.page.mouse.click(p0.x, p0.y);
+  await ctx.page.getByRole('button', { name: 'Edit points' }).click();
   await eventually(async () => (await state()).editingId === id, { message: 'points mode' });
   assert.equal(await ctx.page.getByTestId('path-points').locator('[data-handle^="v:"]').count(), 4);
 

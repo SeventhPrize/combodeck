@@ -134,24 +134,6 @@ export const PathPointSchema = z.strictObject({
 });
 export type PathPoint = z.infer<typeof PathPointSchema>;
 
-/**
- * A polygon, polyline or freehand stroke through `points` (slide coordinates, like a line's ends):
- * `closed` joins the last point to the first, `smooth` draws a curve through the points instead of
- * straight segments. Open paths may carry arrowheads.
- */
-export const PathSchema = z.strictObject({
-  type: z.literal('path'),
-  ...common,
-  points: z.array(PathPointSchema).min(2),
-  closed: z.boolean().default(true),
-  smooth: z.boolean().default(false),
-  fill: FillSchema.default('none'),
-  stroke: StrokeSchema.nullable().default({ color: 'text', width: 1.5, dash: 'solid', cap: 'round', join: 'round' }),
-  startArrow: z.enum(ARROWHEADS).default('none'),
-  endArrow: z.enum(ARROWHEADS).default('none'),
-});
-export type PathObject = z.infer<typeof PathSchema>;
-
 export const ANCHORS = ['top', 'right', 'bottom', 'left', 'center'] as const;
 export type Anchor = (typeof ANCHORS)[number];
 
@@ -293,7 +275,7 @@ export const TextSchema = z.strictObject({
 export type TextBox = z.infer<typeof TextSchema>;
 
 /**
- * Text inside a rectangle or oval, as in PowerPoint: centred both ways by default. In an oval the
+ * Text inside a rectangle, oval or closed path, as in PowerPoint: centred both ways by default. In an oval the
  * text area is the inscribed rectangle. The shape keeps its size (no auto-fit).
  */
 export const ShapeTextSchema = z.strictObject({
@@ -303,6 +285,26 @@ export const ShapeTextSchema = z.strictObject({
   padding: PaddingSchema.default({ top: 3.6, right: 7.2, bottom: 3.6, left: 7.2 }),
 });
 export type ShapeText = z.infer<typeof ShapeTextSchema>;
+
+/**
+ * A polygon, polyline or freehand stroke through `points` (slide coordinates, like a line's ends):
+ * `closed` joins the last point to the first, `smooth` draws a curve through the points instead of
+ * straight segments. Open paths may carry arrowheads.
+ */
+export const PathSchema = z.strictObject({
+  type: z.literal('path'),
+  ...common,
+  points: z.array(PathPointSchema).min(2),
+  closed: z.boolean().default(true),
+  smooth: z.boolean().default(false),
+  fill: FillSchema.default('none'),
+  stroke: StrokeSchema.nullable().default({ color: 'text', width: 1.5, dash: 'solid', cap: 'round', join: 'round' }),
+  startArrow: z.enum(ARROWHEADS).default('none'),
+  endArrow: z.enum(ARROWHEADS).default('none'),
+  /** Text inside a closed path, laid out in its bounding box (open paths ignore it). */
+  text: ShapeTextSchema.optional(),
+});
+export type PathObject = z.infer<typeof PathSchema>;
 
 export const RectSchema = z.strictObject({
   type: z.literal('rect'),
@@ -371,6 +373,8 @@ export const ImageSchema = z
     live: LiveSourceSchema.optional(),
     fit: z.enum(IMAGE_FITS).default('contain'),
     crop: CropSchema.optional(),
+    /** Where a picture dropped from a web page came from, kept for citing it. */
+    sourceUrl: z.string().min(1).optional(),
   })
   .refine((o) => (o.src === undefined) !== (o.live === undefined), 'a picture has either `src` (static) or `live` (live), not both');
 export type ImageObject = z.infer<typeof ImageSchema>;
@@ -379,10 +383,16 @@ export type ImageObject = z.infer<typeof ImageSchema>;
 export const COLUMN_ALIGNS = ['left', 'center', 'right', 'decimal'] as const;
 export type ColumnAlign = (typeof COLUMN_ALIGNS)[number];
 
+/** A vertical line on one or both sides of a column, like `|` in a LaTeX column spec (`l|rr`). */
+export const COLUMN_RULES = ['left', 'right', 'both'] as const;
+export type ColumnRule = (typeof COLUMN_RULES)[number];
+
 export const TableColumnSchema = z.strictObject({
   /** Points. The table's `width` is the sum of its columns. */
   width: z.number().positive(),
   align: z.enum(COLUMN_ALIGNS).default('left'),
+  /** A vertical line on this side of the column, in addition to the table's `verticals`. */
+  rule: z.enum(COLUMN_RULES).optional(),
   /** In a live table: the data column shown here (keeps its width when columns change). */
   key: z.string().optional(),
 });
@@ -412,6 +422,10 @@ export type TableRow = z.infer<typeof TableRowSchema>;
 export const TABLE_BORDERS = ['all', 'outer', 'horizontal', 'booktabs', 'none'] as const;
 export type TableBorders = (typeof TABLE_BORDERS)[number];
 
+/** Vertical lines: none, between columns (`inner`), at the left and right edges (`outer`), or both (`all`). */
+export const TABLE_VERTICALS = ['none', 'inner', 'outer', 'all'] as const;
+export type TableVerticals = (typeof TABLE_VERTICALS)[number];
+
 export const TableStyleSchema = z.strictObject({
   fontFamily: z.string().min(1).default('body'),
   fontSize: z.number().positive().default(16),
@@ -424,6 +438,8 @@ export const TableStyleSchema = z.strictObject({
   /** Every other body row filled with `bandFill`. */
   bandedRows: z.boolean().default(false),
   borders: z.enum(TABLE_BORDERS).default('horizontal'),
+  /** Vertical lines, overriding the preset's (`all` has them inside and out, `outer` at the edges, the others none). */
+  verticals: z.enum(TABLE_VERTICALS).optional(),
   borderColor: ColorSchema.default('text'),
   /** Points (booktabs: the heavy rules are 1.5×, the header rule 0.75×). */
   borderWidth: z.number().nonnegative().default(0.75),

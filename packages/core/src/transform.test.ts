@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Box } from './geometry.ts';
-import type { Group, Line, Rect } from './schema.ts';
+import { SlideObjectSchema, type Group, type Line, type Rect, type SlideObject } from './schema.ts';
 import {
   CENTER,
   anchorPoint,
@@ -137,3 +137,34 @@ describe('object transforms', () => {
     close(v.y2, 50);
   });
 });
+
+describe('every box object moves and rotates', () => {
+  // A regression guard: tables, code, LaTeX boxes and references once stayed put on a drag
+  // because these switches only listed the original object types.
+  const box = { x: 100, y: 100, width: 200, height: 100 };
+  const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
+  const samples: SlideObject[] = [
+    { type: 'table', id: 't', ...box, columns: [{ width: 200 }], rows: [{ height: 100, cells: [{ content: doc }] }] },
+    { type: 'latex', id: 'x', ...box, source: 'x' },
+    { type: 'code', id: 'c', ...box, source: 'x = 1' },
+    { type: 'references', id: 'f', ...box },
+    { type: 'text', id: 'b', ...box, content: doc },
+    { type: 'image', id: 'i', ...box, src: 'assets/a.png' },
+  ].map((o) => SlideObjectSchema.parse(o));
+  for (const o of samples) {
+    it(o.type, () => {
+      const b = objectBounds(translateObject(o, 10, -20));
+      close(b.minX, 110);
+      close(b.minY, 80);
+      const r = rotateObject(o, { x: 0, y: 0 }, 90);
+      close(objectFrame(r).rotation ?? 0, 90);
+      close(boxCenterOf(r).x, -150);
+      close(boxCenterOf(r).y, 200);
+    });
+  }
+});
+
+function boxCenterOf(o: SlideObject): { x: number; y: number } {
+  const f = objectFrame(o);
+  return { x: f.x + f.width / 2, y: f.y + f.height / 2 };
+}

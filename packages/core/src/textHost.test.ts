@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createRegistry } from './builtins.ts';
 import { clipboardText, parseClipboardObjects } from './clipboard.ts';
 import { convertDollarMath, docFromText, plainText } from './richtext.ts';
-import { createDeck, type Deck, type Ellipse, type Rect, type RichDoc } from './schema.ts';
+import { createDeck, type Deck, type Ellipse, type PathObject, type Rect, type RichDoc } from './schema.ts';
 import { DocumentSession } from './session.ts';
-import { contentProps, expandShorthand, textArea, textFields } from './textHost.ts';
+import { canHoldText, contentProps, expandShorthand, textArea, textFields } from './textHost.ts';
 
 function session(): DocumentSession {
   const deck: Deck = { ...createDeck(), slides: [{ id: 's', objects: [] }] };
@@ -49,6 +49,27 @@ describe('text in shapes', () => {
     const [t, r] = g['children'] as Record<string, unknown>[];
     expect((t!['content'] as RichDoc).type).toBe('doc');
     expect(r!['text']).toMatchObject({ verticalAlign: 'top', content: { type: 'doc' } });
+  });
+});
+
+describe('text in closed paths', () => {
+  const arrow = { type: 'path', points: [{ x: 10, y: 20 }, { x: 110, y: 20 }, { x: 130, y: 45 }, { x: 110, y: 70 }, { x: 10, y: 70 }] };
+
+  it('holds text in a closed path, laid out in its bounding box', () => {
+    const s = session();
+    s.execute('object.add', { slide: 's', object: { ...arrow, text: 'Next **step**' } });
+    const p = s.deck.slides[0]!.objects[0] as PathObject;
+    expect(canHoldText(p)).toBe(true);
+    expect(plainText(textFields(p)!.content)).toBe('Next step');
+    expect(textArea(p)).toEqual({ x: 10, y: 20, width: 120, height: 50, rotation: 0 });
+    s.execute('object.update', { slide: 's', id: p.id, props: { text: 'Changed' } });
+    expect(plainText(textFields(s.deck.slides[0]!.objects[0]!)!.content)).toBe('Changed');
+  });
+
+  it('gives open paths no text', () => {
+    const s = session();
+    s.execute('object.add', { slide: 's', object: { ...arrow, closed: false } });
+    expect(canHoldText(s.deck.slides[0]!.objects[0]!)).toBe(false);
   });
 });
 

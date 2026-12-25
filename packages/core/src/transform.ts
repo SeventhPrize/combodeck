@@ -143,6 +143,10 @@ export function translateObject<T extends SlideObject>(o: T, dx: number, dy: num
     case 'ellipse':
     case 'text':
     case 'image':
+    case 'table':
+    case 'latex':
+    case 'references':
+    case 'code':
       return { ...o, x: o.x + dx, y: o.y + dy };
     case 'line':
       return { ...o, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy };
@@ -162,7 +166,11 @@ export function rotateObject<T extends SlideObject>(o: T, c: Point, deg: number)
     case 'rect':
     case 'ellipse':
     case 'text':
-    case 'image': {
+    case 'image':
+    case 'table':
+    case 'latex':
+    case 'references':
+    case 'code': {
       const center = rotatePoint(boxCenter(o), c, deg);
       return {
         ...o,
