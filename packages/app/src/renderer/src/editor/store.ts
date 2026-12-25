@@ -93,6 +93,10 @@ export interface EditorState {
   macrosDialog: boolean;
   /** The text box being edited in place (it is also the selection). */
   editingId: string | null;
+  /** The selected vertex of the path whose points are being edited (decision 0015). */
+  pathVertex: number | null;
+  /** Sides of the next regular polygon drawn. */
+  polygonSides: number;
   /** Where to put the caret when editing starts: a client point, the whole text, or the end. */
   /** Where the caret goes when editing starts: at a point, select all, or (null) at the end. */
   editCaret: { x: number; y: number } | 'all' | null;
@@ -107,7 +111,7 @@ export interface EditorState {
   presenting: { index: number } | null;
 }
 
-export type DrawTool = 'rect' | 'ellipse' | 'line' | 'arrow' | 'text';
+export type DrawTool = 'rect' | 'ellipse' | 'line' | 'arrow' | 'text' | 'polygon' | 'blockArrow' | 'scribble' | 'freeform' | 'connector' | 'elbow';
 
 export const session = new DocumentSession(createDeck(), createRegistry());
 
@@ -139,6 +143,8 @@ function initialState(deck: Deck): EditorState {
     slideSizeDialog: false,
     macrosDialog: false,
     editingId: null,
+    pathVertex: null,
+    polygonSides: 6,
     editCaret: null,
     cell: null,
     presenting: null,
@@ -279,7 +285,7 @@ export function startEditing(id: string, caret: EditorState['editCaret'] = null,
   if (editingId) stopEditing();
   freshTextBox = fresh ? id : null;
   freshFromPlaceholder = null;
-  set({ editingId: id, editCaret: caret, selection: [id], tool: null });
+  set({ editingId: id, editCaret: caret, selection: [id], tool: null, pathVertex: null });
 }
 
 /**
@@ -290,7 +296,7 @@ export function startEditing(id: string, caret: EditorState['editCaret'] = null,
 export function stopEditing(): void {
   const { editingId, currentSlideId } = get();
   if (!editingId) return;
-  set({ editingId: null, editCaret: null });
+  set({ editingId: null, editCaret: null, pathVertex: null });
   const created = freshTextBox;
   const placeholder = freshFromPlaceholder;
   freshTextBox = null;

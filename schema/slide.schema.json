@@ -736,6 +736,249 @@
           "$ref": "#/$defs/Line"
         },
         {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "path"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "opacity": {
+              "default": 1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "points": {
+              "minItems": 2,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "r": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "closed": {
+              "default": true,
+              "type": "boolean"
+            },
+            "smooth": {
+              "default": false,
+              "type": "boolean"
+            },
+            "fill": {
+              "default": "none",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "none"
+                },
+                {
+                  "$ref": "#/$defs/Color"
+                }
+              ]
+            },
+            "stroke": {
+              "default": {
+                "color": "text",
+                "width": 1.5,
+                "dash": "solid",
+                "cap": "round",
+                "join": "round"
+              },
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Stroke"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "startArrow": {
+              "default": "none",
+              "type": "string",
+              "enum": [
+                "none",
+                "triangle",
+                "open",
+                "circle"
+              ]
+            },
+            "endArrow": {
+              "default": "none",
+              "type": "string",
+              "enum": [
+                "none",
+                "triangle",
+                "open",
+                "circle"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "points"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "connector"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "opacity": {
+              "default": 1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "from": {
+              "type": "object",
+              "properties": {
+                "object": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "anchor": {
+                  "default": "center",
+                  "type": "string",
+                  "enum": [
+                    "top",
+                    "right",
+                    "bottom",
+                    "left",
+                    "center"
+                  ]
+                }
+              },
+              "required": [
+                "object"
+              ],
+              "additionalProperties": false
+            },
+            "to": {
+              "type": "object",
+              "properties": {
+                "object": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "anchor": {
+                  "default": "center",
+                  "type": "string",
+                  "enum": [
+                    "top",
+                    "right",
+                    "bottom",
+                    "left",
+                    "center"
+                  ]
+                }
+              },
+              "required": [
+                "object"
+              ],
+              "additionalProperties": false
+            },
+            "routing": {
+              "default": "straight",
+              "type": "string",
+              "enum": [
+                "straight",
+                "elbow"
+              ]
+            },
+            "points": {
+              "minItems": 2,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "stroke": {
+              "default": {
+                "color": "text",
+                "width": 1.5,
+                "dash": "solid",
+                "cap": "butt",
+                "join": "miter"
+              },
+              "$ref": "#/$defs/Stroke"
+            },
+            "startArrow": {
+              "default": "none",
+              "type": "string",
+              "enum": [
+                "none",
+                "triangle",
+                "open",
+                "circle"
+              ]
+            },
+            "endArrow": {
+              "default": "triangle",
+              "type": "string",
+              "enum": [
+                "none",
+                "triangle",
+                "open",
+                "circle"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "points"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/Group"
         }
       ]
@@ -1408,6 +1651,11 @@
             "frozen": {
               "default": false,
               "type": "boolean"
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             }
           },
           "required": [
@@ -1421,6 +1669,36 @@
           "enum": [
             "contain"
           ]
+        },
+        "crop": {
+          "type": "object",
+          "properties": {
+            "left": {
+              "default": 0,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "top": {
+              "default": 0,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "right": {
+              "default": 0,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "bottom": {
+              "default": 0,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1526,6 +1804,9 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "clip": {
+          "type": "boolean"
         },
         "children": {
           "minItems": 1,

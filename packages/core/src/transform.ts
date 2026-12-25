@@ -96,7 +96,12 @@ export function objectBounds(o: SlideObject): Bounds {
         { x: o.x1, y: o.y1 },
         { x: o.x2, y: o.y2 },
       ]);
+    case 'path':
+    case 'connector':
+      return boundsOfPoints(o.points);
     case 'group':
+      // A clipping mask shows only inside its topmost child.
+      if (o.clip && o.children.length > 1) return objectBounds(o.children[o.children.length - 1]!);
       return unionBounds(o.children.map(objectBounds));
   }
 }
@@ -126,6 +131,7 @@ export function objectOutline(o: SlideObject): Point[] {
       { x: o.x2, y: o.y2 },
     ];
   }
+  if (o.type === 'connector') return o.points.map((p) => ({ x: p.x, y: p.y }));
   return boxCorners(objectFrame(o));
 }
 
@@ -140,6 +146,9 @@ export function translateObject<T extends SlideObject>(o: T, dx: number, dy: num
       return { ...o, x: o.x + dx, y: o.y + dy };
     case 'line':
       return { ...o, x1: o.x1 + dx, y1: o.y1 + dy, x2: o.x2 + dx, y2: o.y2 + dy };
+    case 'path':
+    case 'connector':
+      return { ...o, points: o.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) };
     case 'group':
       return { ...o, children: o.children.map((c) => translateObject(c, dx, dy)) };
   }
@@ -167,6 +176,9 @@ export function rotateObject<T extends SlideObject>(o: T, c: Point, deg: number)
       const b = rotatePoint({ x: o.x2, y: o.y2 }, c, deg);
       return { ...o, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
     }
+    case 'path':
+    case 'connector':
+      return { ...o, points: o.points.map((p) => ({ ...p, ...rotatePoint(p, c, deg) })) };
     case 'group':
       return { ...o, children: o.children.map((ch) => rotateObject(ch, c, deg)) };
   }
@@ -213,6 +225,9 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
       const b = map({ x: o.x2, y: o.y2 });
       return { ...o, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
     }
+    case 'path':
+    case 'connector':
+      return { ...o, points: o.points.map((p) => ({ ...p, ...map(p) })) };
     case 'group':
       return { ...o, children: o.children.map((c) => mapObject(c, from, to)) };
   }

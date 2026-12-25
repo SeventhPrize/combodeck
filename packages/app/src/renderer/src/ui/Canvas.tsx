@@ -29,6 +29,11 @@ import {
   type Box,
   type BoxObject,
   type Line,
+  type PathObject,
+  type ImageObject,
+  type Deck,
+  type ConnectorObject,
+  connectorRoute,
   type Point,
   type Rect,
   type SlideObject,
@@ -61,6 +66,7 @@ import { CellEditor, TextEditor } from '../text/TextEditor.tsx';
 import { cellRange, editCell, moveCell } from '../editor/tableCommands.ts';
 import { focusLatexSource } from '../latex/latexCommands.ts';
 import { CodeEditor } from '../blocks/CodeEditor.tsx';
+import { CLOSE_PX, PATH_TOOLS, cropFromHandle, fullImageBox, dedupePoints, freeformObject, nearestAnchor, nearestSegment, pathToolObject, previewPath, type Attachment, type PathTool } from './drawTools.ts';
 import { liveTableBadge, useLiveTables } from '../table/liveTables.ts';
 import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
 import { expectTyping } from '../editor/appCommands.ts';
@@ -80,6 +86,8 @@ const MIN_SIZE = 0.5;
 const ACCENT = '#2b6f77';
 /** Smart-guide colour and snapping distance (px). */
 const GUIDE = '#e0249a';
+/** Ruler guides (the user's own, unlike the smart guides). */
+const USER_GUIDE = '#1f8fd6';
 const SNAP_PX = 6;
 /** Corner-radius handle colour, and how far from the corner it sits when the radius is small (px). */
 const RADIUS_HANDLE = '#f2c200';
@@ -100,14 +108,20 @@ const RESIZE_HANDLES = [
 type Selected =
   | { kind: 'box'; object: BoxObject }
   | { kind: 'line'; object: Line }
+  | { kind: 'connector'; object: ConnectorObject }
+  | { kind: 'points'; object: PathObject }
+  | { kind: 'crop'; object: ImageObject }
   | { kind: 'bounds'; box: Box; objects: SlideObject[] };
 
-function describeSelection(objects: readonly SlideObject[], selection: readonly string[]): Selected | null {
+function describeSelection(objects: readonly SlideObject[], selection: readonly string[], editingId: string | null): Selected | null {
   const picked = objects.filter((o) => selection.includes(o.id));
   if (picked.length === 0) return null;
   const only = picked.length === 1 ? picked[0]! : undefined;
+  if (only?.type === 'image' && editingId === only.id) return { kind: 'crop', object: only };
   if (only && isBoxObject(only)) return { kind: 'box', object: only };
   if (only?.type === 'line') return { kind: 'line', object: only };
+  if (only?.type === 'connector') return { kind: 'connector', object: only };
+  if (only?.type === 'path' && editingId === only.id) return { kind: 'points', object: only };
   return { kind: 'bounds', box: boundsToBox(unionBounds(picked.map(objectBounds))), objects: picked };
 }
 
@@ -128,7 +142,11 @@ type Gesture =
   | { kind: 'radius'; object: Rect; key: string }
   | { kind: 'rotate'; center: Point; startAngle: number; single: BoxObject | null; applied: number; key: string }
   | { kind: 'endpoint'; line: Line; end: 1 | 2; key: string }
-  | { kind: 'draw'; tool: DrawTool; start: Point; current: Point; moved: boolean }
+  | { kind: 'draw'; tool: DrawTool; start: Point; current: Point; moved: boolean; trail: Point[]; from: Attachment | null; to: Attachment | null }
+  | { kind: 'vertex'; path: PathObject; index: number; key: string; moved: boolean }
+  | { kind: 'crop'; image: ImageObject; u: number; v: number; key: string }
+  | { kind: 'guide'; axis: 'x' | 'y'; index: number; key: string; at: number }
+  | { kind: 'cend'; connector: ConnectorObject; end: 0 | 1; key: string; to: Attachment | null }
   | { kind: 'marquee'; start: Point; additive: boolean; base: string[]; moved: boolean }
   | { kind: 'pan'; x: number; y: number; left: number; top: number };
 
@@ -185,11 +203,23 @@ interface SnapTargets {
   y: { at: number; span: [number, number] }[];
 }
 
-function snapTargets(objects: readonly SlideObject[], exclude: readonly string[], size: { width: number; height: number }): SnapTargets {
+function snapTargets(
+  objects: readonly SlideObject[],
+  exclude: readonly string[],
+  size: { width: number; height: number },
+  aids: Pick<Deck, 'guides' | 'grid'>,
+): SnapTargets {
   const t: SnapTargets = {
     x: [0, size.width / 2, size.width].map((at) => ({ at, span: [0, size.height] as [number, number] })),
     y: [0, size.height / 2, size.height].map((at) => ({ at, span: [0, size.width] as [number, number] })),
   };
+  // Ruler guides, and the grid when snapping to it is on.
+  for (const at of aids.guides?.x ?? []) t.x.push({ at, span: [0, size.height] });
+  for (const at of aids.guides?.y ?? []) t.y.push({ at, span: [0, size.width] });
+  if (aids.grid?.snap && aids.grid.spacing > 0) {
+    for (let at = aids.grid.spacing; at < size.width; at += aids.grid.spacing) t.x.push({ at, span: [0, size.height] });
+    for (let at = aids.grid.spacing; at < size.height; at += aids.grid.spacing) t.y.push({ at, span: [0, size.width] });
+  }
   for (const o of objects) {
     if (exclude.includes(o.id)) continue;
     const b = objectBounds(o);
@@ -327,6 +357,47 @@ function previewObject(raw: Record<string, unknown>, theme: Theme): SlideObject 
 }
 
 /** Overlay in screen px: selection outlines, frame, handles and the marquee. */
+/** The grid (when shown) and the ruler guides, which can be dragged (off the slide to remove). */
+function AidsOverlay({ deck, zoom, width, height }: { deck: Deck; zoom: number; width: number; height: number }): ReactElement | null {
+  const k = PX_PER_PT * zoom;
+  const { grid, guides } = deck;
+  if (!grid?.show && !guides) return null;
+  const lines: ReactElement[] = [];
+  if (grid?.show && grid.spacing * k >= 4) {
+    for (let at = grid.spacing; at < deck.slideSize.width; at += grid.spacing) lines.push(<line key={`gx${at}`} x1={at * k} x2={at * k} y1={0} y2={height} />);
+    for (let at = grid.spacing; at < deck.slideSize.height; at += grid.spacing) lines.push(<line key={`gy${at}`} y1={at * k} y2={at * k} x1={0} x2={width} />);
+  }
+  const guide = (axis: 'x' | 'y', at: number, i: number) => {
+    const a = at * k;
+    const geo = axis === 'x' ? { x1: a, x2: a, y1: -PAD, y2: height + PAD } : { y1: a, y2: a, x1: -PAD, x2: width + PAD };
+    return (
+      <g key={`${axis}${i}`}>
+        <line {...geo} stroke={USER_GUIDE} strokeWidth={1} strokeDasharray="6 3" />
+        <line
+          {...geo}
+          data-guide={`${axis}:${i}`}
+          stroke="transparent"
+          strokeWidth={7}
+          style={{ pointerEvents: 'stroke', cursor: axis === 'x' ? 'col-resize' : 'row-resize' }}
+        >
+          <title>Guide: drag to move, drag off the slide to remove</title>
+        </line>
+      </g>
+    );
+  };
+  return (
+    <svg className="aids-overlay" width={width} height={height} overflow="visible" style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'visible' }}>
+      {lines.length > 0 && (
+        <g data-testid="grid" stroke="rgba(60, 90, 120, 0.22)" strokeWidth={1}>
+          {lines}
+        </g>
+      )}
+      {guides?.x.map((at, i) => guide('x', at, i))}
+      {guides?.y.map((at, i) => guide('y', at, i))}
+    </svg>
+  );
+}
+
 function HandlesOverlay({
   objects,
   selected,
@@ -336,7 +407,9 @@ function HandlesOverlay({
   zoom,
   width,
   height,
+  pathVertex,
 }: {
+  pathVertex: number | null;
   objects: readonly SlideObject[];
   selected: Selected | null;
   selection: readonly string[];
@@ -385,7 +458,7 @@ function HandlesOverlay({
     );
   };
   let frame: ReactElement | null = null;
-  if (selected && selected.kind !== 'line') {
+  if (selected && (selected.kind === 'box' || selected.kind === 'bounds')) {
     const box = selected.kind === 'box' ? objectFrame(selected.object) : selected.box;
     const c = boxCenter(box);
     const rot = box.rotation ?? 0;
@@ -425,6 +498,80 @@ function HandlesOverlay({
       </g>
     );
   }
+  if (selected?.kind === 'connector') {
+    const o = selected.object;
+    const end = (p: Point, key: string, attached: boolean) => {
+      const q = px(p);
+      return (
+        <circle key={key} data-handle={key} cx={q.x} cy={q.y} r={HANDLE / 2 + 1} fill={attached ? ACCENT : '#ffffff'} stroke={ACCENT} strokeWidth={1.25} style={{ pointerEvents: 'all', cursor: 'move' }}>
+          <title>{attached ? 'Attached: drag to move this end' : 'Drag onto a shape to attach'}</title>
+        </circle>
+      );
+    };
+    frame = (
+      <g>
+        {end(o.points[0]!, 'c0', o.from !== undefined)}
+        {end(o.points.at(-1)!, 'c1', o.to !== undefined)}
+      </g>
+    );
+  }
+  if (selected?.kind === 'crop') {
+    const o = selected.object;
+    const full = fullImageBox(o);
+    const c = boxCenter(o);
+    const at = (u: number, v: number) => px(rotatePoint({ x: o.x + u * o.width, y: o.y + v * o.height }, c, o.rotation));
+    const fullCorners = boxCorners({ ...full, rotation: 0 }).map((q) => rotatePoint(q, c, o.rotation));
+    frame = (
+      <g data-testid="crop-frame">
+        <polygon points={pts(fullCorners)} fill="rgba(0,0,0,0.06)" stroke={ACCENT} strokeWidth={1} strokeDasharray="4 3" />
+        {RESIZE_HANDLES.map(([u, v]) => {
+          const q = at(u, v);
+          const s = HANDLE / 2 + 1;
+          return (
+            <rect
+              key={`${u},${v}`}
+              data-handle={`crop:${u},${v}`}
+              x={q.x - s}
+              y={q.y - s}
+              width={2 * s}
+              height={2 * s}
+              fill="#1f1f1f"
+              stroke="#ffffff"
+              strokeWidth={1.25}
+              style={{ pointerEvents: 'all', cursor: u === 0.5 ? 'ns-resize' : v === 0.5 ? 'ew-resize' : u === v ? 'nwse-resize' : 'nesw-resize' }}
+            />
+          );
+        })}
+      </g>
+    );
+  }
+  if (selected?.kind === 'points') {
+    const o = selected.object;
+    frame = (
+      <g data-testid="path-points">
+        <polyline points={pts(o.closed ? [...o.points, o.points[0]!] : o.points)} fill="none" stroke={ACCENT} strokeWidth={1} strokeDasharray="3 2" />
+        {o.points.map((p, i) => {
+          const q = px(p);
+          const s = HANDLE / 2;
+          return (
+            <rect
+              key={i}
+              data-handle={`v:${i}`}
+              x={q.x - s}
+              y={q.y - s}
+              width={2 * s}
+              height={2 * s}
+              transform={`rotate(45 ${q.x} ${q.y})`}
+              fill={i === pathVertex ? ACCENT : '#ffffff'}
+              stroke={ACCENT}
+              strokeWidth={1.25}
+              style={{ pointerEvents: 'all', cursor: 'move' }}
+            />
+          );
+        })}
+      </g>
+    );
+  }
   return (
     <svg
       className="selection-overlay"
@@ -436,7 +583,7 @@ function HandlesOverlay({
       {objects
         .filter((o) => selection.includes(o.id))
         .map((o) =>
-          o.type === 'line' ? (
+          o.type === 'line' || o.type === 'connector' ? (
             <polyline key={o.id} data-selected-id={o.id} points={pts(objectOutline(o))} fill="none" stroke={ACCENT} strokeWidth={1} />
           ) : (
             <polygon key={o.id} data-selected-id={o.id} points={pts(objectOutline(o))} fill="none" stroke={ACCENT} strokeWidth={1.5} />
@@ -491,7 +638,10 @@ export function Canvas(): ReactElement {
   const widthPx = size.width * PX_PER_PT * zoom;
   const heightPx = size.height * PX_PER_PT * zoom;
   const objects = slide?.objects ?? [];
-  const selected = describeSelection(objects, selection);
+  const selected = describeSelection(objects, selection, editingId);
+  const pathVertex = useEditor((s) => s.pathVertex);
+  /** Points of the freeform path being placed, and the pointer (rubber band). */
+  const [freeform, setFreeform] = useState<{ points: Point[]; hover: Point } | null>(null);
   /** Objects shown from the parent chain: locked, but smart guides snap to them. */
   const inherited = useMemo(() => (slide ? inheritedObjects(deck, slide) : []), [deck.slides, slide]);
 
@@ -536,6 +686,46 @@ export function Canvas(): ReactElement {
     },
     [zoom],
   );
+
+  /** The object under a client point and its nearest anchor, for a connector end (not `except`). */
+  const attachUnder = (clientX: number, clientY: number, p: Point, except?: string): Attachment | null => {
+    for (const el of document.elementsFromPoint(clientX, clientY)) {
+      if (el.closest('.draw-preview, .selection-overlay')) continue;
+      const id = topLevelHit(el);
+      if (!id || id === except) continue;
+      const o = objects.find((x) => x.id === id);
+      if (!o || o.type === 'connector' || o.type === 'line') continue;
+      return nearestAnchor(o, p);
+    }
+    return null;
+  };
+
+  /** End the freeform path being placed: keep it if it has two points (closed: three). */
+  const finishFreeform = (closed: boolean) => {
+    const pts = dedupePoints(freeform?.points ?? []);
+    setFreeform(null);
+    setPreview(null);
+    setTool(null);
+    if (!slide || pts.length < (closed ? 3 : 2)) return;
+    const r = dispatch<{ id: string }>('object.add', { slide: slide.id, object: freeformObject(pts, closed, theme) }, { label: 'Draw freeform' });
+    if (r) select([r.id]);
+  };
+
+  // Enter or Escape ends a freeform path; leaving the tool drops it.
+  useEffect(() => {
+    if (!freeform) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      finishFreeform(false);
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  });
+  useEffect(() => {
+    if (tool !== 'freeform') setFreeform(null);
+  }, [tool]);
 
   // Ctrl+wheel zooms; plain wheel scrolls. Needs a non-passive listener to prevent page zoom.
   useEffect(() => {
@@ -589,7 +779,16 @@ export function Canvas(): ReactElement {
     const target = e.target as Element;
     // Clicks inside the text being edited (or its equation popover) belong to the editor.
     if (editingId && target.closest('.ProseMirror, .math-popover')) return;
-    if (editingId) stopEditing();
+    // Editing a path's points: its vertex handles and its own outline keep the mode.
+    const editingType = editingId !== null ? objects.find((o) => o.id === editingId)?.type : undefined;
+    const editingPath = editingType === 'path' || editingType === 'image';
+    const onVertex = editingPath && target.closest('[data-handle^="v:"], [data-handle^="crop:"]') !== null;
+    if (editingPath && !onVertex && topLevelHit(target) === editingId) {
+      e.preventDefault();
+      useEditor.setState({ pathVertex: null });
+      return;
+    }
+    if (editingId && !onVertex) stopEditing();
     // A press on the canvas starts a gesture, never a text selection (in the slide or elsewhere).
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
@@ -597,14 +796,23 @@ export function Canvas(): ReactElement {
     const p = toSlide(e.clientX, e.clientY);
 
     if (tool) {
-      begin({ kind: 'draw', tool, start: p, current: p, moved: false }, e);
+      if (tool === 'freeform') {
+        const pts = freeform?.points ?? [];
+        const first = pts[0];
+        // A click on the first point closes the shape; otherwise each click adds a vertex.
+        if (first && pts.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) * PX_PER_PT * zoom < CLOSE_PX) finishFreeform(true);
+        else setFreeform({ points: [...pts, p], hover: p });
+        return;
+      }
+      const from = tool === 'connector' || tool === 'elbow' ? attachUnder(e.clientX, e.clientY, p) : null;
+      begin({ kind: 'draw', tool, start: from?.point ?? p, current: p, moved: false, trail: [p], from, to: null }, e);
       return;
     }
 
     const handle = (e.target as Element).closest<SVGElement>('[data-handle]')?.dataset['handle'];
     if (handle && selected) {
       const key = nextKey();
-      if (handle === 'rotate' && selected.kind !== 'line') {
+      if (handle === 'rotate' && (selected.kind === 'box' || selected.kind === 'bounds')) {
         const box = selected.kind === 'box' ? objectFrame(selected.object) : selected.box;
         const center = boxCenter(box);
         const single = selected.kind === 'box' ? selected.object : null;
@@ -613,11 +821,29 @@ export function Canvas(): ReactElement {
         begin({ kind: 'radius', object: selected.object, key }, e);
       } else if ((handle === 'end1' || handle === 'end2') && selected.kind === 'line') {
         begin({ kind: 'endpoint', line: selected.object, end: handle === 'end1' ? 1 : 2, key }, e);
-      } else if (selected.kind !== 'line') {
+      } else if (handle.startsWith('v:') && selected.kind === 'points') {
+        const index = Number(handle.slice(2));
+        useEditor.setState({ pathVertex: index });
+        begin({ kind: 'vertex', path: selected.object, index, key, moved: false }, e);
+      } else if (handle.startsWith('crop:') && selected.kind === 'crop') {
+        const [u, v] = handle.slice(5).split(',').map(Number) as [number, number];
+        begin({ kind: 'crop', image: selected.object, u, v, key }, e);
+      } else if ((handle === 'c0' || handle === 'c1') && selected.kind === 'connector') {
+        begin({ kind: 'cend', connector: selected.object, end: handle === 'c0' ? 0 : 1, key, to: null }, e);
+      } else if (selected.kind === 'box' || selected.kind === 'bounds') {
         const [u, v] = handle.split(',').map(Number) as [number, number];
         const start = selected.kind === 'box' ? objectFrame(selected.object) : selected.box;
         begin({ kind: 'resize', u, v, start, single: selected.kind === 'box', applied: start, key }, e);
       }
+      return;
+    }
+
+    // A ruler guide: drag it.
+    const guideHit = target.closest<SVGElement>('[data-guide]')?.dataset['guide'];
+    if (guideHit) {
+      const [axis, i] = guideHit.split(':') as ['x' | 'y', string];
+      const index = Number(i);
+      begin({ kind: 'guide', axis, index, key: nextKey(), at: deck.guides?.[axis][index] ?? 0 }, e);
       return;
     }
 
@@ -673,6 +899,12 @@ export function Canvas(): ReactElement {
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
+    if (!g && freeform && slide) {
+      const hover = toSlide(e.clientX, e.clientY);
+      setFreeform({ ...freeform, hover });
+      setPreview(previewPath(freeformObject([...freeform.points, hover], false, theme)));
+      return;
+    }
     if (!g || !slide) return;
     if (g.kind === 'pan') {
       viewport.current!.scrollLeft = g.left - (e.clientX - g.x);
@@ -700,7 +932,7 @@ export function Canvas(): ReactElement {
         g.base ??= unionBounds(objects.filter((o) => sel.includes(o.id)).map(objectBounds));
         if (snapping && objects.some((o) => sel.includes(o.id))) {
           const b = g.base;
-          const targets = snapTargets([...inherited, ...objects], sel, size);
+          const targets = snapTargets([...inherited, ...objects], sel, size, deck);
           const sx = snapAxis('x', [b.minX + dx, (b.minX + b.maxX) / 2 + dx, b.maxX + dx], targets.x, e.shiftKey && dx === 0 ? -1 : tol, [b.minY + dy, b.maxY + dy]);
           dx += sx.shift;
           const sy = snapAxis('y', [b.minY + dy, (b.minY + b.maxY) / 2 + dy, b.maxY + dy], targets.y, e.shiftKey && dy === 0 ? -1 : tol, [b.minX + dx, b.maxX + dx]);
@@ -721,7 +953,7 @@ export function Canvas(): ReactElement {
         const fromCenter = e.altKey;
         // Smart guides for the moving edges of an unrotated box (Alt resizes from the centre, unsnapped).
         if (!fromCenter && !(b0.rotation ?? 0)) {
-          const targets = snapTargets([...inherited, ...objects], sel, size);
+          const targets = snapTargets([...inherited, ...objects], sel, size, deck);
           const found: Guide[] = [];
           if (g.u !== 0.5) {
             const s = snapAxis('x', [local.x], targets.x, tol, [b0.y, b0.y + b0.height]);
@@ -796,10 +1028,50 @@ export function Canvas(): ReactElement {
         return;
       }
       case 'draw': {
+        if (g.tool === 'scribble') g.trail.push(p);
         if (!g.moved && slop(g.start)) return;
         g.moved = true;
         g.current = p;
+        if (PATH_TOOLS.includes(g.tool)) {
+          if (g.tool === 'connector' || g.tool === 'elbow') g.to = attachUnder(e.clientX, e.clientY, p, g.from?.object);
+          const raw = pathToolObject(g.tool as PathTool, g.start, p, true, e.shiftKey, theme, { trail: g.trail, sides: useEditor.getState().polygonSides, from: g.from, to: g.to });
+          const o = raw ? previewPath(raw) : null;
+          setPreview(o?.type === 'connector' ? { ...o, points: connectorRoute(o, objects) } : o);
+          return;
+        }
         setPreview(previewObject(drawnObject(g.tool, g.start, p, true, e.shiftKey, theme), theme));
+        return;
+      }
+      case 'vertex': {
+        if (!g.moved && slop(g.path.points[g.index]!)) return;
+        g.moved = true;
+        const points = g.path.points.map((q, i) => (i === g.index ? { ...q, x: p.x, y: p.y } : q));
+        dispatch('path.setPoints', { slide: slideId, id: g.path.id, points }, { coalesceKey: g.key, label: 'Move point' });
+        return;
+      }
+      case 'guide': {
+        let at = g.axis === 'x' ? p.x : p.y;
+        // Shift: whole grid steps.
+        const spacing = deck.grid?.spacing ?? 36;
+        if (e.shiftKey) at = Math.round(at / spacing) * spacing;
+        g.at = at;
+        const list = [...(deck.guides?.[g.axis] ?? [])];
+        list[g.index] = Math.round(at * 100) / 100;
+        dispatch('deck.setGuides', { [g.axis]: list }, { coalesceKey: g.key, label: 'Move guide' });
+        return;
+      }
+      case 'crop': {
+        const crop = cropFromHandle(g.image, g.u, g.v, p);
+        dispatch('image.crop', { slide: slideId, id: g.image.id, crop }, { coalesceKey: g.key, label: 'Crop picture' });
+        return;
+      }
+      case 'cend': {
+        g.to = attachUnder(e.clientX, e.clientY, p, g.connector.id);
+        const end = g.to?.point ?? p;
+        const points = g.end === 0 ? [end, ...g.connector.points.slice(1)] : [...g.connector.points.slice(0, -1), end];
+        // Loose while dragged; attached when dropped on an object.
+        const props = g.end === 0 ? { points, from: undefined } : { points, to: undefined };
+        dispatch('object.update', { slide: slideId, id: g.connector.id, props }, { coalesceKey: g.key, label: 'Move connector' });
         return;
       }
       case 'marquee': {
@@ -825,6 +1097,25 @@ export function Canvas(): ReactElement {
     if (g.kind === 'marquee' && !g.moved && !g.additive) select([]);
     if (g.kind === 'move' && !g.moved && g.press) select([g.press]);
     if (g.kind === 'move' && !g.moved && g.edit) startEditing(g.edit, g.client);
+    if (g.kind === 'guide') {
+      // Dropped off the slide: the guide goes.
+      const limit = g.axis === 'x' ? size.width : size.height;
+      if (g.at < 0 || g.at > limit) {
+        const list = (deck.guides?.[g.axis] ?? []).filter((_, i) => i !== g.index);
+        dispatch('deck.setGuides', { [g.axis]: list }, { coalesceKey: g.key, label: 'Remove guide' });
+      }
+    }
+    if (g.kind === 'cend' && g.to) {
+      const props = g.end === 0 ? { from: { object: g.to.object, anchor: g.to.anchor } } : { to: { object: g.to.object, anchor: g.to.anchor } };
+      dispatch('object.update', { slide: slide.id, id: g.connector.id, props }, { coalesceKey: g.key, label: 'Move connector' });
+    }
+    if (g.kind === 'draw' && PATH_TOOLS.includes(g.tool)) {
+      const object = pathToolObject(g.tool as PathTool, g.start, g.current, g.moved, e.shiftKey, theme, { trail: g.trail, sides: useEditor.getState().polygonSides, from: g.from, to: g.to });
+      setTool(null);
+      const r = object ? dispatch<{ id: string }>('object.add', { slide: slide.id, object }) : undefined;
+      if (r) select([r.id]);
+      return;
+    }
     if (g.kind === 'draw') {
       const object = drawnObject(g.tool, g.start, g.current, g.moved, e.shiftKey, theme);
       const r = dispatch<{ id: string }>('object.add', { slide: slide.id, object });
@@ -835,6 +1126,10 @@ export function Canvas(): ReactElement {
   };
 
   const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (tool === 'freeform') {
+      finishFreeform(false);
+      return;
+    }
     if (tool || !slide) return;
     // The canvas captures the pointer while pressed, so the event's target is the canvas itself:
     // hit-test by position.
@@ -845,6 +1140,23 @@ export function Canvas(): ReactElement {
     // Double-click a text box or a rectangle/oval to type in it, or a table cell.
     if (o && canHoldText(o)) startEditing(o.id, { x: e.clientX, y: e.clientY });
     if (o?.type === 'code') startEditing(o.id);
+    // A picture: crop it with the handles (double-click again, Enter or Escape to finish).
+    if (o?.type === 'image') {
+      if (editingId === o.id) stopEditing();
+      else startEditing(o.id);
+    }
+    // A path: edit its points; double-click its outline while editing to add a point there.
+    if (o?.type === 'path') {
+      if (editingId === o.id) {
+        const p = toSlide(e.clientX, e.clientY);
+        const at = nearestSegment(o.points, o.closed, p);
+        if (at) {
+          const points = [...o.points.slice(0, at.index + 1), { x: at.point.x, y: at.point.y }, ...o.points.slice(at.index + 1)];
+          dispatch('path.setPoints', { slide: slide.id, id: o.id, points }, { label: 'Add point' });
+          useEditor.setState({ pathVertex: at.index + 1 });
+        }
+      } else startEditing(o.id);
+    }
     const td = target.closest<HTMLElement>('.cd-table td[data-row]');
     if (o?.type === 'table' && td) {
       select([o.id]);
@@ -999,6 +1311,7 @@ export function Canvas(): ReactElement {
                 )}
               </SlideContent>
             </div>
+            <AidsOverlay deck={deck} zoom={zoom} width={widthPx} height={heightPx} />
             <HandlesOverlay
               objects={objects}
               selected={selected}
@@ -1008,6 +1321,7 @@ export function Canvas(): ReactElement {
               zoom={zoom}
               width={widthPx}
               height={heightPx}
+              pathVertex={pathVertex}
             />
           </div>
         ) : (

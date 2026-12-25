@@ -6,8 +6,8 @@
  * URLs: `combodeck://bundle/<bundle-relative path>` (a file of the open deck, e.g. `assets/a.png`);
  * `combodeck://live/<object id>/<hash>` (the last complete version of a live picture's source).
  */
-import { ASSETS_DIR, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, snapshotPath } from '@combodeck/core';
-import { writeFileAtomic } from '@combodeck/core/node';
+import { ASSETS_DIR, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, snapshotPath } from '@combodeck/core';
+import { pdfPageToSvg, writeFileAtomic } from '@combodeck/core/node';
 import { latexCacheFile } from './latex.ts';
 import { BrowserWindow, clipboard, dialog, ipcMain, protocol, type WebContents } from 'electron';
 import { createHash } from 'node:crypto';
@@ -99,7 +99,7 @@ async function findSnapshot(id: string): Promise<string | null> {
 /** Keep the last good render in the bundle (SCOPE §6.9), replacing one of another type. */
 async function writeSnapshot(id: string, u: LiveFileUpdate): Promise<void> {
   if (!deckDir) return;
-  const rel = snapshotPath(id, extensionOf(u.path));
+  const rel = snapshotPath(id, u.mime === 'image/svg+xml' ? 'svg' : extensionOf(u.path));
   const abs = join(deckDir, rel);
   if (snapshotHashes.get(id) === undefined) {
     const existing = await readFile(abs).catch(() => null);
@@ -164,16 +164,27 @@ async function freeName(dirRel: string, name: string, bytes: Uint8Array): Promis
   }
 }
 
+/** A picture file's bytes as shown: images as they are, a PDF as the SVG of page 1. */
+async function pictureBytes(absPath: string, page = 1): Promise<{ bytes: Uint8Array; mime: string }> {
+  const mime = pictureSourceMime(absPath);
+  if (!mime) throw new Error(`${basename(absPath)}: not a PNG, JPEG, SVG or PDF file`);
+  const bytes = new Uint8Array(await readFile(absPath));
+  if (mime !== PDF_MIME) return { bytes, mime };
+  const r = await pdfPageToSvg(bytes, page);
+  if (!r.ok) throw new Error(`${basename(absPath)}: ${r.message}`);
+  return { bytes: new TextEncoder().encode(r.svg), mime: 'image/svg+xml' };
+}
+
 export function registerPictureIpc(): void {
   /** Start showing a live picture: returns its snapshot URL, and follows the file unless frozen. */
-  ipcMain.handle('picture:open', async (e, id: string, path: string, follow: boolean) => {
+  ipcMain.handle('picture:open', async (e, id: string, path: string, follow: boolean, page?: number) => {
     const snapshot = await findSnapshot(id);
     const st = snapshot && deckDir ? await stat(join(deckDir, snapshot)).catch(() => null) : null;
     const abs = absoluteSource(path);
     watcher.unwatch(id);
     if (follow && abs) {
       owners.set(id, e.sender);
-      watcher.watch(id, abs);
+      watcher.watch(id, abs, page ?? 1);
     }
     const live = latest.get(id);
     return {
@@ -194,7 +205,7 @@ export function registerPictureIpc(): void {
     const options = {
       title,
       properties: ['openFile' as const],
-      filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'svg'] }],
+      filters: [{ name: 'Pictures and PDF figures', extensions: ['png', 'jpg', 'jpeg', 'svg', 'pdf'] }],
     };
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return result.canceled ? null : (result.filePaths[0] ?? null);
@@ -202,9 +213,7 @@ export function registerPictureIpc(): void {
 
   /** Size and deck-relative path of a picture file. */
   ipcMain.handle('picture:inspect', async (_e, absPath: string) => {
-    const mime = imageMime(absPath);
-    if (!mime) throw new Error(`${basename(absPath)}: not a PNG, JPEG or SVG file`);
-    const bytes = new Uint8Array(await readFile(absPath));
+    const { bytes, mime } = await pictureBytes(absPath);
     const rel = deckDir ? toPosix(relative(deckDir, absPath)) : absPath;
     return { size: imageSize(bytes, mime) ?? null, path: isAbsolute(rel) ? absPath : rel };
   });
@@ -212,9 +221,10 @@ export function registerPictureIpc(): void {
   /** Copy a picture into the bundle's assets folder; returns its bundle-relative path. */
   ipcMain.handle('picture:import', async (_e, absPath: string) => {
     if (!deckDir) throw new Error('Save the deck first, so the picture can be stored with it.');
-    if (!imageMime(absPath)) throw new Error(`${basename(absPath)}: not a PNG, JPEG or SVG file`);
-    const bytes = new Uint8Array(await readFile(absPath));
-    const rel = await freeName(ASSETS_DIR, basename(absPath), bytes);
+    const { bytes, mime } = await pictureBytes(absPath);
+    // A PDF figure is stored as the SVG of its first page.
+    const name = mime === 'image/svg+xml' && extensionOf(absPath) === 'pdf' ? `${basename(absPath).slice(0, -4)}.svg` : basename(absPath);
+    const rel = await freeName(ASSETS_DIR, name, bytes);
     await mkdir(join(deckDir, ASSETS_DIR), { recursive: true });
     await writeFileAtomic(join(deckDir, rel), bytes);
     return rel;

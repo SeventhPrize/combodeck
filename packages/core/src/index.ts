@@ -22,3 +22,4 @@ export * from './project.ts';
 export * from './latex.ts';
 export * from './bib.ts';
 export * from './blocks.ts';
+export * from './paths.ts';

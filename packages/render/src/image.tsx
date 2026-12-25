@@ -5,7 +5,7 @@
  * its file name.
  */
 import type { ImageObject } from '@combodeck/core';
-import { createContext, useContext, type ReactElement } from 'react';
+import { createContext, useContext, type CSSProperties, type ReactElement } from 'react';
 
 export interface PictureSource {
   /** URL of the image to show (undefined: nothing loaded yet). */
@@ -21,6 +21,26 @@ export const PictureContext = createContext<(object: ImageObject) => PictureSour
 function fileName(o: ImageObject): string {
   const path = o.live?.path ?? o.src ?? '';
   return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+}
+
+/** Style of the `<img>`: the whole picture in the box, or (cropped) scaled so the kept part fills it. */
+export function pictureStyle(o: Pick<ImageObject, 'crop'>): CSSProperties {
+  const c = o.crop;
+  if (!c || (c.left === 0 && c.top === 0 && c.right === 0 && c.bottom === 0)) {
+    return { display: 'block', width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center' };
+  }
+  const kx = 1 - c.left - c.right;
+  const ky = 1 - c.top - c.bottom;
+  return {
+    display: 'block',
+    position: 'absolute',
+    maxWidth: 'none',
+    left: `${(-c.left / kx) * 100}%`,
+    top: `${(-c.top / ky) * 100}%`,
+    width: `${100 / kx}%`,
+    height: `${100 / ky}%`,
+    objectFit: 'fill',
+  };
 }
 
 export function ImageView({ object: o }: { object: ImageObject }): ReactElement {
@@ -41,6 +61,7 @@ export function ImageView({ object: o }: { object: ImageObject }): ReactElement 
         transform: `translate(${o.x}pt, ${o.y}pt)${o.rotation ? ` rotate(${o.rotation}deg)` : ''}`,
         transformOrigin: 'center center',
         ...(o.opacity !== 1 ? { opacity: o.opacity } : {}),
+        ...(o.crop ? { overflow: 'hidden' } : {}),
       }}
     >
       {url ? (
@@ -49,7 +70,7 @@ export function ImageView({ object: o }: { object: ImageObject }): ReactElement 
           alt=""
           draggable={false}
           data-src={url}
-          style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center' }}
+          style={pictureStyle(o)}
         />
       ) : (
         <div className="cd-picture-empty">{fileName(o)}</div>

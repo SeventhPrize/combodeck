@@ -14,9 +14,13 @@ import {
   type LatexObject,
   type ReferencesObject,
   type CodeObject,
+  type PathObject,
+  type ConnectorObject,
+  pathData,
+  objectBounds,
   type TableObject,
 } from '@combodeck/core';
-import type { ReactElement, SVGProps } from 'react';
+import { useId, type ReactElement, type SVGProps } from 'react';
 import { ImageView } from './image.tsx';
 import { ShapeTextView, TextBoxView } from './text.tsx';
 import { TableView } from './table.tsx';
@@ -156,6 +160,79 @@ function LineShape({ o }: { o: Line }): ReactElement {
   );
 }
 
+/** Pull the ends of an open polyline in by the arrowheads' insets, so the stroke stays under them. */
+function insetEnds<P extends { x: number; y: number }>(points: readonly P[], start: Line['startArrow'], end: Line['endArrow'], w: number): P[] {
+  const out = points.map((p) => ({ ...p }));
+  const pull = (i: number, j: number, d: number) => {
+    const a = out[i]!;
+    const b = out[j]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 1e-9 || d <= 0) return;
+    const k = Math.min(d, len / 2) / len;
+    a.x += (b.x - a.x) * k;
+    a.y += (b.y - a.y) * k;
+  };
+  pull(0, 1, inset(start, w));
+  pull(out.length - 1, out.length - 2, inset(end, w));
+  return out;
+}
+
+/** Arrowheads at the ends of an open polyline, along its first and last segments. */
+function EndArrows({ points, start, end, w, color }: { points: readonly { x: number; y: number }[]; start: Line['startArrow']; end: Line['endArrow']; w: number; color: string }): ReactElement {
+  const dir = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    return [(to.x - from.x) / len, (to.y - from.y) / len] as const;
+  };
+  const n = points.length;
+  const [sx, sy] = dir(points[1]!, points[0]!);
+  const [ex, ey] = dir(points[n - 2]!, points[n - 1]!);
+  return (
+    <>
+      {arrowhead(start, points[0]!, sx, sy, w, color)}
+      {arrowhead(end, points[n - 1]!, ex, ey, w, color)}
+    </>
+  );
+}
+
+function PathShape({ o }: { o: PathObject }): ReactElement {
+  const theme = useTheme();
+  const stroke = o.stroke && o.stroke.width > 0 ? o.stroke : null;
+  const arrows = !o.closed && stroke && (o.startArrow !== 'none' || o.endArrow !== 'none');
+  const drawn = arrows ? insetEnds(o.points, o.startArrow, o.endArrow, stroke.width) : o.points;
+  const d = pathData(drawn, o.closed, o.smooth);
+  return (
+    <g>
+      <g style={{ pointerEvents: 'visiblePainted' }}>
+        <path d={d} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} />
+        {arrows && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={stroke.width} color={resolveColor(theme, stroke.color)} />}
+      </g>
+      {o.fill === 'none' && (
+        <HitOutline>
+          <path d={pathData(o.points, o.closed, o.smooth)} />
+        </HitOutline>
+      )}
+    </g>
+  );
+}
+
+function ConnectorShape({ o }: { o: ConnectorObject }): ReactElement {
+  const theme = useTheme();
+  const w = o.stroke.width;
+  const drawn = insetEnds(o.points, o.startArrow, o.endArrow, w);
+  const points = (ps: readonly { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(' ');
+  return (
+    <g>
+      <g style={{ pointerEvents: 'visiblePainted' }}>
+        <polyline points={points(drawn)} fill="none" {...strokeProps(o.stroke, theme)} />
+        {w > 0 && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={w} color={resolveColor(theme, o.stroke.color)} />}
+      </g>
+      <HitOutline>
+        <polyline points={points(o.points)} />
+      </HitOutline>
+    </g>
+  );
+}
+
 /**
  * One object as SVG content (slide coordinates), tagged for hit testing. HTML parts (text, pictures,
  * a shape's text) are drawn in a foreignObject, unless `html` is false (a top-level shape's text is
@@ -172,6 +249,8 @@ export function ObjectShape({ object: o, html = true }: { object: SlideObject; h
       {o.type === 'rect' && <RectShape o={o} />}
       {o.type === 'ellipse' && <EllipseShape o={o} />}
       {o.type === 'line' && <LineShape o={o} />}
+      {o.type === 'path' && <PathShape o={o} />}
+      {o.type === 'connector' && <ConnectorShape o={o} />}
       {o.type === 'group' && <GroupShape o={o} />}
       {html && (o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code' || ((o.type === 'rect' || o.type === 'ellipse') && o.text)) && <HtmlInGroup o={o} />}
     </g>
@@ -191,13 +270,44 @@ function HtmlInGroup({ o }: { o: TextBox | ImageObject | TableObject | LatexObje
 }
 
 function GroupShape({ o }: { o: Group }): ReactElement {
+  const clipId = `cd-clip-${useId().replace(/:/g, '')}`;
+  const mask = o.clip && o.children.length > 1 ? o.children[o.children.length - 1]! : null;
+  if (!mask) {
+    return (
+      <>
+        {o.children.map((c) => (
+          <ObjectShape key={c.id} object={c} />
+        ))}
+      </>
+    );
+  }
+  // Clipping mask: the topmost child is not drawn; it clips the others.
   return (
     <>
-      {o.children.map((c) => (
-        <ObjectShape key={c.id} object={c} />
-      ))}
+      <defs>
+        <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+          <MaskGeometry o={mask} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clipId})`} data-clip={mask.id}>
+        {o.children.slice(0, -1).map((c) => (
+          <ObjectShape key={c.id} object={c} />
+        ))}
+      </g>
     </>
   );
+}
+
+/** The outline of a clipping-mask shape (others clip to their bounds). */
+function MaskGeometry({ o }: { o: SlideObject }): ReactElement {
+  if (o.type === 'ellipse') return <ellipse cx={o.x + o.width / 2} cy={o.y + o.height / 2} rx={o.width / 2} ry={o.height / 2} transform={rotation(o)} />;
+  if (o.type === 'path') return <path d={pathData(o.points, true, o.smooth)} />;
+  if (o.type === 'rect') {
+    const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
+    return <rect x={o.x} y={o.y} width={o.width} height={o.height} {...(r > 0 ? { rx: r, ry: r } : {})} transform={rotation(o)} />;
+  }
+  const b = objectBounds(o);
+  return <rect x={b.minX} y={b.minY} width={b.maxX - b.minX} height={b.maxY - b.minY} />;
 }
 
 /** A top-level object: its own layer (slide-sized SVG for shapes, a positioned box for text). */

@@ -1,0 +1,195 @@
+/**
+ * The M10 drawing tools (decision 0015): regular polygons and block arrows drawn as boxes,
+ * freehand scribbles, click-to-place freeform paths, and connectors that attach to the objects
+ * under their ends.
+ */
+import {
+  ANCHORS,
+  blockArrow,
+  boxCenter,
+  connectorAnchor,
+  rotatePoint,
+  type Crop,
+  type ImageObject,
+  regularPolygon,
+  simplifyPoints,
+  SlideObjectSchema,
+  type Anchor,
+  type ArrowDirection,
+  type Box,
+  type Point,
+  type SlideObject,
+  type Theme,
+} from '@combodeck/core';
+
+export type PathTool = 'polygon' | 'blockArrow' | 'scribble' | 'connector' | 'elbow';
+export const PATH_TOOLS: readonly string[] = ['polygon', 'blockArrow', 'scribble', 'connector', 'elbow'];
+
+/** Closing a freeform path: a click within this many screen pixels of its first point. */
+export const CLOSE_PX = 8;
+
+function shapeStyle(theme: Theme): Record<string, unknown> {
+  const d = theme.defaults.shape;
+  return { fill: d.fill, stroke: d.stroke ? { ...d.stroke, cap: 'round', join: 'round' } : null };
+}
+
+function lineStroke(theme: Theme): Record<string, unknown> {
+  return { ...theme.defaults.line, cap: 'round', join: 'round' };
+}
+
+/** The box a drag from `a` to `b` makes (a click: a default size centred on `a`). */
+function dragBox(a: Point, b: Point, moved: boolean, constrain: boolean): Box {
+  if (!moved) return { x: a.x - 54, y: a.y - 54, width: 108, height: 108, rotation: 0 };
+  let w = b.x - a.x;
+  let h = b.y - a.y;
+  if (constrain) {
+    const s = Math.max(Math.abs(w), Math.abs(h));
+    w = Math.sign(w || 1) * s;
+    h = Math.sign(h || 1) * s;
+  }
+  return { x: Math.min(a.x, a.x + w), y: Math.min(a.y, a.y + h), width: Math.max(Math.abs(w), 1), height: Math.max(Math.abs(h), 1), rotation: 0 };
+}
+
+/** Where a connector end lands: an object and its anchor nearest the point. */
+export interface Attachment {
+  object: string;
+  anchor: Anchor;
+  point: Point;
+}
+
+/** The anchor of `o` nearest `p` (its centre only when `p` is well inside). */
+export function nearestAnchor(o: SlideObject, p: Point): Attachment {
+  let best: Attachment | null = null;
+  let bestD = Infinity;
+  for (const anchor of ANCHORS) {
+    if (anchor === 'center') continue;
+    const { point } = connectorAnchor(o, anchor);
+    const d = Math.hypot(point.x - p.x, point.y - p.y);
+    if (d < bestD) {
+      bestD = d;
+      best = { object: o.id, anchor, point };
+    }
+  }
+  return best!;
+}
+
+export interface ToolExtras {
+  /** Pointer positions of a scribble, in order. */
+  trail?: readonly Point[];
+  /** Sides of a regular polygon. */
+  sides?: number;
+  /** Attachments of a connector's ends. */
+  from?: Attachment | null;
+  to?: Attachment | null;
+  /** Freehand simplification tolerance, in points. */
+  tolerance?: number;
+}
+
+/** The object a path tool makes, or null when there is nothing to make. */
+export function pathToolObject(tool: PathTool, a: Point, b: Point, moved: boolean, constrain: boolean, theme: Theme, x: ToolExtras = {}): Record<string, unknown> | null {
+  switch (tool) {
+    case 'polygon':
+      return { type: 'path', points: regularPolygon(x.sides ?? 6, dragBox(a, b, moved, constrain)), closed: true, ...shapeStyle(theme) };
+    case 'blockArrow': {
+      const box = dragBox(a, b, moved, constrain);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const direction: ArrowDirection = !moved ? 'right' : Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
+      const arrowBox = moved ? box : { ...box, height: box.height * 0.6, y: box.y + box.height * 0.2 };
+      return { type: 'path', points: blockArrow(arrowBox, direction), closed: true, ...shapeStyle(theme) };
+    }
+    case 'scribble': {
+      const trail = x.trail ?? [];
+      if (trail.length < 2) return null;
+      const points = simplifyPoints(trail, x.tolerance ?? 0.75);
+      if (points.length < 2) return null;
+      return { type: 'path', points, closed: false, smooth: points.length > 2, fill: 'none', stroke: lineStroke(theme) };
+    }
+    case 'connector':
+    case 'elbow': {
+      const start = x.from?.point ?? a;
+      const end = x.to?.point ?? (moved ? b : { x: a.x + 144, y: a.y });
+      return {
+        type: 'connector',
+        routing: tool === 'elbow' ? 'elbow' : 'straight',
+        points: [start, end],
+        stroke: { ...theme.defaults.line },
+        ...(x.from ? { from: { object: x.from.object, anchor: x.from.anchor } } : {}),
+        ...(x.to ? { to: { object: x.to.object, anchor: x.to.anchor } } : {}),
+      };
+    }
+  }
+}
+
+/** The segment of a path nearest `p` (its start index) and the nearest point on it. */
+export function nearestSegment(points: readonly Point[], closed: boolean, p: Point): { index: number; point: Point } | null {
+  let best: { index: number; point: Point } | null = null;
+  let bestD = Infinity;
+  const n = points.length;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = points[i]!;
+    const b = points[(i + 1) % n]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+    const q = { x: a.x + t * dx, y: a.y + t * dy };
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < bestD) {
+      bestD = d;
+      best = { index: i, point: q };
+    }
+  }
+  return best;
+}
+
+/** Points with repeats of the same spot (a double-click) removed. */
+export function dedupePoints(raw: readonly Point[]): Point[] {
+  return raw.filter((p, i) => i === 0 || Math.hypot(p.x - raw[i - 1]!.x, p.y - raw[i - 1]!.y) > 0.5);
+}
+
+/** A freeform path from clicked points (repeated clicks on one spot count once). */
+export function freeformObject(raw: readonly Point[], closed: boolean, theme: Theme): Record<string, unknown> {
+  const points = dedupePoints(raw);
+  return closed
+    ? { type: 'path', points: points.map((p) => ({ x: p.x, y: p.y })), closed: true, ...shapeStyle(theme) }
+    : { type: 'path', points: points.map((p) => ({ x: p.x, y: p.y })), closed: false, fill: 'none', stroke: lineStroke(theme) };
+}
+
+/** A drawable stand-in for a path or connector being drawn (schema defaults filled in). */
+export function previewPath(raw: Record<string, unknown>): SlideObject | null {
+  const r = SlideObjectSchema.safeParse({ ...raw, id: '__preview' });
+  return r.success ? r.data : null;
+}
+
+// --- picture crop --------------------------------------------------------------------------------
+
+/** The whole (uncropped) image of a picture, as a box in the picture's rotated frame. */
+export function fullImageBox(o: ImageObject): Box {
+  const c = o.crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  const width = o.width / (1 - c.left - c.right);
+  const height = o.height / (1 - c.top - c.bottom);
+  return { x: o.x - c.left * width, y: o.y - c.top * height, width, height, rotation: o.rotation };
+}
+
+/** Smallest part of a picture a crop keeps, as a fraction of each side. */
+const MIN_KEEP = 0.02;
+
+/**
+ * The crop after dragging crop handle (u, v) of `start` (as it was when the drag began) to `p`.
+ * u, v ∈ {0, 0.5, 1}: 0 moves the left/top edge, 1 the right/bottom edge, 0.5 neither.
+ */
+export function cropFromHandle(start: ImageObject, u: number, v: number, p: Point): Crop {
+  const c = start.crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  const full = fullImageBox(start);
+  const local = rotatePoint(p, boxCenter(start), -start.rotation);
+  const fu = (local.x - full.x) / full.width;
+  const fv = (local.y - full.y) / full.height;
+  const clamp = (x: number, hi: number) => Math.min(Math.max(x, 0), Math.max(hi, 0));
+  const next = { ...c };
+  if (u === 0) next.left = clamp(fu, 1 - c.right - MIN_KEEP);
+  if (u === 1) next.right = clamp(1 - fu, 1 - c.left - MIN_KEEP);
+  if (v === 0) next.top = clamp(fv, 1 - c.bottom - MIN_KEEP);
+  if (v === 1) next.bottom = clamp(1 - fv, 1 - c.top - MIN_KEEP);
+  return next;
+}

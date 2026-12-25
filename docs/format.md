@@ -52,6 +52,21 @@ names the TeX project file (see [The TeX environment](#the-tex-environment)); wi
 nearest `project.toml` beside the bundle or up to three folders above is used. Macros support an
 optional first argument as `[body, number of arguments, default]`.
 
+Editing aids (decision 0015), all optional and never drawn in slides or exports:
+
+```json
+"guides": { "x": [480], "y": [72, 468] },
+"grid": { "spacing": 36, "show": true, "snap": false },
+"nudge": 7.2
+```
+
+`guides` are ruler guides in points from the slide's left (`x`) and top (`y`) edges; moved objects
+snap to them. `grid` draws a grid while editing (`show`) and snaps to it (`snap`). `nudge` is how far
+the arrow keys move the selection (default 1 pt; Shift moves ten times as far).
+
+Slide size presets in the app: 16:9 (960 × 540), 4:3 (720 × 540), and posters A0 and A1 (portrait),
+48 × 36 in and 36 × 24 in (landscape); any size can be typed in.
+
 ## Slide files
 
 ```json
@@ -72,8 +87,10 @@ shows, beneath its own objects), `hidden` (`true`: a master, not presented or ex
 | `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null), `text` (none) |
 | `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt, colour `text`), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
 | `text` | `x y width height`, `rotation`, `autoHeight` (true), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content`, `placeholder` (none: a prompt shown in the editor while empty) |
-| `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`) |
-| `group` | `children`: objects (in slide coordinates) that move together |
+| `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`); `crop` (none) |
+| `path` | `points` (at least 2 `{x, y}`, optional `r`: corner radius), `closed` (true), `smooth` (false), `fill` (`"none"`), `stroke` (1.5 pt, `text`), `startArrow` / `endArrow` (open paths) |
+| `connector` | `from` / `to` (`{object, anchor}`, optional), `routing` (`straight` or `elbow`), `points`, `stroke`, `startArrow` (`none`), `endArrow` (`triangle`) |
+| `group` | `children`: objects (in slide coordinates) that move together; `clip` (false): a clipping mask |
 
 A **colour** (`fill`, a stroke's `color`, text colours) is `#rrggbb` or the name of a theme colour
 such as `accent1` (see [Themes](#themes)). A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus
@@ -137,6 +154,33 @@ content.
 - PNG, JPEG and SVG. The image is fitted inside its box, aspect kept, centered.
 - The last good version of a live picture is kept in `snapshots/<object id>.<ext>`, so the deck
   shows its figures even where the source is missing. Export uses the snapshot.
+- **PDF figures:** a `.pdf` source (static or live) shows one page as vector SVG, converted with
+  `pdftocairo -svg` (poppler-utils, the tool LaTeX boxes use). `"live": { "path": "../figs/fig.pdf",
+  "page": 2 }` picks the page (default 1). The snapshot is `snapshots/<id>.svg`; a static PDF is
+  stored as `assets/<name>.svg`. Without pdftocairo, or for a page that does not exist, the last
+  good render stays and the panel says why.
+- **Crop:** `"crop": { "left": 0.25, "top": 0, "right": 0, "bottom": 0.1 }` trims fractions of the
+  image from each side; the part kept fills the box. Use the `image.crop` command (or the crop
+  handles: double-click a picture) rather than editing `crop` by hand: it also moves and resizes the
+  box so the image keeps its scale and place.
+
+### Paths and connectors
+
+A `path` is a polygon or polyline through `points` in slide coordinates (the polygon, block arrow,
+scribble and freeform tools all make paths). A point's `r` rounds that corner (limited to half the
+adjacent edges); `smooth: true` draws a Catmull-Rom curve through the points instead. Open paths
+(`closed: false`) can have arrowheads.
+
+A `connector` joins two objects: `from` and `to` name an object id and an `anchor` (`top`, `right`,
+`bottom`, `left` or `center`, on its rotated box). Its `points` are a cache, re-routed after every
+command, so a connector follows the shapes it joins; a loose end (no `from`/`to`) keeps its point.
+`routing: "elbow"` routes with horizontal and vertical segments.
+
+### Clipping masks
+
+A group with `"clip": true` is a clipping mask: its **topmost** child (a rectangle, oval or path;
+other objects clip to their bounds) is not drawn, and the other children show only inside it. The
+group's bounds are the mask's. `group.setClip` turns it on and off; ungrouping frees the mask.
 
 ### Tables
 

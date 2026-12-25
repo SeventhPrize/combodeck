@@ -1,6 +1,7 @@
 // Watches files behind live objects (SCOPE §6.9). Debounces change events, refuses files that
 // are still being written (truncated PNG/JPEG/SVG), retries, and only emits complete files.
-import { isCompleteImage as isComplete } from '@combodeck/core';
+import { isCompleteImage as isComplete, PDF_MIME } from '@combodeck/core';
+import { pdfPageToSvg } from '@combodeck/core/node';
 import { watch, type FSWatcher } from 'chokidar';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
@@ -17,13 +18,14 @@ export interface LiveFileUpdate {
   text: Record<string, string>;
 }
 
-export type LiveFileStatus = { id: string; path: string; state: 'missing' | 'unreadable' | 'unsupported' };
+export type LiveFileStatus = { id: string; path: string; state: 'missing' | 'unreadable' | 'unsupported'; message?: string };
 
 const MIME: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
+  '.pdf': PDF_MIME,
   '.csv': 'text/csv',
   '.tsv': 'text/tab-separated-values',
 };
@@ -60,6 +62,8 @@ export function pngText(bytes: Uint8Array): Record<string, string> {
 interface Entry {
   path: string;
   mime: string;
+  /** PDF figures: the page shown. */
+  page: number;
   timer: NodeJS.Timeout | null;
   retries: number;
   lastHash: string | null;
@@ -87,14 +91,14 @@ export class LiveFileWatcher {
     });
   }
 
-  watch(id: string, path: string): void {
+  watch(id: string, path: string, page = 1): void {
     this.unwatch(id);
     const mime = MIME[extname(path).toLowerCase()];
     if (!mime) {
       this.onStatus({ id, path, state: 'unsupported' });
       return;
     }
-    this.entries.set(id, { path, mime, timer: null, retries: 0, lastHash: null });
+    this.entries.set(id, { path, mime, page, timer: null, retries: 0, lastHash: null });
     this.watcher.add(path);
     this.schedule(id, 0);
   }
@@ -148,9 +152,22 @@ export class LiveFileWatcher {
       else this.onStatus({ id, path: e.path, state: 'unreadable' });
       return;
     }
-    const hash = createHash('sha256').update(bytes).digest('hex');
+    let hash = createHash('sha256').update(bytes).digest('hex');
     if (hash === e.lastHash) return;
     e.lastHash = hash;
+    let mime = e.mime;
+    if (mime === PDF_MIME) {
+      // A PDF figure shows one page as SVG.
+      const r = await pdfPageToSvg(bytes, e.page);
+      if (this.entries.get(id) !== e) return;
+      if (!r.ok) {
+        this.onStatus({ id, path: e.path, state: 'unreadable', message: r.message });
+        return;
+      }
+      bytes = new TextEncoder().encode(r.svg);
+      mime = 'image/svg+xml';
+      hash = createHash('sha256').update(bytes).digest('hex');
+    }
     const mtimeMs = await stat(e.path).then(
       (st) => st.mtimeMs,
       () => Date.now(),
@@ -158,11 +175,11 @@ export class LiveFileWatcher {
     this.onUpdate({
       id,
       path: e.path,
-      mime: e.mime,
+      mime,
       bytes,
       hash,
       mtimeMs,
-      text: e.mime === 'image/png' ? pngText(bytes) : {},
+      text: mime === 'image/png' ? pngText(bytes) : {},
     });
   }
 }

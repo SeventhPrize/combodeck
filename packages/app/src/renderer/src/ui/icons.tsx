@@ -194,6 +194,32 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M9.5 4.5H15.5V10.5" />
     </>
   ),
+  'insert.polygon': <path d="M10 3l6.7 4.8-2.6 7.9H5.9L3.3 7.8z" />,
+  'insert.blockArrow': <path d="M3 7.5h8V4l6 6-6 6v-3.5H3z" />,
+  'insert.freeform': (
+    <>
+      <path d="M3 15l4-9 5 6 5-8" />
+      <circle cx="3" cy="15" r="1.2" />
+      <circle cx="7" cy="6" r="1.2" />
+      <circle cx="12" cy="12" r="1.2" />
+      <circle cx="17" cy="4" r="1.2" />
+    </>
+  ),
+  'insert.scribble': <path d="M3 13c2-6 4-6 5-2s3 4 4 0 3-6 5-3" />,
+  'insert.connector': (
+    <>
+      <rect x="2.5" y="3" width="5" height="4" />
+      <rect x="12.5" y="13" width="5" height="4" />
+      <path d="M7.5 5L12.5 15" />
+    </>
+  ),
+  'insert.elbow': (
+    <>
+      <rect x="2.5" y="3" width="5" height="4" />
+      <rect x="12.5" y="13" width="5" height="4" />
+      <path d="M7.5 5H10V15h2.5" />
+    </>
+  ),
   'file.exportPdf': (
     <>
       <path d="M5 2.5h6.5l3.5 3.5v11.5H5z" />
@@ -234,6 +260,29 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="14" cy="14" r="3" />
     </>
   ),
+  'arrange.clip': (
+    <>
+      <rect x="2.5" y="5" width="11" height="10" fill="currentColor" fillOpacity="0.25" />
+      <circle cx="12" cy="10" r="5.5" strokeDasharray="2 1.5" />
+    </>
+  ),
+  'arrange.releaseClip': (
+    <>
+      <rect x="2.5" y="5" width="11" height="10" />
+      <circle cx="12" cy="10" r="5.5" />
+    </>
+  ),
+  'picture.crop': <path d="M6 2v12h12M2 6h12v12" />,
+  'view.grid': <path d="M3 3h14v14H3zM3 7.7h14M3 12.3h14M7.7 3v14M12.3 3v14" strokeWidth="1" />,
+  'view.snapGrid': (
+    <>
+      <path d="M3 7.7h14M3 12.3h14M7.7 3v14M12.3 3v14" strokeWidth="0.9" strokeOpacity="0.6" />
+      <rect x="7.7" y="7.7" width="4.6" height="4.6" fill="currentColor" fillOpacity="0.5" />
+    </>
+  ),
+  'view.guideV': <path d="M10 2v16" strokeDasharray="2.5 1.5" />,
+  'view.guideH': <path d="M2 10h16" strokeDasharray="2.5 1.5" />,
+  'view.clearGuides': <path d="M10 2v16M2 10h16M5 5l10 10" strokeDasharray="2.5 1.5" />,
   'align.left': <path d="M3 2.5v15M5 6h10M5 12h6" />,
   'align.center': <path d="M10 2.5v15M4 6h12M6.5 12h7" />,
   'align.right': <path d="M17 2.5v15M5 6h10M9 12h6" />,

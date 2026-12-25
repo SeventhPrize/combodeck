@@ -107,6 +107,49 @@
       "type": "string",
       "minLength": 1
     },
+    "guides": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "y": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "grid": {
+      "type": "object",
+      "properties": {
+        "spacing": {
+          "default": 36,
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "show": {
+          "default": false,
+          "type": "boolean"
+        },
+        "snap": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "nudge": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
     "slides": {
       "type": "array",
       "items": {

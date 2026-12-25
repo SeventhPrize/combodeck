@@ -69,14 +69,15 @@ export function svgTag(svg: string): string | undefined {
   return /<!-- combodeck-latex ([0-9a-f]+) -->/.exec(svg.slice(0, 400))?.[1];
 }
 
-interface Run {
+export interface Run {
   code: number | null;
   output: string;
   missing: boolean;
   timedOut: boolean;
 }
 
-function run(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<Run> {
+/** Run a tool, collecting its output; `missing` when it is not installed. */
+export function run(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<Run> {
   return new Promise((resolve) => {
     let output = '';
     let timedOut = false;

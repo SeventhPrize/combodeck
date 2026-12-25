@@ -48,6 +48,15 @@ export function defineCommand<A, R>(spec: CommandSpec<A, R>): CommandSpec<A, R> 
 
 export class CommandRegistry {
   readonly #commands = new Map<string, RegisteredCommand>();
+  readonly #derive: ((deck: Draft<Deck>) => void)[] = [];
+
+  /**
+   * Keep derived state in step: `f` runs after every command, in the same change (so it undoes
+   * with it). Connectors use it to follow the objects they join (decision 0015).
+   */
+  addDerivation(f: (deck: Draft<Deck>) => void): void {
+    this.#derive.push(f);
+  }
 
   register<A, R>(spec: CommandSpec<A, R>): void {
     if (this.#commands.has(spec.id)) throw new Error(`command "${spec.id}" is already registered`);
@@ -81,6 +90,7 @@ export class CommandRegistry {
     let result: unknown;
     const [next, patches, inverse] = produceWithPatches(deck, (draft) => {
       result = command.apply(draft, args);
+      for (const f of this.#derive) f(draft);
     });
     return { deck: next, result: result as R, patches, inverse };
   }

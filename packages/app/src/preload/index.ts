@@ -15,6 +15,7 @@ export interface LiveFileStatusMessage {
   id: string;
   path: string;
   state: 'missing' | 'unreadable' | 'unsupported';
+  message?: string;
 }
 
 export interface PictureUpdateMessage {
@@ -137,7 +138,7 @@ const api = {
   /** Pictures (SCOPE §6.9); images load from `combodeck://` URLs. */
   picture: {
     /** Show a live picture: its snapshot URL, and follow the file unless frozen. */
-    open: (id: string, path: string, follow: boolean): Promise<PictureOpened> => ipcRenderer.invoke('picture:open', id, path, follow),
+    open: (id: string, path: string, follow: boolean, page?: number): Promise<PictureOpened> => ipcRenderer.invoke('picture:open', id, path, follow, page),
     close: (id: string): Promise<void> => ipcRenderer.invoke('picture:close', id),
     refresh: (id: string): Promise<void> => ipcRenderer.invoke('picture:refresh', id),
     choose: (title: string): Promise<string | null> => ipcRenderer.invoke('picture:choose', title),

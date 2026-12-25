@@ -1,4 +1,4 @@
-import { fromPt, toPt } from '@combodeck/core';
+import { SLIDE_SIZE_LABELS, SLIDE_SIZE_PRESETS, fromPt, toPt } from '@combodeck/core';
 import { useState, type ReactElement } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
 
@@ -36,6 +36,26 @@ function SizeForm(): ReactElement {
         }}
       >
         <h2>Slide size</h2>
+        <label className="field">
+          <span className="field-label wide">Preset</span>
+          <select
+            aria-label="Size preset"
+            value=""
+            onChange={(e) => {
+              const p = SLIDE_SIZE_PRESETS[e.target.value as keyof typeof SLIDE_SIZE_PRESETS];
+              if (!p) return;
+              setW(String(Number(fromPt(p.width, units).toFixed(4))));
+              setH(String(Number(fromPt(p.height, units).toFixed(4))));
+            }}
+          >
+            <option value="">Choose…</option>
+            {Object.entries(SLIDE_SIZE_LABELS).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="field-grid">
           <label className="field">
             <span className="field-label">W</span>
@@ -49,6 +69,16 @@ function SizeForm(): ReactElement {
           </label>
         </div>
         <div className="dialog-buttons">
+          <button
+            type="button"
+            title="Swap width and height (portrait / landscape)"
+            onClick={() => {
+              setW(h);
+              setH(w);
+            }}
+          >
+            Swap W and H
+          </button>
           <button type="button" onClick={close}>
             Cancel
           </button>

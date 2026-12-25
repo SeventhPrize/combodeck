@@ -50,6 +50,9 @@ import {
   type TableObject,
   type ReferencesObject,
   type CodeObject,
+  type PathObject,
+  type ConnectorObject,
+  type Group as GroupObject,
   type Block,
   type BlockKind,
   BLOCK_KINDS,
@@ -348,6 +351,61 @@ function BlockSection({ slideId, box }: { slideId: string; box: TextBox }): Reac
   );
 }
 
+/** A path: closed or open, straight or smooth, and its corner radii (decision 0015). */
+function PathSection({ slideId, path, units }: { slideId: string; path: PathObject; units: Unit }): ReactElement {
+  const editing = useEditor((s) => s.editingId === path.id);
+  const vertex = useEditor((s) => (s.editingId === path.id ? s.pathVertex : null));
+  const set = (props: Partial<PathObject>) => dispatch('object.update', { slide: slideId, id: path.id, props }, { label: 'Edit path' });
+  const radii = vertex !== null ? [path.points[vertex]?.r ?? 0] : path.points.map((p) => p.r ?? 0);
+  const shown = radii.every((r) => r === radii[0]) ? radii[0]! : 0;
+  return (
+    <section className="path-section">
+      <h3>Path</h3>
+      <label className="check">
+        <input type="checkbox" checked={path.closed} onChange={(e) => set({ closed: e.target.checked })} /> Closed
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={path.smooth} onChange={(e) => set({ smooth: e.target.checked })} /> Smooth curve
+      </label>
+      {!path.smooth && (
+        <div className="field-grid">
+          <NumberField
+            label={vertex !== null ? `Corner ${vertex + 1}` : 'Corners'}
+            value={fromPt(shown, units)}
+            suffix={units}
+            min={0}
+            onCommit={(v) => dispatch('path.setCorners', { slide: slideId, id: path.id, radius: toPt(v, units), ...(vertex !== null ? { indices: [vertex] } : {}) }, { label: 'Round corners' })}
+          />
+        </div>
+      )}
+      <p className="muted">
+        {editing
+          ? `${path.points.length} points. Drag a point to move it; double-click the outline to add one; Delete removes the selected point.`
+          : `${path.points.length} points. Double-click the path to edit its points; a selected point rounds on its own.`}
+      </p>
+    </section>
+  );
+}
+
+/** A connector: straight or elbow, and what its ends are attached to. */
+function ConnectorSection({ slideId, connector }: { slideId: string; connector: ConnectorObject }): ReactElement {
+  const end = (e: ConnectorObject['from']) => (e ? `${e.object} (${e.anchor})` : 'not attached');
+  return (
+    <section className="connector-section">
+      <h3>Connector</h3>
+      <Select
+        label="Routing"
+        value={connector.routing}
+        options={['straight', 'elbow'] as const}
+        onChange={(routing) => dispatch('object.update', { slide: slideId, id: connector.id, props: { routing } }, { label: 'Connector routing' })}
+      />
+      <p className="muted">
+        From {end(connector.from)}, to {end(connector.to)}. Drag an end onto a shape to attach it.
+      </p>
+    </section>
+  );
+}
+
 /** A code listing: language, size and line numbers; double-click the listing to edit its source. */
 function CodeSection({ slideId, code }: { slideId: string; code: CodeObject }): ReactElement {
   const set = (p: Partial<Pick<CodeObject, 'language' | 'fontSize' | 'lineNumbers'>>) => dispatch('code.set', { slide: slideId, id: code.id, ...p }, { label: 'Edit code' });
@@ -431,9 +489,12 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   const strokeUnit = useEditor((s) => s.strokeUnit);
   const theme = useEditor((s) => s.theme);
   const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
-  const filled = objects.filter((o): o is Rect | Ellipse | TextBox => o.type === 'rect' || o.type === 'ellipse' || o.type === 'text');
+  const filled = objects.filter(
+    (o): o is Rect | Ellipse | TextBox | PathObject | CodeObject => o.type === 'rect' || o.type === 'ellipse' || o.type === 'text' || o.type === 'path' || o.type === 'code',
+  );
   const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image' && o.type !== 'table' && o.type !== 'latex' && o.type !== 'references') as Exclude<SlideObject, { type: 'group' | 'image' | 'table' | 'latex' | 'references' }>[];
-  const lines = objects.filter((o): o is Line => o.type === 'line');
+  /** Objects with arrowheads: lines, connectors and open paths. */
+  const lines = objects.filter((o): o is Line | ConnectorObject | PathObject => o.type === 'line' || o.type === 'connector' || (o.type === 'path' && !o.closed));
   const first = objects[0];
   if (!first) return null;
 
@@ -874,7 +935,53 @@ function LiveSettings({ slideId, table: t }: { slideId: string; table: TableObje
   );
 }
 
-function PictureSection({ picture }: { picture: ImageObject }): ReactElement {
+/** Crop, as percentages trimmed from each side (the canvas crop handles do the same). */
+function CropFields({ slideId, picture }: { slideId: string; picture: ImageObject }): ReactElement {
+  const crop = picture.crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  const field = (side: keyof typeof crop, label: string) => (
+    <NumberField
+      label={label}
+      value={Math.round(crop[side] * 1000) / 10}
+      suffix="%"
+      min={0}
+      onCommit={(v) => {
+        const next = { ...crop, [side]: Math.min(v / 100, 0.98) };
+        if (next.left + next.right >= 1 || next.top + next.bottom >= 1) return;
+        dispatch('image.crop', { slide: slideId, id: picture.id, crop: next }, { label: 'Crop picture' });
+      }}
+    />
+  );
+  return (
+    <div className="field-grid crop-fields">
+      {field('left', 'Crop left')}
+      {field('right', 'Crop right')}
+      {field('top', 'Crop top')}
+      {field('bottom', 'Crop bottom')}
+    </div>
+  );
+}
+
+/** A group: plain, or a clipping mask (its topmost object clips the rest). */
+function GroupSection({ slideId, group }: { slideId: string; group: GroupObject }): ReactElement {
+  return (
+    <section className="group-section">
+      <h3>Group</h3>
+      <label className="check">
+        <input
+          type="checkbox"
+          aria-label="Clipping mask"
+          checked={group.clip === true}
+          disabled={group.children.length < 2}
+          onChange={(e) => dispatch('group.setClip', { slide: slideId, id: group.id, clip: e.target.checked }, { label: 'Clipping mask' })}
+        />{' '}
+        Clipping mask
+      </label>
+      <p className="muted">{group.clip ? 'The topmost object is the mask: the others show only inside it.' : 'With a clipping mask, the topmost object clips the others.'}</p>
+    </section>
+  );
+}
+
+function PictureSection({ slideId, picture }: { slideId: string; picture: ImageObject }): ReactElement {
   const state = usePictures((s) => s[picture.id]);
   const live = picture.live;
   const status = live ? (live.frozen ? 'Frozen (showing the snapshot)' : STATUS_TEXT[state?.status ?? 'loading']) : 'Stored in the deck';
@@ -888,6 +995,12 @@ function PictureSection({ picture }: { picture: ImageObject }): ReactElement {
         </dd>
         <dt>Status</dt>
         <dd data-testid="picture-status">{status}</dd>
+        {state?.message && (
+          <>
+            <dt>Problem</dt>
+            <dd data-testid="picture-message">{state.message}</dd>
+          </>
+        )}
         {state?.mtimeMs && (
           <>
             <dt>Modified</dt>
@@ -904,7 +1017,19 @@ function PictureSection({ picture }: { picture: ImageObject }): ReactElement {
           </>
         )}
         <PanelButton command="picture.changeSource" />
+        <PanelButton command="picture.crop" />
       </div>
+      {live && /\.pdf$/i.test(live.path) && (
+        <div className="field-grid">
+          <NumberField
+            label="PDF page"
+            value={live.page ?? 1}
+            min={1}
+            onCommit={(v) => dispatch('object.update', { slide: slideId, id: picture.id, props: { live: { ...live, page: Math.round(v) } } }, { label: 'PDF page' })}
+          />
+        </div>
+      )}
+      <CropFields slideId={slideId} picture={picture} />
     </section>
   );
 }
@@ -938,6 +1063,8 @@ const TYPE_NAMES: Record<SlideObject['type'], string> = {
   latex: 'LaTeX box',
   references: 'References',
   code: 'Code',
+  path: 'Path',
+  connector: 'Connector',
 };
 
 export function PropertiesPanel(): ReactElement {
@@ -962,11 +1089,14 @@ export function PropertiesPanel(): ReactElement {
             <BoxTransform slideId={slide.id} objects={selected} units={units} />
           )}
           {selected.every((o) => o.type === 'text') && <TextSection slideId={slide.id} boxes={selected.filter(canHoldText)} />}
-          {only?.type === 'image' && <PictureSection picture={only} />}
+          {only?.type === 'image' && <PictureSection slideId={slide.id} picture={only} />}
+          {only?.type === 'group' && <GroupSection slideId={slide.id} group={only} />}
           {only?.type === 'table' && <TableSection slideId={slide.id} table={only} units={units} />}
           {only?.type === 'latex' && <LatexSection slideId={slide.id} box={only} />}
           {only?.type === 'references' && <ReferencesSection slideId={slide.id} box={only} />}
           {only?.type === 'code' && <CodeSection slideId={slide.id} code={only} />}
+          {only?.type === 'path' && <PathSection slideId={slide.id} path={only} units={units} />}
+          {only?.type === 'connector' && <ConnectorSection slideId={slide.id} connector={only} />}
           {only?.type === 'text' && <BlockSection slideId={slide.id} box={only} />}
           <StyleSection slideId={slide.id} objects={selected} />
           {/* A shape's text options come after its fill and outline. */}

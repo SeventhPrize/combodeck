@@ -135,7 +135,18 @@ function deleteSlide(): void {
 }
 
 function deleteSelection(): void {
-  const { currentSlideId, selection } = state();
+  const { currentSlideId, selection, editingId, pathVertex } = state();
+  // Editing a path's points: Delete removes the selected point (a path keeps at least 2, closed 3).
+  if (currentSlideId && editingId && pathVertex !== null) {
+    const o = currentSlide(state())?.objects.find((x) => x.id === editingId);
+    if (o?.type === 'path') {
+      if (o.points.length > (o.closed ? 3 : 2)) {
+        dispatch('path.setPoints', { slide: currentSlideId, id: o.id, points: o.points.filter((_, i) => i !== pathVertex) }, { label: 'Delete point' });
+        useEditor.setState({ pathVertex: null });
+      }
+      return;
+    }
+  }
   if (currentSlideId && selection.length) dispatch('object.delete', { slide: currentSlideId, ids: selection });
   else if (sidebarFocused()) deleteSlide();
 }
@@ -162,11 +173,29 @@ function toggleTool(tool: DrawTool): void {
   setTool(state().tool === tool ? null : tool);
 }
 
-function group(): void {
+function group(clip = false): void {
   const { currentSlideId, selection } = state();
   if (!currentSlideId || selection.length < 2) return;
-  const r = dispatch<{ id: string }>('object.group', { slide: currentSlideId, ids: selection });
+  const r = dispatch<{ id: string }>('object.group', { slide: currentSlideId, ids: selection, ...(clip ? { clip: true } : {}) }, { label: clip ? 'Make Clipping Mask' : 'Group' });
   if (r) select([r.id]);
+}
+
+/** Crop mode on the selected picture (its crop handles), or leave it. */
+function cropPicture(): void {
+  const pics = selectedPictures(state());
+  if (pics.length !== 1) return;
+  const id = pics[0]!.id;
+  if (state().editingId === id) stopEditing();
+  else startEditing(id);
+}
+
+const selectedClipGroup = (s: EditorState) =>
+  s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects.find((o) => o.type === 'group' && o.clip && s.selection.includes(o.id));
+
+function releaseClip(): void {
+  const { currentSlideId } = state();
+  const g = selectedClipGroup(state());
+  if (currentSlideId && g) dispatch('group.setClip', { slide: currentSlideId, id: g.id, clip: false }, { label: 'Release Clipping Mask' });
 }
 
 function ungroup(): void {
@@ -193,13 +222,32 @@ function distribute(axis: 'horizontal' | 'vertical'): void {
   onSelection('object.distribute', { axis, relativeTo: state().alignTo });
 }
 
-/** Arrow keys nudge the selection by 1 pt (10 pt with Shift). */
+/** Arrow keys nudge the selection by the deck's nudge distance (default 1 pt; ten times with Shift). */
 function nudge(dx: number, dy: number): () => void {
   return () => {
-    const { currentSlideId, selection } = state();
+    const { currentSlideId, selection, deck } = state();
     if (!currentSlideId || !selection.length) return;
-    dispatch('object.move', { slide: currentSlideId, ids: selection, dx, dy }, { coalesceKey: `nudge-${selection.join(',')}` });
+    const k = deck.nudge ?? 1;
+    dispatch('object.move', { slide: currentSlideId, ids: selection, dx: dx * k, dy: dy * k }, { coalesceKey: `nudge-${selection.join(',')}` });
   };
+}
+
+// --- guides and grid (decision 0015) ---
+
+function toggleGrid(key: 'show' | 'snap'): void {
+  const g = state().deck.grid;
+  dispatch('deck.setGrid', { [key]: !(g?.[key] ?? false) }, { label: key === 'show' ? 'Show grid' : 'Snap to grid' });
+}
+
+/** A new guide through the middle of the slide (drag it into place; drag it off the slide to remove it). */
+function addGuide(axis: 'x' | 'y'): void {
+  const { deck } = state();
+  const at = axis === 'x' ? deck.slideSize.width / 2 : deck.slideSize.height / 2;
+  const list = [...(deck.guides?.[axis] ?? [])];
+  // Not on top of one already there.
+  let p = at;
+  while (list.some((q) => Math.abs(q - p) < 1)) p += 18;
+  dispatch('deck.setGuides', { [axis]: [...list, p] }, { label: 'Add guide' });
 }
 
 function escape(): void {
@@ -231,6 +279,11 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'edit.duplicate', title: 'Duplicate', run: duplicateSelection, enabled: canCopy },
   { id: 'edit.selectAll', title: 'Select all', run: selectAll, enabled: hasSlide },
   { id: 'edit.deselect', title: 'Deselect', run: escape },
+  { id: 'view.grid', title: 'Show Grid', run: () => toggleGrid('show'), enabled: hasSlide },
+  { id: 'view.snapGrid', title: 'Snap to Grid', run: () => toggleGrid('snap'), enabled: hasSlide },
+  { id: 'view.guideV', title: 'Add Vertical Guide', run: () => addGuide('x'), enabled: hasSlide },
+  { id: 'view.guideH', title: 'Add Horizontal Guide', run: () => addGuide('y'), enabled: hasSlide },
+  { id: 'view.clearGuides', title: 'Clear Guides', run: () => dispatch('deck.setGuides', { x: [], y: [] }, { label: 'Clear guides' }), enabled: (s) => (s.deck.guides?.x.length ?? 0) + (s.deck.guides?.y.length ?? 0) > 0 },
   { id: 'edit.nudgeLeft', title: 'Nudge left', run: nudge(-1, 0), enabled: hasSelection },
   { id: 'edit.nudgeRight', title: 'Nudge right', run: nudge(1, 0), enabled: hasSelection },
   { id: 'edit.nudgeUp', title: 'Nudge up', run: nudge(0, -1), enabled: hasSelection },
@@ -278,6 +331,12 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'insert.line', title: 'Line', run: () => toggleTool('line'), enabled: hasSlide },
   { id: 'insert.arrow', title: 'Arrow', run: () => toggleTool('arrow'), enabled: hasSlide },
   { id: 'insert.text', title: 'Text Box', run: () => toggleTool('text'), enabled: hasSlide },
+  { id: 'insert.polygon', title: 'Polygon', run: () => toggleTool('polygon'), enabled: hasSlide },
+  { id: 'insert.blockArrow', title: 'Block Arrow', run: () => toggleTool('blockArrow'), enabled: hasSlide },
+  { id: 'insert.freeform', title: 'Freeform', run: () => toggleTool('freeform'), enabled: hasSlide },
+  { id: 'insert.scribble', title: 'Scribble', run: () => toggleTool('scribble'), enabled: hasSlide },
+  { id: 'insert.connector', title: 'Connector', run: () => toggleTool('connector'), enabled: hasSlide },
+  { id: 'insert.elbow', title: 'Elbow Connector', run: () => toggleTool('elbow'), enabled: hasSlide },
   { id: 'insert.picture', title: 'Picture', run: () => void insertPicture(false), enabled: hasSlide },
   { id: 'insert.livePicture', title: 'Live Picture', run: () => void insertPicture(true), enabled: hasSlide },
   { id: 'picture.refresh', title: 'Refresh', run: refreshSelected, enabled: hasLivePicture },
@@ -285,6 +344,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'picture.unfreeze', title: 'Follow file', run: () => freezeSelected(false), enabled: hasLivePicture },
   { id: 'picture.makeStatic', title: 'Convert to Static', run: () => void makeStaticSelected(), enabled: hasLivePicture },
   { id: 'picture.changeSource', title: 'Change Source…', run: () => void changeSource(), enabled: (s) => selectedPictures(s).length === 1 },
+  { id: 'picture.crop', title: 'Crop', run: cropPicture, enabled: (s) => selectedPictures(s).length === 1 },
   { id: 'insert.equation', title: 'Equation', run: () => insertEquation(false), enabled: hasSlide },
   { id: 'insert.displayEquation', title: 'Display Equation', run: () => insertEquation(true), enabled: hasSlide },
   {
@@ -313,7 +373,9 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'arrange.forward', title: 'Bring Forward', run: () => onSelection('object.order', { to: 'forward' }), enabled: hasSelection },
   { id: 'arrange.backward', title: 'Send Backward', run: () => onSelection('object.order', { to: 'backward' }), enabled: hasSelection },
   { id: 'arrange.back', title: 'Send to Back', run: () => onSelection('object.order', { to: 'back' }), enabled: hasSelection },
-  { id: 'arrange.group', title: 'Group', run: group, enabled: hasMany(2) },
+  { id: 'arrange.group', title: 'Group', run: () => group(), enabled: hasMany(2) },
+  { id: 'arrange.clip', title: 'Make Clipping Mask', run: () => group(true), enabled: hasMany(2) },
+  { id: 'arrange.releaseClip', title: 'Release Clipping Mask', run: releaseClip, enabled: (s) => selectedClipGroup(s) !== undefined },
   { id: 'arrange.ungroup', title: 'Ungroup', run: ungroup, enabled: isGroupSelected },
   { id: 'align.left', title: 'Align Left', run: () => align('left'), enabled: hasSelection },
   { id: 'align.center', title: 'Align Center', run: () => align('center'), enabled: hasSelection },

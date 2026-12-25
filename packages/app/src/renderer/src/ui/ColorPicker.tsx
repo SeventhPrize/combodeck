@@ -43,6 +43,13 @@ function Swatch({
   );
 }
 
+/** Chromium's EyeDropper (not in the DOM typings yet): picks a colour anywhere on the screen. */
+interface EyeDropperApi {
+  open(): Promise<{ sRGBHex: string }>;
+}
+const EyeDropperCtor = (window as unknown as { EyeDropper?: new () => EyeDropperApi }).EyeDropper;
+const eyeDropper = EyeDropperCtor ? () => new EyeDropperCtor() : null;
+
 export function ColorPicker({
   label,
   value,
@@ -163,6 +170,23 @@ export function ColorPicker({
             {none && (
               <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick('none')}>
                 {none}
+              </button>
+            )}
+            {eyeDropper && (
+              <button
+                type="button"
+                className="color-eyedropper"
+                title="Pick a colour from the screen"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setOpen(false);
+                  void eyeDropper()
+                    .open()
+                    .then((r) => onChange(r.sRGBHex.toLowerCase()))
+                    .catch(() => undefined); // Escape cancels.
+                }}
+              >
+                Eyedropper
               </button>
             )}
             <label className="color-more">

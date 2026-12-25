@@ -22,6 +22,14 @@ export function imageMime(path: string): string | undefined {
   return IMAGE_MIME[extensionOf(path)];
 }
 
+/** PDF figures are shown through an SVG made from one page (`pdftocairo -svg`, decision 0015). */
+export const PDF_MIME = 'application/pdf';
+
+/** Type of a file a picture can show: an image, or a PDF (converted to SVG). */
+export function pictureSourceMime(path: string): string | undefined {
+  return imageMime(path) ?? (extensionOf(path) === 'pdf' ? PDF_MIME : undefined);
+}
+
 export const SNAPSHOTS_DIR = 'snapshots';
 export const ASSETS_DIR = 'assets';
 
@@ -109,6 +117,10 @@ export function isCompleteImage(bytes: Uint8Array, mime: string): boolean {
   }
   if (mime === 'image/jpeg') {
     return n > 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[n - 2] === 0xff && bytes[n - 1] === 0xd9;
+  }
+  if (mime === PDF_MIME) {
+    // Header first; an end-of-file marker within the last kilobyte.
+    return n > 8 && indexOfBytes(bytes, '%PDF-') === 0 && indexOfBytes(bytes, '%%EOF', Math.max(0, n - 1024)) >= 0;
   }
   if (mime === 'image/svg+xml') {
     let end = n;

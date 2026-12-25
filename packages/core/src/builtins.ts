@@ -16,6 +16,9 @@ import {
   type LatexObject,
   type CodeObject,
   BlockSchema,
+  PathPointSchema,
+  CropSchema,
+  type Crop,
   type TableObject,
   type ImageObject,
   SlideSizeSchema,
@@ -49,6 +52,7 @@ import {
 } from './table.ts';
 import { ColorSchema } from './theme.ts';
 import { codeHeight } from './blocks.ts';
+import { rerouteConnectors } from './paths.ts';
 import { UNITS } from './units.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -143,6 +147,41 @@ export const deckSetTheme = defineCommand({
   run(deck, { path }) {
     if (path === null) delete deck.theme;
     else deck.theme = path;
+  },
+});
+
+export const deckSetGuides = defineCommand({
+  id: 'deck.setGuides',
+  title: 'Guides',
+  description:
+    'Set the ruler guides: `x` (vertical guides, points from the left edge) and/or `y` (horizontal guides, points from the top). Guides are editing aids and never drawn in slides or exports. Empty lists remove them.',
+  args: z.object({ x: z.array(z.number()).optional(), y: z.array(z.number()).optional() }),
+  run(deck, { x, y }) {
+    const next = { x: x ?? deck.guides?.x ?? [], y: y ?? deck.guides?.y ?? [] };
+    if (next.x.length === 0 && next.y.length === 0) delete deck.guides;
+    else deck.guides = next;
+  },
+});
+
+export const deckSetGrid = defineCommand({
+  id: 'deck.setGrid',
+  title: 'Grid',
+  description: 'Set the editing grid: `spacing` (points), `show` (draw it while editing) and `snap` (objects snap to it). Omitted fields keep their value.',
+  args: z.object({ spacing: z.number().positive().optional(), show: z.boolean().optional(), snap: z.boolean().optional() }),
+  run(deck, { spacing, show, snap }) {
+    const g = deck.grid ?? { spacing: 36, show: false, snap: false };
+    deck.grid = { spacing: spacing ?? g.spacing, show: show ?? g.show, snap: snap ?? g.snap };
+  },
+});
+
+export const deckSetNudge = defineCommand({
+  id: 'deck.setNudge',
+  title: 'Nudge distance',
+  description: 'Set how far the arrow keys move the selection, in points (Shift: ten times as far); `null` restores 1 pt.',
+  args: z.object({ nudge: z.number().positive().nullable() }),
+  run(deck, { nudge }) {
+    if (nudge === null) delete deck.nudge;
+    else deck.nudge = nudge;
   },
 });
 
@@ -386,7 +425,9 @@ export const objectAdd = defineCommand({
         raw['type'] === 'code' && raw['height'] === undefined
           ? { height: codeHeight({ source: String(raw['source'] ?? ''), fontSize: typeof raw['fontSize'] === 'number' ? raw['fontSize'] : 14 }) }
           : {};
-      return { ...raw, id, ...children, ...fit };
+      // A connector may be added by its ends alone; the route is filled in after the command.
+      const route = raw['type'] === 'connector' && raw['points'] === undefined ? { points: [{ x: 0, y: 0 }, { x: 0, y: 0 }] } : {};
+      return { ...raw, id, ...children, ...fit, ...route };
     };
     // Convenience for scripts: text as plain text with `$math$` (see expandShorthand).
     const parsed = SlideObjectSchema.safeParse(fill(expandShorthand(object)));
@@ -538,9 +579,10 @@ export const objectOrder = defineCommand({
 export const objectGroup = defineCommand({
   id: 'object.group',
   title: 'Group',
-  description: 'Group top-level objects (at least two). The group takes the place of the topmost one. Returns `{ id }`.',
-  args: z.object({ slide: IdSchema, ids: z.array(IdSchema).min(2), id: IdSchema.optional(), name: z.string().optional() }),
-  run(deck, { slide: slideId, ids, id, name }) {
+  description:
+    'Group top-level objects (at least two). The group takes the place of the topmost one. With `clip: true` it is a clipping mask: the topmost object is the mask shape and the others show only inside it. Returns `{ id }`.',
+  args: z.object({ slide: IdSchema, ids: z.array(IdSchema).min(2), id: IdSchema.optional(), name: z.string().optional(), clip: z.boolean().optional() }),
+  run(deck, { slide: slideId, ids, id, name, clip }) {
     const slide = findSlide(deck, slideId);
     const indices = topLevel(slide, ids).sort((a, b) => a - b);
     if (id !== undefined) requireUnused(deck, id);
@@ -549,7 +591,7 @@ export const objectGroup = defineCommand({
     const at = indices.at(-1)! - (indices.length - 1);
     const moving = new Set(ids);
     const rest = slide.objects.filter((o) => !moving.has(o.id));
-    const group: SlideObject = { type: 'group', id: groupId, opacity: 1, children, ...(name !== undefined ? { name } : {}) };
+    const group: SlideObject = { type: 'group', id: groupId, opacity: 1, ...(clip ? { clip: true } : {}), children, ...(name !== undefined ? { name } : {}) };
     rest.splice(at, 0, group);
     slide.objects = rest;
     return { id: groupId };
@@ -744,6 +786,58 @@ export const imageSetSource = defineCommand({
     if (object.type !== 'image') throw new CommandError(`"${id}" is not a picture`);
     const { src: _src, ...rest } = object;
     replace({ ...rest, live: { path, frozen: object.live?.frozen ?? false } });
+  },
+});
+
+export const groupSetClip = defineCommand({
+  id: 'group.setClip',
+  title: 'Clipping mask',
+  description: 'Make a group a clipping mask (`clip: true`: its topmost child is the mask shape) or a plain group again.',
+  args: z.object({ slide: IdSchema, id: IdSchema, clip: z.boolean() }),
+  run(deck, { slide: slideId, id, clip }) {
+    const { object, replace } = locate(findSlide(deck, slideId), id);
+    if (object.type !== 'group') throw new CommandError(`"${id}" is not a group`);
+    const { clip: _clip, ...rest } = object;
+    replace(clip ? { ...rest, clip: true } : rest);
+  },
+});
+
+/**
+ * Crop a picture to `crop` (fractions of the image trimmed from each side), keeping the image's
+ * scale and position on the slide: the box shrinks or grows around the part that stays.
+ */
+export function cropImage(o: ImageObject, crop: Crop): ImageObject {
+  const c0 = o.crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  // The whole image, in the unrotated box frame.
+  const fw = o.width / (1 - c0.left - c0.right);
+  const fh = o.height / (1 - c0.top - c0.bottom);
+  const fx = o.x - c0.left * fw;
+  const fy = o.y - c0.top * fh;
+  const width = fw * (1 - crop.left - crop.right);
+  const height = fh * (1 - crop.top - crop.bottom);
+  // New center in the old box frame, turned with the box about the old center.
+  const ocx = o.x + o.width / 2;
+  const ocy = o.y + o.height / 2;
+  const dx = fx + crop.left * fw + width / 2 - ocx;
+  const dy = fy + crop.top * fh + height / 2 - ocy;
+  const t = (o.rotation * Math.PI) / 180;
+  const cx = ocx + dx * Math.cos(t) - dy * Math.sin(t);
+  const cy = ocy + dx * Math.sin(t) + dy * Math.cos(t);
+  const none = crop.left === 0 && crop.top === 0 && crop.right === 0 && crop.bottom === 0;
+  const { crop: _crop, ...rest } = o;
+  return { ...rest, x: cx - width / 2, y: cy - height / 2, width, height, ...(none ? {} : { crop: { ...crop } }) };
+}
+
+export const imageCrop = defineCommand({
+  id: 'image.crop',
+  title: 'Crop picture',
+  description:
+    'Crop a picture: `crop` gives the fractions of the image trimmed from the `left`, `top`, `right` and `bottom` (0 keeps that side; all 0 removes the crop). The image keeps its scale and place; the box fits the part that stays.',
+  args: z.object({ slide: IdSchema, id: IdSchema, crop: CropSchema }),
+  run(deck, { slide: slideId, id, crop }) {
+    const { object, replace } = locate(findSlide(deck, slideId), id);
+    if (object.type !== 'image') throw new CommandError(`"${id}" is not a picture`);
+    replace(cropImage(object, crop));
   },
 });
 
@@ -1000,6 +1094,38 @@ export const codeSet = defineCommand({
   },
 });
 
+// --- Paths (decision 0015) ----------------------------------------------------------------------
+
+export const pathSetCorners = defineCommand({
+  id: 'path.setCorners',
+  title: 'Round corners',
+  description: 'Set the corner radius (points) of path `id` at the vertices `indices` (0-based; all vertices when omitted). 0 makes them sharp.',
+  args: z.object({ slide: IdSchema, id: IdSchema, radius: z.number().nonnegative(), indices: z.array(z.number().int().nonnegative()).optional() }),
+  run(deck, { slide, id, radius, indices }) {
+    const { object, replace } = locate(findSlide(deck, slide), id);
+    if (object.type !== 'path') throw new CommandError(`"${id}" is not a path`);
+    const set = indices ? new Set(indices) : null;
+    const points = object.points.map((p, i) => {
+      if (set && !set.has(i)) return p;
+      const { r: _old, ...rest } = p;
+      return radius > 0 ? { ...rest, r: radius } : rest;
+    });
+    if (JSON.stringify(points) !== JSON.stringify(object.points)) replace({ ...object, points });
+  },
+});
+
+export const pathSetPoints = defineCommand({
+  id: 'path.setPoints',
+  title: 'Edit points',
+  description: 'Replace the vertices of path `id` (at least 2; each `{ x, y, r? }` in points).',
+  args: z.object({ slide: IdSchema, id: IdSchema, points: z.array(PathPointSchema).min(2) }),
+  run(deck, { slide, id, points }) {
+    const { object, replace } = locate(findSlide(deck, slide), id);
+    if (object.type !== 'path') throw new CommandError(`"${id}" is not a path`);
+    if (JSON.stringify(points) !== JSON.stringify(object.points)) replace({ ...object, points });
+  },
+});
+
 export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
@@ -1031,6 +1157,11 @@ export const BUILTIN_COMMANDS = [
   imageFreeze,
   imageSetSource,
   imageMakeStatic,
+  imageCrop,
+  groupSetClip,
+  deckSetGuides,
+  deckSetGrid,
+  deckSetNudge,
   tableSetCell,
   tableInsertRows,
   tableDeleteRows,
@@ -1046,11 +1177,14 @@ export const BUILTIN_COMMANDS = [
   latexFitRender,
   textSetBlock,
   codeSet,
+  pathSetCorners,
+  pathSetPoints,
 ] as const;
 
 /** A registry holding every built-in command. */
 export function createRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
   for (const command of BUILTIN_COMMANDS) registry.register<unknown, unknown>(command);
+  registry.addDerivation((deck) => rerouteConnectors(deck as Deck));
   return registry;
 }

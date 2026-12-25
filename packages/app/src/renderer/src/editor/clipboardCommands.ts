@@ -181,7 +181,7 @@ export function duplicateSelection(): void {
   if (parsed) addObjects(parsed.objects, 'Duplicate', PASTE_OFFSET);
 }
 
-const PICTURE_EXT = /\.(png|jpe?g|svg)$/i;
+const PICTURE_EXT = /\.(png|jpe?g|svg|pdf)$/i;
 
 /**
  * Files dropped on the canvas: pictures are inserted live (they follow the file, as figures from
@@ -201,7 +201,7 @@ export async function dropFiles(paths: string[], at: Point, copy: boolean): Prom
     const id = await insertPicture(!copy, path, { x: at.x + i * PASTE_OFFSET, y: at.y + i * PASTE_OFFSET });
     if (id) ids.push(id);
   }
-  if (skipped) notify(`Only PNG, JPEG and SVG pictures can be dropped (${skipped} file${skipped > 1 ? 's' : ''} skipped)`, 'error');
+  if (skipped) notify(`Only PNG, JPEG, SVG and PDF files can be dropped (${skipped} file${skipped > 1 ? 's' : ''} skipped)`, 'error');
   if (ids.length) {
     setCurrentSlide(slideId);
     select(ids);

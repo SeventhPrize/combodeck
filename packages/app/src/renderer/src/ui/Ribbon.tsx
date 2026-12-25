@@ -1,4 +1,4 @@
-import { TABLE_BORDERS, UNITS, type TableBorders, type Unit } from '@combodeck/core';
+import { TABLE_BORDERS, UNITS, fromPt, toPt, type TableBorders, type Unit } from '@combodeck/core';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, setPngDpi, useEditor } from '../editor/store.ts';
@@ -17,8 +17,8 @@ import { useTextEditor } from '../text/active.ts';
 import { hasTable, insertTable, selectedTable, setBorders } from '../editor/tableCommands.ts';
 import { Icon } from './icons.tsx';
 
-const TABS = ['File', 'Home', 'Insert', 'Design', 'Slide Show', 'Table'] as const;
-const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text']);
+const TABS = ['File', 'Home', 'Insert', 'Design', 'View', 'Slide Show', 'Table'] as const;
+const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.blockArrow', 'insert.freeform', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
 
 /** A ribbon button bound to an app command; disabled when the command is. */
@@ -199,6 +199,10 @@ function HomeTab(): ReactElement {
           <Cmd id="arrange.group" />
           <Cmd id="arrange.ungroup" />
         </div>
+        <div className="rb-stack">
+          <Cmd id="arrange.clip" short="Clip" />
+          <Cmd id="arrange.releaseClip" short="Release" />
+        </div>
       </Group>
       <FontGroup />
       <ParagraphGroup />
@@ -348,6 +352,22 @@ function AlignGroup(): ReactElement {
 
 const BLOCK_MENU = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'remark', 'proof', 'algorithm'].map((k) => `insert.block.${k}`);
 
+/** Sides of the next regular polygon. */
+function PolygonSides(): ReactElement {
+  const sides = useEditor((s) => s.polygonSides);
+  return (
+    <label className="rb-field" title="Sides of the next polygon">
+      <select aria-label="Polygon sides" value={sides} onChange={(e) => useEditor.setState({ polygonSides: Number(e.target.value) })}>
+        {[3, 4, 5, 6, 7, 8, 10, 12].map((n) => (
+          <option key={n} value={n}>
+            {n} sides
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** Insert › Block: a menu of styled blocks (decision 0014). */
 function BlockMenu(): ReactElement {
   const [open, setOpen] = useState(false);
@@ -434,6 +454,19 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.ellipse" large />
         <Cmd id="insert.line" large />
         <Cmd id="insert.arrow" large />
+        <div className="rb-stack">
+          <Cmd id="insert.polygon" />
+          <PolygonSides />
+        </div>
+        <div className="rb-stack">
+          <Cmd id="insert.blockArrow" />
+          <Cmd id="insert.freeform" />
+          <Cmd id="insert.scribble" />
+        </div>
+      </Group>
+      <Group label="Connectors">
+        <Cmd id="insert.connector" large />
+        <Cmd id="insert.elbow" large />
       </Group>
     </>
   );
@@ -599,6 +632,60 @@ function DesignTab(): ReactElement {
   );
 }
 
+/** A length setting of the deck, shown in its units; commits on Enter or leaving the field. */
+function LengthField({ label, value, onCommit }: { label: string; value: number; onCommit: (pt: number) => void }): ReactElement {
+  const units = useEditor((s) => s.deck.units);
+  const shown = String(Math.round(fromPt(value, units) * 1000) / 1000);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    const v = Number(text);
+    if (text.trim() !== '' && Number.isFinite(v) && v > 0 && text !== shown) onCommit(toPt(v, units));
+    else setText(shown);
+  };
+  return (
+    <label className="rb-field">
+      <span>{label}</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label={label}
+        size={6}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+          if (e.key === 'Escape') setText(shown);
+        }}
+      />
+      <span className="muted">{units}</span>
+    </label>
+  );
+}
+
+function ViewTab(): ReactElement {
+  const grid = useEditor((s) => s.deck.grid);
+  const nudge = useEditor((s) => s.deck.nudge ?? 1);
+  return (
+    <>
+      <Group label="Grid">
+        <Cmd id="view.grid" pressed={grid?.show ?? false} large />
+        <Cmd id="view.snapGrid" pressed={grid?.snap ?? false} large />
+        <LengthField label="Spacing" value={grid?.spacing ?? 36} onCommit={(spacing) => dispatch('deck.setGrid', { spacing }, { label: 'Grid spacing' })} />
+      </Group>
+      <Group label="Guides">
+        <Cmd id="view.guideV" short="Vertical" large />
+        <Cmd id="view.guideH" short="Horizontal" large />
+        <Cmd id="view.clearGuides" short="Clear" large />
+      </Group>
+      <Group label="Nudge">
+        <LengthField label="Arrow keys move" value={nudge} onCommit={(n) => dispatch('deck.setNudge', { nudge: n }, { label: 'Nudge distance' })} />
+      </Group>
+    </>
+  );
+}
+
 export function Ribbon(): ReactElement {
   const [chosen, setTab] = useState<Tab>('Home');
   const tableSelected = useEditor(hasTable);
@@ -628,6 +715,7 @@ export function Ribbon(): ReactElement {
         {tab === 'Home' && <HomeTab />}
         {tab === 'Insert' && <InsertTab />}
         {tab === 'Design' && <DesignTab />}
+        {tab === 'View' && <ViewTab />}
         {tab === 'Table' && <TableTab />}
         {tab === 'Slide Show' && (
           <Group label="Start Slide Show">

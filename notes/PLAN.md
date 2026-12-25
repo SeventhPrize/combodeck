@@ -166,7 +166,7 @@ all slides (done in M2); PNG export per slide.
 - **M9 · TeX environment.** *(done: decision 0014, `packages/app/e2e/m9-tex.test.mjs`.)* `project.toml` discovery; MathJax macro loading from the preamble;
   LaTeX box (async compile, cache, inline errors); per-equation full-LaTeX fallback; citations and
   references object; styled block presets.
-- **M10 · Drawing and images.** Polygon, block arrow, scribble, per-vertex corner rounding; straight
+- **M10 · Drawing and images.** *(done: decision 0015, `packages/app/e2e/m10-drawing.test.mjs`.)* Polygon, block arrow, scribble, per-vertex corner rounding; straight
   and elbow connectors snapping to anchors; image crop and shape masks; PDF figures; eyedropper (the
   swatch picker landed in M6.5); user guides and grid (object/slide smart guides landed in M6.5); custom nudge increment; poster size presets.
 - **M11 · Layers and locks.** Layers panel; object locks; human-owned vs agent-writable flag.

@@ -15,7 +15,8 @@ import {
   type BundleFiles,
   type BundleParseResult,
 } from '../bundle.ts';
-import { extensionOf, imageMime, isCompleteImage, SNAPSHOTS_DIR, snapshotPath } from '../image.ts';
+import { extensionOf, imageMime, isCompleteImage, PDF_MIME, pictureSourceMime, SNAPSHOTS_DIR, snapshotPath } from '../image.ts';
+import { pdfPageToSvg } from './pdf.ts';
 import { createRegistry } from '../builtins.ts';
 import { MacrosSchema, type Macros } from '../schema.ts';
 import { PROJECT_FILE, macrosFromPreamble, parseProject, type Project } from '../project.ts';
@@ -100,9 +101,11 @@ export interface SnapshotReport {
   slide: string;
   /** The source as written in the deck. */
   path: string;
-  status: 'updated' | 'unchanged' | 'frozen' | 'missing' | 'unsupported' | 'incomplete';
+  status: 'updated' | 'unchanged' | 'frozen' | 'missing' | 'unsupported' | 'incomplete' | 'failed';
   /** Bundle-relative snapshot file, when there is one. */
   snapshot?: string;
+  /** Why a PDF page could not be converted, when `failed`. */
+  error?: string;
 }
 
 /** Bundle-relative snapshot of `id`, whatever its extension, or undefined. */
@@ -133,7 +136,7 @@ export async function refreshSnapshots(dir: string, deck: Deck): Promise<Snapsho
         reports.push({ ...base, status: 'frozen' });
         continue;
       }
-      const mime = imageMime(o.live.path);
+      const mime = pictureSourceMime(o.live.path);
       if (!mime) {
         reports.push({ ...base, status: 'unsupported' });
         continue;
@@ -149,7 +152,18 @@ export async function refreshSnapshots(dir: string, deck: Deck): Promise<Snapsho
         reports.push({ ...base, status: 'incomplete' });
         continue;
       }
-      const rel = snapshotPath(o.id, extensionOf(o.live.path));
+      // A PDF figure's snapshot is the SVG of its page.
+      let ext = extensionOf(o.live.path);
+      if (mime === PDF_MIME) {
+        const r = await pdfPageToSvg(bytes, o.live.page ?? 1);
+        if (!r.ok) {
+          reports.push({ ...base, status: 'failed', error: r.message });
+          continue;
+        }
+        bytes = new TextEncoder().encode(r.svg);
+        ext = 'svg';
+      }
+      const rel = snapshotPath(o.id, ext);
       const existing = old === rel ? await readFile(join(dir, rel)).catch(() => undefined) : undefined;
       if (existing && Buffer.compare(existing, bytes) === 0) {
         reports.push({ ...base, status: 'unchanged' });
@@ -435,3 +449,4 @@ export async function loadTheme(dir: string, deck: Pick<Deck, 'theme'>): Promise
   return { theme: parsed.theme, status: 'ok', path };
 }
 export * from './latex.ts';
+export * from './pdf.ts';

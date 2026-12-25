@@ -25,7 +25,22 @@ export type SlideSize = z.infer<typeof SlideSizeSchema>;
 export const SLIDE_SIZE_PRESETS = {
   '16:9': { width: 960, height: 540 },
   '4:3': { width: 720, height: 540 },
+  // Posters (SCOPE §6.6): ISO A0/A1 portrait, US 48×36 in and 36×24 in landscape.
+  A0: { width: (841 * 72) / 25.4, height: (1189 * 72) / 25.4 },
+  A1: { width: (594 * 72) / 25.4, height: (841 * 72) / 25.4 },
+  '48x36in': { width: 48 * 72, height: 36 * 72 },
+  '36x24in': { width: 36 * 72, height: 24 * 72 },
 } as const satisfies Record<string, SlideSize>;
+
+/** Names for the size presets, as menus show them. */
+export const SLIDE_SIZE_LABELS: Record<keyof typeof SLIDE_SIZE_PRESETS, string> = {
+  '16:9': 'Widescreen (16:9)',
+  '4:3': 'Standard (4:3)',
+  A0: 'Poster A0 (841 × 1189 mm)',
+  A1: 'Poster A1 (594 × 841 mm)',
+  '48x36in': 'Poster 48 × 36 in',
+  '36x24in': 'Poster 36 × 24 in',
+};
 
 /** Dash presets scale with the stroke width (like PowerPoint); an array gives exact lengths in pt. */
 export const DASH_PRESETS = ['solid', 'dash', 'dot', 'dashDot', 'longDash'] as const;
@@ -103,6 +118,58 @@ export const LineSchema = z.strictObject({
   endArrow: z.enum(ARROWHEADS).default('none'),
 });
 export type Line = z.infer<typeof LineSchema>;
+
+/** A vertex of a path, in points; `r` rounds the corner there (decision 0015). */
+export const PathPointSchema = z.strictObject({
+  x: z.number(),
+  y: z.number(),
+  /** Corner radius in points (sharp when absent or 0). Ignored on a smooth path and at open ends. */
+  r: z.number().nonnegative().optional(),
+});
+export type PathPoint = z.infer<typeof PathPointSchema>;
+
+/**
+ * A polygon, polyline or freehand stroke through `points` (slide coordinates, like a line's ends):
+ * `closed` joins the last point to the first, `smooth` draws a curve through the points instead of
+ * straight segments. Open paths may carry arrowheads.
+ */
+export const PathSchema = z.strictObject({
+  type: z.literal('path'),
+  ...common,
+  points: z.array(PathPointSchema).min(2),
+  closed: z.boolean().default(true),
+  smooth: z.boolean().default(false),
+  fill: FillSchema.default('none'),
+  stroke: StrokeSchema.nullable().default({ color: 'text', width: 1.5, dash: 'solid', cap: 'round', join: 'round' }),
+  startArrow: z.enum(ARROWHEADS).default('none'),
+  endArrow: z.enum(ARROWHEADS).default('none'),
+});
+export type PathObject = z.infer<typeof PathSchema>;
+
+export const ANCHORS = ['top', 'right', 'bottom', 'left', 'center'] as const;
+export type Anchor = (typeof ANCHORS)[number];
+
+/** Where a connector end is attached: an object on the same slide and a point of its frame. */
+export const ConnectorEndSchema = z.strictObject({ object: z.string().min(1), anchor: z.enum(ANCHORS).default('center') });
+export type ConnectorEnd = z.infer<typeof ConnectorEndSchema>;
+
+/**
+ * A connector (decision 0015): a line from `from` to `to` that follows the objects it is attached to.
+ * `points` is the current route (kept up to date by every command); an end that is not attached
+ * stays where its point is. `elbow` routes with horizontal and vertical segments only.
+ */
+export const ConnectorSchema = z.strictObject({
+  type: z.literal('connector'),
+  ...common,
+  from: ConnectorEndSchema.optional(),
+  to: ConnectorEndSchema.optional(),
+  routing: z.enum(['straight', 'elbow']).default('straight'),
+  points: z.array(z.strictObject({ x: z.number(), y: z.number() })).min(2),
+  stroke: StrokeSchema.default({ color: 'text', width: 1.5, dash: 'solid', cap: 'butt', join: 'miter' }),
+  startArrow: z.enum(ARROWHEADS).default('none'),
+  endArrow: z.enum(ARROWHEADS).default('triangle'),
+});
+export type ConnectorObject = z.infer<typeof ConnectorSchema>;
 
 // --- rich text ---------------------------------------------------------------------------------
 
@@ -266,8 +333,24 @@ export const LiveSourceSchema = z.strictObject({
   path: z.string().min(1),
   /** Stop following the file and keep showing the snapshot. */
   frozen: z.boolean().default(false),
+  /** For a PDF source: the page shown (1-based; default 1). */
+  page: z.number().int().min(1).optional(),
 });
 export type LiveSource = z.infer<typeof LiveSourceSchema>;
+
+/**
+ * The part of a picture shown: fractions of the image trimmed from each side. With a crop the
+ * visible part fills the box (the crop command keeps the box at the image's aspect).
+ */
+export const CropSchema = z
+  .strictObject({
+    left: z.number().min(0).max(1).default(0),
+    top: z.number().min(0).max(1).default(0),
+    right: z.number().min(0).max(1).default(0),
+    bottom: z.number().min(0).max(1).default(0),
+  })
+  .refine((c) => c.left + c.right < 1 && c.top + c.bottom < 1, 'a crop must leave part of the picture');
+export type Crop = z.infer<typeof CropSchema>;
 
 /**
  * A picture. Static: `src` is a file inside the bundle (`assets/…`). Live: `live.path` is the file
@@ -281,6 +364,7 @@ export const ImageSchema = z
     src: z.string().min(1).optional(),
     live: LiveSourceSchema.optional(),
     fit: z.enum(IMAGE_FITS).default('contain'),
+    crop: CropSchema.optional(),
   })
   .refine((o) => (o.src === undefined) !== (o.live === undefined), 'a picture has either `src` (static) or `live` (live), not both');
 export type ImageObject = z.infer<typeof ImageSchema>;
@@ -497,15 +581,19 @@ export interface Group {
   id: string;
   name?: string | undefined;
   opacity: number;
+  /** Clipping mask: the topmost child is the mask shape; the others show only inside it. */
+  clip?: boolean | undefined;
   children: SlideObject[];
 }
 
-export type SlideObject = Rect | Ellipse | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | Line | Group;
+export type SlideObject = Rect | Ellipse | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | Line | PathObject | ConnectorObject | Group;
 export type SlideObjectType = SlideObject['type'];
 
 export const GroupSchema = z.strictObject({
   type: z.literal('group'),
   ...common,
+  /** Clipping mask: the topmost child (a rectangle, oval or path) is the mask shape; the others show only inside it. */
+  clip: z.boolean().optional(),
   /** Children in z-order, back to front. */
   get children(): z.ZodArray<z.ZodType<SlideObject, unknown>> {
     return z.array(SlideObjectSchema).min(1);
@@ -514,7 +602,7 @@ export const GroupSchema = z.strictObject({
 
 /** Every kind of slide object. */
 export const SlideObjectSchema: z.ZodType<SlideObject, unknown> = z.lazy(() =>
-  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, ImageSchema, TableSchema, LatexSchema, ReferencesSchema, CodeSchema, LineSchema, GroupSchema]),
+  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, ImageSchema, TableSchema, LatexSchema, ReferencesSchema, CodeSchema, LineSchema, PathSchema, ConnectorSchema, GroupSchema]),
 );
 
 export function isBoxObject(o: SlideObject): o is BoxObject {
@@ -559,6 +647,21 @@ export const MacrosSchema = z.record(
 export type Macros = z.infer<typeof MacrosSchema>;
 
 /** Deck-wide settings (everything in `deck.json` except the slide order). */
+/** Ruler guides (decision 0015): positions in points from the slide's left (`x`) and top (`y`) edges. */
+export const GuidesSchema = z.strictObject({
+  x: z.array(z.number()).default([]),
+  y: z.array(z.number()).default([]),
+});
+export type Guides = z.infer<typeof GuidesSchema>;
+
+/** The editing grid: `spacing` in points; drawn when `show`, objects snap to it when `snap`. */
+export const GridSchema = z.strictObject({
+  spacing: z.number().positive().default(36),
+  show: z.boolean().default(false),
+  snap: z.boolean().default(false),
+});
+export type Grid = z.infer<typeof GridSchema>;
+
 const deckSettings = {
   format: z.literal('combodeck'),
   version: z.literal(DECK_FORMAT_VERSION),
@@ -581,6 +684,11 @@ const deckSettings = {
    * absolute. Without one, a `project.toml` beside the bundle or up to three folders above is used.
    */
   project: z.string().min(1).optional(),
+  /** Editing aids (never drawn in slides or exports): ruler guides, the grid, the arrow-key step. */
+  guides: GuidesSchema.optional(),
+  grid: GridSchema.optional(),
+  /** Arrow keys move the selection by this many points (Shift: ten times as far). Default 1. */
+  nudge: z.number().positive().optional(),
 };
 
 /** The in-memory document: settings plus the slides themselves, in presentation order. */

@@ -18,6 +18,8 @@ export interface PictureState {
   /** Absolute source path. */
   path?: string;
   size?: { width: number; height: number } | null;
+  /** Why the source could not be shown (e.g. a PDF page that did not convert). */
+  message?: string | undefined;
 }
 
 export const usePictures = create<Record<string, PictureState>>(() => ({}));
@@ -55,18 +57,18 @@ function listen(): void {
   if (listening) return;
   listening = true;
   bridge().onUpdate((u: PictureUpdateMessage) => {
-    void swapIn(u.id, u.url, { status: 'ok', hash: u.hash, mtimeMs: u.mtimeMs, path: u.path, size: u.size });
+    void swapIn(u.id, u.url, { status: 'ok', hash: u.hash, mtimeMs: u.mtimeMs, path: u.path, size: u.size, message: undefined });
   });
-  bridge().onStatus((s: LiveFileStatusMessage) => patch(s.id, { status: s.state, path: s.path }));
+  bridge().onStatus((s: LiveFileStatusMessage) => patch(s.id, { status: s.state, path: s.path, message: s.message }));
 }
 
 /** Follow the live pictures of `deck` (and stop following ones that are gone or frozen). */
 export function syncPictures(deck: Deck, dir: string | null): void {
   listen();
-  const wanted = new Map<string, { path: string; follow: boolean }>();
+  const wanted = new Map<string, { path: string; follow: boolean; page?: number | undefined }>();
   for (const slide of deck.slides) {
     for (const o of walkObjects(slide.objects)) {
-      if (o.type === 'image' && o.live) wanted.set(o.id, { path: o.live.path, follow: !o.live.frozen });
+      if (o.type === 'image' && o.live) wanted.set(o.id, { path: o.live.path, follow: !o.live.frozen, page: o.live.page });
     }
   }
   for (const id of [...opened.keys()]) {
@@ -75,12 +77,12 @@ export function syncPictures(deck: Deck, dir: string | null): void {
     void bridge().close(id);
   }
   for (const [id, w] of wanted) {
-    const key = JSON.stringify([dir, w.path, w.follow]);
+    const key = JSON.stringify([dir, w.path, w.follow, w.page ?? 1]);
     if (opened.get(id) === key) continue;
     opened.set(id, key);
     patch(id, { status: w.follow ? 'loading' : 'frozen' });
     void bridge()
-      .open(id, w.path, w.follow)
+      .open(id, w.path, w.follow, w.page)
       .then((r) => {
         const current = usePictures.getState()[id];
         const first = r.liveUrl ?? r.snapshotUrl;

@@ -17,6 +17,7 @@ import {
   themeToMplstyle,
   formatBundleErrors,
   imageMime,
+  pictureSourceMime,
   imageSize,
   inheritableIds,
   parseScript,
@@ -157,7 +158,7 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
       if (o.src !== undefined && !existsSync(join(dir, o.src))) errors.push(`${where}: src "${o.src}" not found in the bundle`);
       if (o.live) {
         const snapshot = await findSnapshot(dir, o.id);
-        if (!imageMime(o.live.path)) errors.push(`${where}: "${o.live.path}" is not a PNG, JPEG or SVG file`);
+        if (!pictureSourceMime(o.live.path)) errors.push(`${where}: "${o.live.path}" is not a PNG, JPEG, SVG or PDF file`);
         else if (!existsSync(resolveLiveSource(dir, o.live.path))) {
           warnings.push(`${where}: source "${o.live.path}" not found; ${snapshot ? `showing ${snapshot}` : 'no snapshot either'}`);
         } else if (!snapshot) warnings.push(`${where}: no snapshot yet (run \`combodeck refresh\`)`);
@@ -281,8 +282,9 @@ function formatReport(r: SnapshotReport): string {
     unchanged: 'unchanged',
     frozen: 'frozen (kept)',
     missing: `source not found${r.snapshot ? `; keeping ${r.snapshot}` : ''}`,
-    unsupported: 'not a PNG, JPEG or SVG file',
+    unsupported: 'not a PNG, JPEG, SVG or PDF file',
     incomplete: 'source is still being written (or damaged); try again',
+    failed: `${r.error ?? 'could not be converted'}${r.snapshot ? `; keeping ${r.snapshot}` : ''}`,
   };
   return `${r.slide}/${r.id} ${r.path}: ${what[r.status]}`;
 }
@@ -351,7 +353,7 @@ async function prepareRender(dir: string, values: Values, io: Io): Promise<Deck>
   const { deck } = await readDeck(dir);
   if (!values['no-refresh']) {
     for (const r of await refreshSnapshots(dir, deck)) {
-      if (r.status === 'missing' || r.status === 'incomplete' || r.status === 'unsupported') io.err(`warning: ${formatReport(r)}`);
+      if (r.status === 'missing' || r.status === 'incomplete' || r.status === 'unsupported' || r.status === 'failed') io.err(`warning: ${formatReport(r)}`);
     }
   }
   return deck;
