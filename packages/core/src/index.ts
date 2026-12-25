@@ -10,3 +10,5 @@ export * from './transform.ts';
 export * from './richtext.ts';
 export * from './macros.ts';
 export * from './image.ts';
+export * from './jsonSchema.ts';
+export * from './script.ts';

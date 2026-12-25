@@ -4,7 +4,7 @@
  * Used by the app's main process and the CLI. Keep everything else in the DOM-free core.
  */
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import {
   DECK_FILE,
   SLIDES_DIR,
@@ -14,7 +14,8 @@ import {
   type BundleFiles,
   type BundleParseResult,
 } from '../bundle.ts';
-import type { Deck } from '../schema.ts';
+import { extensionOf, imageMime, isCompleteImage, SNAPSHOTS_DIR, snapshotPath } from '../image.ts';
+import { walkObjects, type Deck } from '../schema.ts';
 
 function isErrno(e: unknown, code: string): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === code;
@@ -84,4 +85,72 @@ export async function saveBundle(dir: string, deck: Deck, previous?: BundleFiles
   const { write, remove } = diffBundle(previous ?? new Map(), next);
   await applyBundleChanges(dir, write, remove);
   return next;
+}
+
+export interface SnapshotReport {
+  id: string;
+  slide: string;
+  /** The source as written in the deck. */
+  path: string;
+  status: 'updated' | 'unchanged' | 'frozen' | 'missing' | 'unsupported' | 'incomplete';
+  /** Bundle-relative snapshot file, when there is one. */
+  snapshot?: string;
+}
+
+/** Bundle-relative snapshot of `id`, whatever its extension, or undefined. */
+export async function findSnapshot(dir: string, id: string): Promise<string | undefined> {
+  const names = await readdir(join(dir, SNAPSHOTS_DIR)).catch(() => [] as string[]);
+  const name = names.find((n) => n.slice(0, n.lastIndexOf('.')) === id && imageMime(n));
+  return name ? `${SNAPSHOTS_DIR}/${name}` : undefined;
+}
+
+/** Absolute path of a live source: relative paths are relative to the bundle folder. */
+export function resolveLiveSource(dir: string, path: string): string {
+  return isAbsolute(path) ? path : resolve(dir, path);
+}
+
+/**
+ * Copy every live picture's source into its snapshot (`snapshots/<id>.<ext>`), as the app does
+ * while it is open. Frozen pictures, and sources that are missing or half-written, keep their
+ * snapshot. Only changed snapshots are written.
+ */
+export async function refreshSnapshots(dir: string, deck: Deck): Promise<SnapshotReport[]> {
+  const reports: SnapshotReport[] = [];
+  for (const slide of deck.slides) {
+    for (const o of walkObjects(slide.objects)) {
+      if (o.type !== 'image' || !o.live) continue;
+      const old = await findSnapshot(dir, o.id);
+      const base = { id: o.id, slide: slide.id, path: o.live.path, ...(old ? { snapshot: old } : {}) };
+      if (o.live.frozen) {
+        reports.push({ ...base, status: 'frozen' });
+        continue;
+      }
+      const mime = imageMime(o.live.path);
+      if (!mime) {
+        reports.push({ ...base, status: 'unsupported' });
+        continue;
+      }
+      let bytes: Uint8Array;
+      try {
+        bytes = await readFile(resolveLiveSource(dir, o.live.path));
+      } catch {
+        reports.push({ ...base, status: 'missing' });
+        continue;
+      }
+      if (!isCompleteImage(bytes, mime)) {
+        reports.push({ ...base, status: 'incomplete' });
+        continue;
+      }
+      const rel = snapshotPath(o.id, extensionOf(o.live.path));
+      const existing = old === rel ? await readFile(join(dir, rel)).catch(() => undefined) : undefined;
+      if (existing && Buffer.compare(existing, bytes) === 0) {
+        reports.push({ ...base, status: 'unchanged' });
+        continue;
+      }
+      await writeFileAtomic(join(dir, rel), bytes);
+      if (old && old !== rel) await rm(join(dir, old), { force: true });
+      reports.push({ ...base, snapshot: rel, status: 'updated' });
+    }
+  }
+  return reports;
 }

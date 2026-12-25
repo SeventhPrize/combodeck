@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDeck } from '../schema.ts';
-import { loadBundle, saveBundle } from './index.ts';
+import { loadBundle, refreshSnapshots, saveBundle } from './index.ts';
 
 let dir: string;
 beforeEach(async () => {
@@ -37,5 +37,34 @@ describe('bundle on disk', () => {
   it('reports a missing deck.json', async () => {
     const loaded = await loadBundle(dir);
     expect(loaded.ok).toBe(false);
+  });
+});
+
+describe('live-picture snapshots', () => {
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array<number>(8).fill(0), 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+  const deckWith = (live: { path: string; frozen: boolean }) => ({
+    ...createDeck('Pics'),
+    slides: [{ id: 's', objects: [{ type: 'image' as const, id: 'fig', opacity: 1, x: 0, y: 0, width: 10, height: 10, rotation: 0, fit: 'contain' as const, live }] }],
+  });
+
+  it('copies the source, then reports unchanged, missing and frozen', async () => {
+    await writeFile(join(dir, 'plot.png'), png);
+    const deck = deckWith({ path: 'plot.png', frozen: false });
+    expect((await refreshSnapshots(dir, deck))[0]).toMatchObject({ status: 'updated', snapshot: 'snapshots/fig.png' });
+    expect(await readFile(join(dir, 'snapshots', 'fig.png'))).toEqual(Buffer.from(png));
+    expect((await refreshSnapshots(dir, deck))[0]!.status).toBe('unchanged');
+    await rm(join(dir, 'plot.png'));
+    expect((await refreshSnapshots(dir, deck))[0]).toMatchObject({ status: 'missing', snapshot: 'snapshots/fig.png' });
+    expect((await refreshSnapshots(dir, deckWith({ path: 'plot.png', frozen: true })))[0]!.status).toBe('frozen');
+  });
+
+  it('refuses half-written files and replaces a snapshot of another type', async () => {
+    await writeFile(join(dir, 'plot.png'), png.subarray(0, 12));
+    expect((await refreshSnapshots(dir, deckWith({ path: 'plot.png', frozen: false })))[0]!.status).toBe('incomplete');
+    await writeFile(join(dir, 'plot.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/></svg>');
+    await writeFile(join(dir, 'plot.png'), png);
+    await refreshSnapshots(dir, deckWith({ path: 'plot.png', frozen: false }));
+    await refreshSnapshots(dir, deckWith({ path: 'plot.svg', frozen: false }));
+    expect(await readdir(join(dir, 'snapshots'))).toEqual(['fig.svg']);
   });
 });

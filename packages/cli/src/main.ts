@@ -1,0 +1,361 @@
+/**
+ * The `combodeck` command (PLAN M6). Every change goes through core's named commands; this file
+ * only does argument parsing and file I/O.
+ */
+import {
+  BUNDLE_EXTENSION,
+  CommandError,
+  commandDocs,
+  createDeck,
+  createRegistry,
+  defaultPictureBox,
+  formatBundleErrors,
+  imageMime,
+  imageSize,
+  parseScript,
+  publishedSchemas,
+  runScript,
+  slideIdFromPath,
+  walkObjects,
+  type Deck,
+  type ScriptStep,
+} from '@combodeck/core';
+import {
+  findSnapshot,
+  loadBundle,
+  refreshSnapshots,
+  resolveLiveSource,
+  saveBundle,
+  writeFileAtomic,
+  type SnapshotReport,
+} from '@combodeck/core/node';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
+import { RenderError, runRender } from './render.ts';
+
+export interface Io {
+  out(text: string): void;
+  err(text: string): void;
+  /** Standard input, for `apply <deck> -`. */
+  stdin(): Promise<string>;
+}
+
+const processIo: Io = {
+  out: (t) => process.stdout.write(t.endsWith('\n') ? t : `${t}\n`),
+  err: (t) => process.stderr.write(t.endsWith('\n') ? t : `${t}\n`),
+  stdin: async () => {
+    const chunks: Buffer[] = [];
+    for await (const c of process.stdin) chunks.push(c as Buffer);
+    return Buffer.concat(chunks).toString('utf8');
+  },
+};
+
+export const USAGE = `combodeck — ComboDeck from the command line
+
+Usage:
+  combodeck new <deck.combodeck> [--title T]       create an empty deck
+  combodeck check <deck> [--json]                  validate the bundle and its pictures
+  combodeck apply <deck> <script.json | -> [--dry-run]
+                                                   apply a JSON list of commands
+  combodeck refresh <deck> [--json]                update live-picture snapshots from their files
+  combodeck export <deck> [-o out.pdf] [--slides a,b] [--no-refresh]
+                                                   export a PDF (one page per slide)
+  combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh]
+                                                   render slides to <slide id>.png
+  combodeck commands [--json]                      list commands and their arguments
+  combodeck schema [--write <dir>]                 print or write the JSON Schemas
+
+A script is [{ "command": "slide.add", "args": { "id": "intro" } }, …]; it applies all or
+nothing. See docs/format.md. Exit codes: 0 ok, 1 failed, 2 usage or invalid deck.`;
+
+class UsageError extends Error {
+  override name = 'UsageError';
+}
+
+type Values = Record<string, string | boolean | undefined>;
+
+function parse(argv: string[], options: ParseArgsOptionsConfig): { values: Values; positionals: string[] } {
+  try {
+    const { values, positionals } = parseArgs({ args: argv, options, allowPositionals: true, strict: true });
+    return { values: values as Values, positionals };
+  } catch (e) {
+    throw new UsageError((e as Error).message);
+  }
+}
+
+function deckDir(path: string | undefined): string {
+  if (!path) throw new UsageError('missing the deck folder (a *.combodeck bundle)');
+  return resolve(path);
+}
+
+async function readDeck(dir: string): Promise<{ deck: Deck; files: Map<string, string> }> {
+  if (!existsSync(join(dir, 'deck.json'))) throw new UsageError(`${dir} is not a deck bundle (no deck.json)`);
+  const loaded = await loadBundle(dir);
+  if (!loaded.ok) throw new UsageError(`the deck is not valid:\n${formatBundleErrors(loaded.errors)}`);
+  return { deck: loaded.deck, files: loaded.files };
+}
+
+function slidesOption(v: Values): string[] | undefined {
+  const s = v['slides'];
+  return typeof s === 'string' ? s.split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+// --- check ---------------------------------------------------------------------------------------
+
+export interface CheckResult {
+  errors: string[];
+  warnings: string[];
+  slides: number;
+  objects: number;
+}
+
+export async function checkDeck(dir: string): Promise<CheckResult> {
+  if (!existsSync(join(dir, 'deck.json'))) return { errors: ['deck.json: missing'], warnings: [], slides: 0, objects: 0 };
+  const loaded = await loadBundle(dir);
+  if (!loaded.ok) return { errors: loaded.errors.map((e) => `${e.file}: ${e.message}`), warnings: [], slides: 0, objects: 0 };
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const listed = new Set(loaded.deck.slides.map((s) => s.id));
+  for (const path of loaded.files.keys()) {
+    const id = slideIdFromPath(path);
+    if (id !== undefined && !listed.has(id)) warnings.push(`${path}: not listed in deck.json, so it is ignored`);
+  }
+  let objects = 0;
+  for (const slide of loaded.deck.slides) {
+    for (const o of walkObjects(slide.objects)) {
+      objects++;
+      if (o.type !== 'image') continue;
+      const where = `slides/${slide.id}.json: picture "${o.id}"`;
+      if (o.src !== undefined && !existsSync(join(dir, o.src))) errors.push(`${where}: src "${o.src}" not found in the bundle`);
+      if (o.live) {
+        const snapshot = await findSnapshot(dir, o.id);
+        if (!imageMime(o.live.path)) errors.push(`${where}: "${o.live.path}" is not a PNG, JPEG or SVG file`);
+        else if (!existsSync(resolveLiveSource(dir, o.live.path))) {
+          warnings.push(`${where}: source "${o.live.path}" not found; ${snapshot ? `showing ${snapshot}` : 'no snapshot either'}`);
+        } else if (!snapshot) warnings.push(`${where}: no snapshot yet (run \`combodeck refresh\`)`);
+      }
+    }
+  }
+  return { errors, warnings, slides: loaded.deck.slides.length, objects };
+}
+
+// --- apply ---------------------------------------------------------------------------------------
+
+/**
+ * Pictures added by a script may leave out their size (and position): fill them in from the
+ * image file, as the app's Insert › Picture does (`defaultPictureBox`).
+ */
+export async function fillPictureBoxes(steps: ScriptStep[], dir: string, deck: Deck): Promise<ScriptStep[]> {
+  const out: ScriptStep[] = [];
+  for (const step of steps) {
+    const args = step.args as { object?: Record<string, unknown> } | undefined;
+    const o = args?.object;
+    if (step.command !== 'object.add' || !o || o['type'] !== 'image' || (typeof o['width'] === 'number' && typeof o['height'] === 'number')) {
+      out.push(step);
+      continue;
+    }
+    const live = o['live'] as { path?: unknown } | undefined;
+    const source =
+      typeof live?.path === 'string' ? resolveLiveSource(dir, live.path) : typeof o['src'] === 'string' ? join(dir, o['src']) : undefined;
+    const mime = source ? imageMime(source) : undefined;
+    const bytes = source && mime ? await readFile(source).catch(() => undefined) : undefined;
+    const natural = bytes && mime ? imageSize(bytes, mime) : undefined;
+    const box = defaultPictureBox(natural, deck.slideSize);
+    const ratio = box.width / box.height;
+    let { width, height } = box;
+    if (typeof o['width'] === 'number') [width, height] = [o['width'], o['width'] / ratio];
+    else if (typeof o['height'] === 'number') [width, height] = [o['height'] * ratio, o['height']];
+    const x = typeof o['x'] === 'number' ? o['x'] : (deck.slideSize.width - width) / 2;
+    const y = typeof o['y'] === 'number' ? o['y'] : (deck.slideSize.height - height) / 2;
+    out.push({ ...step, args: { ...args, object: { ...o, x, y, width, height } } });
+  }
+  return out;
+}
+
+// --- commands ------------------------------------------------------------------------------------
+
+async function cmdNew(argv: string[], io: Io): Promise<number> {
+  const { values, positionals } = parse(argv, { title: { type: 'string' } });
+  const dir = deckDir(positionals[0]);
+  if (!dir.endsWith(BUNDLE_EXTENSION)) throw new UsageError(`deck folders end in ${BUNDLE_EXTENSION}`);
+  if (existsSync(dir)) throw new UsageError(`${dir} already exists`);
+  const title = typeof values['title'] === 'string' ? values['title'] : basename(dir, BUNDLE_EXTENSION);
+  await saveBundle(dir, createDeck(title));
+  io.out(dir);
+  return 0;
+}
+
+async function cmdCheck(argv: string[], io: Io): Promise<number> {
+  const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
+  const r = await checkDeck(deckDir(positionals[0]));
+  if (values['json']) io.out(JSON.stringify(r, null, 2));
+  else {
+    for (const e of r.errors) io.err(`error: ${e}`);
+    for (const w of r.warnings) io.err(`warning: ${w}`);
+    if (!r.errors.length) {
+      const warn = r.warnings.length ? `, ${plural(r.warnings.length, 'warning')}` : '';
+      io.out(`ok: ${plural(r.slides, 'slide')}, ${plural(r.objects, 'object')}${warn}`);
+    }
+  }
+  return r.errors.length ? 1 : 0;
+}
+
+async function cmdApply(argv: string[], io: Io): Promise<number> {
+  const { values, positionals } = parse(argv, { 'dry-run': { type: 'boolean' } });
+  const dir = deckDir(positionals[0]);
+  const scriptArg = positionals[1];
+  if (!scriptArg) throw new UsageError('missing the script: a JSON file, or - for standard input');
+  const text = scriptArg === '-' ? await io.stdin() : await readFile(resolve(scriptArg), 'utf8');
+  const { deck, files } = await readDeck(dir);
+  const steps = await fillPictureBoxes(parseScript(text), dir, deck);
+  const result = runScript(deck, createRegistry(), steps);
+  let snapshots: SnapshotReport[] = [];
+  if (!values['dry-run']) {
+    await saveBundle(dir, result.deck, files);
+    // New live pictures get their snapshot now, so the deck opens anywhere.
+    snapshots = (await refreshSnapshots(dir, result.deck)).filter((r) => r.status === 'updated');
+  }
+  io.out(JSON.stringify({ results: result.results, ...(snapshots.length ? { snapshots: snapshots.map((s) => s.snapshot) } : {}) }, null, 2));
+  return 0;
+}
+
+function formatReport(r: SnapshotReport): string {
+  const what: Record<SnapshotReport['status'], string> = {
+    updated: `updated ${r.snapshot}`,
+    unchanged: 'unchanged',
+    frozen: 'frozen (kept)',
+    missing: `source not found${r.snapshot ? `; keeping ${r.snapshot}` : ''}`,
+    unsupported: 'not a PNG, JPEG or SVG file',
+    incomplete: 'source is still being written (or damaged); try again',
+  };
+  return `${r.slide}/${r.id} ${r.path}: ${what[r.status]}`;
+}
+
+async function cmdRefresh(argv: string[], io: Io): Promise<number> {
+  const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
+  const dir = deckDir(positionals[0]);
+  const { deck } = await readDeck(dir);
+  const reports = await refreshSnapshots(dir, deck);
+  if (values['json']) io.out(JSON.stringify(reports, null, 2));
+  else if (!reports.length) io.out('no live pictures');
+  else for (const r of reports) io.out(formatReport(r));
+  return 0;
+}
+
+async function prepareRender(dir: string, values: Values, io: Io): Promise<Deck> {
+  const { deck } = await readDeck(dir);
+  if (!values['no-refresh']) {
+    for (const r of await refreshSnapshots(dir, deck)) {
+      if (r.status === 'missing' || r.status === 'incomplete' || r.status === 'unsupported') io.err(`warning: ${formatReport(r)}`);
+    }
+  }
+  return deck;
+}
+
+async function cmdExport(argv: string[], io: Io): Promise<number> {
+  const { values, positionals } = parse(argv, {
+    output: { type: 'string', short: 'o' },
+    slides: { type: 'string' },
+    'no-refresh': { type: 'boolean' },
+  });
+  const dir = deckDir(positionals[0]);
+  await prepareRender(dir, values, io);
+  const pdf = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}.pdf`);
+  const slides = slidesOption(values);
+  const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}) });
+  for (const f of files) io.out(f);
+  return 0;
+}
+
+async function cmdRender(argv: string[], io: Io): Promise<number> {
+  const { values, positionals } = parse(argv, {
+    png: { type: 'boolean' },
+    output: { type: 'string', short: 'o' },
+    dpi: { type: 'string' },
+    slides: { type: 'string' },
+    'no-refresh': { type: 'boolean' },
+  });
+  if (!values['png']) throw new UsageError('render needs --png (the only format for now)');
+  const dpi = values['dpi'] === undefined ? 192 : Number(values['dpi']);
+  if (!Number.isFinite(dpi) || dpi < 24 || dpi > 1200) throw new UsageError('--dpi must be a number from 24 to 1200');
+  const dir = deckDir(positionals[0]);
+  await prepareRender(dir, values, io);
+  const out = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}-png`);
+  const slides = slidesOption(values);
+  const files = await runRender({ deck: dir, png: { dir: out, dpi }, ...(slides ? { slides } : {}) });
+  for (const f of files) io.out(f);
+  return 0;
+}
+
+async function cmdCommands(argv: string[], io: Io): Promise<number> {
+  const { values } = parse(argv, { json: { type: 'boolean' } });
+  const docs = commandDocs(createRegistry().list());
+  if (values['json']) io.out(JSON.stringify(docs, null, 2));
+  else {
+    for (const c of docs) {
+      const props = Object.keys((c.args['properties'] as Record<string, unknown> | undefined) ?? {});
+      const required = new Set((c.args['required'] as string[] | undefined) ?? []);
+      const sig = props.map((p) => (required.has(p) ? p : `${p}?`)).join(', ');
+      io.out(`${c.id}  { ${sig} }\n    ${c.description}`);
+    }
+  }
+  return 0;
+}
+
+async function cmdSchema(argv: string[], io: Io): Promise<number> {
+  const { values } = parse(argv, { write: { type: 'string' } });
+  const schemas = publishedSchemas();
+  if (typeof values['write'] === 'string') {
+    for (const [name, text] of schemas) {
+      const path = join(resolve(values['write']), name);
+      await writeFileAtomic(path, text);
+      io.out(path);
+    }
+  } else io.out(JSON.stringify(Object.fromEntries([...schemas].map(([k, v]) => [k, JSON.parse(v) as unknown])), null, 2));
+  return 0;
+}
+
+const COMMANDS: Record<string, (argv: string[], io: Io) => Promise<number>> = {
+  new: cmdNew,
+  check: cmdCheck,
+  apply: cmdApply,
+  refresh: cmdRefresh,
+  export: cmdExport,
+  render: cmdRender,
+  commands: cmdCommands,
+  schema: cmdSchema,
+};
+
+export async function main(argv: string[], io: Io = processIo): Promise<number> {
+  const [name, ...rest] = argv;
+  if (!name || name === 'help' || name === '--help' || name === '-h') {
+    io.out(USAGE);
+    return name ? 0 : 2;
+  }
+  const command = COMMANDS[name];
+  if (!command) {
+    io.err(`unknown command "${name}"\n\n${USAGE}`);
+    return 2;
+  }
+  try {
+    return await command(rest, io);
+  } catch (e) {
+    if (e instanceof UsageError) {
+      io.err(e.message);
+      return 2;
+    }
+    if (e instanceof CommandError || e instanceof RenderError) {
+      io.err(e.message);
+      return 1;
+    }
+    io.err(e instanceof Error ? (e.stack ?? e.message) : String(e));
+    return 1;
+  }
+}
+

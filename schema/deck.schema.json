@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ComboDeck deck.json",
+  "description": "Deck settings and slide order of a *.combodeck bundle. Lengths are in points (1/72 in).",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "combodeck"
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "title": {
+      "default": "Untitled deck",
+      "type": "string"
+    },
+    "units": {
+      "default": "in",
+      "type": "string",
+      "enum": [
+        "pt",
+        "mm",
+        "cm",
+        "in",
+        "px"
+      ]
+    },
+    "slideSize": {
+      "default": {
+        "width": 960,
+        "height": 540
+      },
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "additionalProperties": false
+    },
+    "macros": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z]+$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          }
+        ]
+      }
+    },
+    "slides": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "slides"
+  ],
+  "additionalProperties": false
+}

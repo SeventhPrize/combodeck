@@ -1,0 +1,170 @@
+# The ComboDeck file format
+
+A deck is a folder named `*.combodeck` holding plain, pretty-printed JSON. People, scripts and
+LLMs may edit it directly, even while the app has it open: the app picks up the change within a
+fraction of a second (decision 0005). The JSON Schemas are in [`schema/`](../schema):
+`deck.schema.json` for `deck.json`, `slide.schema.json` for the slide files.
+
+```
+talk.combodeck/
+  deck.json            settings and slide order
+  slides/<id>.json     one file per slide
+  assets/              pictures copied into the deck (static pictures point here)
+  snapshots/<id>.png   last good copy of each live picture (kept by the app and `combodeck refresh`)
+```
+
+## Coordinates and units
+
+- Every length is in **points** (1/72 inch), as a number (decimals allowed).
+- The origin is the **top-left** corner of the slide; x runs right, **y runs down**.
+- A 16:9 slide is 960 × 540 pt; a 4:3 slide is 720 × 540 pt.
+- `rotation` is in degrees, clockwise, about the center of the box. `x`, `y`, `width`, `height`
+  describe the box before rotation.
+- Colors are `"#rrggbb"` or `"#rrggbbaa"`.
+- `deck.json`'s `units` only sets what the app's panels show; it never changes the stored numbers.
+
+## Ids
+
+Slide and object ids use letters, digits, `-` and `_`, and start with a letter or digit. A slide's
+id is its file name (`slides/results.json` has `"id": "results"`). Object ids are unique in the
+whole deck and are how scripts address objects, so pick readable ones (`loss-fig`, `title`).
+
+## `deck.json`
+
+```json
+{
+  "format": "combodeck",
+  "version": 1,
+  "title": "Group meeting",
+  "units": "in",
+  "slideSize": { "width": 960, "height": 540 },
+  "macros": { "R": "\\mathbb{R}", "norm": ["\\left\\lVert #1 \\right\\rVert", 1] },
+  "slides": ["title", "results"]
+}
+```
+
+`slides` is the presentation order. A slide file that is not listed is ignored, so write the slide
+file first and then add its id here. `macros` are TeX macros for every equation, MathJax style
+(name without backslash → body, or `[body, number of arguments]`).
+
+## Slide files
+
+```json
+{ "id": "results", "objects": [ … ] }
+```
+
+`objects` are in z-order, back to front. Every object has `type`, `id`, optional `name`, and
+`opacity` (0–1, default 1). Fields with a default may be left out; the app writes them all back.
+
+| `type` | Fields (default) |
+|---|---|
+| `rect` | `x y width height`, `rotation` (0), `cornerRadius` (0), `fill` (`"#d9e6e8"`, or `"none"`), `stroke` (null) |
+| `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null) |
+| `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt dark grey), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
+| `text` | `x y width height`, `rotation`, `autoHeight` (true), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content` |
+| `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`) |
+| `group` | `children`: objects (in slide coordinates) that move together |
+
+A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus optional `dash` (`solid`, `dash`, `dot`,
+`dashDot`, `longDash`, or a list of lengths in pt), `cap` and `join`.
+
+### Text
+
+`style` holds the box's defaults: `fontFamily` ("Source Sans 3"), `fontSize` (20, in pt), `color`,
+`bold`, `italic`, `align` (`left`, `center`, `right`, `justify`), `lineHeight` (1.2 × size). With
+`autoHeight` the box grows to fit its text and the app rewrites `height`.
+
+`content` is a ProseMirror/TipTap JSON document:
+
+```json
+{ "type": "doc", "content": [
+  { "type": "paragraph", "content": [
+    { "type": "text", "text": "Loss " , "marks": [{ "type": "bold" }] },
+    { "type": "inlineMath", "attrs": { "latex": "L(\\theta)" } }
+  ] },
+  { "type": "displayMath", "attrs": { "latex": "\\hat\\beta = (X^\\top X)^{-1} X^\\top y" } },
+  { "type": "bulletList", "content": [
+    { "type": "listItem", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "one" }] }] }
+  ] }
+] }
+```
+
+- Blocks: `paragraph` (attrs.textAlign), `heading` (attrs.level), `bulletList` / `orderedList`
+  (attrs.indent, attrs.hanging in pt; attrs.start), `listItem`, `displayMath` (attrs.latex).
+- Inline: `text` with `marks`, `hardBreak`, `inlineMath` (attrs.latex).
+- Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, and
+  `textStyle` with attrs `color`, `fontSize` (like `"24pt"`), `fontFamily`.
+
+Through `combodeck apply` (below), `content` may instead be a **string**: one paragraph per line,
+`$…$` for inline math, a line `$$…$$` for display math, `\$` for a dollar sign.
+
+### Pictures
+
+- **Static:** `"src": "assets/diagram.png"`, a file inside the bundle.
+- **Live:** `"live": { "path": "../figs/loss.png" }` follows a file outside the deck: a relative
+  path is relative to the `*.combodeck` folder; absolute paths work too. When the file changes, the
+  open app shows the new version (never a half-written one). `"frozen": true` stops following and
+  keeps the snapshot.
+- PNG, JPEG and SVG. The image is fitted inside its box, aspect kept, centered.
+- The last good version of a live picture is kept in `snapshots/<object id>.<ext>`, so the deck
+  shows its figures even where the source is missing. Export uses the snapshot.
+
+## Validation
+
+`combodeck check talk.combodeck` reports every problem with its file and field, e.g.
+`slides/results.json: objects.2.width: Too small: expected number to be >=0`. If the files are
+invalid while the app has the deck open, the app keeps showing the last good version and lists the
+errors in its status bar until the files are fixed.
+
+## The `combodeck` command
+
+Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/bin/combodeck.mjs`).
+
+| Command | What it does |
+|---|---|
+| `new talk.combodeck [--title T]` | Create a deck with one empty slide |
+| `check <deck> [--json]` | Validate the files; check pictures and snapshots |
+| `apply <deck> <script.json \| -> [--dry-run]` | Apply a list of commands (all or nothing) |
+| `refresh <deck>` | Copy live-picture sources into their snapshots |
+| `export <deck> [-o out.pdf] [--slides a,b]` | PDF, one page per slide, exact slide size |
+| `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per slide |
+| `commands [--json]` | Every command with its arguments (JSON Schema with `--json`) |
+| `schema [--write dir]` | Print or write the JSON Schemas |
+
+`export` and `render` refresh snapshots first (`--no-refresh` to skip) and draw with the app's own
+renderer, so they need `pnpm build` once and a display (`xvfb-run` on a server).
+
+### Command scripts
+
+A script is a JSON list of steps, each a named command and its arguments; `combodeck commands`
+lists them all. It is applied in order, and nothing is written if any step fails.
+
+```json
+[
+  { "command": "slide.add", "args": { "id": "results" } },
+  { "command": "object.add", "args": { "slide": "results", "object": {
+      "type": "text", "id": "results-title", "x": 54, "y": 30, "width": 852, "height": 50,
+      "style": { "fontSize": 32, "bold": true }, "content": "Results" } } },
+  { "command": "object.add", "args": { "slide": "results", "object": {
+      "type": "image", "id": "loss-fig", "x": 54, "y": 110, "width": 420,
+      "live": { "path": "../figs/loss.png" } } } },
+  { "command": "object.add", "args": { "slide": "results", "object": {
+      "type": "text", "id": "results-eq", "x": 500, "y": 140, "width": 400, "height": 80,
+      "content": "Training loss:\n$$L(\\theta) = \\frac{1}{n}\\sum_i \\ell_i(\\theta)$$" } } }
+]
+```
+
+- Give ids yourself (`slide.add` takes `id`), so later steps can refer to them.
+- A picture may leave out `width` and `height` (or give one of them): its size comes from the image
+  file, as with Insert › Picture; without `x`/`y` it is centered.
+- New live pictures get their snapshot right away.
+
+Output is JSON: each step's result (e.g. the new id) and any snapshots written.
+
+## Editing the files directly
+
+- Keep the JSON valid and the ids unique; run `combodeck check` when in doubt.
+- Add a slide by writing `slides/<id>.json`, then listing the id in `deck.json`.
+- The app rewrites a file in its canonical form only when it changes that slide itself.
+- If the app and an editor change the *same* slide within a fraction of a second, the last write
+  wins. Edits to different slides merge.

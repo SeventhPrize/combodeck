@@ -3,7 +3,7 @@ import { current, type Draft } from 'immer';
 import { z } from 'zod';
 import { CommandError, CommandRegistry, defineCommand } from './commands.ts';
 import { boxCenter, type Box } from './geometry.ts';
-import { clearParagraphAlign, setList, stripMarks } from './richtext.ts';
+import { clearParagraphAlign, docFromPlainText, setList, stripMarks } from './richtext.ts';
 import {
   IdSchema,
   MacrosSchema,
@@ -224,7 +224,7 @@ export const objectAdd = defineCommand({
   id: 'object.add',
   title: 'Insert object',
   description:
-    'Add an object to a slide, on top unless `index` is given (0 = back). `object.id` may be omitted (group children too). Returns `{ id }`.',
+    'Add an object to a slide, on top unless `index` is given (0 = back). `object` is a slide object as in slide.schema.json; its `id` may be omitted (group children too), and a text object\'s `content` may be a string: one paragraph per line, `$…$` inline math, a line `$$…$$` display math. Returns `{ id }`.',
   args: z.object({
     slide: IdSchema,
     object: z.record(z.string(), z.unknown()),
@@ -242,7 +242,9 @@ export const objectAdd = defineCommand({
       const children = Array.isArray(raw['children'])
         ? { children: (raw['children'] as unknown[]).map((c) => fill(c as Record<string, unknown>)) }
         : {};
-      return { ...raw, id, ...children };
+      // Convenience for scripts: text content as plain text with `$math$` (see docFromPlainText).
+      const content = raw['type'] === 'text' && typeof raw['content'] === 'string' ? { content: docFromPlainText(raw['content']) } : {};
+      return { ...raw, id, ...children, ...content };
     };
     const parsed = SlideObjectSchema.safeParse(fill(object));
     if (!parsed.success) throw new CommandError(`object.add: invalid object\n${z.prettifyError(parsed.error)}`);

@@ -1,5 +1,6 @@
 // Watches files behind live objects (SCOPE §6.9). Debounces change events, refuses files that
 // are still being written (truncated PNG/JPEG/SVG), retries, and only emits complete files.
+import { isCompleteImage as isComplete } from '@combodeck/core';
 import { watch, type FSWatcher } from 'chokidar';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
@@ -28,25 +29,6 @@ const MIME: Record<string, string> = {
 const DEBOUNCE_MS = 250;
 const RETRY_MS = 150;
 const MAX_RETRIES = 20;
-
-/** Is this a complete file of its type? Cheap structural checks, no decoding. */
-export function isComplete(bytes: Uint8Array, mime: string): boolean {
-  const n = bytes.length;
-  if (mime === 'image/png') {
-    const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-    if (n < 20 || sig.some((b, i) => bytes[i] !== b)) return false;
-    // Last chunk must be IEND: length 0, type "IEND", CRC.
-    return bytes[n - 8] === 0x49 && bytes[n - 7] === 0x45 && bytes[n - 6] === 0x4e && bytes[n - 5] === 0x44;
-  }
-  if (mime === 'image/jpeg') {
-    return n > 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[n - 2] === 0xff && bytes[n - 1] === 0xd9;
-  }
-  if (mime === 'image/svg+xml') {
-    const text = new TextDecoder().decode(bytes).trimEnd();
-    return text.includes('<svg') && text.endsWith('</svg>');
-  }
-  return false;
-}
 
 /** Read PNG tEXt chunks (keyword → value). */
 export function pngText(bytes: Uint8Array): Record<string, string> {

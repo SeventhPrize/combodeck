@@ -17,6 +17,43 @@ export function docFromText(text: string): RichDoc {
   };
 }
 
+/**
+ * Rich text from plain text with math, the inverse of `plainText`: one paragraph per line,
+ * `$…$` is inline math, a line that is only `$$…$$` is display math, and `\$` is a literal dollar.
+ * (Full Markdown input comes later, M12.)
+ */
+export function docFromPlainText(text: string): RichDoc {
+  const blocks: RichNode[] = text.split(/\r?\n/).map((line) => {
+    const display = /^\s*\$\$(.+)\$\$\s*$/.exec(line);
+    if (display) return { type: 'displayMath', attrs: { latex: display[1]!.trim() } };
+    const content: RichNode[] = [];
+    let buf = '';
+    const flush = () => {
+      if (buf) content.push({ type: 'text', text: buf });
+      buf = '';
+    };
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i]!;
+      if (c === '\\' && line[i + 1] === '$') {
+        buf += '$';
+        i++;
+      } else if (c === '$') {
+        const end = line.indexOf('$', i + 1);
+        if (end < 0) {
+          buf += line.slice(i);
+          break;
+        }
+        flush();
+        content.push({ type: 'inlineMath', attrs: { latex: line.slice(i + 1, end) } });
+        i = end;
+      } else buf += c;
+    }
+    flush();
+    return content.length ? { type: 'paragraph', content } : { type: 'paragraph' };
+  });
+  return { type: 'doc', content: blocks };
+}
+
 const BLOCKS = new Set(['paragraph', 'heading', 'listItem', 'displayMath']);
 
 /** The text a reader sees, with blocks on separate lines and math as `$…$`. */

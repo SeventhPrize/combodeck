@@ -4,6 +4,7 @@ import { readBundleFiles } from '@combodeck/core/node';
 import { readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
+import { exportJobFromEnv, runExportJob } from './batch.ts';
 import { renderPdf, renderPngs } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
 import { copyBundleMedia, handleProtocol, liveUrls, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
@@ -277,8 +278,15 @@ async function finishSmoke(win: BrowserWindow): Promise<void> {
   }
 }
 
-void app.whenReady().then(() => {
+/** CLI export (`combodeck export` / `render`): no editor window. */
+const EXPORT_JOB = exportJobFromEnv();
+
+void app.whenReady().then(async () => {
   handleProtocol();
+  if (EXPORT_JOB) {
+    app.exit(await runExportJob(EXPORT_JOB));
+    return;
+  }
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -286,5 +294,6 @@ void app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // During a CLI export the render windows come and go; the job decides when to exit.
+  if (process.platform !== 'darwin' && !EXPORT_JOB) app.quit();
 });

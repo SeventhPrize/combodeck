@@ -127,7 +127,7 @@ watcher and API refresh; stale/missing badge; snapshot in the bundle; freeze; co
 **M5 · Present and export.** *(done: decision 0009, `packages/app/e2e/m5-present.test.mjs`.)* Presentation mode (full screen, next/prev, counter); PDF export of
 all slides (done in M2); PNG export per slide.
 
-**M6 · Hook v0.** Published JSON Schema; `docs/format.md`; CLI `export`, `refresh`, `render --png`,
+**M6 · Hook v0.** *(done: decision 0010, `docs/format.md`, `packages/app/e2e/m6-hook.test.mjs`.)* Published JSON Schema; `docs/format.md`; CLI `export`, `refresh`, `render --png`,
 `apply` (apply a JSON list of commands to a deck offline).
 *Done when:* Claude Code adds a slide with a figure and an equation by editing the bundle (or via
 `apply`), and the open app shows it.

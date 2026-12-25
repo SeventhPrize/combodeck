@@ -85,3 +85,35 @@ export function defaultPictureBox(
   const height = h0 * k;
   return { x: (slide.width - width) / 2, y: (slide.height - height) / 2, width, height };
 }
+
+function indexOfBytes(bytes: Uint8Array, needle: string, from = 0): number {
+  const codes = [...needle].map((c) => c.charCodeAt(0));
+  outer: for (let i = from; i + codes.length <= bytes.length; i++) {
+    for (let j = 0; j < codes.length; j++) if (bytes[i + j] !== codes[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+/**
+ * Is this a complete file of its type? Cheap structural checks, no decoding: a plotting script
+ * may still be writing the file when a watcher or `combodeck refresh` reads it.
+ */
+export function isCompleteImage(bytes: Uint8Array, mime: string): boolean {
+  const n = bytes.length;
+  if (mime === 'image/png') {
+    const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (n < 20 || sig.some((b, i) => bytes[i] !== b)) return false;
+    // Last chunk must be IEND: length 0, type "IEND", CRC.
+    return bytes[n - 8] === 0x49 && bytes[n - 7] === 0x45 && bytes[n - 6] === 0x4e && bytes[n - 5] === 0x44;
+  }
+  if (mime === 'image/jpeg') {
+    return n > 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[n - 2] === 0xff && bytes[n - 1] === 0xd9;
+  }
+  if (mime === 'image/svg+xml') {
+    let end = n;
+    while (end > 0 && (bytes[end - 1] === 0x20 || bytes[end - 1] === 0x0a || bytes[end - 1] === 0x0d || bytes[end - 1] === 0x09)) end--;
+    return indexOfBytes(bytes, '<svg') >= 0 && end >= 6 && indexOfBytes(bytes, '</svg>', end - 6) === end - 6;
+  }
+  return false;
+}
