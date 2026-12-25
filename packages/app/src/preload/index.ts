@@ -72,8 +72,8 @@ const api = {
       ipcRenderer.invoke('deck:write', dir, write, remove),
     close: (): Promise<void> => ipcRenderer.invoke('deck:close'),
     /** Export to PDF; asks for a file unless `path` is given. Resolves to the path or null. */
-    exportPdf: (deckJson: string, suggestedName: string, path?: string, liveIds?: string[], themeJson?: string): Promise<string | null> =>
-      ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path, liveIds, themeJson),
+    exportPdf: (deckJson: string, suggestedName: string, path?: string, liveIds?: string[], themeJson?: string, slides?: string[]): Promise<string | null> =>
+      ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path, liveIds, themeJson, slides),
     exportPng: (deckJson: string, name: string, dpi: number, dir?: string, liveIds?: string[], themeJson?: string): Promise<string[] | null> =>
       ipcRenderer.invoke('deck:exportPng', deckJson, name, dpi, dir, liveIds, themeJson),
     onExternal: (cb: (change: ExternalBundleChange) => void) => subscribe('deck:external', cb),
@@ -109,7 +109,7 @@ const api = {
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** Used by the hidden print page during export. */
   print: {
-    deck: (): Promise<{ deck: string; live: Record<string, string>; theme?: string } | null> => ipcRenderer.invoke('print:deck'),
+    deck: (): Promise<{ deck: string; live: Record<string, string>; theme?: string; slides?: string[] } | null> => ipcRenderer.invoke('print:deck'),
     ready: (): void => ipcRenderer.send('print:ready'),
   },
   /** Pictures (SCOPE §6.9); images load from `combodeck://` URLs. */

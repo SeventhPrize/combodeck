@@ -1,0 +1,143 @@
+/**
+ * Slide inheritance (SCOPE §6.1, decision 0012). A slide may name a `parent`: the parent's objects
+ * (its own and what it inherits) show underneath as a locked base layer, minus the ids the child
+ * lists in `hide`. A `hidden` slide is not presented or exported: a master for others to inherit
+ * (footer, slide number, logo, placeholders).
+ *
+ * Presenting steps through slides in deck order, so a child placed right after its parent is the
+ * next build step (beamer's `\pause`). Slide numbers count *frames*: a visible slide whose parent
+ * is also visible is a step of that frame and shares its number.
+ */
+import { walkObjects, type Deck, type Slide, type SlideObject } from './schema.ts';
+
+/** The chain of parents of `slide`, nearest first. Stops at a missing parent or a cycle. */
+export function ancestors(deck: Pick<Deck, 'slides'>, slide: Slide): Slide[] {
+  const byId = new Map(deck.slides.map((s) => [s.id, s]));
+  const out: Slide[] = [];
+  const seen = new Set([slide.id]);
+  let next = slide.parent;
+  while (next !== undefined && !seen.has(next)) {
+    const parent = byId.get(next);
+    if (!parent) break;
+    out.push(parent);
+    seen.add(next);
+    next = parent.parent;
+  }
+  return out;
+}
+
+/** Why `parent` cannot be the parent of slide `id` (missing, itself, a descendant), or null. */
+export function parentProblem(deck: Pick<Deck, 'slides'>, id: string, parent: string): string | null {
+  if (parent === id) return 'a slide cannot be its own parent';
+  const target = deck.slides.find((s) => s.id === parent);
+  if (!target) return `no slide "${parent}"`;
+  if (ancestors(deck, target).some((s) => s.id === id)) return `slide "${parent}" inherits from "${id}" (a cycle)`;
+  return null;
+}
+
+/** Slides whose parent chain loops back on itself (file edits can make one). */
+export function slidesInCycles(deck: Pick<Deck, 'slides'>): string[] {
+  const byId = new Map(deck.slides.map((s) => [s.id, s]));
+  const out: string[] = [];
+  for (const s of deck.slides) {
+    const seen = new Set<string>();
+    let at: Slide | undefined = s;
+    while (at?.parent !== undefined && !seen.has(at.id)) {
+      seen.add(at.id);
+      if (at.parent === s.id) {
+        out.push(s.id);
+        break;
+      }
+      at = byId.get(at.parent);
+    }
+  }
+  return out;
+}
+
+/**
+ * The objects `slide` inherits, back to front: the root ancestor's first. Each ancestor contributes
+ * what it shows itself (its own objects, minus what it hides of its own inheritance); then this
+ * slide's `hide` list removes objects by id.
+ */
+export function inheritedObjects(deck: Pick<Deck, 'slides'>, slide: Slide): SlideObject[] {
+  const chain = ancestors(deck, slide).reverse(); // root first
+  let shown: SlideObject[] = [];
+  for (const s of chain) {
+    const hide = new Set(s.hide ?? []);
+    shown = [...shown.filter((o) => !hide.has(o.id)), ...s.objects];
+  }
+  const hide = new Set(slide.hide ?? []);
+  return shown.filter((o) => !hide.has(o.id));
+}
+
+/** Everything the slide shows: inherited objects underneath, then its own. */
+export function slideObjects(deck: Pick<Deck, 'slides'>, slide: Slide): SlideObject[] {
+  return [...inheritedObjects(deck, slide), ...slide.objects];
+}
+
+/** The ids a slide could hide: every object its parent chain shows, hidden or not. */
+export function inheritableIds(deck: Pick<Deck, 'slides'>, slide: Slide): string[] {
+  if (slide.parent === undefined) return [];
+  const parent = deck.slides.find((s) => s.id === slide.parent);
+  return parent ? slideObjects(deck, parent).map((o) => o.id) : [];
+}
+
+/** Slides that are presented and exported, in order (hidden masters left out). */
+export function visibleSlides<T extends Pick<Slide, 'hidden'>>(deck: { slides: readonly T[] }): T[] {
+  return deck.slides.filter((s) => !s.hidden);
+}
+
+/** Slide numbers as shown by slide-number fields: `number` of `count` frames. */
+export interface SlideNumber {
+  number: number;
+  count: number;
+}
+
+/**
+ * Number every slide by frame: a visible slide whose parent is visible is a build step of the
+ * same frame and shares its number; other visible slides start a new frame. A hidden slide gets
+ * the number of the frame shown before it (so a master previewed alone shows a plausible number).
+ */
+export function slideNumbers(deck: Pick<Deck, 'slides'>): Map<string, SlideNumber> {
+  const visible = new Set(deck.slides.filter((s) => !s.hidden).map((s) => s.id));
+  const numbers = new Map<string, number>();
+  let frame = 0;
+  for (const s of deck.slides) {
+    if (!visible.has(s.id)) continue;
+    const step = s.parent !== undefined && visible.has(s.parent) && numbers.has(s.parent);
+    numbers.set(s.id, step ? numbers.get(s.parent!)! : ++frame);
+  }
+  const out = new Map<string, SlideNumber>();
+  let last = 1;
+  for (const s of deck.slides) {
+    const n = numbers.get(s.id);
+    if (n !== undefined) last = n;
+    out.set(s.id, { number: n ?? last, count: Math.max(frame, 1) });
+  }
+  return out;
+}
+
+/**
+ * Handout export: only the last build step of each frame (a visible slide is left out when a later
+ * visible slide continues from it, i.e. names it as parent).
+ */
+export function lastSteps<T extends Pick<Slide, 'id' | 'parent' | 'hidden'>>(deck: { slides: readonly T[] }): T[] {
+  const visible = deck.slides.filter((s) => !s.hidden);
+  const continued = new Set(visible.map((s) => s.parent).filter((p): p is string => p !== undefined));
+  return visible.filter((s) => !continued.has(s.id));
+}
+
+/** Depth in the parent chain (0 for a slide without a parent). */
+export function slideDepth(deck: Pick<Deck, 'slides'>, slide: Slide): number {
+  return ancestors(deck, slide).length;
+}
+
+/** Child slides of `id`, in deck order. */
+export function childSlides(deck: Pick<Deck, 'slides'>, id: string): Slide[] {
+  return deck.slides.filter((s) => s.parent === id);
+}
+
+/** Every object id on any slide (for hide lists, which may name only inheritable ids). */
+export function objectIdsOf(slide: Slide): string[] {
+  return [...walkObjects(slide.objects)].map((o) => o.id);
+}

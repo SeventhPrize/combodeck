@@ -102,10 +102,11 @@ function Zoom(): ReactElement {
 export function StatusBar(): ReactElement {
   const count = useEditor((s) => s.deck.slides.length);
   const index = useEditor((s) => s.deck.slides.findIndex((x) => x.id === s.currentSlideId));
+  const hidden = useEditor((s) => s.deck.slides[index]?.hidden === true);
   return (
     <footer className="status">
       <span className="status-left">
-        <span>{count ? `Slide ${index + 1} of ${count}` : 'No slides'}</span>
+        <span>{count ? `Slide ${index + 1} of ${count}${hidden ? ' (hidden)' : ''}` : 'No slides'}</span>
         <SaveStatus />
         <ExternalError />
         <ThemeBadge />

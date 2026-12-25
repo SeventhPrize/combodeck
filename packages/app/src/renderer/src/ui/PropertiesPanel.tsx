@@ -12,7 +12,11 @@ import {
   anchorPoint,
   boundsToBox,
   canHoldText,
+  childSlides,
   emptyShapeText,
+  parentProblem,
+  plainText,
+  slideObjects,
   fromPt,
   isBoxObject,
   listLayout,
@@ -27,7 +31,9 @@ import {
   toPt,
   unionBounds,
   type Box,
+  type Deck,
   type Line,
+  type Slide,
   type SlideObject,
   type Ellipse,
   type ImageObject,
@@ -441,6 +447,7 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
   return (
     <section>
       <h3>{allBoxes ? 'Text box' : 'Text'}</h3>
+      {allBoxes && boxes.length === 1 && host.type === 'text' && <PlaceholderField slideId={slideId} box={host} />}
       {allBoxes && (
         <label className="check">
           <input type="checkbox" checked={first.autoHeight} onChange={(e) => each(() => ({ autoHeight: e.target.checked }))} />
@@ -488,6 +495,131 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
         {pad('top', 'Top')}
         {pad('bottom', 'Bottom')}
       </div>
+    </section>
+  );
+}
+
+/** A text box's placeholder prompt (decision 0012): shown in the editor while the box is empty. */
+function PlaceholderField({ slideId, box }: { slideId: string; box: TextBox }): ReactElement {
+  const [text, setText] = useState(box.placeholder ?? '');
+  useEffect(() => setText(box.placeholder ?? ''), [box.placeholder]);
+  const commit = () => {
+    const v = text.trim();
+    if (v === (box.placeholder ?? '')) return;
+    dispatch('object.update', { slide: slideId, id: box.id, props: { placeholder: v === '' ? undefined : v } });
+  };
+  return (
+    <label className="field" title="Prompt shown while the box is empty; on a master, slides click it to fill it in">
+      <span className="field-label wide">Placeholder</span>
+      <input
+        aria-label="Placeholder prompt"
+        placeholder="(none)"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+          if (e.key === 'Escape') setText(box.placeholder ?? '');
+        }}
+      />
+    </label>
+  );
+}
+
+/** A short name for a slide in lists: its number, a hint of its text, and whether it is a master. */
+export function slideLabel(deck: Pick<Deck, 'slides'>, slide: Slide): string {
+  const index = deck.slides.indexOf(slide) + 1;
+  const text = slide.objects
+    .map((o) => (canHoldText(o) ? plainText(textFields(o)?.content ?? { type: 'doc' }) : ''))
+    .find((t) => t.trim() !== '')
+    ?.trim()
+    .split('\n')[0];
+  const hint = text ? ` · ${text.length > 28 ? `${text.slice(0, 27)}…` : text}` : '';
+  return `${index}${slide.hidden ? ' (master)' : ''}${hint}`;
+}
+
+function objectLabel(o: SlideObject): string {
+  const text = canHoldText(o) ? plainText(textFields(o)?.content ?? { type: 'doc' }).trim().split('\n')[0] : '';
+  const what = o.name ?? (o.type === 'text' && o.placeholder ? o.placeholder : text ? text : o.id);
+  return what.length > 32 ? `${what.slice(0, 31)}…` : what;
+}
+
+/** The slide itself (nothing selected): its parent, whether it is hidden, and which inherited objects it shows. */
+function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactElement {
+  const units = deck.units;
+  const parents = deck.slides.filter((s) => s.id !== slide.id && parentProblem(deck, slide.id, s.id) === null);
+  const parent = deck.slides.find((s) => s.id === slide.parent);
+  const inheritable = parent ? slideObjects(deck, parent) : [];
+  const hidden = new Set(slide.hide ?? []);
+  const children = childSlides(deck, slide.id).length;
+  return (
+    <section className="slide-section">
+      <h2>Slide {deck.slides.indexOf(slide) + 1}</h2>
+      <label className="field">
+        <span className="field-label wide">Parent</span>
+        <select
+          aria-label="Parent slide"
+          value={slide.parent ?? ''}
+          onChange={(e) => dispatch('slide.setParent', { id: slide.id, parent: e.target.value === '' ? null : e.target.value })}
+        >
+          <option value="">None</option>
+          {parents.map((s) => (
+            <option key={s.id} value={s.id}>
+              {slideLabel(deck, s)}
+            </option>
+          ))}
+          {slide.parent !== undefined && !parent && <option value={slide.parent}>{`${slide.parent} (missing)`}</option>}
+        </select>
+      </label>
+      <label className="check" title="A hidden slide is not presented or exported: use it as a master for other slides">
+        <input type="checkbox" checked={slide.hidden === true} onChange={(e) => dispatch('slide.setHidden', { ids: [slide.id], hidden: e.target.checked })} />
+        Hidden (master)
+      </label>
+      {parent && (
+        <>
+          <h4 className="subhead">Inherited objects</h4>
+          {inheritable.length === 0 ? (
+            <p className="muted">The parent shows nothing.</p>
+          ) : (
+            <ul className="inherited-list" aria-label="Inherited objects">
+              {inheritable.map((o) => (
+                <li key={o.id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!hidden.has(o.id)}
+                      onChange={(e) => dispatch('slide.hideInherited', { slide: slide.id, ids: [o.id], hidden: !e.target.checked })}
+                    />
+                    {objectLabel(o)}
+                    <span className="muted">{TYPE_NAMES[o.type]}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="button-row">
+            <PanelButton command="slide.detach" />
+          </div>
+        </>
+      )}
+      <dl>
+        <dt>Size</dt>
+        <dd>
+          {format(fromPt(deck.slideSize.width, units))} × {format(fromPt(deck.slideSize.height, units))} {units}
+        </dd>
+        <dt>Objects</dt>
+        <dd>{slide.objects.length}</dd>
+        {children > 0 && (
+          <>
+            <dt>Children</dt>
+            <dd>{children}</dd>
+          </>
+        )}
+        <dt>Id</dt>
+        <dd>
+          <code>{slide.id}</code>
+        </dd>
+      </dl>
     </section>
   );
 }
@@ -583,21 +715,12 @@ export function PropertiesPanel(): ReactElement {
             <TextSection slideId={slide.id} boxes={selected.filter(canHoldText)} />
           )}
         </>
+      ) : slide ? (
+        <SlideSection deck={deck} slide={slide} />
       ) : (
         <section>
           <h2>Slide</h2>
-          <dl>
-            <dt>Size</dt>
-            <dd>
-              {format(fromPt(deck.slideSize.width, units))} × {format(fromPt(deck.slideSize.height, units))} {units}
-            </dd>
-            <dt>Objects</dt>
-            <dd>{slide?.objects.length ?? 0}</dd>
-            <dt>Id</dt>
-            <dd>
-              <code>{slide?.id ?? '—'}</code>
-            </dd>
-          </dl>
+          <p className="muted">No slide.</p>
         </section>
       )}
     </aside>

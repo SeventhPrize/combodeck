@@ -1,6 +1,6 @@
-import type { Slide, SlideSize } from '@combodeck/core';
-import { SlideContent } from '@combodeck/render';
-import { memo, useState, type DragEvent, type ReactElement } from 'react';
+import { ancestors, slideDepth, type Deck, type Slide, type SlideSize } from '@combodeck/core';
+import { SlideContent, slideInfo } from '@combodeck/render';
+import { memo, useMemo, useState, type DragEvent, type ReactElement } from 'react';
 import { runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setCurrentSlide, useEditor } from '../editor/store.ts';
 
@@ -8,19 +8,46 @@ const THUMB_WIDTH_PX = 132;
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
 
-const Thumbnail = memo(function Thumbnail({ slide, size }: { slide: Slide; size: SlideSize }): ReactElement {
-  const scale = THUMB_WIDTH_PX / (size.width * PX_PER_PT);
+type ThumbDeck = Pick<Deck, 'slides' | 'title'>;
+interface ThumbProps {
+  slide: Slide;
+  size: SlideSize;
+  deck: ThumbDeck;
+  /** CSS px; indented children are drawn narrower so the column keeps its width. */
+  width: number;
+}
+
+/** A thumbnail redraws only when its slide, an ancestor it inherits from, or its number changes. */
+function sameThumb(a: ThumbProps, b: ThumbProps): boolean {
+  if (a.slide !== b.slide || a.size !== b.size || a.width !== b.width) return false;
+  const ca = ancestors(a.deck, a.slide);
+  const cb = ancestors(b.deck, b.slide);
+  if (ca.length !== cb.length || ca.some((s, i) => s !== cb[i])) return false;
+  const ia = slideInfo(a.deck, a.slide);
+  const ib = slideInfo(b.deck, b.slide);
+  return ia.number === ib.number && ia.count === ib.count && ia.title === ib.title;
+}
+
+const Thumbnail = memo(function Thumbnail({ slide, size, deck, width }: ThumbProps): ReactElement {
+  const scale = width / (size.width * PX_PER_PT);
   return (
-    <div className="thumb-page" style={{ width: THUMB_WIDTH_PX, height: size.height * PX_PER_PT * scale }}>
+    <div className="thumb-page" style={{ width, height: size.height * PX_PER_PT * scale }}>
       <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0' }}>
-        <SlideContent slide={slide} size={size} />
+        <SlideContent slide={slide} size={size} deck={deck} />
       </div>
     </div>
   );
-});
+}, sameThumb);
+
+/** Children are indented under their parent (at most this many levels). */
+const MAX_INDENT = 3;
+const INDENT_PX = 10;
 
 export function SlideSorter(): ReactElement {
   const slides = useEditor((s) => s.deck.slides);
+  const title = useEditor((s) => s.deck.title);
+  const deck = useMemo(() => ({ slides, title }), [slides, title]);
+  const indentOf = (slide: Slide) => Math.min(slideDepth(deck, slide), MAX_INDENT) * INDENT_PX;
   const size = useEditor((s) => s.deck.slideSize);
   const current = useEditor((s) => s.currentSlideId);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -46,11 +73,12 @@ export function SlideSorter(): ReactElement {
   return (
     <aside className="sidebar" aria-label="Slides" onDrop={onDrop} onDragOver={(e) => dragging && e.preventDefault()}>
       {slides.map((slide, index) => (
-        <div key={slide.id}>
+        <div key={slide.id} style={{ paddingLeft: indentOf(slide) }}>
           {dropAt === index && <div className="drop-line" />}
           <button
             type="button"
-            className={slide.id === current ? 'thumb active' : 'thumb'}
+            className={['thumb', slide.id === current ? 'active' : '', slide.hidden ? 'hidden-slide' : '', slide.parent !== undefined ? 'child' : ''].join(' ').replace(/\s+/g, ' ').trim()}
+            title={slide.hidden ? 'Hidden slide (a master): not presented or exported' : undefined}
             data-slide-id={slide.id}
             draggable
             onDragStart={(e) => {
@@ -66,7 +94,8 @@ export function SlideSorter(): ReactElement {
             onFocus={() => setCurrentSlide(slide.id)}
           >
             <span className="thumb-number">{index + 1}</span>
-            <Thumbnail slide={slide} size={size} />
+            {slide.hidden && <span className="thumb-badge">Master</span>}
+            <Thumbnail slide={slide} size={size} deck={deck} width={THUMB_WIDTH_PX - indentOf(slide)} />
           </button>
           {dropAt === slides.length && index === slides.length - 1 && <div className="drop-line" />}
         </div>

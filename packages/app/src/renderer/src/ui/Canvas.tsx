@@ -15,6 +15,7 @@ import {
   boxCorners,
   canHoldText,
   emptyShapeText,
+  inheritedObjects,
   isBoxObject,
   normalizeAngle,
   objectBounds,
@@ -46,6 +47,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
@@ -53,9 +55,10 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from 'react';
-import { dispatch, select, setTool, setZoom, startEditing, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
+import { dispatch, select, setTool, setZoom, startEditing, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
 import { TextEditor } from '../text/TextEditor.tsx';
 import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
+import { expectTyping } from '../editor/appCommands.ts';
 
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
@@ -127,11 +130,20 @@ type Gesture =
 let gestureCounter = 0;
 const nextKey = () => `gesture-${++gestureCounter}`;
 
+/** The inherited placeholder text box under `target`, if any: clicking it fills it in on this slide. */
+function inheritedPlaceholderHit(target: Element, inherited: readonly SlideObject[]): string | undefined {
+  const el = target.closest<HTMLElement>('.cd-inherited .cd-textbox');
+  const id = el?.dataset['objectId'];
+  const o = id ? inherited.find((x) => x.id === id) : undefined;
+  return o?.type === 'text' && o.placeholder !== undefined ? o.id : undefined;
+}
+
 /**
  * Outermost object under `target` on the canvas slide (clicking a group's child selects the group).
  * A shape's text area belongs to its shape.
  */
 function topLevelHit(target: Element): string | undefined {
+  if (target.closest('.cd-inherited')) return undefined; // inherited objects are locked (decision 0012)
   const textOf = target.closest<HTMLElement>('[data-text-of]')?.dataset['textOf'];
   if (textOf) return textOf;
   let el = target.closest<HTMLElement>('.cd-object');
@@ -453,6 +465,7 @@ function HandlesOverlay({
 export function Canvas(): ReactElement {
   const size = useEditor((s) => s.deck.slideSize);
   const slide = useEditor((s) => s.deck.slides.find((x) => x.id === s.currentSlideId));
+  const deck = useEditor((s) => s.deck);
   const selection = useEditor((s) => s.selection);
   const zoom = useEditor((s) => s.zoom);
   const fit = useEditor((s) => s.fit);
@@ -472,6 +485,8 @@ export function Canvas(): ReactElement {
   const heightPx = size.height * PX_PER_PT * zoom;
   const objects = slide?.objects ?? [];
   const selected = describeSelection(objects, selection);
+  /** Objects shown from the parent chain: locked, but smart guides snap to them. */
+  const inherited = useMemo(() => (slide ? inheritedObjects(deck, slide) : []), [deck.slides, slide]);
 
   // Fit zoom follows the window size.
   const applyFit = useCallback(() => {
@@ -598,6 +613,16 @@ export function Canvas(): ReactElement {
       return;
     }
 
+    // A master's empty placeholder: click to fill it in on this slide (PowerPoint's "Click to add title").
+    const placeholder = inheritedPlaceholderHit(target, inherited);
+    if (placeholder && !e.shiftKey && !e.ctrlKey) {
+      const r = dispatch<{ id: string }>('slide.fillPlaceholder', { slide: slide.id, id: placeholder });
+      if (r) {
+        startFillingPlaceholder(r.id, placeholder, { x: e.clientX, y: e.clientY });
+        expectTyping(r.id);
+      }
+      return;
+    }
     const additive = e.shiftKey || e.ctrlKey;
     const hit = topLevelHit(e.target as Element);
     if (hit) {
@@ -646,7 +671,7 @@ export function Canvas(): ReactElement {
         g.base ??= unionBounds(objects.filter((o) => sel.includes(o.id)).map(objectBounds));
         if (snapping && objects.some((o) => sel.includes(o.id))) {
           const b = g.base;
-          const targets = snapTargets(objects, sel, size);
+          const targets = snapTargets([...inherited, ...objects], sel, size);
           const sx = snapAxis('x', [b.minX + dx, (b.minX + b.maxX) / 2 + dx, b.maxX + dx], targets.x, e.shiftKey && dx === 0 ? -1 : tol, [b.minY + dy, b.maxY + dy]);
           dx += sx.shift;
           const sy = snapAxis('y', [b.minY + dy, (b.minY + b.maxY) / 2 + dy, b.maxY + dy], targets.y, e.shiftKey && dy === 0 ? -1 : tol, [b.minX + dx, b.maxX + dx]);
@@ -667,7 +692,7 @@ export function Canvas(): ReactElement {
         const fromCenter = e.altKey;
         // Smart guides for the moving edges of an unrotated box (Alt resizes from the centre, unsnapped).
         if (!fromCenter && !(b0.rotation ?? 0)) {
-          const targets = snapTargets(objects, sel, size);
+          const targets = snapTargets([...inherited, ...objects], sel, size);
           const found: Guide[] = [];
           if (g.u !== 0.5) {
             const s = snapAxis('x', [local.x], targets.x, tol, [b0.y, b0.y + b0.height]);
@@ -891,7 +916,7 @@ export function Canvas(): ReactElement {
             style={{ width: widthPx, height: heightPx }}
           >
             <div style={{ transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
-              <SlideContent slide={slide} size={size} renderObject={renderObject}>
+              <SlideContent slide={slide} size={size} deck={deck} mode="edit" renderObject={renderObject}>
                 {preview && (
                   <div className="draw-preview" style={{ opacity: 0.6 }}>
                     <ObjectView object={preview} size={size} />

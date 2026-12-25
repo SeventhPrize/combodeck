@@ -14,6 +14,11 @@ export interface PrintJob {
   live: Record<string, string>;
   /** The resolved theme as JSON (`Theme`); the built-in theme when absent. */
   theme?: string | undefined;
+  /**
+   * Slide ids to print, in order (decision 0012). Default: the visible slides. The deck itself
+   * stays whole, so the printed slides still inherit from their parents and keep their numbers.
+   */
+  slides?: string[] | undefined;
 }
 const pending = new Map<number, PrintJob>();
 ipcMain.handle('print:deck', (e) => pending.get(e.sender.id) ?? null);

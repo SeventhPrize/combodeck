@@ -3,7 +3,7 @@
  * from core or changes view state; none touches the document directly. A future keyboard-shortcut
  * scheme maps keys onto these ids.
  */
-import { SLIDE_SIZE_PRESETS, contentProps, type RichDoc } from '@combodeck/core';
+import { SLIDE_SIZE_PRESETS, ancestors, contentProps, type RichDoc, type Slide } from '@combodeck/core';
 import {
   dispatch,
   exportPdf,
@@ -32,7 +32,7 @@ import { usePictures } from '../picture/pictures.ts';
 import { activeEditor } from '../text/active.ts';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { canCopy, copySelection, cutSelection, duplicateSelection, paste } from './clipboardCommands.ts';
-import { hasText, indent, insertEquation, selectedTextHosts, setAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
+import { hasText, indent, insertEquation, insertSlideNumber, selectedTextHosts, setAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
 
 export interface AppCommand {
   id: string;
@@ -55,10 +55,44 @@ function sidebarFocused(): boolean {
   return document.activeElement?.closest('.sidebar') != null;
 }
 
+const currentSlide = (s: EditorState = state()): Slide | undefined => s.deck.slides.find((x) => x.id === s.currentSlideId);
+
+/**
+ * A new slide after the current one, on the same master (PowerPoint keeps the layout): its parent is
+ * the nearest hidden slide among the current slide and its ancestors (decision 0012).
+ */
 function newSlide(): void {
-  const { currentSlideId } = state();
-  const r = dispatch<{ id: string }>('slide.add', currentSlideId ? { after: currentSlideId } : {});
+  const s = state();
+  const cur = currentSlide(s);
+  const master = cur ? [cur, ...ancestors(s.deck, cur)].find((x) => x.hidden) : undefined;
+  const r = dispatch<{ id: string }>('slide.add', { ...(cur ? { after: cur.id } : {}), ...(master ? { parent: master.id } : {}) });
   if (r) setCurrentSlide(r.id);
+}
+
+/** A build step: a slide right after the current one that shows everything on it, plus its own objects. */
+function newChildSlide(): void {
+  const cur = currentSlide();
+  if (!cur) return;
+  const r = dispatch<{ id: string }>('slide.add', { after: cur.id, parent: cur.id }, { label: 'New Child Slide' });
+  if (r) setCurrentSlide(r.id);
+}
+
+/** A hidden slide to build other slides on (header, footer, slide number, placeholders). */
+function newMasterSlide(): void {
+  const cur = currentSlide();
+  const r = dispatch<{ id: string }>('slide.add', { ...(cur ? { after: cur.id } : {}), hidden: true }, { label: 'New Master Slide' });
+  if (r) setCurrentSlide(r.id);
+}
+
+function toggleHidden(): void {
+  const cur = currentSlide();
+  if (cur) dispatch('slide.setHidden', { ids: [cur.id], hidden: !cur.hidden });
+}
+
+/** Stop inheriting but keep the look: the inherited objects become the slide's own. */
+function detachSlide(): void {
+  const cur = currentSlide();
+  if (cur?.parent !== undefined) dispatch('slide.setParent', { id: cur.id, parent: null, flatten: true }, { label: 'Detach from Parent' });
 }
 
 function duplicateSlide(): void {
@@ -153,6 +187,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.open', title: 'Open…', run: openDeck },
   { id: 'file.saveAs', title: 'Save As…', run: saveDeckAs },
   { id: 'file.exportPdf', title: 'Export PDF…', run: async () => void (await exportPdf()) },
+  { id: 'file.exportHandout', title: 'Export Handout PDF… (last build step of each slide)', run: async () => void (await exportPdf(undefined, true)) },
   { id: 'file.exportPng', title: 'Export PNG…', run: async () => void (await exportPng()) },
   { id: 'file.save', title: 'Save', run: () => void saveNow() },
   { id: 'file.toggleAutosave', title: 'AutoSave', run: () => setAutosave(!state().autosave) },
@@ -176,6 +211,11 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'slide.new', title: 'New Slide', run: newSlide },
   { id: 'slide.duplicate', title: 'Duplicate Slide', run: duplicateSlide, enabled: hasSlide },
   { id: 'slide.delete', title: 'Delete Slide', run: deleteSlide, enabled: hasSlide },
+  { id: 'slide.newChild', title: 'New Child Slide', run: newChildSlide, enabled: hasSlide },
+  { id: 'slide.newMaster', title: 'New Master Slide', run: newMasterSlide },
+  { id: 'slide.toggleHidden', title: 'Hide Slide', run: toggleHidden, enabled: hasSlide },
+  { id: 'slide.detach', title: 'Detach from Parent', run: detachSlide, enabled: (s) => currentSlide(s)?.parent !== undefined },
+  { id: 'insert.slideNumber', title: 'Slide Number', run: insertSlideNumber, enabled: hasSlide },
   { id: 'insert.rect', title: 'Rectangle', run: () => toggleTool('rect'), enabled: hasSlide },
   { id: 'insert.ellipse', title: 'Oval', run: () => toggleTool('ellipse'), enabled: hasSlide },
   { id: 'insert.line', title: 'Line', run: () => toggleTool('line'), enabled: hasSlide },
@@ -285,6 +325,7 @@ export const KEYMAP: Readonly<Record<string, string>> = {
   'Ctrl+O': 'file.open',
   'Ctrl+N': 'file.new',
   'Ctrl+M': 'slide.new',
+  'Ctrl+Shift+M': 'slide.newChild',
   'Ctrl+=': 'view.zoomIn',
   'Ctrl+-': 'view.zoomOut',
   'Ctrl+0': 'view.zoomFit',
@@ -350,6 +391,14 @@ export function handleKeyDown(e: KeyboardEvent): void {
 /** The text typed into an object that is just starting to edit (keys a moment apart). */
 let typing: { id: string; text: string; key: string; at: number } | null = null;
 let typingCounter = 0;
+
+/**
+ * `id` (empty) has just started editing: keys typed before its editor has the focus go into it
+ * rather than being lost (e.g. right after clicking a master's placeholder).
+ */
+export function expectTyping(id: string): void {
+  typing = { id, text: '', key: `type-${++typingCounter}`, at: Date.now() };
+}
 
 function typeToEdit(e: KeyboardEvent): void {
   if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey) return;

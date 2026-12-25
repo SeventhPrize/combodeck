@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { DeckFileSchema, SlideSchema, type Deck, type DeckFile, type Slide } from './schema.ts';
+import { slidesInCycles } from './inherit.ts';
 
 export const DECK_FILE = 'deck.json';
 export const SLIDES_DIR = 'slides';
@@ -113,6 +114,9 @@ export function parseBundle(files: BundleFiles): BundleParseResult {
     if (slide.parent !== undefined && !deckFile.data.slides.includes(slide.parent)) {
       errors.push({ file: slidePath(slide.id), message: `parent "${slide.parent}" is not a slide in this deck` });
     }
+  }
+  for (const id of slidesInCycles({ slides })) {
+    errors.push({ file: slidePath(id), message: `parent chain loops back to "${id}"` });
   }
   if (errors.length) return { ok: false, errors };
   const { slides: _order, ...settings } = deckFile.data;

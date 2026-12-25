@@ -171,6 +171,32 @@ describe('combodeck CLI', () => {
     expect((await run(['check', deck])).code).toBe(1);
   });
 
+  it('applies slide inheritance commands and warns about stale inheritance', async () => {
+    const script = JSON.stringify([
+      { command: 'slide.add', args: { id: 'master', hidden: true } },
+      { command: 'object.add', args: { slide: 'master', object: { type: 'text', id: 'ph', x: 40, y: 30, width: 400, height: 40, content: '', placeholder: 'Title' } } },
+      { command: 'slide.add', args: { id: 'step1', parent: 'master' } },
+      { command: 'slide.fillPlaceholder', args: { slide: 'step1', id: 'ph', content: 'Results' } },
+      { command: 'slide.add', args: { id: 'step2', parent: 'step1' } },
+    ]);
+    expect((await run(['apply', deck, '-'], script)).code).toBe(0);
+    const step1 = JSON.parse(await readFile(join(deck, 'slides', 'step1.json'), 'utf8'));
+    expect(step1).toMatchObject({ parent: 'master', hide: ['ph'] });
+    expect(step1.objects[0]).toMatchObject({ type: 'text' });
+    expect(step1.objects[0].placeholder).toBeUndefined();
+    expect(await run(['check', deck])).toMatchObject({ code: 0, err: '' });
+    // A hand edit: a hide id the parent does not show is a warning.
+    await writeFile(join(deck, 'slides', 'step2.json'), JSON.stringify({ id: 'step2', parent: 'step1', hide: ['nope'], objects: [] }));
+    const checked = await run(['check', deck]);
+    expect(checked.code).toBe(0);
+    expect(checked.err).toContain('"nope"');
+    // A loop or a missing parent is an error.
+    await writeFile(join(deck, 'slides', 'step1.json'), JSON.stringify({ ...step1, parent: 'step2' }));
+    expect((await run(['check', deck])).err).toContain('loops back');
+    await writeFile(join(deck, 'slides', 'step1.json'), JSON.stringify({ ...step1, parent: 'gone' }));
+    expect(await run(['check', deck])).toMatchObject({ code: 1, err: expect.stringContaining('parent "gone"') });
+  });
+
   it('creates a new deck', async () => {
     const r = await run(['new', join(tmp, 'fresh.combodeck'), '--title', 'Fresh']);
     expect(r.code).toBe(0);

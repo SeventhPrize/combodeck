@@ -9,6 +9,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { DisplayMath, InlineMath } from './mathNodes.tsx';
+import { Field } from './fieldNode.tsx';
 import { FONT_ROLES, UNKNOWN_COLOR, isThemeColor } from '@combodeck/core';
 
 /**
@@ -111,5 +112,6 @@ export const TEXT_EXTENSIONS: Extensions = [
   Superscript,
   InlineMath,
   DisplayMath,
+  Field,
   ListLayout,
 ];

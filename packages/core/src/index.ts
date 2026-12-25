@@ -16,3 +16,4 @@ export * from './theme.ts';
 export * from './textHost.ts';
 export * from './clipboard.ts';
 export * from './colors.ts';
+export * from './inherit.ts';

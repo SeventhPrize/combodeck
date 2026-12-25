@@ -12,6 +12,16 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
     },
+    "hidden": {
+      "type": "boolean"
+    },
+    "hide": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+      }
+    },
     "objects": {
       "default": [],
       "type": "array",
@@ -609,6 +619,10 @@
             "content"
           ],
           "additionalProperties": false
+        },
+        "placeholder": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

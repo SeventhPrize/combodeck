@@ -158,7 +158,7 @@ all slides (done in M2); PNG export per slide.
 
 ### Phase 1 — Usable for real talks (~2–3 months part-time)
 
-- **M7 · Slide inheritance.** Parent/child slides; hide-inherited-object; hidden parents as masters
+- **M7 · Slide inheritance.** *(done: decision 0012, `packages/app/e2e/m7-inherit.test.mjs`.)* Parent/child slides; hide-inherited-object; hidden parents as masters
   (header/footer, slide number, placeholder layouts); presentation steps through children; PDF
   flattens children.
 - **M8 · Tables.** Static tables (rich text and math in cells, merge/split, column widths, styles

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from './builtins.ts';
 import { formatMacros, parseMacros } from './macros.ts';
-import { clearParagraphAlign, collectMath, compactDoc, listLayout, setListLayout, hasMarkEverywhere, setMarkEverywhere, docFromText, listKind, plainText, setList, stripMarks } from './richtext.ts';
+import { clearParagraphAlign, collectMath, compactDoc, listLayout, setListLayout, hasMarkEverywhere, setMarkEverywhere, docFromText, listKind, plainText, setList, stripMarks, isEmptyDoc, fieldNode } from './richtext.ts';
 import { createDeck, type Deck, type RichDoc, type TextBox } from './schema.ts';
 import { DocumentSession } from './session.ts';
 import { mapObject, rotateObject } from './transform.ts';
@@ -163,5 +163,16 @@ describe('macros text', () => {
 
   it('reports the bad line', () => {
     expect(parseMacros('\\R = x\nnope')).toMatchObject({ ok: false, line: 2 });
+  });
+});
+
+describe('fields and emptiness', () => {
+  it('treats fields and math as content, empty paragraphs as empty', () => {
+    expect(isEmptyDoc(docFromText(''))).toBe(true);
+    expect(isEmptyDoc({ type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph', content: [{ type: 'text', text: '' }] }] })).toBe(true);
+    const numbered: RichDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'p. ' }, fieldNode('slideNumber')] }] };
+    expect(isEmptyDoc(numbered)).toBe(false);
+    expect(plainText(numbered)).toBe('p. {slideNumber}');
+    expect(isEmptyDoc(docFromText('$x$'))).toBe(false);
   });
 });

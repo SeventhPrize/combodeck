@@ -28,10 +28,13 @@ import {
   unionBounds,
 } from './transform.ts';
 import { canHoldText, emptyShapeText, expandShorthand, textFields, type TextHost } from './textHost.ts';
+import { inheritableIds, inheritedObjects, parentProblem } from './inherit.ts';
 import { ColorSchema } from './theme.ts';
 import { UNITS } from './units.ts';
 
 type DeckDraft = Draft<Deck>;
+
+const IdsSchema = z.array(IdSchema).min(1);
 
 function findSlide(deck: DeckDraft, id: string): Draft<Slide> {
   const slide = deck.slides.find((s) => s.id === id);
@@ -130,13 +133,18 @@ export const slideAdd = defineCommand({
   id: 'slide.add',
   title: 'New slide',
   description:
-    'Add an empty slide after slide `after` (default: at the end). Returns `{ id }`. Pass `id` to choose the new slide id.',
-  args: z.object({ after: IdSchema.optional(), id: IdSchema.optional() }),
-  run(deck, { after, id }) {
+    'Add an empty slide after slide `after` (default: right after `parent` if given, else at the end). Returns `{ id }`. Pass `id` to choose the new slide id, `parent` to make it inherit that slide\'s objects (a build step, or a slide on a master), `hidden: true` for a master that is not presented.',
+  args: z.object({ after: IdSchema.optional(), id: IdSchema.optional(), parent: IdSchema.optional(), hidden: z.boolean().optional() }),
+  run(deck, { after, id, parent, hidden }) {
     if (id !== undefined) requireUnused(deck, id);
+    if (parent !== undefined) findSlide(deck, parent);
     const slideId = id ?? freshId(deck, 'slide');
-    const index = after === undefined ? deck.slides.length : deck.slides.indexOf(findSlide(deck, after)) + 1;
-    deck.slides.splice(index, 0, { id: slideId, objects: [] });
+    const anchor = after ?? parent;
+    const index = anchor === undefined ? deck.slides.length : deck.slides.indexOf(findSlide(deck, anchor)) + 1;
+    const slide: Draft<Slide> = { id: slideId, objects: [] };
+    if (parent !== undefined) slide.parent = parent;
+    if (hidden) slide.hidden = true;
+    deck.slides.splice(index, 0, slide);
     return { id: slideId };
   },
 });
@@ -154,6 +162,8 @@ export const slideDuplicate = defineCommand({
     const objects = source.objects.map((o) => withFreshIds(deck, structuredClone(current(o)) as SlideObject, taken));
     const copy: Draft<Slide> = { id: slideId, objects };
     if (source.parent !== undefined) copy.parent = source.parent;
+    if (source.hidden) copy.hidden = true;
+    if (source.hide?.length) copy.hide = [...source.hide];
     deck.slides.splice(deck.slides.indexOf(source) + 1, 0, copy);
     return { id: slideId };
   },
@@ -162,13 +172,111 @@ export const slideDuplicate = defineCommand({
 export const slideDelete = defineCommand({
   id: 'slide.delete',
   title: 'Delete slide',
-  description: 'Delete slides. Children of a deleted slide lose their parent link.',
+  description:
+    'Delete slides. A child of a deleted slide keeps its look: it gets copies (new ids) of the objects it showed from the deleted slide, and inherits from the deleted slide\'s parent instead.',
   args: z.object({ ids: z.array(IdSchema).min(1) }),
   run(deck, { ids }) {
     for (const id of ids) findSlide(deck, id);
-    const gone = new Set(ids);
-    deck.slides = deck.slides.filter((s) => !gone.has(s.id));
-    for (const s of deck.slides) if (s.parent !== undefined && gone.has(s.parent)) delete s.parent;
+    const taken = allIds(deck);
+    for (const id of ids) {
+      const gone = findSlide(deck, id);
+      for (const child of deck.slides.filter((s) => s.parent === id)) {
+        const hidden = new Set(child.hide ?? []);
+        const kept = (current(gone).objects as SlideObject[]).filter((o) => !hidden.has(o.id));
+        child.objects.unshift(...kept.map((o) => withFreshIds(deck, structuredClone(o), taken)));
+        const hide = [...new Set([...(child.hide ?? []), ...(gone.hide ?? [])])];
+        if (hide.length) child.hide = hide;
+        if (gone.parent !== undefined) child.parent = gone.parent;
+        else {
+          delete child.parent;
+          delete child.hide;
+        }
+      }
+      deck.slides.splice(deck.slides.indexOf(gone), 1);
+    }
+  },
+});
+
+export const slideSetParent = defineCommand({
+  id: 'slide.setParent',
+  title: 'Change parent slide',
+  description:
+    'Make slide `id` inherit from slide `parent` (its objects show underneath, locked), or `null` to stop inheriting. With `flatten: true` (only with `null`), the slide keeps its look: the objects it showed are copied in (new ids).',
+  args: z.object({ id: IdSchema, parent: IdSchema.nullable(), flatten: z.boolean().default(false) }),
+  run(deck, { id, parent, flatten }) {
+    const slide = findSlide(deck, id);
+    if (parent === null) {
+      if (slide.parent === undefined) return;
+      if (flatten) {
+        const taken = allIds(deck);
+        const shown = inheritedObjects(current(deck) as Deck, current(slide) as Slide);
+        slide.objects.unshift(...shown.map((o) => withFreshIds(deck, structuredClone(o), taken)));
+      }
+      delete slide.parent;
+      delete slide.hide;
+      return;
+    }
+    const problem = parentProblem(current(deck) as Deck, id, parent);
+    if (problem) throw new CommandError(problem);
+    if (slide.parent === parent) return;
+    slide.parent = parent;
+    delete slide.hide;
+  },
+});
+
+export const slideSetHidden = defineCommand({
+  id: 'slide.setHidden',
+  title: 'Hide slide',
+  description: 'Hidden slides are not presented or exported (masters that other slides inherit from).',
+  args: z.object({ ids: IdsSchema, hidden: z.boolean() }),
+  run(deck, { ids, hidden }) {
+    for (const id of ids) {
+      const slide = findSlide(deck, id);
+      if (hidden) slide.hidden = true;
+      else delete slide.hidden;
+    }
+  },
+});
+
+export const slideHideInherited = defineCommand({
+  id: 'slide.hideInherited',
+  title: 'Hide inherited object',
+  description:
+    'Hide (`hidden: true`) or show again inherited objects on slide `slide` (and so on its children). `ids` are objects the slide inherits from its parent chain.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, hidden: z.boolean() }),
+  run(deck, { slide: slideId, ids, hidden }) {
+    const slide = findSlide(deck, slideId);
+    const allowed = new Set(inheritableIds(current(deck) as Deck, current(slide) as Slide));
+    for (const id of ids) if (!allowed.has(id)) throw new CommandError(`slide "${slideId}" does not inherit an object "${id}"`);
+    const set = new Set(slide.hide ?? []);
+    for (const id of ids) {
+      if (hidden) set.add(id);
+      else set.delete(id);
+    }
+    if (set.size) slide.hide = [...set];
+    else delete slide.hide;
+  },
+});
+
+export const slideFillPlaceholder = defineCommand({
+  id: 'slide.fillPlaceholder',
+  title: 'Fill placeholder',
+  description:
+    'Give slide `slide` its own copy of the inherited placeholder text box `id` (same place and style, empty, new id) and hide the inherited one. Pass `content` (a string or rich text) to fill it. Returns `{ id }`.',
+  args: z.object({ slide: IdSchema, id: IdSchema, content: z.unknown().optional() }),
+  run(deck, { slide: slideId, id, content }) {
+    const slide = findSlide(deck, slideId);
+    const source = inheritedObjects(current(deck) as Deck, current(slide) as Slide).find((o) => o.id === id);
+    if (!source || source.type !== 'text' || source.placeholder === undefined) {
+      throw new CommandError(`slide "${slideId}" shows no placeholder "${id}"`);
+    }
+    const { placeholder: _prompt, ...rest } = structuredClone(source);
+    const raw = expandShorthand({ ...rest, id: freshId(deck, 'text'), content: content ?? { type: 'doc', content: [{ type: 'paragraph' }] } });
+    const parsed = SlideObjectSchema.safeParse(raw);
+    if (!parsed.success) throw new CommandError(`content: ${z.prettifyError(parsed.error)}`);
+    slide.objects.push(parsed.data);
+    slide.hide = [...new Set([...(slide.hide ?? []), id])];
+    return { id: parsed.data.id };
   },
 });
 
@@ -224,7 +332,6 @@ function updateAt(slide: Draft<Slide>, i: number, f: (o: SlideObject) => SlideOb
   slide.objects[i] = f(current(slide.objects[i]!) as SlideObject);
 }
 
-const IdsSchema = z.array(IdSchema).min(1);
 const PointSchema = z.object({ x: z.number(), y: z.number() });
 const BoxArgSchema = z.object({
   x: z.number(),
@@ -639,6 +746,10 @@ export const BUILTIN_COMMANDS = [
   slideDuplicate,
   slideDelete,
   slideMove,
+  slideSetParent,
+  slideSetHidden,
+  slideHideInherited,
+  slideFillPlaceholder,
   objectAdd,
   objectDelete,
   objectUpdate,

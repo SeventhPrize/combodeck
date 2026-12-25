@@ -3,7 +3,7 @@
  * Electron with `COMBODECK_EXPORT=<job JSON>`; we render with the same print page as the app's
  * own export, write the files, print one `COMBODECK_EXPORT_OK <json>` line and exit.
  */
-import { formatBundleErrors, walkObjects, type Deck } from '@combodeck/core';
+import { formatBundleErrors, lastSteps, slideObjects, visibleSlides, walkObjects } from '@combodeck/core';
 import { loadBundle, loadTheme, writeFileAtomic } from '@combodeck/core/node';
 import { join, resolve } from 'node:path';
 import { renderPdf, renderPngs } from './exportPdf.ts';
@@ -16,8 +16,10 @@ export interface ExportJob {
   pdf?: string;
   /** Write `<slide id>.png` files into `dir`. */
   png?: { dir: string; dpi: number };
-  /** Only these slides (default: all, in deck order). */
+  /** Only these slides, in this order, hidden ones included (default: the visible slides, in deck order). */
   slides?: string[];
+  /** Only the last build step of each frame (decision 0012); ignored with `slides`. */
+  handout?: boolean;
 }
 
 export function exportJobFromEnv(): ExportJob | null {
@@ -34,25 +36,34 @@ export async function runExportJob(exportJob: ExportJob): Promise<number> {
       console.error(`COMBODECK_EXPORT_ERROR the deck is not valid:\n${formatBundleErrors(loaded.errors)}`);
       return 2;
     }
-    let deck: Deck = loaded.deck;
+    const deck = loaded.deck;
     if (exportJob.slides) {
       const missing = exportJob.slides.filter((id) => !deck.slides.some((s) => s.id === id));
       if (missing.length) {
         console.error(`COMBODECK_EXPORT_ERROR no such slide: ${missing.join(', ')}`);
         return 2;
       }
-      deck = { ...deck, slides: exportJob.slides.map((id) => deck.slides.find((s) => s.id === id)!) };
+    }
+    // The whole deck goes to the print page (slides inherit from their parents); only these are drawn.
+    const pages = exportJob.slides
+      ? exportJob.slides.map((id) => deck.slides.find((s) => s.id === id)!)
+      : exportJob.handout
+        ? lastSteps(deck)
+        : visibleSlides(deck);
+    if (pages.length === 0) {
+      console.error('COMBODECK_EXPORT_ERROR no slides to export (every slide is hidden)');
+      return 2;
     }
     setDeckDir(dir);
-    const liveIds = deck.slides.flatMap((s) =>
-      [...walkObjects(s.objects)].filter((o) => o.type === 'image' && o.live).map((o) => o.id),
+    const liveIds = pages.flatMap((s) =>
+      [...walkObjects(slideObjects(deck, s))].filter((o) => o.type === 'image' && o.live).map((o) => o.id),
     );
     const live = await liveUrls(liveIds);
     const theme = await loadTheme(dir, deck);
     if (theme.status === 'missing' || theme.status === 'invalid') {
       console.error(`warning: theme ${theme.path} is ${theme.status}; using the copy in the bundle`);
     }
-    const job = { deck: JSON.stringify(deck), live, theme: JSON.stringify(theme.theme) };
+    const job = { deck: JSON.stringify(deck), live, theme: JSON.stringify(theme.theme), slides: pages.map((s) => s.id) };
     const files: string[] = [];
     if (exportJob.pdf) {
       const out = resolve(exportJob.pdf);
@@ -63,7 +74,7 @@ export async function runExportJob(exportJob: ExportJob): Promise<number> {
     if (jobPng) {
       const pngs = await renderPngs(job, jobPng.dpi);
       for (const [i, png] of pngs.entries()) {
-        const out = join(resolve(jobPng.dir), `${deck.slides[i]!.id}.png`);
+        const out = join(resolve(jobPng.dir), `${pages[i]!.id}.png`);
         await writeFileAtomic(out, png);
         files.push(out);
       }

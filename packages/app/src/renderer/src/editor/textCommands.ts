@@ -17,7 +17,7 @@ import {
   type TextStyle,
 } from '@combodeck/core';
 import { activeEditor } from '../text/active.ts';
-import { dispatch, startEditing, useEditor, type EditorState } from './store.ts';
+import { dispatch, select, startEditing, useEditor, type EditorState } from './store.ts';
 
 export type MarkType = 'bold' | 'italic' | 'underline' | 'strike' | 'subscript' | 'superscript' | 'code';
 export type Align = TextStyle['align'];
@@ -166,6 +166,39 @@ export function insertEquation(display = false): void {
   };
   const r = dispatch<{ id: string }>('object.add', { slide: s.currentSlideId, object });
   if (r) startEditing(r.id, null, true);
+}
+
+/**
+ * Insert a slide-number field (decision 0012): at the cursor while editing text, else as a small
+ * right-aligned text box in the bottom-right corner (put it on a master to number every slide).
+ */
+export function insertSlideNumber(): void {
+  const field = { type: 'field', attrs: { kind: 'slideNumber' } };
+  const editor = activeEditor();
+  if (editor) {
+    editor.chain().focus().insertContent(field).run();
+    return;
+  }
+  const s = state();
+  if (!s.currentSlideId) return;
+  const { width: W, height: H } = s.deck.slideSize;
+  const fontSize = 12;
+  const width = 72;
+  const height = fontSize * 1.2 + 7.2;
+  const object = {
+    type: 'text',
+    name: 'Slide number',
+    x: W - width - 24,
+    y: H - height - 18,
+    width,
+    height,
+    autoHeight: false,
+    verticalAlign: 'bottom',
+    style: { align: 'right', fontSize },
+    content: { type: 'doc', content: [{ type: 'paragraph', content: [field] }] },
+  };
+  const r = dispatch<{ id: string }>('object.add', { slide: s.currentSlideId, object });
+  if (r) select([r.id]);
 }
 
 /** What the Font and Paragraph groups show: the editor's selection, else the first selected box. */

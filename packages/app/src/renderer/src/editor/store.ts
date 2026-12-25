@@ -18,6 +18,7 @@ import {
   createRegistry,
   diffBundle,
   formatBundleErrors,
+  lastSteps,
   mergeExternal,
   parseBundle,
   plainText,
@@ -236,6 +237,14 @@ export function select(ids: string[]): void {
 
 /** A text box made with the Text Box tool that has not been typed into yet. */
 let freshTextBox: string | null = null;
+/** When the fresh box fills in an inherited placeholder: that placeholder's id (shown again if left empty). */
+let freshFromPlaceholder: string | null = null;
+
+/** Edit the copy a placeholder click just made; left empty, it goes and the placeholder comes back. */
+export function startFillingPlaceholder(copy: string, placeholder: string, caret: EditorState['editCaret']): void {
+  startEditing(copy, caret, true);
+  freshFromPlaceholder = placeholder;
+}
 
 /** Edit a text box in place. */
 export function startEditing(id: string, caret: EditorState['editCaret'] = null, fresh = false): void {
@@ -243,6 +252,7 @@ export function startEditing(id: string, caret: EditorState['editCaret'] = null,
   if (editingId === id) return;
   if (editingId) stopEditing();
   freshTextBox = fresh ? id : null;
+  freshFromPlaceholder = null;
   set({ editingId: id, editCaret: caret, selection: [id], tool: null });
 }
 
@@ -256,7 +266,9 @@ export function stopEditing(): void {
   if (!editingId) return;
   set({ editingId: null, editCaret: null });
   const created = freshTextBox;
+  const placeholder = freshFromPlaceholder;
   freshTextBox = null;
+  freshFromPlaceholder = null;
   if (!currentSlideId) return;
   const object = session.deck.slides.find((s) => s.id === currentSlideId)?.objects.find((o) => o.id === editingId);
   const fields = object ? textFields(object) : null;
@@ -264,6 +276,7 @@ export function stopEditing(): void {
   const empty = plainText(fields.content).trim() === '' && !JSON.stringify(fields.content).includes('Math');
   if (empty && object.type === 'text' && created === editingId) {
     dispatch('object.delete', { slide: currentSlideId, ids: [editingId] }, { amend: true });
+    if (placeholder) dispatch('slide.hideInherited', { slide: currentSlideId, ids: [placeholder], hidden: false }, { amend: true });
     set({ selection: [] });
     return;
   }
@@ -504,10 +517,16 @@ export async function saveDeckTo(dir: string): Promise<void> {
 }
 
 /** Export every slide to a PDF; asks for a file unless `path` is given (tests). */
-export async function exportPdf(path?: string): Promise<string | null> {
+/**
+ * Export the visible slides to PDF; `handout` keeps only the last build step of each frame
+ * (decision 0012). Asks for a file unless `path` is given.
+ */
+export async function exportPdf(path?: string, handout = false): Promise<string | null> {
   const deck = session.deck;
   try {
-    const out = await bridge().exportPdf(JSON.stringify(deck), deck.title || 'deck', path, liveIdsOf(deck), JSON.stringify(get().theme));
+    const slides = handout ? lastSteps(deck).map((s) => s.id) : undefined;
+    const name = `${deck.title || 'deck'}${handout ? ' (handout)' : ''}`;
+    const out = await bridge().exportPdf(JSON.stringify(deck), name, path, liveIdsOf(deck), JSON.stringify(get().theme), slides);
     if (out) notify(`Exported ${out}`);
     return out;
   } catch (e) {
@@ -540,9 +559,16 @@ export function setPngDpi(dpi: number): void {
 /** Start the slide show at the first slide, or at the current one. */
 export function startPresenting(fromCurrent: boolean): void {
   const { deck, currentSlideId } = get();
-  if (deck.slides.length === 0) return;
+  const shown = deck.slides.filter((s) => !s.hidden);
+  if (shown.length === 0) {
+    notify('Every slide is hidden: nothing to present.', 'error');
+    return;
+  }
   stopEditing();
-  const index = fromCurrent ? Math.max(0, deck.slides.findIndex((s) => s.id === currentSlideId)) : 0;
+  // From a hidden slide, start at the next visible one.
+  const from = deck.slides.findIndex((s) => s.id === currentSlideId);
+  const next = deck.slides.slice(Math.max(0, from)).find((s) => !s.hidden);
+  const index = fromCurrent && next ? shown.indexOf(next) : 0;
   set({ presenting: { index }, tool: null });
 }
 

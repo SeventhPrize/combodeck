@@ -55,6 +55,11 @@ theme file the deck's colours and fonts come from (see [Themes](#themes)).
 { "id": "results", "objects": [ … ] }
 ```
 
+Optional slide fields (decision 0012): `parent` (a slide id: this slide shows everything the parent
+shows, beneath its own objects), `hidden` (`true`: a master, not presented or exported) and `hide`
+(ids of inherited objects this slide and its children do not show). See
+[Slide inheritance](#slide-inheritance).
+
 `objects` are in z-order, back to front. Every object has `type`, `id`, optional `name`, and
 `opacity` (0–1, default 1). Fields with a default may be left out; the app writes them all back.
 
@@ -63,7 +68,7 @@ theme file the deck's colours and fonts come from (see [Themes](#themes)).
 | `rect` | `x y width height`, `rotation` (0), `cornerRadius` (0), `fill` (`"light"`, or `"none"`), `stroke` (null), `text` (none) |
 | `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null), `text` (none) |
 | `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt, colour `text`), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
-| `text` | `x y width height`, `rotation`, `autoHeight` (true), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content` |
+| `text` | `x y width height`, `rotation`, `autoHeight` (true), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content`, `placeholder` (none: a prompt shown in the editor while empty) |
 | `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`) |
 | `group` | `children`: objects (in slide coordinates) that move together |
 
@@ -97,7 +102,8 @@ and `join`.
 
 - Blocks: `paragraph` (attrs.textAlign), `heading` (attrs.level), `bulletList` / `orderedList`
   (attrs.indent, attrs.hanging in pt; attrs.start), `listItem`, `displayMath` (attrs.latex).
-- Inline: `text` with `marks`, `hardBreak`, `inlineMath` (attrs.latex).
+- Inline: `text` with `marks`, `hardBreak`, `inlineMath` (attrs.latex), `field` (attrs.kind:
+  `slideNumber`, `slideCount` or `title`; shows the frame number, the number of frames, the deck title).
 - Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, and
   `textStyle` with attrs `color`, `fontSize` (like `"24pt"`), `fontFamily`.
 
@@ -123,6 +129,31 @@ content.
 - PNG, JPEG and SVG. The image is fitted inside its box, aspect kept, centered.
 - The last good version of a live picture is kept in `snapshots/<object id>.<ext>`, so the deck
   shows its figures even where the source is missing. Export uses the snapshot.
+
+## Slide inheritance
+
+One mechanism covers build steps and masters (decision 0012):
+
+```json
+{ "id": "master", "hidden": true, "objects": [ footer, slide-number box, title placeholder ] }
+{ "id": "intro", "parent": "master", "objects": [ … ] }
+{ "id": "intro-2", "parent": "intro", "hide": ["teaser"], "objects": [ … ] }
+```
+
+- A child draws its parent's objects (and theirs, back to the root) beneath its own; in the app they
+  are locked. `hide` removes inherited objects by id, for this slide and its children.
+- `hidden` slides are not presented or exported: use them as masters and layouts.
+- A visible child of a visible slide is a **build step**: it shares its parent's slide number, and a
+  handout export (`export --handout`) keeps only the last step of each frame.
+- A text box with `placeholder` shows that prompt in the editor while empty. Clicking an inherited
+  placeholder copies it onto the slide (new id, no `placeholder`) and hides the inherited one.
+- A `parent` that is missing or loops back is an error; a `hide` id the parent does not show is a
+  `check` warning.
+
+Commands: `slide.add` (`parent`, `hidden`), `slide.setParent` (`flatten: true` copies the
+inherited objects in when detaching), `slide.setHidden`, `slide.hideInherited`,
+`slide.fillPlaceholder`. Deleting a parent keeps its children's look: they get copies of what they
+showed from it and move up to its parent.
 
 ## Themes
 
@@ -195,8 +226,8 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `check <deck> [--json]` | Validate the files; check pictures and snapshots |
 | `apply <deck> <script.json \| -> [--dry-run]` | Apply a list of commands (all or nothing) |
 | `refresh <deck>` | Copy live-picture sources into their snapshots |
-| `export <deck> [-o out.pdf] [--slides a,b]` | PDF, one page per slide, exact slide size |
-| `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per slide |
+| `export <deck> [-o out.pdf] [--slides a,b] [--handout]` | PDF, one page per visible slide (`--handout`: last build step of each), exact slide size |
+| `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
 | `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |
 | `theme --init theme.json` | Write a starter theme file with every value |
 | `commands [--json]` | Every command with its arguments (JSON Schema with `--json`) |

@@ -1,8 +1,8 @@
 /**
- * The page the hidden export window loads (`?print=1`): every slide, one per printed page, at
- * exact size. It renders the same components as the canvas, so the PDF matches the screen.
+ * The page the hidden export window loads (`?print=1`): the job's slides (default: the visible
+ * ones, decision 0012), one per printed page, at exact size, each flattened with what it inherits. It renders the same components as the canvas, so the PDF matches the screen.
  */
-import { DEFAULT_THEME, DeckSchema, collectMath, parseTheme, textFields, walkObjects, type Deck, type Theme } from '@combodeck/core';
+import { DEFAULT_THEME, DeckSchema, collectMath, parseTheme, slideObjects, textFields, visibleSlides, walkObjects, type Deck, type Slide, type Theme } from '@combodeck/core';
 import { MathContext, PictureContext, SlideContent, ThemeContext, type PictureSource } from '@combodeck/render';
 import { bundleUrl } from './picture/pictures.ts';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -10,11 +10,11 @@ import { MathSvg } from './text/MathSvg.tsx';
 import { prerender, setMacros } from './text/mathjax.ts';
 
 /** Render every equation of the deck first, so the slides show them on first paint. */
-async function prepare(deck: Deck): Promise<void> {
+async function prepare(deck: Deck, slides: readonly Slide[]): Promise<void> {
   setMacros(deck.macros);
   const math: { latex: string; display: boolean }[] = [];
-  for (const slide of deck.slides) {
-    for (const o of walkObjects(slide.objects)) {
+  for (const slide of slides) {
+    for (const o of walkObjects(slideObjects(deck, slide))) {
       const fields = textFields(o);
       if (fields) collectMath(fields.content, math);
     }
@@ -24,6 +24,7 @@ async function prepare(deck: Deck): Promise<void> {
 
 export function PrintRoot(): ReactElement | null {
   const [deck, setDeck] = useState<Deck | null>(null);
+  const [pages, setPages] = useState<Slide[]>([]);
   const [live, setLive] = useState<Record<string, string>>({});
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
 
@@ -31,7 +32,11 @@ export function PrintRoot(): ReactElement | null {
     void window.combodeck.print.deck().then(async (job) => {
       if (!job) return;
       const parsed = DeckSchema.parse(JSON.parse(job.deck));
-      await prepare(parsed);
+      const wanted = job.slides
+        ? job.slides.map((id) => parsed.slides.find((s) => s.id === id)).filter((s): s is Slide => s !== undefined)
+        : visibleSlides(parsed);
+      await prepare(parsed, wanted);
+      setPages(wanted);
       setLive(job.live);
       const t = job.theme ? parseTheme(job.theme) : null;
       if (t?.ok) setTheme(t.theme);
@@ -60,9 +65,9 @@ export function PrintRoot(): ReactElement | null {
         .print-page { width: ${width}pt; height: ${height}pt; overflow: hidden; break-after: page; }
         .print-page:last-child { break-after: auto; }
       `}</style>
-      {deck.slides.map((slide) => (
+      {pages.map((slide) => (
         <div className="print-page" key={slide.id}>
-          <SlideContent slide={slide} size={deck.slideSize} />
+          <SlideContent slide={slide} size={deck.slideSize} deck={deck} />
         </div>
       ))}
     </PictureContext>

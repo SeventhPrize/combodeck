@@ -110,7 +110,8 @@ export type Line = z.infer<typeof LineSchema>;
  * Rich text is a ProseMirror/TipTap JSON document: `{ type: 'doc', content: [...] }` with nodes
  * `paragraph`, `heading` (attrs.level), `bulletList` / `orderedList` (attrs.indent, attrs.hanging
  * in pt), `listItem`, `text` (with `marks`), `hardBreak`, `inlineMath` and `displayMath`
- * (attrs.latex). Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`,
+ * (attrs.latex), and `field` (attrs.kind: `slideNumber`, `slideCount` or `title`, filled in when
+ * drawn). Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`,
  * `superscript`, `textStyle` (attrs.color, attrs.fontSize like "24pt", attrs.fontFamily).
  * Validation here is structural; the editor's schema decides what it can show.
  */
@@ -188,6 +189,11 @@ export const TextSchema = z.strictObject({
   stroke: StrokeSchema.nullable().default(null),
   style: TextStyleSchema.default(DEFAULT_TEXT_STYLE),
   content: RichDocSchema,
+  /**
+   * Placeholder prompt (e.g. "Click to add title"), shown in the editor while the box is empty and
+   * never in a show or export. On a master, slides that inherit it fill it in (decision 0012).
+   */
+  placeholder: z.string().min(1).optional(),
 });
 export type TextBox = z.infer<typeof TextSchema>;
 
@@ -304,8 +310,12 @@ export function* walkObjects(objects: readonly SlideObject[]): Generator<SlideOb
 export const SlideSchema = z
   .strictObject({
     id: IdSchema,
-    /** Parent slide whose objects show underneath as a locked base layer (SCOPE §6.1, M7). */
+    /** Parent slide whose objects show underneath as a locked base layer (decision 0012). */
     parent: IdSchema.optional(),
+    /** Not presented or exported: a master that other slides inherit from. */
+    hidden: z.boolean().optional(),
+    /** Inherited objects (by id) this slide does not show, nor pass on to its children. */
+    hide: z.array(IdSchema).optional(),
     /** Objects in z-order, back to front. */
     objects: z.array(SlideObjectSchema).default([]),
   })

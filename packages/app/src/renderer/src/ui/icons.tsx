@@ -39,6 +39,45 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M7.5 7.5l5 5M12.5 7.5l-5 5" />
     </>
   ),
+  'slide.newChild': (
+    <>
+      <rect x="2.5" y="2.5" width="11" height="8" rx="1" />
+      <rect x="6.5" y="8.5" width="11" height="8" rx="1" fill="var(--rb-bg, #fff)" />
+      <path d="M12 10.5v4M10 12.5h4" />
+    </>
+  ),
+  'slide.newMaster': (
+    <>
+      <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
+      <path d="M2.5 12.5h15M5 14h3" />
+      <path d="M5 7h10" strokeDasharray="1.5 1.5" />
+    </>
+  ),
+  'slide.toggleHidden': (
+    <>
+      <rect x="2.5" y="4.5" width="15" height="11" rx="1" strokeDasharray="2 1.5" />
+      <path d="M3.5 16.5l13-13" />
+    </>
+  ),
+  'slide.detach': (
+    <>
+      <rect x="2.5" y="2.5" width="8" height="6" rx="1" />
+      <rect x="9.5" y="11.5" width="8" height="6" rx="1" />
+      <path d="M6.5 8.5v3M13.5 8.5v3M5 13l3-3" />
+    </>
+  ),
+  'file.exportHandout': (
+    <>
+      <path d="M5.5 2.5h6l3 3v12h-9z" />
+      <path d="M8 9h5M8 11.5h5M8 14h3" />
+    </>
+  ),
+  'insert.slideNumber': (
+    <>
+      <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
+      <text x="13.5" y="14" fontSize="7" textAnchor="middle" fill="currentColor" stroke="none">#</text>
+    </>
+  ),
   'edit.undo': <path d="M7 5L3.5 8.5 7 12M4 8.5h8a4.5 4.5 0 0 1 0 9H9" />,
   'edit.redo': <path d="M13 5l3.5 3.5L13 12M16 8.5H8a4.5 4.5 0 0 0 0 9h3" />,
   'edit.delete': <path d="M4.5 6h11M8 6V4h4v2M6 6l.8 10.5h6.4L14 6" />,

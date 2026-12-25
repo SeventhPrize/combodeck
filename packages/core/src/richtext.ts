@@ -113,12 +113,29 @@ export function convertDollarMath(doc: RichDoc): RichDoc {
 
 const BLOCKS = new Set(['paragraph', 'heading', 'listItem', 'displayMath']);
 
+/** What a `field` node shows (decision 0012): the frame number, the frame count, or the deck title. */
+export const FIELD_KINDS = ['slideNumber', 'slideCount', 'title'] as const;
+export type FieldKind = (typeof FIELD_KINDS)[number];
+
+/** A rich-text field node, e.g. `{ type: 'field', attrs: { kind: 'slideNumber' } }`. */
+export function fieldNode(kind: FieldKind): RichNode {
+  return { type: 'field', attrs: { kind } };
+}
+
+/** True when the document shows nothing: no text, math or fields (empty paragraphs only). */
+export function isEmptyDoc(node: RichNode): boolean {
+  if (node.type === 'text') return !node.text;
+  if (node.type === 'inlineMath' || node.type === 'displayMath' || node.type === 'field') return false;
+  return (node.content ?? []).every(isEmptyDoc);
+}
+
 /** The text a reader sees, with blocks on separate lines and math as `$…$`. */
 export function plainText(node: RichNode): string {
   if (node.type === 'text') return node.text ?? '';
   if (node.type === 'hardBreak') return '\n';
   if (node.type === 'inlineMath') return `$${String(node.attrs?.['latex'] ?? '')}$`;
   if (node.type === 'displayMath') return `$$${String(node.attrs?.['latex'] ?? '')}$$`;
+  if (node.type === 'field') return `{${String(node.attrs?.['kind'] ?? 'field')}}`;
   const parts = (node.content ?? []).map(plainText);
   if (node.type === 'doc' || node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'listItem') {
     return parts.filter((p) => p !== '').join('\n');

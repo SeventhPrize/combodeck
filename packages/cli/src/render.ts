@@ -13,7 +13,10 @@ export interface RenderJob {
   deck: string;
   pdf?: string;
   png?: { dir: string; dpi: number };
+  /** Slide ids, hidden ones included (default: the visible slides). */
   slides?: string[];
+  /** Last build step of each frame only. */
+  handout?: boolean;
 }
 
 const APP_DIR = fileURLToPath(new URL('../../app/', import.meta.url));

@@ -3,8 +3,9 @@
  * black. Next: →, ↓, Space, Enter, Page Down, N, click. Previous: ←, ↑, Backspace, Page Up, P.
  * Home / End jump; Esc leaves. Live pictures keep refreshing while presenting.
  */
+import { visibleSlides } from '@combodeck/core';
 import { SlideContent } from '@combodeck/render';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { stopPresenting, useEditor } from '../editor/store.ts';
 
 const PX_PER_PT = 96 / 72;
@@ -26,9 +27,11 @@ function Show({ start }: { start: number }): ReactElement {
   const [idle, setIdle] = useState(false);
   const hudTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const count = deck.slides.length;
+  // Hidden slides (masters) are not presented; child slides step through as builds (decision 0012).
+  const shown = useMemo(() => visibleSlides(deck), [deck]);
+  const count = shown.length;
   const ended = index >= count;
-  const slide = deck.slides[Math.min(index, count - 1)];
+  const slide = shown[Math.min(index, count - 1)];
 
   const showHud = () => {
     setHud(true);
@@ -101,7 +104,7 @@ function Show({ start }: { start: number }): ReactElement {
           style={{ width: size.width * PX_PER_PT * scale, height: size.height * PX_PER_PT * scale }}
         >
           <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0' }}>
-            <SlideContent slide={slide} size={size} />
+            <SlideContent slide={slide} size={size} deck={deck} />
           </div>
         </div>
       )}

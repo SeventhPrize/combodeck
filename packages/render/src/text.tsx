@@ -11,6 +11,7 @@ import {
   resolveFont,
   textArea,
   textFields,
+  isEmptyDoc,
   type Ellipse,
   type Rect,
   type RichMark,
@@ -22,6 +23,7 @@ import {
 } from '@combodeck/core';
 import { Fragment, createContext, useContext, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useTheme } from './theme.tsx';
+import { useRenderMode, useSlideInfo } from './context.tsx';
 
 export interface MathProps {
   latex: string;
@@ -34,6 +36,18 @@ function SourceMath({ latex, display }: MathProps): ReactElement {
 
 /** The component that draws an equation. */
 export const MathContext = createContext<(props: MathProps) => ReactElement>(SourceMath);
+
+/** A slide-number, slide-count or title field (decision 0012). */
+function FieldView({ kind }: { kind: string }): ReactElement {
+  const info = useSlideInfo();
+  const text =
+    kind === 'slideNumber' ? (info ? String(info.number) : '#') : kind === 'slideCount' ? (info ? String(info.count) : '##') : kind === 'title' ? (info?.title ?? 'Title') : '?';
+  return (
+    <span className="cd-field" data-field={kind}>
+      {text}
+    </span>
+  );
+}
 
 function MathView(props: MathProps): ReactElement {
   const Math = useContext(MathContext);
@@ -61,6 +75,7 @@ export const TEXT_CSS = `
 .cd-text code { font-family: 'Source Code Pro', ui-monospace, monospace; font-size: 0.9em; }
 .cd-text .cd-display-math, .cd-text div[data-type="display-math"] { display: block; text-align: center; margin: 0.15em 0; }
 .cd-math-source { color: #b3261e; }
+.cd-placeholder { color: #8a8a8a; pointer-events: none; }
 .cd-math { display: inline; }
 .cd-text mjx-container[display="true"] { margin: 0.25em 0 !important; }
 `;
@@ -157,6 +172,8 @@ function renderNode(n: RichNode, key: number, theme: Theme): ReactNode {
       return <li key={key}>{children()}</li>;
     case 'hardBreak':
       return <br key={key} />;
+    case 'field':
+      return <FieldView key={key} kind={String(n.attrs?.['kind'] ?? '')} />;
     case 'inlineMath':
       return <MathView key={key} latex={String(n.attrs?.['latex'] ?? '')} display={false} />;
     case 'displayMath':
@@ -242,10 +259,18 @@ export function TextBoxFrame({ object: o, children }: { object: TextBox; childre
 
 export function TextBoxView({ object }: { object: TextBox; size?: SlideSize }): ReactElement {
   const theme = useTheme();
+  const mode = useRenderMode();
+  const prompt = object.placeholder !== undefined && mode === 'edit' && isEmptyDoc(object.content);
   return (
     <TextBoxFrame object={object}>
       <div className={textAreaClass(object)} style={textAreaStyle(object, theme)}>
-        <RichContent doc={object.content} />
+        {prompt ? (
+          <div className="cd-flow cd-placeholder">
+            <p>{object.placeholder}</p>
+          </div>
+        ) : (
+          <RichContent doc={object.content} />
+        )}
       </div>
     </TextBoxFrame>
   );

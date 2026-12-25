@@ -135,6 +135,7 @@ function FileTab(): ReactElement {
       </Group>
       <Group label="Export">
         <Cmd id="file.exportPdf" label="PDF" large />
+        <Cmd id="file.exportHandout" label="Handout" large />
         <Cmd id="file.exportPng" label="PNG" large />
         <DpiSelect />
       </Group>
@@ -150,6 +151,12 @@ function FileTab(): ReactElement {
       </div>
     </>
   );
+}
+
+/** Hide Slide shows as pressed on a hidden slide. */
+function HideSlideCmd(): ReactElement {
+  const hidden = useEditor((s) => s.deck.slides.find((x) => x.id === s.currentSlideId)?.hidden === true);
+  return <Cmd id="slide.toggleHidden" pressed={hidden} />;
 }
 
 function HomeTab(): ReactElement {
@@ -171,8 +178,12 @@ function HomeTab(): ReactElement {
       </Group>
       <Group label="Slides">
         <Cmd id="slide.new" large />
-        <Cmd id="slide.duplicate" />
-        <Cmd id="slide.delete" />
+        <Cmd id="slide.newChild" short="Child Slide" large />
+        <div className="rb-stack">
+          <Cmd id="slide.duplicate" />
+          <Cmd id="slide.delete" />
+          <HideSlideCmd />
+        </div>
       </Group>
       <Group label="Arrange">
         <div className="rb-stack">
@@ -345,6 +356,7 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.text" large />
         <Cmd id="insert.equation" large />
         <Cmd id="insert.displayEquation" large />
+        <Cmd id="insert.slideNumber" large />
       </Group>
       <Group label="Shapes">
         <Cmd id="insert.rect" large />
@@ -366,6 +378,10 @@ function DesignTab(): ReactElement {
       </Group>
       <Group label="Theme">
         <Cmd id="design.theme" label="Theme…" large />
+      </Group>
+      <Group label="Masters">
+        <Cmd id="slide.newMaster" short="New Master" large />
+        <Cmd id="slide.detach" large />
       </Group>
       <Group label="Math">
         <Cmd id="design.macros" label="Macros…" large />

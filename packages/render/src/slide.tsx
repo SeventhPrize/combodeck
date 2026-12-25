@@ -1,26 +1,51 @@
-import type { Slide, SlideObject, SlideSize } from '@combodeck/core';
-import { Fragment, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { inheritedObjects, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize } from '@combodeck/core';
+import { Fragment, useMemo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { RenderModeContext, SlideInfoContext, useSlideInfo, type RenderMode, type SlideInfo } from './context.tsx';
 import { ObjectView } from './objects.tsx';
 import { resolveColor, themeCssVars, useTheme } from './theme.tsx';
 
 export interface SlideContentProps {
   slide: Slide;
   size: SlideSize;
+  /**
+   * The deck the slide belongs to. When given, the objects the slide inherits from its parent chain
+   * are drawn beneath its own (in a `.cd-inherited` layer) and fields show its number (decision 0012).
+   */
+  deck?: Pick<Deck, 'slides' | 'title'>;
+  /** `edit` shows placeholder prompts; default `output`. */
+  mode?: RenderMode;
   /** Rendered on top of the objects, in slide coordinates (selection, handles). */
   children?: ReactNode;
   className?: string;
   style?: CSSProperties;
-  /** Draw some objects differently (the app swaps in an editor for the text box being edited). */
+  /** Draw some objects differently (the app swaps in an editor for the text box being edited). Own objects only. */
   renderObject?: (object: SlideObject) => ReactNode | undefined;
 }
 
+/** Slide numbers by slide id, computed once per deck. */
+const numbersCache = new WeakMap<object, Map<string, { number: number; count: number }>>();
+
+/** What fields on `slide` show. */
+export function slideInfo(deck: Pick<Deck, 'slides' | 'title'>, slide: Slide): SlideInfo {
+  let numbers = numbersCache.get(deck.slides);
+  if (!numbers) {
+    numbers = slideNumbers(deck);
+    numbersCache.set(deck.slides, numbers);
+  }
+  const n = numbers.get(slide.id) ?? { number: 1, count: 1 };
+  return { ...n, title: deck.title };
+}
+
 /**
- * One slide at 100%: a page in the theme's background colour of `size` points with its objects in z-order. Callers zoom it
- * with a single CSS `transform: scale()` on a wrapper (decision 0001).
+ * One slide at 100%: a page in the theme's background colour of `size` points with its objects in z-order (inherited
+ * ones first). Callers zoom it with a single CSS `transform: scale()` on a wrapper (decision 0001).
  */
-export function SlideContent({ slide, size, children, className, style, renderObject }: SlideContentProps): ReactElement {
+export function SlideContent({ slide, size, deck, mode, children, className, style, renderObject }: SlideContentProps): ReactElement {
   const theme = useTheme();
-  return (
+  const outerInfo = useSlideInfo();
+  const inherited = useMemo(() => (deck ? inheritedObjects(deck, slide) : []), [deck, slide]);
+  const info = deck ? slideInfo(deck, slide) : outerInfo;
+  const page = (
     <div
       className={className ? `cd-slide ${className}` : 'cd-slide'}
       data-slide-id={slide.id}
@@ -34,6 +59,13 @@ export function SlideContent({ slide, size, children, className, style, renderOb
         ...style,
       }}
     >
+      {inherited.length > 0 && (
+        <div className="cd-inherited" style={{ display: 'contents' }}>
+          {inherited.map((o) => (
+            <ObjectView key={o.id} object={o} size={size} />
+          ))}
+        </div>
+      )}
       {slide.objects.map((o) => {
         const custom = renderObject?.(o);
         return custom !== undefined ? <Fragment key={o.id}>{custom}</Fragment> : <ObjectView key={o.id} object={o} size={size} />;
@@ -41,4 +73,6 @@ export function SlideContent({ slide, size, children, className, style, renderOb
       {children}
     </div>
   );
+  const withInfo = info === outerInfo ? page : <SlideInfoContext value={info}>{page}</SlideInfoContext>;
+  return mode ? <RenderModeContext value={mode}>{withInfo}</RenderModeContext> : withInfo;
 }

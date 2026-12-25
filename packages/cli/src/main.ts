@@ -18,6 +18,7 @@ import {
   formatBundleErrors,
   imageMime,
   imageSize,
+  inheritableIds,
   parseScript,
   publishedSchemas,
   runScript,
@@ -68,10 +69,11 @@ Usage:
   combodeck apply <deck> <script.json | -> [--dry-run]
                                                    apply a JSON list of commands
   combodeck refresh <deck> [--json]                update live-picture snapshots from their files
-  combodeck export <deck> [-o out.pdf] [--slides a,b] [--no-refresh]
-                                                   export a PDF (one page per slide)
+  combodeck export <deck> [-o out.pdf] [--slides a,b] [--handout] [--no-refresh]
+                                                   export a PDF (one page per visible slide;
+                                                   --handout: last build step of each)
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh]
-                                                   render slides to <slide id>.png
+                                                   render visible slides to <slide id>.png
   combodeck commands [--json]                      list commands and their arguments
   combodeck schema [--write <dir>]                 print or write the JSON Schemas
   combodeck theme <deck | theme.json> [--json] [--mplstyle out.mplstyle]
@@ -152,6 +154,19 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
         } else if (!snapshot) warnings.push(`${where}: no snapshot yet (run \`combodeck refresh\`)`);
       }
     }
+  }
+  // Slide inheritance (decision 0012): a missing or looping parent is a bundle error; a stale hide id
+  // only means nothing (the parent was edited since).
+  for (const slide of loaded.deck.slides) {
+    const where = `slides/${slide.id}.json`;
+    if (slide.hide?.length) {
+      const inheritable = new Set(inheritableIds(loaded.deck, slide));
+      const stale = slide.hide.filter((id) => !inheritable.has(id));
+      if (stale.length) warnings.push(`${where}: hide lists ${stale.map((s) => `"${s}"`).join(', ')}, which the parent does not show`);
+    }
+  }
+  if (loaded.deck.slides.length > 0 && loaded.deck.slides.every((s) => s.hidden)) {
+    warnings.push('every slide is hidden: nothing is presented or exported');
   }
   const theme = await loadTheme(dir, loaded.deck);
   if (theme.status === 'missing') warnings.push(`deck.json: theme "${loaded.deck.theme}" not found; using the last copy in the bundle`);
@@ -281,13 +296,15 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, {
     output: { type: 'string', short: 'o' },
     slides: { type: 'string' },
+    handout: { type: 'boolean' },
     'no-refresh': { type: 'boolean' },
   });
   const dir = deckDir(positionals[0]);
   await prepareRender(dir, values, io);
+  const handout = values['handout'] === true;
   const pdf = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}.pdf`);
   const slides = slidesOption(values);
-  const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}) });
+  const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}), ...(handout ? { handout } : {}) });
   for (const f of files) io.out(f);
   return 0;
 }
