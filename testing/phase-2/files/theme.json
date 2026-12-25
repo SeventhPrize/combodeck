@@ -1,0 +1,18 @@
+{
+  "name": "Phase 2 test theme",
+  "colors": {
+    "accent1": "#0072b2",
+    "accent2": "#d55e00",
+    "brand": "#7a1f5c"
+  },
+  "styles": {
+    "callout": {
+      "fill": "light",
+      "stroke": { "color": "accent1", "width": 2 },
+      "cornerRadius": 8,
+      "text": { "bold": true, "color": "accent1" }
+    }
+  },
+  "blocks": { "theorem": "brand" },
+  "code": { "keyword": "brand", "string": "accent3" }
+}

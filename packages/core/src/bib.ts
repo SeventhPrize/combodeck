@@ -44,6 +44,7 @@ export function texToText(s: string): string {
     .replace(/\\([`'^"~=.]|[cvuH](?=[\s{]))\s*\{?\\?([A-Za-z])\}?/g, (m, acc: string, ch: string) => ACCENTS[acc]?.[ch] ?? ch)
     .replace(/\\(ss|ae|AE|aa|AA|o|O|l|L|i)\b\s?|\\([&%_#$])/g, (m, w?: string, p?: string) => SYMBOLS[w ?? p ?? ''] ?? m)
     .replace(/\\(?:textit|textbf|emph|textsc|texttt|mathrm|text)\s*/g, '')
+    .replace(/\\(La)?TeX\b\s?/g, (m, la?: string) => (la ? 'LaTeX' : 'TeX'))
     .replace(/---/g, '\u2014')
     .replace(/--/g, '\u2013')
     .replace(/~/g, '\u00a0')

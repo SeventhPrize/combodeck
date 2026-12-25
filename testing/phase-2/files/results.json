@@ -1,0 +1,9 @@
+{
+  "test": { "acc": 0.9134, "loss": 0.2871 },
+  "runs": [
+    { "optimizer": "SGD", "acc": 0.882, "acc_std": 0.004, "loss": 0.341 },
+    { "optimizer": "Adam", "acc": 0.913, "acc_std": 0.003, "loss": 0.287 },
+    { "optimizer": "Lion", "acc": 0.907, "acc_std": 0.005, "loss": 0.295 },
+    { "optimizer": "RMSprop", "acc": 0.894, "acc_std": 0.006, "loss": 0.318 }
+  ]
+}

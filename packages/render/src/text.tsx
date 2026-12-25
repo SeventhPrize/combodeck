@@ -91,8 +91,10 @@ export function AgendaView(): ReactElement {
   const titles = info ? (info.sections ?? []) : ['Section one', 'Section two', 'Section three'];
   const current = info?.sectionIndex;
   if (!titles.length) return <div className="cd-agenda empty">The deck has no sections yet.</div>;
+  // The numbers hang left of the titles: leave room for every digit ("10." needs more than "9.").
+  const hang = `${(0.6 + 0.6 * String(titles.length).length).toFixed(1)}em`;
   return (
-    <ol className="cd-agenda">
+    <ol className="cd-agenda" style={{ '--cd-indent': hang, '--cd-hanging': hang } as CSSProperties}>
       {titles.map((t, i) => (
         <li key={i} className={current === undefined ? undefined : i === current ? 'current' : 'other'}>
           {t}

@@ -251,6 +251,9 @@ connectors routed around obstacles; `.xlsx` data-merge sources.
 - **app**: Playwright for Electron smoke tests (new slide, type math, insert live image, export PDF).
 - **export precision**: parse exported PDF/SVG and assert sizes and stroke widths numerically.
 - **python**: pytest against fixture decks and a running app in CI.
+- **hands-on test deck**: every phase ends with `testing/phase-<n>/` (`pnpm sandbox <n>`), a deck
+  with one slide per feature area of the phase, its objects to try and a panel of numbered checks,
+  for the user to work through before the next phase starts.
 - **CI**: GitHub Actions on `ubuntu-latest` (TeX Live installed for LaTeX tests); AppImage built on
   tagged releases.
 

@@ -32,6 +32,7 @@ describe('bibliography', () => {
     expect(bib['lee19']!.fields['booktitle']).toBe('Advances in Neural Information Processing Systems 32');
     expect(authorNames(bib['lee19']!)).toEqual(['Lee', 'van der Berg']);
     expect(texToText('Erd{\\H o}s~and \\c{C}ela---\\ss')).toBe('Erdős\u00a0and Çela\u2014ß');
+    expect(texToText('The {\\TeX}book and \\LaTeX{} itself')).toBe('The TeXbook and LaTeX itself');
   });
 
   it('formats citations in both styles', () => {

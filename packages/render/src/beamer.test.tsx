@@ -32,7 +32,7 @@ describe('build steps, sections and equation numbers (decision 0021)', () => {
 
   it('lists sections with the current one stressed', () => {
     const h = html(deck, 'b');
-    expect(h).toContain('<ol class="cd-agenda"><li class="other">Intro</li><li class="current">Method</li></ol>');
+    expect(h).toContain('<ol class="cd-agenda" style="--cd-indent:1.2em;--cd-hanging:1.2em"><li class="other">Intro</li><li class="current">Method</li></ol>');
     expect(h).toContain('data-field="section">Method</span>');
   });
 
