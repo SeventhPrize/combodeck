@@ -117,6 +117,20 @@ const PATHS: Record<string, ReactElement> = {
   'format.alignCenter': <path d="M3.5 5h13M5.5 8.5h9M3.5 12h13M5.5 15.5h9" />,
   'format.alignRight': <path d="M3.5 5h13M7.5 8.5h9M3.5 12h13M7.5 15.5h9" />,
   'format.justify': <path d="M3.5 5h13M3.5 8.5h13M3.5 12h13M3.5 15.5h13" />,
+  'insert.picture': (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="1" />
+      <circle cx="7" cy="8" r="1.4" />
+      <path d="M3 14.5l4.5-4 3 2.5 2.5-2 4.5 4" />
+    </>
+  ),
+  'insert.livePicture': (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="1" />
+      <path d="M4.5 13.5l3-3.5 2.5 2 3-4.5 2.5 3" />
+      <circle cx="15.5" cy="5.5" r="2.2" fill="currentColor" stroke="none" />
+    </>
+  ),
   'insert.rect': <rect x="3" y="5" width="14" height="10" rx="0.5" />,
   'insert.roundRect': <rect x="3" y="5" width="14" height="10" rx="3" />,
   'insert.ellipse': <ellipse cx="10" cy="10" rx="7" ry="5.5" />,

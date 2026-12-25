@@ -120,7 +120,7 @@ the source popover; deck-level macros.
 *Done when:* a slide of bulleted text with mixed inline math is built without touching a keyboard
 shortcut, and looks right in PDF.
 
-**M4 · Live image.** Live rectangle per SCOPE §6.9 (PNG/JPG/SVG, contain-fit, centered); manual,
+**M4 · Live image.** *(done: decision 0008, `packages/app/e2e/m4-live.test.mjs`.)* Live rectangle per SCOPE §6.9 (PNG/JPG/SVG, contain-fit, centered); manual,
 watcher and API refresh; stale/missing badge; snapshot in the bundle; freeze; convert to static.
 *Done when:* S3's matplotlib loop drives a live figure in the app with no glitches.
 

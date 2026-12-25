@@ -6,8 +6,8 @@ import { BrowserWindow, ipcMain } from 'electron';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 
-/** Deck JSON for each print window, handed over when its page asks. */
-const pending = new Map<number, string>();
+/** Deck JSON (and live-picture URLs) for each print window, handed over when its page asks. */
+const pending = new Map<number, { deck: string; live: Record<string, string> }>();
 ipcMain.handle('print:deck', (e) => pending.get(e.sender.id) ?? null);
 
 function loadPrintPage(win: BrowserWindow): Promise<void> {
@@ -17,7 +17,7 @@ function loadPrintPage(win: BrowserWindow): Promise<void> {
 }
 
 /** Render `deckJson` (a serialized in-memory `Deck`) to PDF bytes. */
-export async function renderPdf(deckJson: string): Promise<Uint8Array> {
+export async function renderPdf(deckJson: string, live: Record<string, string> = {}): Promise<Uint8Array> {
   const deck = JSON.parse(deckJson) as { slideSize: { width: number; height: number } };
   const win = new BrowserWindow({
     show: false,
@@ -30,7 +30,7 @@ export async function renderPdf(deckJson: string): Promise<Uint8Array> {
       nodeIntegration: false,
     },
   });
-  pending.set(win.webContents.id, deckJson);
+  pending.set(win.webContents.id, { deck: deckJson, live });
   try {
     const ready = new Promise<void>((resolve, reject) => {
       const onReady = (e: Electron.IpcMainEvent) => {

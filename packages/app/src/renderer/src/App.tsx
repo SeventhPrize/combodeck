@@ -1,4 +1,4 @@
-import { useEffect, type ReactElement } from 'react';
+import { useCallback, useEffect, type ReactElement } from 'react';
 import { debugHandle, handleKeyDown } from './editor/appCommands.ts';
 import { startup, useEditor } from './editor/store.ts';
 import { Canvas } from './ui/Canvas.tsx';
@@ -7,7 +7,9 @@ import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
 import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
-import { MathContext } from '@combodeck/render';
+import { MathContext, PictureContext, type PictureSource } from '@combodeck/render';
+import type { ImageObject } from '@combodeck/core';
+import { canvasSource, syncPictures, usePictures } from './picture/pictures.ts';
 import { MathSvg } from './text/MathSvg.tsx';
 import { setMacros } from './text/mathjax.ts';
 import { SlideSorter } from './ui/SlideSorter.tsx';
@@ -23,6 +25,11 @@ declare global {
 export function App(): ReactElement {
   const title = useEditor((s) => s.deck.title);
   const macros = useEditor((s) => s.deck.macros);
+  const deck = useEditor((s) => s.deck);
+  const dir = useEditor((s) => s.dir);
+  const pictures = usePictures();
+  const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures), [pictures]);
+  useEffect(() => syncPictures(deck, dir), [deck, dir]);
   setMacros(macros); // before children render their math
 
   useEffect(() => {
@@ -38,6 +45,7 @@ export function App(): ReactElement {
 
   return (
     <MathContext value={MathSvg}>
+    <PictureContext value={pictureSource}>
     <div className="app">
       <Ribbon />
       <SlideSorter />
@@ -48,6 +56,7 @@ export function App(): ReactElement {
       <MacrosDialog />
       <Dialog />
     </div>
+    </PictureContext>
     </MathContext>
   );
 }

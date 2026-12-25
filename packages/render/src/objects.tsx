@@ -7,9 +7,11 @@ import {
   type SlideObject,
   type SlideSize,
   type Stroke,
+  type ImageObject,
   type TextBox,
 } from '@combodeck/core';
 import type { ReactElement, SVGProps } from 'react';
+import { ImageView } from './image.tsx';
 import { TextBoxView } from './text.tsx';
 
 /**
@@ -152,18 +154,18 @@ export function ObjectShape({ object: o }: { object: SlideObject }): ReactElemen
       {o.type === 'ellipse' && <EllipseShape o={o} />}
       {o.type === 'line' && <LineShape o={o} />}
       {o.type === 'group' && <GroupShape o={o} />}
-      {o.type === 'text' && <TextInGroup o={o} />}
+      {(o.type === 'text' || o.type === 'image') && <HtmlInGroup o={o} />}
     </g>
   );
 }
 
-/** A text box inside a group: HTML in a foreignObject spanning the slide. */
-function TextInGroup({ o }: { o: TextBox }): ReactElement {
+/** A text box or picture inside a group: HTML in a foreignObject spanning the slide. */
+function HtmlInGroup({ o }: { o: TextBox | ImageObject }): ReactElement {
   return (
     <foreignObject x={0} y={0} width="100%" height="100%" overflow="visible" style={{ overflow: 'visible' }}>
       {/* CSS px inside equal user units (pt here); scale so CSS pt come out right. */}
       <div style={{ position: 'relative', transform: 'scale(0.75)', transformOrigin: '0 0' }}>
-        <TextBoxView object={o} />
+        {o.type === 'text' ? <TextBoxView object={o} /> : <ImageView object={o} />}
       </div>
     </foreignObject>
   );
@@ -182,6 +184,7 @@ function GroupShape({ o }: { o: Group }): ReactElement {
 /** A top-level object: its own layer (slide-sized SVG for shapes, a positioned box for text). */
 export function ObjectView({ object, size }: { object: SlideObject; size: SlideSize }): ReactElement {
   if (object.type === 'text') return <TextBoxView object={object} />;
+  if (object.type === 'image') return <ImageView object={object} />;
   return (
     <svg
       className="cd-layer"

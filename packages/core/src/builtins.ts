@@ -10,6 +10,7 @@ import {
   SlideObjectSchema,
   TEXT_ALIGNS,
   type TextBox,
+  type ImageObject,
   SlideSizeSchema,
   newId,
   walkObjects,
@@ -561,6 +562,52 @@ export const textSetList = defineCommand({
   },
 });
 
+// --- pictures ----------------------------------------------------------------------------------
+
+/** Top-level or grouped pictures among `ids` (others are skipped). */
+type Located<T> = { object: T; replace(next: SlideObject): void };
+function pictures(slide: Draft<Slide>, ids: readonly string[]): Located<ImageObject>[] {
+  return ids.map((id) => locate(slide, id)).filter((l): l is Located<ImageObject> => l.object.type === 'image');
+}
+
+export const imageFreeze = defineCommand({
+  id: 'image.freeze',
+  title: 'Freeze picture',
+  description: 'Stop (`frozen: true`) or resume (`false`) following the source file of live pictures. A frozen picture shows its snapshot.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, frozen: z.boolean() }),
+  run(deck, { slide: slideId, ids, frozen }) {
+    for (const { object, replace } of pictures(findSlide(deck, slideId), ids)) {
+      if (object.live && object.live.frozen !== frozen) replace({ ...object, live: { ...object.live, frozen } });
+    }
+  },
+});
+
+export const imageSetSource = defineCommand({
+  id: 'image.setSource',
+  title: 'Change picture source',
+  description: 'Make a picture follow another file (`path`, relative to the deck folder or absolute). A static picture becomes live.',
+  args: z.object({ slide: IdSchema, id: IdSchema, path: z.string().min(1) }),
+  run(deck, { slide: slideId, id, path }) {
+    const { object, replace } = locate(findSlide(deck, slideId), id);
+    if (object.type !== 'image') throw new CommandError(`"${id}" is not a picture`);
+    const { src: _src, ...rest } = object;
+    replace({ ...rest, live: { path, frozen: object.live?.frozen ?? false } });
+  },
+});
+
+export const imageMakeStatic = defineCommand({
+  id: 'image.makeStatic',
+  title: 'Convert to static picture',
+  description: 'Turn a live picture into a static one showing `src` (a file in the bundle, e.g. its snapshot copied to `assets/`).',
+  args: z.object({ slide: IdSchema, id: IdSchema, src: z.string().min(1) }),
+  run(deck, { slide: slideId, id, src }) {
+    const { object, replace } = locate(findSlide(deck, slideId), id);
+    if (object.type !== 'image') throw new CommandError(`"${id}" is not a picture`);
+    const { live: _live, ...rest } = object;
+    replace({ ...rest, src });
+  },
+});
+
 export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
@@ -584,6 +631,9 @@ export const BUILTIN_COMMANDS = [
   objectDistribute,
   textSetStyle,
   textSetList,
+  imageFreeze,
+  imageSetSource,
+  imageMakeStatic,
 ] as const;
 
 /** A registry holding every built-in command. */

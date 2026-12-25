@@ -1,0 +1,25 @@
+import type { ImageObject } from '@combodeck/core';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { PictureContext } from './image.tsx';
+import { SlideContent } from './slide.tsx';
+
+const pic: ImageObject = { type: 'image', id: 'p', opacity: 1, x: 10, y: 20, width: 300, height: 150, rotation: 0, fit: 'contain', live: { path: 'figs/loss.png', frozen: false } };
+const render = (resolve?: (o: ImageObject) => { url?: string; badge?: string }) => {
+  const slide = <SlideContent size={{ width: 960, height: 540 }} slide={{ id: 's', objects: [pic] }} />;
+  return renderToStaticMarkup(resolve ? <PictureContext value={resolve}>{slide}</PictureContext> : slide);
+};
+
+describe('ImageView', () => {
+  it('fits the image inside its box, centered', () => {
+    const html = render(() => ({ url: 'combodeck://live/p/abc', badge: 'Missing' }));
+    expect(html).toContain('transform:translate(10pt, 20pt)');
+    expect(html).toContain('src="combodeck://live/p/abc"');
+    expect(html).toContain('object-fit:contain');
+    expect(html).toContain('<span class="cd-picture-badge">Missing</span>');
+  });
+
+  it('never draws a blank box: with no image it names the file', () => {
+    expect(render()).toContain('<div class="cd-picture-empty">loss.png</div>');
+  });
+});

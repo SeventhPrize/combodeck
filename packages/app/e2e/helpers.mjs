@@ -13,6 +13,21 @@ export async function launchOnDemo() {
   const tmp = await mkdtemp(join(tmpdir(), 'combodeck-e2e-'));
   const deck = join(tmp, 'demo.combodeck');
   await cp(DEMO, deck, { recursive: true });
+  const { app, page } = await launchOn(deck);
+  return {
+    app,
+    page,
+    deck,
+    /** Close the app (the current one, if a test relaunched it) and delete the copy. */
+    async close() {
+      await this.app.close();
+      await rm(tmp, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Launch the app on a deck folder and wait for the canvas. */
+export async function launchOn(deck) {
   const app = await _electron.launch({
     executablePath: electronPath,
     args: ['.'],
@@ -21,15 +36,7 @@ export async function launchOnDemo() {
   });
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid=slide-canvas]');
-  return {
-    app,
-    page,
-    deck,
-    async close() {
-      await app.close();
-      await rm(tmp, { recursive: true, force: true });
-    },
-  };
+  return { app, page };
 }
 
 /** Poll `fn` until it returns a truthy value or time runs out. */

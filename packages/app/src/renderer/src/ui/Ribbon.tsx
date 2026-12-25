@@ -25,9 +25,12 @@ function Cmd({
   large = false,
   iconOnly = false,
   pressed: pressedProp,
+  short,
 }: {
   id: string;
   label?: string;
+  /** Shorter visible text; the accessible name stays the full title. */
+  short?: string;
   large?: boolean;
   iconOnly?: boolean;
   pressed?: boolean;
@@ -52,7 +55,7 @@ function Cmd({
       onClick={() => runAppCommand(id)}
     >
       <Icon name={id} />
-      {!iconOnly && <span>{label ?? command.title}</span>}
+      {!iconOnly && <span>{short ?? label ?? command.title}</span>}
     </button>
   );
 }
@@ -111,8 +114,10 @@ function HomeTab(): ReactElement {
   return (
     <>
       <Group label="Undo">
-        <Cmd id="edit.undo" />
-        <Cmd id="edit.redo" />
+        <div className="rb-stack">
+          <Cmd id="edit.undo" />
+          <Cmd id="edit.redo" />
+        </div>
       </Group>
       <Group label="Slides">
         <Cmd id="slide.new" large />
@@ -121,12 +126,12 @@ function HomeTab(): ReactElement {
       </Group>
       <Group label="Arrange">
         <div className="rb-stack">
-          <Cmd id="arrange.front" />
-          <Cmd id="arrange.back" />
+          <Cmd id="arrange.front" short="Front" />
+          <Cmd id="arrange.back" short="Back" />
         </div>
         <div className="rb-stack">
-          <Cmd id="arrange.forward" />
-          <Cmd id="arrange.backward" />
+          <Cmd id="arrange.forward" short="Forward" />
+          <Cmd id="arrange.backward" short="Backward" />
         </div>
         <div className="rb-stack">
           <Cmd id="arrange.group" />
@@ -275,6 +280,10 @@ function AlignGroup(): ReactElement {
 function InsertTab(): ReactElement {
   return (
     <>
+      <Group label="Pictures">
+        <Cmd id="insert.picture" large />
+        <Cmd id="insert.livePicture" large />
+      </Group>
       <Group label="Text">
         <Cmd id="insert.text" large />
         <Cmd id="insert.equation" large />

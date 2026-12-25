@@ -1,0 +1,65 @@
+/**
+ * Pictures: an `<img>` scaled to fit its box (contain: as large as fits, aspect kept, centered).
+ * Where the image comes from is the host's business: the app resolves bundle files and live
+ * sources through `PictureContext`. A picture never draws as a blank box: with no image it shows
+ * its file name.
+ */
+import type { ImageObject } from '@combodeck/core';
+import { createContext, useContext, type ReactElement } from 'react';
+
+export interface PictureSource {
+  /** URL of the image to show (undefined: nothing loaded yet). */
+  url?: string | undefined;
+  /** Short badge text drawn on the picture (e.g. "Missing"); canvas only. */
+  badge?: string | undefined;
+  /** Hover text (provenance: path, modified time, hash). */
+  title?: string | undefined;
+}
+
+export const PictureContext = createContext<(object: ImageObject) => PictureSource>(() => ({}));
+
+function fileName(o: ImageObject): string {
+  const path = o.live?.path ?? o.src ?? '';
+  return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+}
+
+export function ImageView({ object: o }: { object: ImageObject }): ReactElement {
+  const resolve = useContext(PictureContext);
+  const { url, badge, title } = resolve(o);
+  return (
+    <div
+      className="cd-object cd-picture"
+      data-object-id={o.id}
+      data-object-type="image"
+      title={title}
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: `${o.width}pt`,
+        height: `${o.height}pt`,
+        transform: `translate(${o.x}pt, ${o.y}pt)${o.rotation ? ` rotate(${o.rotation}deg)` : ''}`,
+        transformOrigin: 'center center',
+        ...(o.opacity !== 1 ? { opacity: o.opacity } : {}),
+      }}
+    >
+      {url ? (
+        <img
+          src={url}
+          alt=""
+          draggable={false}
+          data-src={url}
+          style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center' }}
+        />
+      ) : (
+        <div className="cd-picture-empty">{fileName(o)}</div>
+      )}
+      {badge && <span className="cd-picture-badge">{badge}</span>}
+    </div>
+  );
+}
+
+export const PICTURE_CSS = `
+.cd-picture-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border: 1px dashed #9aa0a6; color: #6a707a; font: 10pt 'Source Sans 3', sans-serif; background: #f6f7f8; overflow: hidden; text-align: center; }
+.cd-picture-badge { position: absolute; top: 4px; left: 4px; padding: 1px 6px; border-radius: 3px; background: #b3261e; color: #fff; font: 600 9pt 'Source Sans 3', sans-serif; }
+`;

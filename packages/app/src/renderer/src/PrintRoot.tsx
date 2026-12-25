@@ -3,7 +3,8 @@
  * exact size. It renders the same components as the canvas, so the PDF matches the screen.
  */
 import { DeckSchema, collectMath, walkObjects, type Deck } from '@combodeck/core';
-import { MathContext, SlideContent } from '@combodeck/render';
+import { MathContext, PictureContext, SlideContent, type PictureSource } from '@combodeck/render';
+import { bundleUrl } from './picture/pictures.ts';
 import { useEffect, useState, type ReactElement } from 'react';
 import { MathSvg } from './text/MathSvg.tsx';
 import { prerender, setMacros } from './text/mathjax.ts';
@@ -20,20 +21,23 @@ async function prepare(deck: Deck): Promise<void> {
 
 export function PrintRoot(): ReactElement | null {
   const [deck, setDeck] = useState<Deck | null>(null);
+  const [live, setLive] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    void window.combodeck.print.deck().then(async (json) => {
-      if (!json) return;
-      const parsed = DeckSchema.parse(JSON.parse(json));
+    void window.combodeck.print.deck().then(async (job) => {
+      if (!job) return;
+      const parsed = DeckSchema.parse(JSON.parse(job.deck));
       await prepare(parsed);
+      setLive(job.live);
       setDeck(parsed);
     });
   }, []);
 
   useEffect(() => {
     if (!deck) return;
-    // Wait for layout and fonts, then let main print.
-    void document.fonts.ready.then(() =>
+    // Wait for layout, fonts and pictures, then let main print.
+    const pictures = [...document.images].map((img) => img.decode().catch(() => undefined));
+    void Promise.all([document.fonts.ready, ...pictures]).then(() =>
       requestAnimationFrame(() => requestAnimationFrame(() => window.combodeck.print.ready())),
     );
   }, [deck]);
@@ -42,6 +46,7 @@ export function PrintRoot(): ReactElement | null {
   const { width, height } = deck.slideSize;
   return (
     <MathContext value={MathSvg}>
+    <PictureContext value={(o): PictureSource => ({ url: o.src ? bundleUrl(o.src) : live[o.id] })}>
       <style>{`
         @page { size: ${width}pt ${height}pt; margin: 0; }
         html, body, #root { margin: 0; padding: 0; background: #fff; height: auto; }
@@ -53,6 +58,7 @@ export function PrintRoot(): ReactElement | null {
           <SlideContent slide={slide} size={deck.slideSize} />
         </div>
       ))}
+    </PictureContext>
     </MathContext>
   );
 }

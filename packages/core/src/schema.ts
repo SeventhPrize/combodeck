@@ -214,8 +214,36 @@ export const TextSchema = z.strictObject({
 });
 export type TextBox = z.infer<typeof TextSchema>;
 
+/** How a picture fills its box. `contain`: as large as fits, aspect kept, centered (SCOPE §6.9). */
+export const IMAGE_FITS = ['contain'] as const;
+
+/** The file a live picture follows (SCOPE §6.9). */
+export const LiveSourceSchema = z.strictObject({
+  /** Source file: relative to the deck folder (forward slashes), or absolute. */
+  path: z.string().min(1),
+  /** Stop following the file and keep showing the snapshot. */
+  frozen: z.boolean().default(false),
+});
+export type LiveSource = z.infer<typeof LiveSourceSchema>;
+
+/**
+ * A picture. Static: `src` is a file inside the bundle (`assets/…`). Live: `live.path` is the file
+ * it follows; its last good render is kept at `snapshots/<id>.<ext>` so the deck opens anywhere.
+ */
+export const ImageSchema = z
+  .strictObject({
+    type: z.literal('image'),
+    ...common,
+    ...box,
+    src: z.string().min(1).optional(),
+    live: LiveSourceSchema.optional(),
+    fit: z.enum(IMAGE_FITS).default('contain'),
+  })
+  .refine((o) => (o.src === undefined) !== (o.live === undefined), 'a picture has either `src` (static) or `live` (live), not both');
+export type ImageObject = z.infer<typeof ImageSchema>;
+
 /** Objects with a box (x, y, width, height, rotation). */
-export type BoxObject = Rect | Ellipse | TextBox;
+export type BoxObject = Rect | Ellipse | TextBox | ImageObject;
 
 /**
  * A group: its children move, scale and rotate together. Children keep slide coordinates; the
@@ -229,7 +257,7 @@ export interface Group {
   children: SlideObject[];
 }
 
-export type SlideObject = Rect | Ellipse | TextBox | Line | Group;
+export type SlideObject = Rect | Ellipse | TextBox | ImageObject | Line | Group;
 export type SlideObjectType = SlideObject['type'];
 
 export const GroupSchema = z.strictObject({
@@ -241,13 +269,13 @@ export const GroupSchema = z.strictObject({
   },
 });
 
-/** Every kind of slide object. Text and live objects join this union in M3–M4. */
+/** Every kind of slide object. */
 export const SlideObjectSchema: z.ZodType<SlideObject, unknown> = z.lazy(() =>
-  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, LineSchema, GroupSchema]),
+  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, ImageSchema, LineSchema, GroupSchema]),
 );
 
 export function isBoxObject(o: SlideObject): o is BoxObject {
-  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'text';
+  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'text' || o.type === 'image';
 }
 
 /** Depth-first walk over objects and their group children. */

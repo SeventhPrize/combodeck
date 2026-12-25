@@ -17,6 +17,7 @@ import {
   parseBundle,
   plainText,
   serializeDeck,
+  walkObjects,
   type Deck,
   type ExecuteOptions,
   type RefPoint,
@@ -24,6 +25,7 @@ import {
 } from '@combodeck/core';
 import { create } from 'zustand';
 import type { ExternalBundleChange } from '../../../preload/index.ts';
+import { rebaseLiveSources } from './pictureCommands.ts';
 
 export type SaveState = 'untitled' | 'saved' | 'saving' | 'error';
 
@@ -355,10 +357,12 @@ export async function saveDeckAs(): Promise<void> {
 export async function saveDeckTo(dir: string): Promise<void> {
   listen();
   const files = serializeDeck(session.deck);
+  const fromDir = get().dir;
   try {
-    const opened = await bridge().create(dir, [...files]);
+    const opened = await bridge().create(dir, [...files], fromDir ?? undefined);
     savedFiles = files;
     set({ dir: opened.dir, save: { state: 'saved' } });
+    if (fromDir) await rebaseLiveSources(fromDir, opened.dir);
   } catch (e) {
     set({ dialog: { title: 'Could not save deck', message: `${dir}\n\n${String(e)}` } });
   }
@@ -368,7 +372,8 @@ export async function saveDeckTo(dir: string): Promise<void> {
 export async function exportPdf(path?: string): Promise<string | null> {
   const deck = session.deck;
   try {
-    const out = await bridge().exportPdf(JSON.stringify(deck), deck.title || 'deck', path);
+    const liveIds = deck.slides.flatMap((s) => [...walkObjects(s.objects)].filter((o) => o.type === 'image' && o.live).map((o) => o.id));
+    const out = await bridge().exportPdf(JSON.stringify(deck), deck.title || 'deck', path, liveIds);
     if (out) notify(`Exported ${out}`);
     return out;
   } catch (e) {

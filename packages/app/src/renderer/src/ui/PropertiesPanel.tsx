@@ -25,12 +25,17 @@ import {
   type Box,
   type Line,
   type SlideObject,
+  type Ellipse,
+  type ImageObject,
+  type Rect,
   type Stroke,
   type TextBox,
   type Unit,
 } from '@combodeck/core';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
+import { appCommand, runAppCommand } from '../editor/appCommands.ts';
+import { usePictures, type PictureStatus } from '../picture/pictures.ts';
 
 function format(value: number): string {
   return String(Number(value.toFixed(4)));
@@ -280,8 +285,8 @@ const DEFAULT_STROKE: Stroke = { color: '#1f2328', width: 1, dash: 'solid', cap:
 
 function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObject[] }): ReactElement | null {
   const strokeUnit = useEditor((s) => s.strokeUnit);
-  const filled = objects.filter(isBoxObject);
-  const stroked = objects.filter((o) => o.type !== 'group') as Exclude<SlideObject, { type: 'group' }>[];
+  const filled = objects.filter((o): o is Rect | Ellipse | TextBox => o.type === 'rect' || o.type === 'ellipse' || o.type === 'text');
+  const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image') as Exclude<SlideObject, { type: 'group' | 'image' }>[];
   const lines = objects.filter((o): o is Line => o.type === 'line');
   const first = objects[0];
   if (!first) return null;
@@ -472,10 +477,64 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextBox[] }):
   );
 }
 
+function PictureSection({ picture }: { picture: ImageObject }): ReactElement {
+  const state = usePictures((s) => s[picture.id]);
+  const live = picture.live;
+  const status = live ? (live.frozen ? 'Frozen (showing the snapshot)' : STATUS_TEXT[state?.status ?? 'loading']) : 'Stored in the deck';
+  return (
+    <section>
+      <h3>{live ? 'Live picture' : 'Picture'}</h3>
+      <dl className="picture-info">
+        <dt>Source</dt>
+        <dd>
+          <code title={state?.path ?? live?.path ?? picture.src}>{live?.path ?? picture.src}</code>
+        </dd>
+        <dt>Status</dt>
+        <dd data-testid="picture-status">{status}</dd>
+        {state?.mtimeMs && (
+          <>
+            <dt>Modified</dt>
+            <dd>{new Date(state.mtimeMs).toLocaleString()}</dd>
+          </>
+        )}
+      </dl>
+      <div className="button-row">
+        {live && (
+          <>
+            <PanelButton command="picture.refresh" />
+            <PanelButton command={live.frozen ? 'picture.unfreeze' : 'picture.freeze'} />
+            <PanelButton command="picture.makeStatic" />
+          </>
+        )}
+        <PanelButton command="picture.changeSource" />
+      </div>
+    </section>
+  );
+}
+
+const STATUS_TEXT: Record<PictureStatus, string> = {
+  loading: 'Loading…',
+  ok: 'Up to date',
+  frozen: 'Frozen',
+  missing: 'Source file missing — showing the last good version',
+  unreadable: 'Source could not be read — showing the last good version',
+  unsupported: 'Unsupported file type',
+};
+
+function PanelButton({ command }: { command: string }): ReactElement {
+  const c = appCommand(command);
+  return (
+    <button type="button" data-command={command} onClick={() => runAppCommand(command)}>
+      {c.title}
+    </button>
+  );
+}
+
 const TYPE_NAMES: Record<SlideObject['type'], string> = {
   rect: 'Rectangle',
   ellipse: 'Oval',
   text: 'Text box',
+  image: 'Picture',
   line: 'Line',
   group: 'Group',
 };
@@ -504,6 +563,7 @@ export function PropertiesPanel(): ReactElement {
           {selected.every((o) => o.type === 'text') && (
             <TextSection slideId={slide.id} boxes={selected.filter((o): o is TextBox => o.type === 'text')} />
           )}
+          {only?.type === 'image' && <PictureSection picture={only} />}
           <StyleSection slideId={slide.id} objects={selected} />
         </>
       ) : (

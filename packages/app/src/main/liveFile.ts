@@ -2,7 +2,7 @@
 // are still being written (truncated PNG/JPEG/SVG), retries, and only emits complete files.
 import { watch, type FSWatcher } from 'chokidar';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 
 export interface LiveFileUpdate {
@@ -161,13 +161,17 @@ export class LiveFileWatcher {
     const hash = createHash('sha256').update(bytes).digest('hex');
     if (hash === e.lastHash) return;
     e.lastHash = hash;
+    const mtimeMs = await stat(e.path).then(
+      (st) => st.mtimeMs,
+      () => Date.now(),
+    );
     this.onUpdate({
       id,
       path: e.path,
       mime: e.mime,
       bytes,
       hash,
-      mtimeMs: Date.now(),
+      mtimeMs,
       text: e.mime === 'image/png' ? pngText(bytes) : {},
     });
   }

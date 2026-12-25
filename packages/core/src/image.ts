@@ -1,0 +1,87 @@
+/**
+ * Pure helpers for pictures: file types, intrinsic size from the file header, bundle paths for
+ * snapshots and assets, and the default box for a newly inserted picture.
+ */
+import type { SlideSize } from './schema.ts';
+
+export const IMAGE_MIME: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  svg: 'image/svg+xml',
+};
+
+/** Lower-case extension without the dot ('' if none). */
+export function extensionOf(path: string): string {
+  const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+export function imageMime(path: string): string | undefined {
+  return IMAGE_MIME[extensionOf(path)];
+}
+
+export const SNAPSHOTS_DIR = 'snapshots';
+export const ASSETS_DIR = 'assets';
+
+/** Where a live picture's last good render is kept in the bundle. */
+export function snapshotPath(objectId: string, ext: string): string {
+  return `${SNAPSHOTS_DIR}/${objectId}.${ext === 'jpeg' ? 'jpg' : ext}`;
+}
+
+/** Intrinsic size in pixels (SVG: user units) read from the file's header, if it can be found. */
+export function imageSize(bytes: Uint8Array, mime: string): { width: number; height: number } | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (mime === 'image/png') {
+    if (bytes.length < 24) return undefined;
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  }
+  if (mime === 'image/jpeg') {
+    let p = 2;
+    while (p + 9 < bytes.length) {
+      if (bytes[p] !== 0xff) return undefined;
+      const marker = bytes[p + 1]!;
+      const len = view.getUint16(p + 2);
+      // SOF0–SOF15 except DHT (C4), JPG (C8) and DAC (CC) carry the frame size.
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { width: view.getUint16(p + 7), height: view.getUint16(p + 5) };
+      }
+      p += 2 + len;
+    }
+    return undefined;
+  }
+  if (mime === 'image/svg+xml') {
+    const head = new TextDecoder().decode(bytes.subarray(0, 4096));
+    const tag = /<svg\b[^>]*>/i.exec(head)?.[0];
+    if (!tag) return undefined;
+    const attr = (name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag)?.[1];
+    const len = (v: string | undefined) => {
+      const m = v && /^\s*([\d.]+)\s*(px|pt)?\s*$/.exec(v);
+      return m ? Number(m[1]) * (m[2] === 'pt' ? 4 / 3 : 1) : undefined;
+    };
+    const w = len(attr('width'));
+    const h = len(attr('height'));
+    if (w && h) return { width: w, height: h };
+    const vb = attr('viewBox')?.trim().split(/[\s,]+/).map(Number);
+    if (vb && vb.length === 4 && vb[2]! > 0 && vb[3]! > 0) return { width: vb[2]!, height: vb[3]! };
+    return undefined;
+  }
+  return undefined;
+}
+
+/**
+ * The box for a newly inserted picture: its natural size (1 px = 0.75 pt) shrunk to fit 60% of the
+ * slide, centered.
+ */
+export function defaultPictureBox(
+  natural: { width: number; height: number } | undefined,
+  slide: SlideSize,
+): { x: number; y: number; width: number; height: number } {
+  const w0 = natural ? natural.width * 0.75 : 384;
+  const h0 = natural ? natural.height * 0.75 : 288;
+  const k = Math.min(1, (slide.width * 0.6) / w0, (slide.height * 0.6) / h0);
+  const width = w0 * k;
+  const height = h0 * k;
+  return { x: (slide.width - width) / 2, y: (slide.height - height) / 2, width, height };
+}

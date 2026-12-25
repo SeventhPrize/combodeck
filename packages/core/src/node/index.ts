@@ -45,17 +45,17 @@ export async function readBundleFiles(dir: string): Promise<Map<string, string>>
 }
 
 /** Write a file via a temporary sibling and rename, so readers never see half a file. */
-export async function writeFileAtomic(path: string, text: string): Promise<void> {
+export async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, text, 'utf8');
+  await writeFile(tmp, data);
   try {
     await rename(tmp, path);
   } catch (e) {
     // Windows refuses to replace a file another program holds open; fall back to a plain write.
     await rm(tmp, { force: true });
     if (!isErrno(e, 'EPERM') && !isErrno(e, 'EACCES') && !isErrno(e, 'EBUSY')) throw e;
-    await writeFile(path, text, 'utf8');
+    await writeFile(path, data);
   }
 }
 

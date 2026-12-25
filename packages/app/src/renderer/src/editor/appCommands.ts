@@ -23,6 +23,8 @@ import {
   type DrawTool,
   type EditorState,
 } from './store.ts';
+import { usePictures } from '../picture/pictures.ts';
+import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { hasText, indent, insertEquation, selectedTextBoxes, setAlign, toggleList, toggleMark } from './textCommands.ts';
 
 export interface AppCommand {
@@ -166,6 +168,13 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'insert.line', title: 'Line', run: () => toggleTool('line'), enabled: hasSlide },
   { id: 'insert.arrow', title: 'Arrow', run: () => toggleTool('arrow'), enabled: hasSlide },
   { id: 'insert.text', title: 'Text Box', run: () => toggleTool('text'), enabled: hasSlide },
+  { id: 'insert.picture', title: 'Picture', run: () => void insertPicture(false), enabled: hasSlide },
+  { id: 'insert.livePicture', title: 'Live Picture', run: () => void insertPicture(true), enabled: hasSlide },
+  { id: 'picture.refresh', title: 'Refresh', run: refreshSelected, enabled: hasLivePicture },
+  { id: 'picture.freeze', title: 'Freeze', run: () => freezeSelected(true), enabled: hasLivePicture },
+  { id: 'picture.unfreeze', title: 'Follow file', run: () => freezeSelected(false), enabled: hasLivePicture },
+  { id: 'picture.makeStatic', title: 'Convert to Static', run: () => void makeStaticSelected(), enabled: hasLivePicture },
+  { id: 'picture.changeSource', title: 'Change Source…', run: () => void changeSource(), enabled: (s) => selectedPictures(s).length === 1 },
   { id: 'insert.equation', title: 'Equation', run: () => insertEquation(false), enabled: hasSlide },
   { id: 'insert.displayEquation', title: 'Display Equation', run: () => insertEquation(true), enabled: hasSlide },
   { id: 'edit.editText', title: 'Edit text', run: editText, enabled: (s) => s.editingId === null && selectedTextBoxes(s).length === 1 },
@@ -295,5 +304,5 @@ export function handleKeyDown(e: KeyboardEvent): void {
 
 /** Exposed for tests and the smoke run. */
 export function debugHandle() {
-  return { session, state, runAppCommand, exportPdf };
+  return { session, state, runAppCommand, exportPdf, insertPicture, changeSource, pictures: () => usePictures.getState() };
 }

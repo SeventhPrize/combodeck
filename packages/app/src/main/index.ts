@@ -6,6 +6,10 @@ import { basename, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
 import { renderPdf } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
+import { copyBundleMedia, handleProtocol, liveUrls, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
+
+registerScheme();
+registerPictureIpc();
 
 /** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
 const liveOwners = new Map<string, WebContents>();
@@ -59,6 +63,7 @@ async function openBundle(owner: WebContents, dir: string): Promise<{ dir: strin
     },
   );
   const files = await bundle.open();
+  setDeckDir(dir);
   return { dir, files };
 }
 
@@ -114,9 +119,10 @@ ipcMain.handle('deck:chooseSaveAs', async (e, suggestedName: string) => {
 ipcMain.handle('deck:open', (e, dir: string) => openBundle(e.sender, dir));
 
 /** Save As: write a whole bundle into `dir` (replacing any slides there), then open it. */
-ipcMain.handle('deck:create', async (e, dir: string, files: FileList) => {
+ipcMain.handle('deck:create', async (e, dir: string, files: FileList, fromDir?: string) => {
   await bundle?.close();
   bundle = undefined;
+  if (fromDir && resolve(fromDir) !== resolve(dir)) await copyBundleMedia(fromDir, dir);
   const existing = await readBundleFiles(dir);
   const keep = new Set(files.map(([p]) => p));
   const target = new OpenBundle(dir, () => {}, () => {});
@@ -130,7 +136,7 @@ ipcMain.handle('deck:write', async (_e, dir: string, write: FileList, remove: st
 });
 
 /** Export the deck to PDF. Without `path`, asks where to save. Returns the path, or null if cancelled. */
-ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: string, path?: string) => {
+ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: string, path?: string, liveIds: string[] = []) => {
   let target = path ?? null;
   if (!target) {
     const win = BrowserWindow.fromWebContents(e.sender);
@@ -143,13 +149,14 @@ ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: stri
     if (result.canceled || !result.filePath) return null;
     target = result.filePath;
   }
-  await writeFile(target, await renderPdf(deckJson));
+  await writeFile(target, await renderPdf(deckJson, await liveUrls(liveIds)));
   return target;
 });
 
 ipcMain.handle('deck:close', async () => {
   await bundle?.close();
   bundle = undefined;
+  setDeckDir(null);
 });
 
 /**
@@ -236,6 +243,7 @@ async function finishSmoke(win: BrowserWindow): Promise<void> {
 }
 
 void app.whenReady().then(() => {
+  handleProtocol();
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

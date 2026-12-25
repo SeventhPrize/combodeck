@@ -592,6 +592,9 @@ body,
 .ribbon-body {
   overflow-x: auto;
   overflow-y: hidden;
+  height: auto;
+  min-height: 84px;
+  scrollbar-width: thin;
 }
 .rb-stack .rb span {
   white-space: nowrap;
@@ -601,4 +604,31 @@ body,
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
+}
+.picture-info {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.picture-info dt {
+  color: var(--muted);
+}
+.picture-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.button-row button {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
 }
