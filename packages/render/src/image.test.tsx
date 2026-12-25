@@ -1,7 +1,7 @@
 import type { ImageObject } from '@combodeck/core';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PictureContext } from './image.tsx';
+import { PictureContext, pictureStyle } from './image.tsx';
 import { SlideContent } from './slide.tsx';
 
 const pic: ImageObject = { type: 'image', id: 'p', opacity: 1, x: 10, y: 20, width: 300, height: 150, rotation: 0, fit: 'contain', live: { path: 'figs/loss.png', frozen: false } };
@@ -21,5 +21,13 @@ describe('ImageView', () => {
 
   it('never draws a blank box: with no image it names the file', () => {
     expect(render()).toContain('<div class="cd-picture-empty">loss.png</div>');
+  });
+});
+
+describe('picture fit (decision 0020)', () => {
+  it('cover fills the box around the focus point; fill stretches', () => {
+    expect(pictureStyle({ fit: 'cover', focus: { x: 0.5, y: 0 } })).toMatchObject({ objectFit: 'cover', objectPosition: '50% 0%' });
+    expect(pictureStyle({ fit: 'fill' })).toMatchObject({ objectFit: 'fill' });
+    expect(pictureStyle({})).toMatchObject({ objectFit: 'contain', objectPosition: 'center' });
   });
 });

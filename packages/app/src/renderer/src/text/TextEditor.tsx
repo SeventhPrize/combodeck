@@ -4,15 +4,39 @@
  * (one undo step per editing session); a change to the text from elsewhere (an external file edit)
  * is loaded back in.
  */
-import { compactDoc, contentProps, deepEqual, emptyDoc, textFields, type RichDoc, type TableObject, type TextHost } from '@combodeck/core';
+import { compactDoc, contentProps, deepEqual, emptyDoc, markdownToDoc, textFields, type RichDoc, type TableObject, type TextHost } from '@combodeck/core';
+import { Slice } from '@tiptap/pm/model';
+import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor as useTiptap, type JSONContent } from '@tiptap/react';
 import { useEffect, useRef, type ReactElement } from 'react';
 import { dispatch, stopEditing, useEditor } from '../editor/store.ts';
 import { bumpEditor, setActiveEditor } from './active.ts';
 import { noteArrowKey } from './mathNodes.tsx';
-import { TEXT_EXTENSIONS } from './extensions.ts';
+import { CELL_EXTENSIONS, TEXT_EXTENSIONS } from './extensions.ts';
 
 let sessions = 0;
+
+/** Text that uses Markdown or TeX: headings, list items, emphasis, code, math or citations. */
+const MARKDOWN = /^\s*(#{1,3} |[-*+] |\d+[.)] )|\*\*|__|~~|`|\$|\\cite|\]\{/m;
+
+/**
+ * Paste Markdown as rich text (SCOPE §5.3): plain text with Markdown or math is converted with the
+ * same dialect as scripts use. Rich text copied from this app or another program keeps its own
+ * formatting, unless its plain form is Markdown and it is not from this editor.
+ */
+function pasteMarkdown(view: EditorView, e: ClipboardEvent): boolean {
+  const data = e.clipboardData;
+  const text = data?.getData('text/plain') ?? '';
+  const html = data?.getData('text/html') ?? '';
+  if (!text || html.includes('data-pm-slice') || !MARKDOWN.test(text)) return false;
+  const doc = markdownToDoc(text.replace(/\n+$/, ''));
+  const node = view.state.schema.nodeFromJSON(doc);
+  // Open paragraph ends join the text around the caret; lists and display math stay blocks.
+  const open = (n: typeof node.firstChild) => (n?.type.name === 'paragraph' ? 1 : 0);
+  const slice = new Slice(node.content, open(node.firstChild), open(node.lastChild));
+  view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
+  return true;
+}
 
 interface RichEditorProps {
   /** Tags the editable element (`data-editing-id`) for tests and hit testing. */
@@ -23,9 +47,11 @@ interface RichEditorProps {
   commit: (doc: RichDoc, key: string) => void;
   /** Keys before the editor's own handling; return true when handled. */
   onKey?: (e: KeyboardEvent) => boolean;
+  /** A table cell (equations alone in a paragraph stay inline). */
+  cell?: boolean;
 }
 
-function RichEditor({ editId, label, content, commit, onKey }: RichEditorProps): ReactElement {
+function RichEditor({ editId, label, content, commit, onKey, cell = false }: RichEditorProps): ReactElement {
   /** The content as last sent to (or loaded from) the document. Compared by value: key order differs. */
   const lastSent = useRef<RichDoc>(content);
   const commitRef = useRef(commit);
@@ -34,10 +60,11 @@ function RichEditor({ editId, label, content, commit, onKey }: RichEditorProps):
   keyRef.current = onKey;
   const key = useRef(`text-edit-${++sessions}`);
   const editor = useTiptap({
-    extensions: TEXT_EXTENSIONS,
+    extensions: cell ? CELL_EXTENSIONS : TEXT_EXTENSIONS,
     content: content as JSONContent,
     editorProps: {
       attributes: { class: 'cd-flow', 'aria-label': label, spellcheck: 'true', 'data-editing-id': editId },
+      handlePaste: (view, e) => pasteMarkdown(view, e),
       handleKeyDown: (_view, e) => {
         if (keyRef.current?.(e)) {
           e.preventDefault();
@@ -130,6 +157,7 @@ export function CellEditor({
         onMove(e.shiftKey ? -1 : 1);
         return true;
       }}
+      cell
     />
   );
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ColorSchema, HexColorSchema } from './theme.ts';
+import { ColorSchema, HexColorSchema, ThemeSchema } from './theme.ts';
 import { UNITS } from './units.ts';
 
 /** Format version of the deck bundle. Bump on breaking changes and add a migration. */
@@ -262,6 +262,18 @@ export const BlockSchema = z.strictObject({
 });
 export type Block = z.infer<typeof BlockSchema>;
 
+/**
+ * Fitting text to a fixed-size box (decision 0020): `shrink` makes the text smaller when it would
+ * overflow, `fit` sizes it up or down to fill the box. The editor computes the scale.
+ */
+export const AUTOFITS = ['shrink', 'fit'] as const;
+export type Autofit = (typeof AUTOFITS)[number];
+const fitting = {
+  autofit: z.enum(AUTOFITS).optional(),
+  /** The text scale the editor computed for `autofit` (1: as styled). Stored, so exports need no layout pass. */
+  fontScale: z.number().min(0.05).max(10).optional(),
+};
+
 /** A text box: rich text in a box. With `autoHeight` the box grows with its text. */
 export const TextSchema = z.strictObject({
   type: z.literal('text'),
@@ -270,6 +282,8 @@ export const TextSchema = z.strictObject({
   autoHeight: z.boolean().default(true),
   verticalAlign: z.enum(VERTICAL_ALIGNS).default('top'),
   padding: PaddingSchema.default({ top: 3.6, right: 7.2, bottom: 3.6, left: 7.2 }),
+  /** Used when `autoHeight` is false. */
+  ...fitting,
   fill: FillSchema.default('none'),
   stroke: StrokeSchema.nullable().default(null),
   style: TextStyleSchema.default(DEFAULT_TEXT_STYLE),
@@ -286,13 +300,14 @@ export type TextBox = z.infer<typeof TextSchema>;
 
 /**
  * Text inside a rectangle, oval or closed path, as in PowerPoint: centred both ways by default. In an oval the
- * text area is the inscribed rectangle. The shape keeps its size (no auto-fit).
+ * text area is the inscribed rectangle. The shape keeps its size; `autofit` can scale the text.
  */
 export const ShapeTextSchema = z.strictObject({
   content: RichDocSchema,
   style: TextStyleSchema.default({ ...DEFAULT_TEXT_STYLE, align: 'center' }),
   verticalAlign: z.enum(VERTICAL_ALIGNS).default('middle'),
   padding: PaddingSchema.default({ top: 3.6, right: 7.2, bottom: 3.6, left: 7.2 }),
+  ...fitting,
 });
 export type ShapeText = z.infer<typeof ShapeTextSchema>;
 
@@ -381,8 +396,13 @@ export const EllipseSchema = z.strictObject({
 });
 export type Ellipse = z.infer<typeof EllipseSchema>;
 
-/** How a picture fills its box. `contain`: as large as fits, aspect kept, centered (SCOPE §6.9). */
-export const IMAGE_FITS = ['contain'] as const;
+/**
+ * How a picture fills its box (SCOPE §6.9, decision 0020). `contain`: the whole picture, as large as
+ * fits, aspect kept. `cover`: the box filled, aspect kept, the picture's edges trimmed around
+ * `focus`. `fill`: stretched to the box.
+ */
+export const IMAGE_FITS = ['contain', 'cover', 'fill'] as const;
+export type ImageFit = (typeof IMAGE_FITS)[number];
 
 /** The file a live picture follows (SCOPE §6.9). */
 export const LiveSourceSchema = z.strictObject({
@@ -421,6 +441,11 @@ export const ImageSchema = z
     src: z.string().min(1).optional(),
     live: LiveSourceSchema.optional(),
     fit: z.enum(IMAGE_FITS).default('contain'),
+    /**
+     * For `contain` and `cover`: the point of the picture kept in view, as fractions of its width
+     * and height (default the centre). With `cover`, `{ x: 0.5, y: 0 }` keeps the top.
+     */
+    focus: z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
     crop: CropSchema.optional(),
     /** Where a picture dropped from a web page came from, kept for citing it. */
     sourceUrl: z.string().min(1).optional(),
@@ -749,10 +774,11 @@ const deckSettings = {
    */
   macros: MacrosSchema.default({}),
   /**
-   * Theme file (decision 0011): relative to the deck folder (forward slashes), or absolute;
-   * usually shared by the project, e.g. `../theme.json`. Without one, the built-in theme applies.
+   * Theme (decisions 0011 and 0020): a theme file's path, relative to the deck folder (forward
+   * slashes) or absolute, usually shared by the project (`../theme.json`); or the theme itself,
+   * embedded in the deck (the theme file's fields). Without one, the built-in theme applies.
    */
-  theme: z.string().min(1).optional(),
+  theme: z.union([z.string().min(1), ThemeSchema]).optional(),
   /**
    * Project TeX environment (decision 0014): a `project.toml`, relative to the deck folder or
    * absolute. Without one, a `project.toml` beside the bundle or up to three folders above is used.

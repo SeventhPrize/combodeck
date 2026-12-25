@@ -11,6 +11,8 @@ import {
   resolveFont,
   textArea,
   textFields,
+  textScale,
+  autoDisplayMath,
   isEmptyDoc,
   citeKeys,
   blockHeading,
@@ -89,6 +91,7 @@ export const TEXT_CSS = `
 .cd-text ol > li::before { content: counter(cd-item) "."; position: absolute; left: calc(-1 * var(--cd-hanging, 1.1em)); }
 .cd-text code { font-family: 'Source Code Pro', ui-monospace, monospace; font-size: 0.9em; }
 .cd-text .cd-display-math, .cd-text div[data-type="display-math"] { display: block; text-align: center; margin: 0.15em 0; }
+.cd-text p.cd-auto-display { text-align: center; margin: 0.15em 0; }
 .cd-math-source { color: #b3261e; }
 .cd-placeholder { color: #8a8a8a; pointer-events: none; }
 .cd-math { display: inline; }
@@ -148,18 +151,28 @@ export function fontStack(theme: Theme, family: string): string {
   return `'${resolveFont(theme, family)}', 'Source Sans 3', sans-serif`;
 }
 
-function renderNode(n: RichNode, key: number, theme: Theme): ReactNode {
-  const children = () => n.content?.map((c, i) => renderNode(c, i, theme));
+/** `cell`: inside a table cell, where an equation alone in its paragraph stays inline. */
+function renderNode(n: RichNode, key: number, theme: Theme, cell = false): ReactNode {
+  const children = () => n.content?.map((c, i) => renderNode(c, i, theme, cell));
   switch (n.type) {
     case 'text':
       return <Fragment key={key}>{(n.marks ?? []).reduceRight<ReactNode>((child, m, i) => withMark(m, child, i, theme), n.text ?? '')}</Fragment>;
-    case 'paragraph':
+    case 'paragraph': {
+      // An equation alone in its paragraph shows as display math (decision 0020).
+      const auto = cell ? null : autoDisplayMath(n);
+      if (auto)
+        return (
+          <p key={key} className="cd-auto-display" style={blockStyle(n)}>
+            <MathView latex={String(auto.attrs?.['latex'] ?? '')} display full={auto.attrs?.['full'] === true} />
+          </p>
+        );
       return (
         <p key={key} style={blockStyle(n)}>
           {children()}
           {!n.content?.length && <br />}
         </p>
       );
+    }
     case 'heading': {
       const level = Math.min(3, Math.max(1, Number(n.attrs?.['level'] ?? 1)));
       const H = `h${level}` as 'h1' | 'h2' | 'h3';
@@ -207,20 +220,25 @@ function renderNode(n: RichNode, key: number, theme: Theme): ReactNode {
 /** Inline (or block) nodes rendered as in a text box; used by table cells (decimal alignment). */
 export function RichNodes({ nodes }: { nodes: readonly RichNode[] }): ReactElement {
   const theme = useTheme();
-  return <>{nodes.map((c, i) => renderNode(c, i, theme))}</>;
+  return <>{nodes.map((c, i) => renderNode(c, i, theme, true))}</>;
 }
 
 /** The rich-text content alone (used inside a text box). */
-export function RichContent({ doc }: { doc: RichNode }): ReactElement {
+export function RichContent({ doc, cell = false }: { doc: RichNode; cell?: boolean }): ReactElement {
   const theme = useTheme();
-  return <div className="cd-flow">{doc.content?.map((c, i) => renderNode(c, i, theme))}</div>;
+  return <div className="cd-flow">{doc.content?.map((c, i) => renderNode(c, i, theme, cell))}</div>;
 }
 
 /** CSS for the text area of a box or shape: padding, box-level style, vertical alignment. */
 export function textAreaStyle(o: TextFields, theme: Theme = DEFAULT_THEME): CSSProperties {
   const s = o.style;
+  // Fitted text (decision 0020): CSS zoom scales the text and lets it rewrap in the same box; the
+  // insets are divided by the scale so they stay the same size.
+  const k = textScale(o);
+  const p = o.padding;
   return {
-    padding: `${o.padding.top}pt ${o.padding.right}pt ${o.padding.bottom}pt ${o.padding.left}pt`,
+    padding: `${p.top / k}pt ${p.right / k}pt ${p.bottom / k}pt ${p.left / k}pt`,
+    ...(k !== 1 ? { zoom: k } : {}),
     fontFamily: fontStack(theme, s.fontFamily),
     fontSize: `${s.fontSize}pt`,
     color: resolveColor(theme, s.color),

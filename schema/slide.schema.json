@@ -1345,6 +1345,18 @@
             "left"
           ],
           "additionalProperties": false
+        },
+        "autofit": {
+          "type": "string",
+          "enum": [
+            "shrink",
+            "fit"
+          ]
+        },
+        "fontScale": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 10
         }
       },
       "additionalProperties": false,
@@ -1753,6 +1765,18 @@
           ],
           "additionalProperties": false
         },
+        "autofit": {
+          "type": "string",
+          "enum": [
+            "shrink",
+            "fit"
+          ]
+        },
+        "fontScale": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 10
+        },
         "fill": {
           "default": "none",
           "anyOf": [
@@ -1949,8 +1973,30 @@
           "default": "contain",
           "type": "string",
           "enum": [
-            "contain"
+            "contain",
+            "cover",
+            "fill"
           ]
+        },
+        "focus": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false
         },
         "crop": {
           "type": "object",

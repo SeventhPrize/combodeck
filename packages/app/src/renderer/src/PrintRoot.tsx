@@ -2,7 +2,7 @@
  * The page the hidden export window loads (`?print=1`): the job's slides (default: the visible
  * ones, decision 0012), one per printed page, at exact size, each flattened with what it inherits. It renders the same components as the canvas, so the PDF matches the screen.
  */
-import { DEFAULT_THEME, DeckSchema, collectMath, objectDocs, parseTheme, slideObjects, visibleSlides, walkObjects, type Bibliography, type Deck, type Slide, type Theme } from '@combodeck/core';
+import { DEFAULT_THEME, DeckSchema, objectMath, parseTheme, slideObjects, visibleSlides, walkObjects, type Bibliography, type Deck, type Slide, type Theme } from '@combodeck/core';
 import { CitationContext, LatexContext, MathContext, PictureContext, SlideContent, ThemeContext, deckCitationInfo, type Citations, type PictureSource } from '@combodeck/render';
 import { bundleUrl } from './picture/pictures.ts';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -16,7 +16,7 @@ async function prepare(deck: Deck, slides: readonly Slide[]): Promise<void> {
   const math: { latex: string; display: boolean; full?: boolean }[] = [];
   for (const slide of slides) {
     for (const o of walkObjects(slideObjects(deck, slide))) {
-      for (const doc of objectDocs(o)) collectMath(doc, math);
+      objectMath(o, math);
     }
   }
   // Full-LaTeX equations show MathJax until their render arrives: wait for both.

@@ -117,3 +117,6 @@ export const TEXT_EXTENSIONS: Extensions = [
   Cite,
   ListLayout,
 ];
+
+/** Table cells: an equation alone in its paragraph stays inline (decision 0020). */
+export const CELL_EXTENSIONS: Extensions = TEXT_EXTENSIONS.map((e) => (e === InlineMath ? InlineMath.configure({ autoDisplay: false }) : e));

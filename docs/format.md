@@ -47,7 +47,7 @@ whole deck and are how scripts address objects, so pick readable ones (`loss-fig
 `slides` is the presentation order. A slide file that is not listed is ignored, so write the slide
 file first and then add its id here. `macros` are TeX macros for every equation, MathJax style
 (name without backslash → body, or `[body, number of arguments]`). `theme` (optional) names the
-theme file the deck's colours and fonts come from (see [Themes](#themes)). `project` (optional)
+theme file the deck's colours and fonts come from, or holds the theme itself (see [Themes](#themes)). `project` (optional)
 names the TeX project file (see [The TeX environment](#the-tex-environment)); without it the
 nearest `project.toml` beside the bundle or up to three folders above is used. Macros support an
 optional first argument as `[body, number of arguments, default]`.
@@ -93,8 +93,8 @@ change or delete it: `combodeck apply`, the local API and the MCP server refuse 
 | `rect` | `x y width height`, `rotation` (0), `cornerRadius` (0), `fill` (`"light"`, or `"none"`), `stroke` (null), `text` (none) |
 | `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null), `text` (none) |
 | `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt, colour `text`), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
-| `text` | `x y width height`, `rotation`, `autoHeight` (true), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content`, `placeholder` (none: a prompt shown in the editor while empty) |
-| `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`); `crop` (none) |
+| `text` | `x y width height`, `rotation`, `autoHeight` (true), `autofit` / `fontScale` (none), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content`, `placeholder` (none: a prompt shown in the editor while empty) |
+| `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`, `cover` or `fill`); `focus` (none); `crop` (none) |
 | `shape` | `x y width height`, `rotation` (0), `kind` (`blockArrow`, `polygon` or `star`), `direction` (`right`), `shaft` (0.5), `head` (0.5), `sides` (6 for a polygon, 5 for a star), `inner` (0.5), `cornerRadius` (0), `fill` (`"light"`), `stroke` (null), `text` (none) |
 | `path` | `points` (at least 2 `{x, y}`, optional `r`: corner radius, optional `in` / `out`: Bézier control points), `closed` (true), `smooth` (false), `fill` (`"none"`), `stroke` (1.5 pt, `text`), `startArrow` / `endArrow` (open paths) |
 | `connector` | `from` / `to` (`{object, anchor}`, optional), `routing` (`straight` or `elbow`), `points`, `stroke`, `startArrow` (`none`), `endArrow` (`triangle`) |
@@ -111,7 +111,12 @@ and `join`.
 `mono` — or a family name such as "Source Serif 4"), `fontSize` (20, in pt), `color` (`text`),
 `bold`, `italic`, `align` (`left`, `center`, `right`, `justify`), `lineHeight` (1.2 × size). With
 `autoHeight` the box grows to fit its text and the app rewrites `height`. The file default is
-`true`; boxes drawn in the app start with `false` ("Resize box to fit text" off, as asked for).
+`true`; boxes drawn in the app start with `false` (the box keeps its size).
+
+**Fitting text** (decision 0020). In a fixed-height box (and in a shape's `text`), `autofit:
+"shrink"` makes the text smaller when it would overflow and `autofit: "fit"` sizes it to fill the
+box. The app computes the scale and stores it in `fontScale` (1: as styled); exports use the stored
+value. After a script changes fitted text, open the deck in the app to recompute the scale.
 
 `content` is a ProseMirror/TipTap JSON document:
 
@@ -133,6 +138,8 @@ and `join`.
 - Inline: `text` with `marks`, `hardBreak`, `inlineMath` (attrs.latex), `field` (attrs.kind:
   `slideNumber`, `slideCount` or `title`; shows the frame number, the number of frames, the deck title),
   `cite` (attrs.keys: bibliography keys; see [Citations](#citations-and-references)).
+- An `inlineMath` that is alone in its paragraph (spaces aside) is shown as display math,
+  centred; `attrs.inline: true` keeps it inline (decision 0020).
 - Math nodes may set `attrs.full: true` to be typeset by the LaTeX install with the project's
   preamble instead of MathJax (for macros or packages MathJax lacks). MathJax shows until the
   render arrives or if LaTeX fails.
@@ -183,6 +190,10 @@ content. In the app, double-click a shape to type in it; a closed path's points 
   "page": 2 }` picks the page (default 1). The snapshot is `snapshots/<id>.svg`; a static PDF is
   stored as `assets/<name>.svg`. Without pdftocairo, or for a page that does not exist, the last
   good render stays and the panel says why.
+- **Fit:** `"fit": "contain"` shows the whole picture, `"cover"` fills the box and trims the
+  picture's edges, `"fill"` stretches it. With `cover`, `"focus": { "x": 0.5, "y": 0 }` keeps that
+  point of the picture (fractions of its width and height) in view, here the top. A crop replaces
+  the fit.
 - **Crop:** `"crop": { "left": 0.25, "top": 0, "right": 0, "bottom": 0.1 }` trims fractions of the
   image from each side; the part kept fills the box. Use the `image.crop` command (or the crop
   handles: double-click a picture) rather than editing `crop` by hand: it also moves and resizes the
@@ -419,6 +430,10 @@ it is optional and merges over the built-in theme:
   uses that copy (the app shows a badge, `check` warns).
 - Link a theme with the `deck.setTheme` command (`{ "path": "../theme.json" }`, `null` to unlink),
   by editing `deck.json`, or with Design › Theme… in the app.
+- **A theme inside the deck** (decision 0020): `deck.json` › `theme` may hold the theme itself (the
+  same fields as a theme file) instead of a path, for a talk that shares its theme with nothing
+  else. `deck.setTheme` with `{ "theme": { … } }` embeds one. Design › Theme… moves a theme
+  between a file and the deck.
 
 **Figures in the same style.** `combodeck theme talk.combodeck --mplstyle theme.mplstyle` writes a
 matplotlib style sheet (accent colour cycle, body font, text, axes and background colours):

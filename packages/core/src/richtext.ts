@@ -173,15 +173,36 @@ export function mapDoc(doc: RichDoc, f: (n: RichNode) => RichNode): RichDoc {
   return mapNodes(doc, f) as RichDoc;
 }
 
+/**
+ * The equation a paragraph shows as display math (decision 0020): its only content is one inline
+ * equation (spaces aside) that is not marked `inline: true`. Null otherwise.
+ */
+export function autoDisplayMath(paragraph: RichNode): RichNode | null {
+  if (paragraph.type !== 'paragraph' || !paragraph.content) return null;
+  let math: RichNode | null = null;
+  for (const c of paragraph.content) {
+    if (c.type === 'text' && !(c.text ?? '').trim()) continue;
+    if (c.type !== 'inlineMath' || math) return null;
+    math = c;
+  }
+  return math && math.attrs?.['inline'] !== true ? math : null;
+}
+
 /** Every TeX source in the document, with whether it is display math and rendered with full LaTeX. */
 export function collectMath(
   node: RichNode,
   out: { latex: string; display: boolean; full?: boolean }[] = [],
+  /** False for table cells, where an equation alone in its paragraph stays inline. */
+  autoDisplay = true,
 ): { latex: string; display: boolean; full?: boolean }[] {
+  const auto = autoDisplay ? autoDisplayMath(node) : null;
   if (node.type === 'inlineMath' || node.type === 'displayMath') {
     out.push({ latex: String(node.attrs?.['latex'] ?? ''), display: node.type === 'displayMath', ...(node.attrs?.['full'] === true ? { full: true } : {}) });
   }
-  for (const c of node.content ?? []) collectMath(c, out);
+  for (const c of node.content ?? []) {
+    if (c === auto) out.push({ latex: String(c.attrs?.['latex'] ?? ''), display: true, ...(c.attrs?.['full'] === true ? { full: true } : {}) });
+    else collectMath(c, out, autoDisplay);
+  }
   return out;
 }
 

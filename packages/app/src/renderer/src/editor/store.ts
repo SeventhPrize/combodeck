@@ -33,6 +33,7 @@ import {
   type ExecuteOptions,
   type RefPoint,
   type Unit,
+  resolveTheme,
 } from '@combodeck/core';
 import { create } from 'zustand';
 import type { ExternalBundleChange } from '../../../preload/index.ts';
@@ -42,8 +43,11 @@ export type SaveState = 'untitled' | 'saved' | 'modified' | 'saving' | 'error';
 
 /** The deck's theme as loaded (decision 0011). */
 export interface ThemeInfo {
-  /** `default`: the deck names no theme file. `missing`/`invalid`: showing the bundle's copy. */
-  status: 'default' | 'ok' | 'missing' | 'invalid' | 'loading';
+  /**
+   * `default`: the deck names no theme. `embedded`: the theme is in `deck.json`. `missing`/`invalid`:
+   * showing the bundle's copy.
+   */
+  status: 'default' | 'embedded' | 'ok' | 'missing' | 'invalid' | 'loading';
   /** Absolute path of the theme file. */
   path?: string | undefined;
   error?: string | undefined;
@@ -131,7 +135,7 @@ function initialState(deck: Deck): EditorState {
     save: { state: 'untitled' },
     autosave: readAutosave(),
     theme: DEFAULT_THEME,
-    themeInfo: { status: deck.theme ? 'loading' : 'default' },
+    themeInfo: { status: typeof deck.theme === 'object' ? 'embedded' : deck.theme ? 'loading' : 'default' },
     themeDialog: false,
     project: null,
     externalError: null,
@@ -519,7 +523,13 @@ export async function syncTheme(): Promise<void> {
   const request = ++themeRequest;
   const { dir, deck } = get();
   try {
-    const loaded = await window.combodeck.theme.load(dir, deck.theme ?? null);
+    // An embedded theme needs no file (loading `null` stops following the old one).
+    const embedded = typeof deck.theme === 'object' ? deck.theme : null;
+    const loaded = await window.combodeck.theme.load(dir, typeof deck.theme === 'string' ? deck.theme : null);
+    if (embedded) {
+      if (request === themeRequest) set({ theme: resolveTheme(embedded), themeInfo: { status: 'embedded' } });
+      return;
+    }
     if (request !== themeRequest) return;
     set({ theme: loaded.theme, themeInfo: { status: loaded.status, path: loaded.path, error: loaded.error } });
   } catch (e) {
@@ -612,7 +622,7 @@ export async function saveDeckTo(dir: string): Promise<void> {
     if (fromDir) await rebaseLiveSources(fromDir, opened.dir);
     // The theme file stays where it is; name it from the new folder.
     const themePath = session.deck.theme;
-    if (themePath) {
+    if (typeof themePath === 'string') {
       const abs = fromDir ? await window.combodeck.theme.absPath(fromDir, themePath) : themePath;
       const rel = await window.combodeck.theme.deckPath(opened.dir, abs);
       if (rel !== themePath) dispatch('deck.setTheme', { path: rel }, { label: 'Save As' });

@@ -190,7 +190,7 @@ through MCP that needed no manual fixing.
   Parametric block arrow and polygon with adjustment handles;
   rounding handles on every corner and freeform kink; Bézier pen tool; repeat last transform
   (Ctrl+D); repeat/tile; group isolation mode; measure tool.
-- **M15 · Text and math.** Resize text to fit the box (shrink on overflow / fit); automatic display
+- **M15 · Text and math.** *(done: decision 0020, `packages/app/e2e/m15-text.test.mjs`.)* Resize text to fit the box (shrink on overflow / fit); automatic display
   equations; Markdown paste in the app; theme link or embed (decision record); picture cover mode.
 - **M16 · Beamer and TeX.** Build steps that restyle inherited objects (alert a term on a step);
   numbered equations with `\tag`, `\label`/`\ref`/`\eqref` across slides; sections with an agenda

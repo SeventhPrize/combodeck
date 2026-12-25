@@ -1,5 +1,5 @@
 /**
- * Pictures: an `<img>` scaled to fit its box (contain: as large as fits, aspect kept, centered).
+ * Pictures: an `<img>` fitted to its box (contain, cover or fill; decision 0020).
  * Where the image comes from is the host's business: the app resolves bundle files and live
  * sources through `PictureContext`. A picture never draws as a blank box: with no image it shows
  * its file name.
@@ -23,11 +23,15 @@ function fileName(o: ImageObject): string {
   return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 }
 
-/** Style of the `<img>`: the whole picture in the box, or (cropped) scaled so the kept part fills it. */
-export function pictureStyle(o: Pick<ImageObject, 'crop'>): CSSProperties {
+/**
+ * Style of the `<img>`: the picture fitted to the box (`fit` and `focus`), or (cropped) scaled so
+ * the kept part fills it.
+ */
+export function pictureStyle(o: Pick<ImageObject, 'crop'> & Partial<Pick<ImageObject, 'fit' | 'focus'>>): CSSProperties {
   const c = o.crop;
   if (!c || (c.left === 0 && c.top === 0 && c.right === 0 && c.bottom === 0)) {
-    return { display: 'block', width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center' };
+    const f = o.focus;
+    return { display: 'block', width: '100%', height: '100%', objectFit: o.fit ?? 'contain', objectPosition: f ? `${f.x * 100}% ${f.y * 100}%` : 'center' };
   }
   const kx = 1 - c.left - c.right;
   const ky = 1 - c.top - c.bottom;

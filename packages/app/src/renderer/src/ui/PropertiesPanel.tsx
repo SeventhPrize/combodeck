@@ -28,6 +28,7 @@ import {
   rotateAbout,
   setListLayout,
   textFields,
+  textScale,
   textProps,
   toPt,
   unionBounds,
@@ -127,11 +128,14 @@ function Select<T extends string>({
   label,
   value,
   options,
+  labels,
   onChange,
 }: {
   label: string;
   value: T;
   options: readonly T[];
+  /** Shown instead of the option values. */
+  labels?: Partial<Record<T, string>>;
   onChange: (value: T) => void;
 }): ReactElement {
   return (
@@ -140,7 +144,7 @@ function Select<T extends string>({
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
         {options.map((o) => (
           <option key={o} value={o}>
-            {o}
+            {labels?.[o] ?? o}
           </option>
         ))}
       </select>
@@ -708,6 +712,16 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   );
 }
 
+/** How text fits its box (decision 0020): `grow` is a text box's auto height. */
+type Fit = 'grow' | 'shrink' | 'fit' | 'none';
+const FIT_LABELS: Record<Fit, string> = {
+  grow: 'Resize the box to fit the text',
+  shrink: 'Shrink the text when it overflows',
+  fit: 'Size the text to fill the box',
+  none: 'Keep the text size',
+};
+const fitOf = (f: TextFields): Fit => (f.autoHeight ? 'grow' : (f.autofit ?? 'none'));
+
 /** A host's text fields; a shape without text yet shows the defaults it would get. */
 const fieldsOf = (o: TextHost): TextFields => textFields(o) ?? { ...emptyShapeText(), autoHeight: false };
 
@@ -744,11 +758,15 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
     <section>
       <h3>{allBoxes ? 'Text box' : 'Text'}</h3>
       {allBoxes && boxes.length === 1 && host.type === 'text' && <PlaceholderField slideId={slideId} box={host} />}
-      {allBoxes && (
-        <label className="check">
-          <input type="checkbox" checked={first.autoHeight} onChange={(e) => each(() => ({ autoHeight: e.target.checked }))} />
-          Resize box to fit text
-        </label>
+      <Select
+        label="Fit"
+        value={fitOf(first)}
+        options={allBoxes ? (['grow', 'shrink', 'fit', 'none'] as const) : (['shrink', 'fit', 'none'] as const)}
+        labels={FIT_LABELS}
+        onChange={(fit) => each(() => (fit === 'grow' ? { autoHeight: true } : { autoHeight: false, autofit: fit === 'none' ? undefined : fit, fontScale: undefined }))}
+      />
+      {first.autofit && !first.autoHeight && textScale(first) !== 1 && (
+        <p className="muted">The text is shown at {Math.round(textScale(first) * 100)}% of its set size.</p>
       )}
       {!first.autoHeight && (
         <Select
@@ -1144,8 +1162,32 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
           />
         </div>
       )}
+      {!picture.crop && <PictureFit slideId={slideId} picture={picture} />}
       <CropFields slideId={slideId} picture={picture} />
     </section>
+  );
+}
+
+const PICTURE_FIT_LABELS: Record<ImageObject['fit'], string> = {
+  contain: 'Show the whole picture',
+  cover: 'Fill the box and trim the edges',
+  fill: 'Stretch the picture to the box',
+};
+
+/** How an uncropped picture fills its box, and which part stays in view (decision 0020). */
+function PictureFit({ slideId, picture }: { slideId: string; picture: ImageObject }): ReactElement {
+  const set = (props: Partial<ImageObject>, label: string) => dispatch('object.update', { slide: slideId, id: picture.id, props }, { label });
+  const focus = picture.focus ?? { x: 0.5, y: 0.5 };
+  return (
+    <div className="field-grid">
+      <Select label="Fit" value={picture.fit} options={['contain', 'cover', 'fill'] as const} labels={PICTURE_FIT_LABELS} onChange={(fit) => set({ fit }, 'Picture fit')} />
+      {picture.fit === 'cover' && (
+        <>
+          <NumberField label="Keep in view across" value={Math.round(focus.x * 100)} min={0} suffix="%" onCommit={(v) => set({ focus: { ...focus, x: Math.min(1, Math.max(0, v / 100)) } }, 'Picture focus')} />
+          <NumberField label="Keep in view down" value={Math.round(focus.y * 100)} min={0} suffix="%" onCommit={(v) => set({ focus: { ...focus, y: Math.min(1, Math.max(0, v / 100)) } }, 'Picture focus')} />
+        </>
+      )}
+    </div>
   );
 }
 

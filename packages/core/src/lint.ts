@@ -6,7 +6,7 @@
 import { inheritedObjects } from './inherit.ts';
 import { plainText } from './richtext.ts';
 import { walkObjects, type Deck, type RichNode, type Slide, type SlideObject } from './schema.ts';
-import { textFields } from './textHost.ts';
+import { textFields, textScale } from './textHost.ts';
 import { resolveColor, resolveFont, type Theme } from './theme.ts';
 import { objectBounds } from './transform.ts';
 
@@ -76,7 +76,9 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize'>, slide: Slide
     const name = describe(o);
     const fields = textFields(o);
     if (fields) {
-      const sizes = textSizes(fields.content, fields.style.fontSize);
+      // Fitted text shows at its computed scale.
+      const scale = textScale(fields);
+      const sizes = textSizes(fields.content, fields.style.fontSize).map((s) => s * scale);
       const small = Math.min(...sizes);
       if (sizes.length && small < minText - 1e-9) add('small-text', `${name} has ${round(small)} pt text (at least ${round(minText)} pt reads from the back of the room)`, o.id);
       for (const f of textFonts(fields.content, fields.style.fontFamily)) fonts.set(resolveFont(theme, f), o.id);
@@ -91,7 +93,7 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize'>, slide: Slide
         }
       }
       // Overflow: an estimate of the wrapped height against a fixed-height box.
-      if (!fields.autoHeight && o.type !== 'group' && 'width' in o) {
+      if (!fields.autoHeight && !fields.autofit && o.type !== 'group' && 'width' in o) {
         const inner = o.width - fields.padding.left - fields.padding.right;
         const need = estimateHeight(fields.content, fields.style.fontSize, fields.style.lineHeight, inner) + fields.padding.top + fields.padding.bottom;
         if (need > o.height * 1.2 + 2) add('overflow', `${name}: its text likely overflows the box (about ${round(need)} pt of text in ${round(o.height)} pt)`, o.id);

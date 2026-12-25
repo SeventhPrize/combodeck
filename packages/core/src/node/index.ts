@@ -24,7 +24,7 @@ import { CITE_STYLES, deckCitations, parseBib, type Bibliography } from '../bib.
 import { svgSize } from '../latex.ts';
 import { compileLatex, latexKey, svgTag } from './latex.ts';
 import { walkObjects, type Deck } from '../schema.ts';
-import { DEFAULT_THEME, parseTheme, type Theme } from '../theme.ts';
+import { DEFAULT_THEME, parseTheme, resolveTheme, type Theme } from '../theme.ts';
 
 function isErrno(e: unknown, code: string): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === code;
@@ -439,8 +439,11 @@ export const THEME_SNAPSHOT = `${SNAPSHOTS_DIR}/theme.json`;
 
 export interface LoadedTheme {
   theme: Theme;
-  /** `default`: the deck names no theme. `missing`/`invalid`: showing the last good copy (or the built-in theme). */
-  status: 'default' | 'ok' | 'missing' | 'invalid';
+  /**
+   * `default`: the deck names no theme. `embedded`: the theme is in `deck.json`. `missing`/`invalid`:
+   * showing the last good copy (or the built-in theme).
+   */
+  status: 'default' | 'embedded' | 'ok' | 'missing' | 'invalid';
   /** Absolute path of the theme file, when the deck names one. */
   path?: string;
   /** What is wrong with the file, when `invalid`. */
@@ -453,6 +456,7 @@ export interface LoadedTheme {
  */
 export async function loadTheme(dir: string, deck: Pick<Deck, 'theme'>): Promise<LoadedTheme> {
   if (!deck.theme) return { theme: DEFAULT_THEME, status: 'default' };
+  if (typeof deck.theme === 'object') return { theme: resolveTheme(deck.theme), status: 'embedded' };
   const path = resolveLiveSource(dir, deck.theme);
   const fallback = async (): Promise<Theme> => {
     const copy = await readFile(join(dir, THEME_SNAPSHOT), 'utf8').catch(() => undefined);

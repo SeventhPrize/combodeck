@@ -5,6 +5,7 @@
  */
 import { pathBounds, type Box } from './geometry.ts';
 import { markdownToDoc } from './markdown.ts';
+import { collectMath } from './richtext.ts';
 import { ShapeTextSchema, type Ellipse, type PathObject, type Rect, type RichDoc, type ShapeObject, type ShapeText, type SlideObject, type TextBox } from './schema.ts';
 
 import { expandTableShorthand } from './table.ts';
@@ -20,18 +21,29 @@ function isShapeHost(o: { type: string; closed?: boolean }): boolean {
 }
 
 /** The text-related fields shared by text boxes and shape text. */
-export type TextFields = Pick<TextBox, 'content' | 'style' | 'padding' | 'verticalAlign' | 'autoHeight'>;
+export type TextFields = Pick<TextBox, 'content' | 'style' | 'padding' | 'verticalAlign' | 'autoHeight' | 'autofit' | 'fontScale'>;
+
+/** The scale applied to the text: the computed `fontScale` when the text is fitted, else 1. */
+export function textScale(f: Pick<TextFields, 'autoHeight' | 'autofit' | 'fontScale'>): number {
+  return !f.autoHeight && f.autofit && f.fontScale ? f.fontScale : 1;
+}
 
 /** Whether the object can take text (it may not have any yet). */
 export function canHoldText(o: SlideObject): o is TextHost {
   return o.type === 'text' || isShapeHost(o);
 }
 
-/** The object's text, or null if it has none. Shapes never auto-fit. */
+/** The object's text, or null if it has none. Shapes never grow with their text. */
 export function textFields(o: SlideObject): TextFields | null {
   if (o.type === 'text') return o;
   if ((o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'path') && isShapeHost(o) && o.text) return { ...o.text, autoHeight: false };
   return null;
+}
+
+/** Every equation the object shows, with whether it is drawn as display math (see `collectMath`). */
+export function objectMath(o: SlideObject, out: { latex: string; display: boolean; full?: boolean }[] = []): { latex: string; display: boolean; full?: boolean }[] {
+  for (const doc of objectDocs(o)) collectMath(doc, out, o.type !== 'table');
+  return out;
 }
 
 /** Every rich-text document the object holds: its text, or each cell of a table. */

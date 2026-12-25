@@ -7,7 +7,9 @@
 import { InputRule, Node, NodeViewWrapper, ReactNodeViewRenderer, mergeAttributes, type NodeViewProps } from '@tiptap/react';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
-import { TextSelection } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { useRenderedTeX } from './MathSvg.tsx';
 import { renderTeX } from './mathjax.ts';
 import { FullMath } from '../latex/fullMath.tsx';
@@ -42,6 +44,8 @@ function MathPopover({
   caretAtStart,
   full,
   onFull,
+  inline,
+  onInline,
   onApply,
   onCancel,
 }: {
@@ -52,6 +56,9 @@ function MathPopover({
   /** Rendered with full LaTeX (decision 0014). */
   full: boolean;
   onFull: (full: boolean) => void;
+  /** For an equation alone in its paragraph: whether it is kept in the line (not shown as display math). */
+  inline: boolean | null;
+  onInline: (inline: boolean) => void;
   onApply: (latex: string, exit: Exit) => void;
   onCancel: () => void;
 }): ReactElement {
@@ -137,6 +144,12 @@ function MathPopover({
         Render with full LaTeX
         {previewError && !full && <span className="math-full-hint"> — MathJax cannot render this</span>}
       </label>
+      {inline !== null && (
+        <label className="math-full" title="An equation alone in its paragraph is shown as display math">
+          <input type="checkbox" checked={inline} onChange={(e) => onInline(e.target.checked)} onKeyDown={(e) => e.stopPropagation()} />
+          Keep this equation in the line of text
+        </label>
+      )}
       <div className="math-hint">Enter to apply · Shift+Enter for a new line · Esc to cancel · arrow keys past either end leave</div>
     </div>,
     document.body,
@@ -144,10 +157,14 @@ function MathPopover({
 }
 
 function makeView(display: boolean) {
-  return function MathNodeView({ node, updateAttributes, deleteNode, selected, editor, getPos }: NodeViewProps): ReactElement {
+  return function MathNodeView({ node, updateAttributes, deleteNode, selected, editor, getPos, decorations }: NodeViewProps): ReactElement {
     const latex = String(node.attrs['latex'] ?? '');
     const full = node.attrs['full'] === true;
-    const rendered = useRenderedTeX(latex, display);
+    // Alone in its paragraph: shown as display math unless kept inline (decision 0020).
+    const auto = !display && decorations.some((d) => (d as unknown as { spec?: { autoDisplay?: boolean } }).spec?.autoDisplay === true);
+    const kept = !display && node.attrs['inline'] === true;
+    const shownDisplay = display || auto;
+    const rendered = useRenderedTeX(latex, shownDisplay);
     const [editing, setEditing] = useState(latex === '');
     const [caretAtStart, setCaretAtStart] = useState(false);
     const ref = useRef<HTMLSpanElement>(null);
@@ -212,7 +229,7 @@ function makeView(display: boolean) {
           {...(full && latex
             ? {
                 children: (
-                  <FullMath latex={latex} display={display} fallback={<span dangerouslySetInnerHTML={{ __html: rendered?.html ?? '' }} />} />
+                  <FullMath latex={latex} display={shownDisplay} fallback={<span dangerouslySetInnerHTML={{ __html: rendered?.html ?? '' }} />} />
                 ),
               }
             : { dangerouslySetInnerHTML: { __html: rendered?.html ?? (latex ? '' : '<span class="math-empty">□</span>') } })}
@@ -221,10 +238,12 @@ function makeView(display: boolean) {
           <MathPopover
             anchor={ref.current}
             initial={latex}
-            display={display}
+            display={shownDisplay}
             caretAtStart={caretAtStart}
             full={full}
             onFull={(v) => updateAttributes({ full: v ? true : null })}
+            inline={auto || kept ? kept : null}
+            onInline={(v) => updateAttributes({ inline: v ? true : null })}
             onApply={finish}
             onCancel={() => finish(null, 'after')}
           />
@@ -243,6 +262,40 @@ declare module '@tiptap/core' {
   }
 }
 
+/** The inline equation that is a paragraph's only content (spaces aside), with its offset; see `autoDisplayMath`. */
+function soleMath(p: PMNode): { node: PMNode; offset: number } | null {
+  let found: { node: PMNode; offset: number } | null = null;
+  let other = false;
+  p.forEach((child, offset) => {
+    if (child.isText && !(child.text ?? '').trim()) return;
+    if (child.type.name !== 'inlineMath' || found) other = true;
+    else found = { node: child, offset };
+  });
+  return !other && found && (found as { node: PMNode }).node.attrs['inline'] !== true ? found : null;
+}
+
+/** Marks paragraphs that hold only an equation, and the equation, so it shows as display math. */
+const autoDisplayPlugin = () =>
+  new Plugin({
+    key: new PluginKey('autoDisplayMath'),
+    props: {
+      decorations: (state) => {
+        const decos: Decoration[] = [];
+        state.doc.descendants((node, pos) => {
+          if (node.type.name !== 'paragraph') return true;
+          const m = soleMath(node);
+          if (m) {
+            decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'cd-auto-display' }));
+            const at = pos + 1 + m.offset;
+            decos.push(Decoration.node(at, at + m.node.nodeSize, {}, { autoDisplay: true }));
+          }
+          return false;
+        });
+        return DecorationSet.create(state.doc, decos);
+      },
+    },
+  });
+
 export const InlineMath = Node.create({
   name: 'inlineMath',
   group: 'inline',
@@ -250,9 +303,22 @@ export const InlineMath = Node.create({
   atom: true,
   selectable: true,
 
+  addOptions() {
+    return { autoDisplay: true };
+  },
+
+  addProseMirrorPlugins() {
+    return this.options.autoDisplay ? [autoDisplayPlugin()] : [];
+  },
+
   addAttributes() {
     return {
       latex: { default: '' },
+      inline: {
+        default: null,
+        parseHTML: (el: HTMLElement) => (el.getAttribute('data-inline') === 'true' ? true : null),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs['inline'] ? { 'data-inline': 'true' } : {}),
+      },
       full: {
         default: null,
         parseHTML: (el: HTMLElement) => (el.getAttribute('data-full') === 'true' ? true : null),

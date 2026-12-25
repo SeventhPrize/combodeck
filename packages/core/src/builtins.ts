@@ -55,7 +55,7 @@ import {
   setCellContent,
   splitCell,
 } from './table.ts';
-import { ColorSchema } from './theme.ts';
+import { ColorSchema, ThemeSchema } from './theme.ts';
 import { codeHeight } from './blocks.ts';
 import { rerouteConnectors, toPathObject } from './paths.ts';
 import { UNITS } from './units.ts';
@@ -167,11 +167,12 @@ export const deckSetTheme = defineCommand({
   id: 'deck.setTheme',
   title: 'Change theme',
   description:
-    'Use a theme file (`path`: relative to the deck folder with forward slashes, or absolute; usually shared by a project, e.g. `../theme.json`), or `null` for the built-in theme. See decision 0011.',
-  args: z.object({ path: z.string().min(1).nullable() }),
-  run(deck, { path }) {
-    if (path === null) delete deck.theme;
-    else deck.theme = path;
+    'Use a theme file (`path`: relative to the deck folder with forward slashes, or absolute; usually shared by a project, e.g. `../theme.json`), embed a theme in the deck (`theme`: the fields of a theme file), or set `path: null` for the built-in theme. See decisions 0011 and 0020.',
+  args: z.union([z.object({ path: z.string().min(1).nullable() }), z.object({ theme: ThemeSchema })]),
+  run(deck, args) {
+    if ('theme' in args) deck.theme = args.theme;
+    else if (args.path === null) delete deck.theme;
+    else deck.theme = args.path;
   },
 });
 

@@ -225,7 +225,7 @@ export function TableView({ object: t, renderCell, cellClass, badge, title }: Ta
                         </span>
                       </span>
                     ) : (
-                      <RichContent doc={cell.content} />
+                      <RichContent doc={cell.content} cell />
                     )}
                   </td>
                 );

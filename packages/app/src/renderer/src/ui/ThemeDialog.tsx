@@ -2,11 +2,12 @@
  * Design › Theme…: the deck's palette, fonts and defaults for new objects (decision 0011).
  *
  * A theme lives in a JSON file that the deck names (`deck.json` › `theme`), typically one
- * `theme.json` shared by every deck and figure script of a project. This dialog edits that file,
- * creates one (from the built-in theme), links an existing one or unlinks it, and writes a
- * matplotlib style sheet so figures use the same colours and fonts.
+ * `theme.json` shared by every deck and figure script of a project, or in the deck itself
+ * (decision 0020). This dialog edits the theme where it is kept, creates a file (from the current
+ * theme), links an existing one or unlinks it, moves the theme between a file and the deck, and
+ * writes a matplotlib style sheet so figures use the same colours and fonts.
  */
-import { FONT_ROLES, THEME_NAME, themeFileText, themeToMplstyle, type Theme } from '@combodeck/core';
+import { FONT_ROLES, THEME_NAME, themeFileText, themeToMplstyle, type Theme, type ThemeFile } from '@combodeck/core';
 import { useState, type ReactElement } from 'react';
 import { dispatch, notify, useEditor } from '../editor/store.ts';
 import { ColorPicker } from './ColorPicker.tsx';
@@ -27,7 +28,8 @@ function message(e: unknown): string {
 }
 
 const STATUS: Record<string, string> = {
-  default: 'Built-in theme: this deck names no theme file.',
+  default: 'This deck uses the built-in theme.',
+  embedded: 'This deck keeps its theme inside the deck, so other decks do not share it.',
   ok: 'From the theme file:',
   missing: 'The theme file is missing; showing the copy kept in the deck. File:',
   invalid: 'The theme file has an error; showing the last good version. File:',
@@ -42,7 +44,8 @@ function ThemeForm(): ReactElement {
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const close = () => useEditor.setState({ themeDialog: false });
-  const linked = info.status !== 'default' && info.path !== undefined;
+  const linked = info.status !== 'default' && info.status !== 'embedded' && info.path !== undefined;
+  const embedded = info.status === 'embedded';
 
   const setColor = (name: string, hex: string) => setDraft((d) => ({ ...d, colors: { ...d.colors, [name]: hex } }));
   const removeColor = (name: string) =>
@@ -82,9 +85,17 @@ function ThemeForm(): ReactElement {
     }
   };
 
-  /** Save the edited theme: to the linked file, or to a new one the deck then names. */
-  const save = () =>
+  /** Keep the edited theme inside the deck (`deck.json`), not in a file. */
+  const embed = () => {
+    dispatch('deck.setTheme', { theme: JSON.parse(themeFileText(draft)) as ThemeFile }, { label: 'Theme' });
+    notify(linked ? 'The theme is now kept inside the deck. The theme file was not changed.' : 'Theme saved in the deck');
+    close();
+  };
+
+  /** Save the edited theme: to the linked file, inside the deck, or to a new file the deck then names. */
+  const save = (toFile = false) =>
     run(async () => {
+      if (embedded && !toFile) return embed();
       let path = linked ? info.path! : null;
       if (!path) {
         // Next to the deck folder, where other decks and figure scripts of the project can share it.
@@ -125,7 +136,7 @@ function ThemeForm(): ReactElement {
         onPointerDown={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          void (embedded ? save() : save(!linked));
         }}
       >
         <h2>Theme</h2>
@@ -140,6 +151,16 @@ function ThemeForm(): ReactElement {
           {linked && (
             <button type="button" disabled={busy} onClick={() => void run(async () => (await link(null), close()))}>
               Stop using the file
+            </button>
+          )}
+          {linked && (
+            <button type="button" disabled={busy} onClick={embed} title="Copy this theme into the deck, so the deck no longer follows the file">
+              Keep the theme in this deck
+            </button>
+          )}
+          {embedded && (
+            <button type="button" disabled={busy} onClick={() => dispatch('deck.setTheme', { path: null }, { label: 'Theme' })}>
+              Use the built-in theme
             </button>
           )}
           <button type="button" disabled={busy} onClick={() => void exportMpl()}>
@@ -266,8 +287,13 @@ function ThemeForm(): ReactElement {
           <button type="button" onClick={close}>
             Cancel
           </button>
+          {!linked && (
+            <button type="button" disabled={busy} onClick={() => void (embedded ? save(true) : embed())}>
+              {embedded ? 'Save as a theme file…' : 'Save in this deck'}
+            </button>
+          )}
           <button type="submit" disabled={busy}>
-            {linked ? 'Save theme' : 'Save as theme file…'}
+            {linked || embedded ? 'Save theme' : 'Save as a theme file…'}
           </button>
         </div>
       </form>

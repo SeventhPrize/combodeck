@@ -67,3 +67,25 @@ describe('TextBoxView', () => {
     expect(html).toContain('<svg data-tex="x^2">');
   });
 });
+
+describe('fitting and display equations (decision 0020)', () => {
+  const html = (o: Partial<TextBox>) =>
+    renderToStaticMarkup(
+      <MathContext value={({ latex, display }) => <svg data-tex={latex} data-display={String(display)} />}>
+        <SlideContent size={{ width: 960, height: 540 }} slide={{ id: 's', objects: [{ ...box, ...o }] }} />
+      </MathContext>,
+    );
+
+  it('fitted text is zoomed by its stored scale, the insets unchanged', () => {
+    const out = html({ autofit: 'shrink', fontScale: 0.5 });
+    expect(out).toContain('zoom:0.5');
+    expect(out).toContain('padding:7.2pt 14.4pt 7.2pt 14.4pt');
+    expect(html({ fontScale: 0.5 })).not.toContain('zoom');
+  });
+
+  it('an equation alone in its paragraph is drawn as display math, unless kept inline', () => {
+    const doc = (attrs: Record<string, unknown>) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'inlineMath', attrs: { latex: 'e^x', ...attrs } }] }] });
+    expect(html({ content: doc({}) })).toMatch(/<p class="cd-auto-display"[^>]*><svg data-tex="e\^x" data-display="true"/);
+    expect(html({ content: doc({ inline: true }) })).toContain('data-display="false"');
+  });
+});

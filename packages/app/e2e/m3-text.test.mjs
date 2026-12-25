@@ -82,10 +82,10 @@ test('types bullets, inline math and bold with Markdown input rules', async () =
   const rendered = ctx.page.locator(`[data-testid=slide-canvas] [data-object-id="${box.id}"] .cd-math[data-rendered="true"]`);
   await eventually(async () => (await rendered.count()) === 2, { message: 'math rendered' });
   assert.equal(await ctx.page.locator(`[data-testid=slide-canvas] [data-object-id="${box.id}"] .cd-math.error`).count(), 0);
-  // New text boxes keep the size drawn; with "Resize box to fit text" the stored height follows
+  // New text boxes keep the size drawn; with Fit set to resize the box, the stored height follows
   // the text (three lines at 20pt × 1.2 + insets).
   assert.equal(box.autoHeight, false);
-  await ctx.page.getByLabel('Resize box to fit text').check();
+  await ctx.page.getByLabel('Fit', { exact: true }).selectOption('grow');
   await eventually(async () => {
     const [b] = await objectsOn(slide);
     return b.height > 3 * 24 && b.height < 3 * 24 + 20;

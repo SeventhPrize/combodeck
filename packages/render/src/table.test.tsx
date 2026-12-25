@@ -57,3 +57,11 @@ describe('TableView', () => {
     expect(html).toContain('<span class="cd-dec"><span style="min-width:2ch;text-align:right">22</span><span style="min-width:3ch;text-align:left">.25</span></span>');
   });
 });
+
+describe('equations in cells', () => {
+  it('an equation alone in a cell stays inline (decision 0020)', () => {
+    const t = table({ data: [['$\\ell$', 'b'], ['1', '2']] });
+    expect(render(t)).toContain('cd-math-source"');
+    expect(render(t)).not.toContain('cd-auto-display');
+  });
+});
