@@ -34,6 +34,7 @@ import {
   type ConnectorEnd,
   type SymbolDef,
   type SymbolInstance,
+  type Merge,
 } from './schema.ts';
 import {
   boundsToBox,
@@ -63,6 +64,7 @@ import { markdownToObjects } from './mdblocks.ts';
 import { rerouteConnectors, toPathObject } from './paths.ts';
 import { UNITS } from './units.ts';
 import { applyNamedStyle, deviatesFrom, keepNamedStyles } from './styles.ts';
+import { mergePlan, mergeRecords } from './merge.ts';
 import { detachedObjects, findSymbol, symbolFrame, symbolTextIds, symbolUse } from './symbols.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -1655,6 +1657,120 @@ export const symbolDelete = defineCommand({
   },
 });
 
+// --- data merge (decision 0024) -----------------------------------------------------------------
+
+export const slideMerge = defineCommand({
+  id: 'slide.merge',
+  title: 'Merge data',
+  description:
+    "Make slide `id` a data-merge template: one child slide per row of a CSV/TSV file, its objects' `{{column}}` placeholders filled from the row (`{{#}}`: the slide's number in the merge, `{{##}}`: how many). Give the file's `text`, or `rows` (column → value records), or neither: then only the settings are saved, and the app and `combodeck apply`/`refresh` read `source` and make the slides. `source` is the file (relative to the deck folder), `key` the column naming the slides (they keep their ids when rows move), `copies` the column saying how many slides a row makes. Running it again updates the merged slides: rows gone remove theirs, new rows add slides. The template is hidden the first time. Returns `{ ids, added, removed }`.",
+  args: z
+    .object({
+      id: IdSchema,
+      text: z.string().optional(),
+      rows: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))).optional(),
+      source: z.string().min(1).optional(),
+      key: z.string().min(1).nullable().optional(),
+      copies: z.string().min(1).nullable().optional(),
+      delimiter: z.string().length(1).optional(),
+    })
+    .refine((a) => a.text === undefined || a.rows === undefined, 'give `text` or `rows`, not both'),
+  run(deck, { id, text, rows, source, key, copies, delimiter }) {
+    const template = findSlide(deck, id);
+    if (template.mergeRow) throw new CommandError(`slide "${id}" is itself a merged slide; merge into its template instead`);
+    const settings: Record<string, unknown> = { ...(template.merge ? current(template.merge) : {}) };
+    if (source !== undefined) settings['source'] = source;
+    if (delimiter !== undefined) settings['delimiter'] = delimiter;
+    if (key !== undefined) key === null ? delete settings['key'] : (settings['key'] = key);
+    if (copies !== undefined) copies === null ? delete settings['copies'] : (settings['copies'] = copies);
+    if (text === undefined && rows === undefined) {
+      if (typeof settings['source'] !== 'string') throw new CommandError('a merge needs `source` (the data file), or the data as `text` or `rows`');
+      const first = !template.merge && !deck.slides.some((s) => s.parent === id && s.mergeRow);
+      template.merge = settings as Merge;
+      if (first) template.hidden = true;
+      const ids = deck.slides.filter((s) => s.parent === id && s.mergeRow).map((s) => s.id);
+      return { ids, added: [] as string[], removed: [] as string[] };
+    }
+    let records: Record<string, string>[];
+    let columns: string[];
+    if (text !== undefined) {
+      let parsed: ReturnType<typeof mergeRecords>;
+      try {
+        parsed = mergeRecords(text, typeof settings['source'] === 'string' ? settings['source'] : 'data.csv', typeof settings['delimiter'] === 'string' ? settings['delimiter'] : undefined);
+      } catch (e) {
+        throw new CommandError(e instanceof Error ? e.message : String(e));
+      }
+      records = parsed.rows;
+      columns = parsed.columns;
+    } else {
+      records = rows!.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null ? '' : String(v)])));
+      columns = [...new Set(records.flatMap((r) => Object.keys(r)))];
+    }
+    for (const which of ['key', 'copies'] as const) {
+      const col = settings[which];
+      if (typeof col === 'string' && records.length && !columns.includes(col)) {
+        throw new CommandError(`the data has no column "${col}" for \`${which}\` (it has ${columns.map((c) => `"${c}"`).join(', ')})`);
+      }
+    }
+    const first = !template.merge && !deck.slides.some((s) => s.parent === id && s.mergeRow);
+    // Write only what changed, so refreshing from an unchanged file makes no undo step.
+    if (typeof settings['source'] === 'string' && JSON.stringify(settings) !== JSON.stringify(template.merge ? current(template.merge) : undefined)) template.merge = settings as Merge;
+    if (first) template.hidden = true;
+
+    let plan: ReturnType<typeof mergePlan>;
+    try {
+      plan = mergePlan(id, records, { ...(typeof settings['key'] === 'string' ? { key: settings['key'] } : {}), ...(typeof settings['copies'] === 'string' ? { copies: settings['copies'] } : {}) });
+    } catch (e) {
+      throw new CommandError(e instanceof Error ? e.message : String(e));
+    }
+    const all = deck.slides.map((s) => current(s) as Slide);
+    const merged = new Map(all.filter((s) => s.parent === id && s.mergeRow).map((s) => [s.id, s]));
+    const descendantsOf = (sid: string): Slide[] => all.filter((s) => s.parent === sid).flatMap((c) => [c, ...descendantsOf(c.id)]);
+    // Ids of planned slides that something else in the deck already uses get a suffix.
+    const taken = new Set([...allIds(deck)].filter((x) => !merged.has(x)));
+    const planned = plan.map((p) => {
+      let sid = p.id;
+      for (let n = 2; taken.has(sid); n++) sid = `${p.id}-m${n}`;
+      taken.add(sid);
+      return { ...p, id: sid };
+    });
+    const keep = new Set(planned.map((p) => p.id));
+    const removed = [...merged.keys()].filter((sid) => !keep.has(sid));
+    const moving = new Set([...merged.keys()].flatMap((sid) => [sid, ...descendantsOf(sid).map((d) => d.id)]));
+    const block: Slide[] = planned.flatMap((p) => {
+      const existing = merged.get(p.id);
+      const slide: Slide = existing ? { ...existing, mergeRow: p.row } : { id: p.id, parent: id, objects: [], mergeRow: p.row };
+      return [slide, ...(existing ? descendantsOf(p.id) : [])];
+    });
+    const rest = all.filter((s) => !moving.has(s.id));
+    rest.splice(rest.findIndex((s) => s.id === id) + 1, 0, ...block);
+    rest.forEach((s, i) => {
+      if (s !== all[i] && JSON.stringify(s) !== JSON.stringify(all[i])) deck.slides[i] = s;
+    });
+    if (deck.slides.length > rest.length) deck.slides.splice(rest.length);
+    return { ids: planned.map((p) => p.id), added: planned.filter((p) => !merged.has(p.id)).map((p) => p.id), removed };
+  },
+});
+
+export const slideUnmerge = defineCommand({
+  id: 'slide.unmerge',
+  title: 'Remove merge',
+  description: 'Stop the data merge of template slide `id`: its merged slides (and their build steps) are deleted, and the template is shown again.',
+  args: z.object({ id: IdSchema }),
+  run(deck, { id }) {
+    const template = findSlide(deck, id);
+    const gone = new Set<string>();
+    const mark = (sid: string) => {
+      gone.add(sid);
+      for (const c of deck.slides.filter((s) => s.parent === sid)) mark(c.id);
+    };
+    for (const s of deck.slides.filter((x) => x.parent === id && x.mergeRow)) mark(s.id);
+    deck.slides = deck.slides.filter((s) => !gone.has(s.id));
+    delete template.merge;
+    delete template.hidden;
+  },
+});
+
 export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
@@ -1726,6 +1842,8 @@ export const BUILTIN_COMMANDS = [
   symbolSetText,
   symbolRename,
   symbolDelete,
+  slideMerge,
+  slideUnmerge,
 ] as const;
 
 /** A registry holding every built-in command. */

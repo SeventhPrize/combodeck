@@ -47,7 +47,7 @@ export function registerTableIpc(): void {
     const options = {
       title: 'Insert live table',
       properties: ['openFile' as const],
-      filters: [{ name: 'Data (CSV, TSV)', extensions: ['csv', 'tsv'] }],
+      filters: [{ name: 'Data (CSV, TSV, JSON)', extensions: ['csv', 'tsv', 'json'] }],
     };
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return result.canceled ? null : (result.filePaths[0] ?? null);

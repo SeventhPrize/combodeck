@@ -203,6 +203,41 @@ class Deck:
         """Replace the text of a symbol's text box or shape in one instance (Markdown), or restore it with None."""
         self.run("symbol.setText", slide=slide, id=instance, child=child, text=text)
 
+    def merge(
+        self,
+        slide: str,
+        rows: Any = None,
+        *,
+        source: str | None = None,
+        key: str | None = None,
+        copies: str | None = None,
+    ) -> dict[str, Any]:
+        """Make `slide` a data-merge template: one child slide per row, `{{column}}` placeholders filled.
+
+        `rows` is a list of dicts or a pandas DataFrame; without it, `source` (a CSV/TSV file relative
+        to the deck folder) is read by the app or `combodeck refresh`. `key` names the column that
+        names the slides, `copies` the column saying how many slides a row makes. Returns
+        `{ids, added, removed}`.
+        """
+        args: dict[str, Any] = {"id": slide}
+        if rows is not None:
+            records = rows.to_dict("records") if hasattr(rows, "to_dict") else list(rows)
+            args["rows"] = [{str(k): _cell(v) for k, v in r.items()} for r in records]
+        if source is not None:
+            args["source"] = source
+        if key is not None:
+            args["key"] = key
+        if copies is not None:
+            args["copies"] = copies
+        return self.run("slide.merge", **args)
+
+
+def _cell(value: Any) -> str | int | float | bool | None:
+    """A merge value as JSON: numbers and text as they are, anything else (numpy, dates) as text."""
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return None if isinstance(value, float) and value != value else value  # NaN → empty
+    return str(value)
+
 
 class Batch:
     """Commands collected by `Deck.batch()`; `results` is filled in when the block ends."""

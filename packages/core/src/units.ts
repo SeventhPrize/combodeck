@@ -32,3 +32,11 @@ export function fromPt(pt: number, unit: Unit): number {
 export function convert(value: number, from: Unit, to: Unit): number {
   return from === to ? value : fromPt(toPt(value, from), to);
 }
+
+/** Read a length such as `9`, `3mm`, `0.5 in` or `12pt` (no unit means points); null if not one. */
+export function parseLength(text: string): number | null {
+  const m = /^\s*(-?\d+(?:\.\d+)?|-?\.\d+)\s*([a-z]*)\s*$/i.exec(text);
+  if (!m) return null;
+  const unit = (m[2] || 'pt').toLowerCase();
+  return isUnit(unit) ? toPt(Number(m[1]), unit) : null;
+}

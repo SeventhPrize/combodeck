@@ -31,3 +31,5 @@ export * from './equations.ts';
 export * from './mdblocks.ts';
 export * from './styles.ts';
 export * from './symbols.ts';
+export * from './merge.ts';
+export * from './sheet.ts';

@@ -69,6 +69,14 @@ class FilesTest(unittest.TestCase):
             b.run("object.add", slide=first, object={"type": "rect", "id": "py-rect", "x": 0, "y": 0, "width": 10, "height": 10})
         self.assertEqual(b.results[0]["id"], "py-rect")
 
+    def test_merge_rows(self) -> None:
+        s = self.deck.add_slide(id="badge")
+        self.deck.add_text(s, "{{name}} scored {{score}}", x=20, y=20, width=400)
+        r = self.deck.merge(s, [{"name": "Ada", "score": 9}, {"name": "Alan", "score": float("nan")}], key="name")
+        self.assertEqual(r["ids"], ["badge-ada", "badge-alan"])
+        self.assertEqual(self.slide_file("badge-ada")["mergeRow"]["values"], {"name": "Ada", "score": "9"})
+        self.assertEqual(self.slide_file("badge-alan")["mergeRow"]["values"]["score"], "")
+
     def test_human_owned_objects_are_refused(self) -> None:
         first = self.deck.slide_ids()[0]
         self.deck.apply([{"command": "object.add", "args": {"slide": first, "object": {"type": "rect", "id": "mine", "x": 0, "y": 0, "width": 9, "height": 9, "owner": "human"}}}], human=True)

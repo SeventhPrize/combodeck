@@ -77,9 +77,10 @@ Slide size presets in the app: 16:9 (960 × 540), 4:3 (720 × 540), and posters 
 Optional slide fields (decision 0012): `parent` (a slide id: this slide shows everything the parent
 shows, beneath its own objects), `hidden` (`true`: a master, not presented or exported), `hide`
 (ids of inherited objects this slide and its children do not show), `restyle` (inherited objects
-drawn differently here), `section` (the title of a section this slide starts; decision 0021) and
-`notes` (speaker notes, rich text; decision 0022). See
-[Slide inheritance](#slide-inheritance) and [Sections](#sections-and-agendas).
+drawn differently here), `section` (the title of a section this slide starts; decision 0021),
+`notes` (speaker notes, rich text; decision 0022), and `merge` / `mergeRow` (a data-merge template
+and the row a merged slide shows; decision 0024). See [Slide inheritance](#slide-inheritance),
+[Sections](#sections-and-agendas) and [Data merge](#data-merge).
 
 `objects` are in z-order, back to front. Every object has `type`, `id`, optional `name`, and
 `opacity` (0–1, default 1). Fields with a default may be left out; the app writes them all back.
@@ -332,8 +333,8 @@ A `table` (decision 0013) has `columns`, `rows` and a `style`:
 - Through `apply`, `"data": [["Method", "Acc"], ["ours", "$0.91$"]]` is shorthand for the rows
   (strings become cells, `$…$` math); `columns` may be a count, `width` is shared equally.
 
-**Live tables.** `"live": { "path": "../results.csv", … }` builds the table from a CSV (or TSV)
-file and follows it; the rows in the slide file are the last good version, so the deck renders
+**Live tables.** `"live": { "path": "../results.csv", … }` builds the table from a CSV, TSV or
+JSON file and follows it; the rows in the slide file are the last good version, so the deck renders
 without the file. A live table may be added without rows; `apply` and `refresh` fill them.
 
 | Setting | Meaning |
@@ -341,6 +342,7 @@ without the file. A live table may be added without rows; `apply` and `refresh` 
 | `path` | The file: relative to the `*.combodeck` folder, or absolute |
 | `frozen` | Stop following the file; keep the rows |
 | `delimiter` | Default: tab for `.tsv`, else comma |
+| `pointer` | In a JSON file, a JSON Pointer to the table (`/runs`). A JSON table is a list of records (`[{"m": "SGD", "acc": 0.9}, …]`), an object of columns (`{"m": […], "acc": […]}`), pandas `orient="split"` (`{"columns": […], "data": […]}`), or a list of rows whose first row names the columns |
 | `columns` | Columns to show, in order (default: all), each `{ "name": … }` plus the options below |
 | `filter` | `[{ "column": "split", "op": "==", "value": "test" }]` (`==` `!=` `<` `<=` `>` `>=`) |
 | `sort` | `{ "column": "acc", "descending": true }` |
@@ -481,6 +483,37 @@ inherited objects in when detaching), `slide.setHidden`, `slide.hideInherited`, 
 `slide.fillPlaceholder`. Deleting a parent keeps its children's look: they get copies of what they
 showed from it and move up to its parent.
 
+## Data merge
+
+A template slide with `{{column}}` placeholders and a CSV/TSV file make one slide per row
+(decision 0024):
+
+```json
+{ "id": "card", "hidden": true, "merge": { "source": "people.csv", "key": "name", "copies": "copies" }, "objects": [ … "{{name}}" … ] }
+{ "id": "card-ada", "parent": "card", "mergeRow": { "values": { "name": "Ada", "role": "Analyst" }, "number": 1, "total": 5 }, "objects": [] }
+```
+
+- `merge.source` is the data file, relative to the deck folder. `key` names the column that names
+  the slides (`card-ada`), so slides keep their ids when rows move; without it, slides are
+  `card-row1`, …. `copies` names a column saying how many slides a row makes (empty: 1, 0: none).
+  `delimiter` overrides the one the file extension implies (`,` for `.csv`, tab for `.tsv`). A
+  `.json` source holds the rows in one of the shapes live tables accept (see [Tables](#tables)).
+- Merged slides are children of the template: they show its objects with the placeholders filled
+  from `mergeRow`, and can add objects of their own. Edit the template to change them all.
+- `{{column}}` is filled in text, shape text, table cells, code, symbol text, object names and
+  image `src`. `{{#}}` is the slide's number in the merge, `{{##}}` how many there are. Unknown
+  names stay as written (`check` warns). An object whose text is only empty placeholders, or a
+  picture whose `src` fills to nothing, is hidden on that slide.
+- Commands: `slide.merge` (`text` or `rows` re-makes the slides; neither only saves the settings,
+  and the app or `combodeck refresh` reads `source`), `slide.unmerge` (deletes the merged slides
+  and shows the template again). The app follows the file and refreshes when it changes.
+
+**Print sheets.** `combodeck export --sheet a4` (or File › Export › Sheet) prints the slides
+side by side on paper at their exact size: `--landscape`, `--margin 10mm` (default 36 pt),
+`--gap`, `--bleed 3mm` (the slide's drawing extends past its edges) and `--no-marks` (no crop
+marks). Paper is `a4`, `a3`, `letter`, `legal`, `tabloid` or a size such as `100x150mm`. Lengths
+take `pt`, `mm`, `cm`, `in` or `px` (points by default).
+
 ## Sections and agendas
 
 A slide with `"section": "Results"` starts a section (decision 0021): it and the slides after it,
@@ -588,8 +621,9 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `new talk.combodeck [--title T]` | Create a deck with one empty slide |
 | `check <deck> [--json] [--fix]` | Validate the files; check pictures and snapshots. `--fix` removes snapshots of deleted objects (the app also does this when it opens or closes a deck) |
 | `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
-| `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables from their files; compile changed LaTeX boxes |
+| `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables and data merges from their files; compile changed LaTeX boxes |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes]` | PDF, one page per visible slide (`--handout`: last build step of each; `--notes`: each slide with its speaker notes below, on a page twice as tall), exact slide size |
+| `export <deck> --sheet a4 [--landscape] [--margin m] [--gap g] [--bleed b] [--no-marks]` | PDF print sheets: the slides N-up on paper at their exact size, with bleed and crop marks ([Data merge](#data-merge)) |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
 | `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |
 | `theme --init theme.json` | Write a starter theme file with every value |

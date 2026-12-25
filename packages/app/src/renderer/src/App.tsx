@@ -10,6 +10,7 @@ import { Ribbon } from './ui/Ribbon.tsx';
 import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
 import { RepeatDialog } from './ui/RepeatDialog.tsx';
+import { SheetDialog } from './ui/SheetDialog.tsx';
 import { ThemeDialog } from './ui/ThemeDialog.tsx';
 import { Presenter } from './ui/Presenter.tsx';
 import { CitationContext, LatexContext, MathContext, PictureContext, ThemeContext, deckCitationInfo, type PictureSource } from '@combodeck/render';
@@ -81,6 +82,7 @@ export function App(): ReactElement {
       <SlideSizeDialog />
       <MacrosDialog />
       <RepeatDialog />
+      <SheetDialog />
       <Presenter />
       <Dialog />
       <ThemeDialog />

@@ -3,7 +3,7 @@ import { createRegistry } from './builtins.ts';
 import { parseBundle, serializeDeck } from './bundle.ts';
 import { createDeck, type Deck, type TableObject } from './schema.ts';
 import { DocumentSession } from './session.ts';
-import { formatNumber, parseDelimited, refreshLiveTable, tableText } from './table.ts';
+import { dataGrid, formatNumber, jsonPointer, parseDelimited, refreshLiveTable, tableText } from './table.ts';
 
 function session(): DocumentSession {
   const s = new DocumentSession({ ...createDeck(), slides: [] } as Deck, createRegistry());
@@ -194,5 +194,26 @@ describe('live tables', () => {
     // A column that is gone is an error; the last good rows stay.
     expect(() => s.execute('table.refresh', { slide: 's', id: 't', text: 'method,other\nA,1\n' })).toThrow(/no column "acc_mean"/);
     expect(tableText(table(s))[1]![0]).toBe('SGD');
+  });
+});
+
+describe('JSON data (M20)', () => {
+  const grid = [['m', 'acc'], ['SGD', '0.9'], ['Adam', '0.95']];
+  it('reads records, columns, pandas split and rows', () => {
+    expect(dataGrid('[{"m":"SGD","acc":0.9},{"m":"Adam","acc":0.95}]', 'r.json')).toEqual(grid);
+    expect(dataGrid('{"m":["SGD","Adam"],"acc":[0.9,0.95]}', 'r.json')).toEqual(grid);
+    expect(dataGrid('{"columns":["m","acc"],"data":[["SGD",0.9],["Adam",0.95]]}', 'r.json')).toEqual(grid);
+    expect(dataGrid('[["m","acc"],["SGD",0.9],["Adam",0.95]]', 'r.json')).toEqual(grid);
+    expect(dataGrid('{"runs":[{"m":"SGD","acc":0.9},{"m":"Adam","acc":0.95}]}', 'r.json', undefined, '/runs')).toEqual(grid);
+    expect(dataGrid('m\tacc\nSGD\t0.9\nAdam\t0.95\n', 'r.tsv')).toEqual(grid);
+  });
+  it('explains what it cannot read', () => {
+    expect(() => dataGrid('{oops', 'r.json')).toThrow(/r\.json is not valid JSON/);
+    expect(() => dataGrid('{"a":1}', 'r.json')).toThrow(/is not a table/);
+    expect(() => dataGrid('{"a":[]}', 'r.json', undefined, '/b')).toThrow(/nothing at \/b/);
+  });
+  it('follows JSON Pointers', () => {
+    expect(jsonPointer({ a: [{ 'b/c': 1 }] }, '/a/0/b~1c')).toBe(1);
+    expect(jsonPointer({ a: 1 }, '/a/b')).toBeUndefined();
   });
 });

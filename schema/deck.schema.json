@@ -896,6 +896,10 @@
                   "minLength": 1,
                   "maxLength": 1
                 },
+                "pointer": {
+                  "type": "string",
+                  "pattern": "^\\/"
+                },
                 "columns": {
                   "type": "array",
                   "items": {

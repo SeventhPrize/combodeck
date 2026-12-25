@@ -317,6 +317,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.exportPdf', title: 'Export PDF…', run: async () => void (await exportPdf()) },
   { id: 'file.exportHandout', title: 'Export Handout PDF… (last build step of each slide)', run: async () => void (await exportPdf(undefined, true)) },
   { id: 'file.exportNotes', title: 'Export Notes PDF… (each slide with its speaker notes)', run: async () => void (await exportPdf(undefined, false, true)) },
+  { id: 'file.exportSheet', title: 'Export Print Sheet PDF… (slides side by side on paper, with crop marks)', run: () => useEditor.setState({ sheetDialog: true }) },
   { id: 'file.exportPng', title: 'Export PNG…', run: async () => void (await exportPng()) },
   { id: 'file.save', title: 'Save', run: () => void saveNow() },
   { id: 'file.toggleAutosave', title: 'AutoSave', run: () => setAutosave(!state().autosave) },

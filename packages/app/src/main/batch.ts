@@ -5,7 +5,7 @@
  */
 import { latexUrls } from './latex.ts';
 import { setCurrentProject } from './project.ts';
-import { effectiveMacros, formatBundleErrors, lastSteps, slideObjects, syncedDeck, visibleSlides, walkObjects } from '@combodeck/core';
+import { SheetSchema, effectiveMacros, formatBundleErrors, lastSteps, slideObjects, syncedDeck, visibleSlides, walkObjects, type Sheet } from '@combodeck/core';
 import { loadBundle, loadProject, loadTheme, writeFileAtomic } from '@combodeck/core/node';
 import { join, resolve } from 'node:path';
 import { renderPdf, renderPngs } from './exportPdf.ts';
@@ -24,6 +24,8 @@ export interface ExportJob {
   handout?: boolean;
   /** Notes pages: each slide with its speaker notes below (decision 0022). */
   notes?: boolean;
+  /** Print sheet: the slides N-up on paper (`Sheet` fields, decision 0024); PDF only. */
+  sheet?: Partial<Sheet>;
 }
 
 export function exportJobFromEnv(): ExportJob | null {
@@ -73,7 +75,7 @@ export async function runExportJob(exportJob: ExportJob): Promise<number> {
     for (const w of project.warnings) console.error(`warning: project: ${w}`);
     // Objects linked to named styles show the theme's current styles (decision 0023).
     const printable = { ...syncedDeck(deck, theme.theme), macros: effectiveMacros(deck.macros, project.macros) };
-    const job = { deck: JSON.stringify(printable), live, theme: JSON.stringify(theme.theme), slides: pages.map((s) => s.id), citations: JSON.stringify({ references: project.references, citeStyle: project.citeStyle }), notes: exportJob.notes === true };
+    const job = { deck: JSON.stringify(printable), live, theme: JSON.stringify(theme.theme), slides: pages.map((s) => s.id), citations: JSON.stringify({ references: project.references, citeStyle: project.citeStyle }), notes: exportJob.notes === true, sheet: exportJob.sheet ? JSON.stringify(SheetSchema.parse(exportJob.sheet)) : undefined };
     const files: string[] = [];
     if (exportJob.pdf) {
       const out = resolve(exportJob.pdf);
@@ -82,7 +84,7 @@ export async function runExportJob(exportJob: ExportJob): Promise<number> {
     }
     const jobPng = exportJob.png;
     if (jobPng) {
-      const pngs = await renderPngs(job, jobPng.dpi);
+      const pngs = await renderPngs({ ...job, sheet: undefined }, jobPng.dpi);
       for (const [i, png] of pngs.entries()) {
         const out = join(resolve(jobPng.dir), `${pages[i]!.id}.png`);
         await writeFileAtomic(out, png);

@@ -199,7 +199,7 @@ through MCP that needed no manual fixing.
   callouts (`> [!theorem]`) → styled blocks, wherever Markdown is accepted; speaker notes per slide.
 - **M18 · Named styles and symbols.** *(done: decision 0023, `packages/app/e2e/m18-styles.test.mjs`.)* Named object styles in `theme.json` (blocks and code take
   theme colours); symbols: a reusable object whose instances update with it and may override text.
-- **M19 · Data merge (nanDeck-style).** A template slide with `{{field}}` placeholders and a linked
+- **M19 · Data merge (nanDeck-style).** *(done: decision 0024, `packages/app/e2e/m19-merge.test.mjs`.)* A template slide with `{{field}}` placeholders and a linked
   CSV/TSV makes one child slide per row (key column keeps ids; copies column; `{{#}}`/`{{##}}`
   counters; empty fields can hide objects); print-sheet export (N-up, gap, bleed, crop marks).
 - **M20 · Live data depth.** Live value fields; live script with size-aware env vars; live LaTeX

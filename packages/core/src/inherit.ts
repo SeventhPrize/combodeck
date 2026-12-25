@@ -9,6 +9,7 @@
  * is also visible is a step of that frame and shares its number.
  */
 import { SlideObjectSchema, walkObjects, type Deck, type Slide, type SlideObject } from './schema.ts';
+import { mergeObjects, mergeRowOf } from './merge.ts';
 
 /** The chain of parents of `slide`, nearest first. Stops at a missing parent or a cycle. */
 export function ancestors(deck: Pick<Deck, 'slides'>, slide: Slide): Slide[] {
@@ -68,7 +69,10 @@ export function inheritedObjects(deck: Pick<Deck, 'slides'>, slide: Slide): Slid
     shown = [...restyled(shown.filter((o) => !hide.has(o.id)), s.restyle), ...s.objects];
   }
   const hide = new Set(slide.hide ?? []);
-  return restyled(shown.filter((o) => !hide.has(o.id)), slide.restyle);
+  const own = restyled(shown.filter((o) => !hide.has(o.id)), slide.restyle);
+  // A merged slide fills the placeholders of what it inherits from its row (decision 0024).
+  const row = mergeRowOf(deck, slide);
+  return row ? mergeObjects(own, row) : own;
 }
 
 /** One object with restyled properties merged in; the object as it was when they do not fit its type. */

@@ -245,6 +245,46 @@ export async function refreshLiveTables(dir: string, deck: Deck): Promise<{ deck
   return { deck: current, reports };
 }
 
+export interface MergeReport {
+  /** The template slide. */
+  slide: string;
+  path: string;
+  status: 'updated' | 'unchanged' | 'missing' | 'invalid';
+  /** Slides the merge added and removed. */
+  added?: string[];
+  removed?: string[];
+  error?: string;
+}
+
+/**
+ * Re-read every data merge's file and update the merged slides (`slide.merge`), as the app does
+ * while it is open (decision 0024). A missing or broken file leaves the merged slides as they are.
+ */
+export async function refreshMerges(dir: string, deck: Deck): Promise<{ deck: Deck; reports: MergeReport[] }> {
+  const registry = createRegistry();
+  const reports: MergeReport[] = [];
+  let current = deck;
+  for (const slide of deck.slides) {
+    if (!slide.merge) continue;
+    const base = { slide: slide.id, path: slide.merge.source };
+    let text: string;
+    try {
+      text = await readFile(resolveLiveSource(dir, slide.merge.source), 'utf8');
+    } catch {
+      reports.push({ ...base, status: 'missing' });
+      continue;
+    }
+    try {
+      const r = registry.run<{ added: string[]; removed: string[] }>(current, 'slide.merge', { id: slide.id, text });
+      reports.push({ ...base, status: r.deck === current ? 'unchanged' : 'updated', ...(r.result.added.length ? { added: r.result.added } : {}), ...(r.result.removed.length ? { removed: r.result.removed } : {}) });
+      current = r.deck;
+    } catch (e) {
+      reports.push({ ...base, status: 'invalid', error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { deck: current, reports };
+}
+
 // --- project TeX environment (decision 0014) ---------------------------------------------------
 
 /** Bundle-relative copy of what the deck uses from its project, so it renders the same without it. */

@@ -310,6 +310,71 @@ export function parseDelimited(text: string, delimiter = ','): string[][] {
   return rows.filter((r) => !(r.length === 1 && r[0] === ''));
 }
 
+/**
+ * A data file's text as a grid whose first row names the columns (M20): CSV or TSV by `delimiter`
+ * (default: tab for `.tsv`, else comma), or JSON for `.json`. `pointer` (a JSON Pointer such as
+ * `/runs`) picks the table inside a JSON file.
+ */
+export function dataGrid(text: string, path: string, delimiter?: string, pointer?: string): string[][] {
+  if (!/\.json$/i.test(path)) return parseDelimited(text, delimiter ?? (/\.tsv$/i.test(path) ? '\t' : ','));
+  let data: unknown;
+  try {
+    data = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  } catch (e) {
+    throw new Error(`${path} is not valid JSON (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (pointer) {
+    const found = jsonPointer(data, pointer);
+    if (found === undefined) throw new Error(`${path} has nothing at ${pointer}`);
+    data = found;
+  }
+  return jsonGrid(data, `${path}${pointer ?? ''}`);
+}
+
+/** The value at JSON Pointer `pointer` (RFC 6901: `/a/0/b`, `~1` for `/`, `~0` for `~`), or undefined. */
+export function jsonPointer(data: unknown, pointer: string): unknown {
+  if (pointer === '' || pointer === '/') return data;
+  let at: unknown = data;
+  for (const raw of pointer.replace(/^\//, '').split('/')) {
+    const key = raw.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (Array.isArray(at)) at = /^\d+$/.test(key) ? at[Number(key)] : undefined;
+    else if (at !== null && typeof at === 'object') at = Object.hasOwn(at, key) ? (at as Record<string, unknown>)[key] : undefined;
+    else return undefined;
+    if (at === undefined) return undefined;
+  }
+  return at;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const jsonCell = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+/**
+ * The table shapes a JSON file may hold: a list of records (`[{"a": 1}, …]`, pandas
+ * `orient="records"`), columns (`{"a": [1, 2]}`, `orient="list"`), pandas `orient="split"`
+ * (`{"columns": […], "data": [[…]]}`), or a list of rows whose first row names the columns.
+ */
+function jsonGrid(data: unknown, where: string): string[][] {
+  if (Array.isArray(data)) {
+    if (data.length === 0) return [];
+    if (data.every(isRecord)) {
+      const columns = [...new Set(data.flatMap((r) => Object.keys(r)))];
+      return [columns, ...data.map((r) => columns.map((c) => jsonCell(r[c])))];
+    }
+    if (data.every(Array.isArray)) return data.map((r) => r.map(jsonCell));
+  } else if (isRecord(data)) {
+    if (Array.isArray(data['columns']) && Array.isArray(data['data']) && data['data'].every(Array.isArray)) {
+      return [data['columns'].map(jsonCell), ...data['data'].map((r) => r.map(jsonCell))];
+    }
+    const values = Object.values(data);
+    if (values.length > 0 && values.every(Array.isArray)) {
+      const columns = Object.keys(data);
+      const n = Math.max(...values.map((v) => v.length));
+      return [columns, ...Array.from({ length: n }, (_, i) => columns.map((c) => jsonCell((data[c] as unknown[])[i])))];
+    }
+  }
+  throw new Error(`${where} is not a table: use a list of records, an object of columns, or {"columns": […], "data": […]}`);
+}
+
 /** The delimiter a live table uses: its own, else tab for `.tsv`, else comma. */
 export function liveDelimiter(live: Pick<LiveTable, 'path' | 'delimiter'>): string {
   return live.delimiter ?? (/\.tsv$/i.test(live.path) ? '\t' : ',');
@@ -429,7 +494,7 @@ function textDoc(text: string, marks?: RichNode['marks']): RichDoc {
 export function refreshLiveTable(t: TableObject, text: string): TableObject {
   const live = t.live;
   if (!live) throw new Error('not a live table');
-  const all = parseDelimited(text, liveDelimiter(live));
+  const all = dataGrid(text, live.path, live.delimiter, live.pointer);
   if (all.length === 0) throw new Error(`${live.path} is empty`);
   const header = all[0]!.map((h) => h.trim());
   const body = all.slice(1);

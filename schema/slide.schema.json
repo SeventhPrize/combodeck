@@ -61,6 +61,62 @@
         "additionalProperties": {}
       }
     },
+    "merge": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "copies": {
+          "type": "string",
+          "minLength": 1
+        },
+        "delimiter": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "mergeRow": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "total": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "values",
+        "number",
+        "total"
+      ],
+      "additionalProperties": false
+    },
     "objects": {
       "default": [],
       "type": "array",
@@ -482,6 +538,10 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 1
+                },
+                "pointer": {
+                  "type": "string",
+                  "pattern": "^\\/"
                 },
                 "columns": {
                   "type": "array",

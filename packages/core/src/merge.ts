@@ -1,0 +1,146 @@
+/**
+ * Data merge (decision 0024), in the manner of nanDeck: a template slide's `merge` names a CSV or
+ * TSV file; each row makes a child slide (more with a copies column) whose `mergeRow` holds the
+ * row. The objects a merged slide inherits show their `{{column}}` placeholders filled from it;
+ * `{{#}}` is the slide's number in the merge and `{{##}}` how many slides it makes. An object whose
+ * text is only placeholders that are all empty in the row, or a picture whose file name uses an
+ * empty field, is not drawn. Pure functions; reading the file is the host's business.
+ */
+import { mapDoc, plainText } from './richtext.ts';
+import { dataGrid } from './table.ts';
+import type { Deck, Merge, MergeRow, RichDoc, RichNode, Slide, SlideObject } from './schema.ts';
+
+/** `{{name}}`, `{{#}}` or `{{##}}` (spaces inside the braces are ignored). */
+export const PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g;
+
+/** The value a placeholder shows: the column's value, the counters, or undefined for an unknown name. */
+function valueOf(name: string, row: MergeRow): string | undefined {
+  if (name === '#') return String(row.number);
+  if (name === '##') return String(row.total);
+  return Object.hasOwn(row.values, name) ? row.values[name] : undefined;
+}
+
+/** `text` with its placeholders filled; unknown names stay as written, so mistakes show. */
+export function fillPlaceholders(text: string, row: MergeRow): string {
+  return text.replace(PLACEHOLDER, (all, name: string) => valueOf(name, row) ?? all);
+}
+
+/** The names of the placeholders in `text`, in order. */
+export function placeholderNames(text: string): string[] {
+  return [...text.matchAll(PLACEHOLDER)].map((m) => m[1]!);
+}
+
+/** Whether `text` is only placeholders (and spaces), every one of them empty in the row. */
+function onlyEmptyPlaceholders(text: string, row: MergeRow): boolean {
+  const names = placeholderNames(text);
+  return names.length > 0 && text.replace(PLACEHOLDER, '').trim() === '' && names.every((n) => valueOf(n, row) === '');
+}
+
+function fillDoc(doc: RichDoc, row: MergeRow): RichDoc {
+  return mapDoc(doc, (n: RichNode): RichNode => {
+    if (n.type === 'text' && n.text && n.text.includes('{{')) return { ...n, text: fillPlaceholders(n.text, row) };
+    if ((n.type === 'inlineMath' || n.type === 'displayMath') && typeof n.attrs?.['latex'] === 'string' && n.attrs['latex'].includes('{{')) {
+      return { ...n, attrs: { ...n.attrs, latex: fillPlaceholders(n.attrs['latex'], row) } };
+    }
+    return n;
+  });
+}
+
+/** The object with the row filled in, or null when the row leaves it empty (not drawn). */
+export function mergeObject(o: SlideObject, row: MergeRow): SlideObject | null {
+  const named = o.name?.includes('{{') ? { ...o, name: fillPlaceholders(o.name, row) } : o;
+  switch (named.type) {
+    case 'text':
+      if (onlyEmptyPlaceholders(plainText(named.content), row)) return null;
+      return { ...named, content: fillDoc(named.content, row) };
+    case 'rect':
+    case 'ellipse':
+    case 'shape':
+    case 'path':
+      if (!named.text) return named;
+      if (onlyEmptyPlaceholders(plainText(named.text.content), row)) return null;
+      return { ...named, text: { ...named.text, content: fillDoc(named.text.content, row) } };
+    case 'table':
+      return { ...named, rows: named.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c ? { ...c, content: fillDoc(c.content, row) } : c)) })) };
+    case 'code':
+      return named.source.includes('{{') ? { ...named, source: fillPlaceholders(named.source, row) } : named;
+    case 'image': {
+      if (!named.src?.includes('{{')) return named;
+      if (placeholderNames(named.src).some((n) => valueOf(n, row) === '')) return null;
+      return { ...named, src: fillPlaceholders(named.src, row) };
+    }
+    case 'symbol':
+      if (!named.text) return named;
+      return { ...named, text: Object.fromEntries(Object.entries(named.text).map(([k, d]) => [k, fillDoc(d, row)])) };
+    case 'group': {
+      const children = named.children.map((c) => mergeObject(c, row)).filter((c): c is SlideObject => c !== null);
+      return children.length ? { ...named, children } : null;
+    }
+    default:
+      return named;
+  }
+}
+
+/** The objects with the row filled in, leaving out those it empties. */
+export function mergeObjects(objects: readonly SlideObject[], row: MergeRow): SlideObject[] {
+  return objects.map((o) => mergeObject(o, row)).filter((o): o is SlideObject => o !== null);
+}
+
+/** The row a slide shows: its own, else the nearest one up its parent chain (a build step of a merged slide). */
+export function mergeRowOf(deck: Pick<Deck, 'slides'>, slide: Slide): MergeRow | undefined {
+  const seen = new Set<string>();
+  for (let s: Slide | undefined = slide; s && !seen.has(s.id); s = s.parent === undefined ? undefined : deck.slides.find((x) => x.id === s!.parent)) {
+    seen.add(s.id);
+    if (s.mergeRow) return s.mergeRow;
+  }
+  return undefined;
+}
+
+
+/** The rows of a CSV, TSV or JSON text (by `source`'s extension) as column → value records. */
+export function mergeRecords(text: string, source: string, delimiter?: string): { columns: string[]; rows: Record<string, string>[] } {
+  const [head = [], ...body] = dataGrid(text, source, delimiter).filter((r) => r.some((c) => c.trim() !== ''));
+  const columns = head.map((c) => c.trim());
+  const rows = body.map((cells) => Object.fromEntries(columns.map((c, i) => [c, (cells[i] ?? '').trim()])));
+  return { columns, rows };
+}
+
+/** An id-safe form of a key value (`Ada Lovelace` → `ada-lovelace`). */
+function slug(value: string): string {
+  return value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+}
+
+export interface MergedSlide {
+  id: string;
+  row: MergeRow;
+}
+
+/**
+ * The slides a merge makes from `rows`, in order: one per row, or as many as the copies column
+ * says. With a key column, a slide's id comes from its row's key (`<template>-<key>`; copies add
+ * `-2`, `-3`…), so the slide keeps its id (and what was added to it) when rows move; without one,
+ * from the row's position.
+ */
+/** Limits that stop a typo in the copies column from making a huge deck. */
+export const MAX_COPIES = 1000;
+export const MAX_MERGED = 5000;
+
+export function mergePlan(template: string, rows: readonly Record<string, string>[], merge: Pick<Merge, 'key' | 'copies'>): MergedSlide[] {
+  const plan: { id: string; values: Record<string, string> }[] = [];
+  const used = new Set<string>();
+  rows.forEach((values, i) => {
+    const raw = merge.copies === undefined ? '' : (values[merge.copies] ?? '').trim();
+    const n = raw === '' ? 1 : Math.max(0, Math.floor(Number(raw)) || 0);
+    if (n > MAX_COPIES) throw new Error(`row ${i + 1} asks for ${raw} copies in column "${merge.copies}"; a row makes at most ${MAX_COPIES}`);
+    if (plan.length + n > MAX_MERGED) throw new Error(`the merge would make more than ${MAX_MERGED} slides`);
+    const keyValue = merge.key === undefined ? '' : slug(values[merge.key] ?? '');
+    let base = keyValue ? `${template}-${keyValue}` : `${template}-row${i + 1}`;
+    if (used.has(base)) base = `${base}-r${i + 1}`;
+    for (let c = 1; c <= n; c++) {
+      const id = c === 1 ? base : `${base}-${c}`;
+      used.add(id);
+      plan.push({ id, values });
+    }
+  });
+  return plan.map((p, i) => ({ id: p.id, row: { values: p.values, number: i + 1, total: plan.length } }));
+}

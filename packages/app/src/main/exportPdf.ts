@@ -5,6 +5,7 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
+import { SheetSchema, sheetLayout } from '@combodeck/core';
 
 /** What each print window shows, handed over when its page asks. */
 export interface PrintJob {
@@ -23,6 +24,8 @@ export interface PrintJob {
   citations?: string | undefined;
   /** Notes pages (decision 0022): each slide with its speaker notes below, on a page twice as tall. */
   notes?: boolean | undefined;
+  /** Print sheet (`Sheet` as JSON, decision 0024): the slides N-up on paper, with bleed and crop marks. */
+  sheet?: string | undefined;
 }
 const pending = new Map<number, PrintJob>();
 ipcMain.handle('print:deck', (e) => pending.get(e.sender.id) ?? null);
@@ -78,13 +81,16 @@ async function withPrintPage<T>(
 /** Render the job's deck to PDF bytes. */
 export async function renderPdf(job: PrintJob): Promise<Uint8Array> {
   const deck = JSON.parse(job.deck) as { slideSize: { width: number; height: number } };
+  const page = job.sheet
+    ? sheetLayout(deck.slideSize, SheetSchema.parse(JSON.parse(job.sheet))).paper
+    : { width: deck.slideSize.width, height: deck.slideSize.height * (job.notes ? 2 : 1) };
   return withPrintPage(job, async (win) => {
     const raw = await win.webContents.printToPDF({
       preferCSSPageSize: true,
       printBackground: true,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
     });
-    return await fixPageBoxes(raw, deck.slideSize.width, deck.slideSize.height * (job.notes ? 2 : 1));
+    return await fixPageBoxes(raw, page.width, page.height);
   });
 }
 

@@ -4,6 +4,12 @@
  */
 import {
   BUNDLE_EXTENSION,
+  PAPER_SIZES,
+  SheetSchema,
+  parseLength,
+  parsePaper,
+  sheetLayout,
+  type Sheet,
   CommandError,
   commandDocs,
   createDeck,
@@ -40,6 +46,8 @@ import {
   loadProject,
   loadTheme,
   refreshLiveTables,
+  refreshMerges,
+  type MergeReport,
   renderLatexBoxes,
   pruneSnapshots,
   refreshSnapshots,
@@ -86,6 +94,9 @@ Usage:
                                                    export a PDF (one page per visible slide;
                                                    --handout: last build step of each;
                                                    --notes: speaker notes under each slide)
+      [--sheet a4|letter|210x297mm] [--landscape] [--margin 12mm] [--gap 0] [--bleed 3mm] [--no-marks]
+                                                   print the slides N-up on paper at their exact
+                                                   size, with bleed and crop marks (cards, badges)
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh]
                                                    render visible slides to <slide id>.png
   combodeck outline <deck> [--slide id]            print the deck's outline as JSON (or one slide)
@@ -338,17 +349,29 @@ function formatTableReport(r: TableReport): string {
   return `${r.slide}/${r.id} ${r.path}: ${what[r.status]}`;
 }
 
+function formatMergeReport(r: MergeReport): string {
+  const what: Record<MergeReport['status'], string> = {
+    updated: `merged slides updated${r.added?.length ? `, ${r.added.length} added` : ''}${r.removed?.length ? `, ${r.removed.length} removed` : ''}`,
+    unchanged: 'merged slides unchanged',
+    missing: 'data file not found; keeping the merged slides as they are',
+    invalid: `cannot use the data file (${r.error ?? 'invalid'}); keeping the merged slides as they are`,
+  };
+  return `${r.slide} ${r.path}: ${what[r.status]}`;
+}
+
 /**
- * Refresh what the deck derives from files: live tables (their rows are the snapshot) and LaTeX
- * boxes (compiled when their source or the project changed). Saves the deck if anything changed.
+ * Refresh what the deck derives from files: data merges (decision 0024), live tables (their rows are
+ * the snapshot) and LaTeX boxes (compiled when their source or the project changed). Saves the deck
+ * if anything changed.
  */
-async function refreshDerived(dir: string): Promise<{ tables: TableReport[]; latex: LatexReport[] }> {
+async function refreshDerived(dir: string): Promise<{ merges: MergeReport[]; tables: TableReport[]; latex: LatexReport[] }> {
   const { deck, files } = await readDeck(dir);
-  const t = await refreshLiveTables(dir, deck);
+  const m = await refreshMerges(dir, deck);
+  const t = await refreshLiveTables(dir, m.deck);
   const project = await loadProject(dir, deck);
   const l = await renderLatexBoxes(dir, t.deck, project);
   if (l.deck !== deck) await saveBundle(dir, l.deck, files);
-  return { tables: t.reports, latex: l.reports };
+  return { merges: m.reports, tables: t.reports, latex: l.reports };
 }
 
 async function refreshTables(dir: string): Promise<TableReport[]> {
@@ -360,26 +383,27 @@ function formatLatexReport(r: LatexReport): string {
 }
 
 /** Refresh every live picture, live table and LaTeX box of a deck on disk. */
-export async function refreshBundle(dir: string): Promise<{ pictures: SnapshotReport[]; tables: TableReport[]; latex: LatexReport[] }> {
-  const { tables, latex } = await refreshDerived(dir);
+export async function refreshBundle(dir: string): Promise<{ pictures: SnapshotReport[]; tables: TableReport[]; latex: LatexReport[]; merges: MergeReport[] }> {
+  const { tables, latex, merges } = await refreshDerived(dir);
   const { deck } = await readDeck(dir);
-  return { pictures: await refreshSnapshots(dir, deck), tables, latex };
+  return { pictures: await refreshSnapshots(dir, deck), tables, latex, merges };
 }
 
 async function cmdRefresh(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
   const dir = deckDir(positionals[0]);
-  const { pictures: reports, tables, latex } = await refreshBundle(dir);
+  const { pictures: reports, tables, latex, merges } = await refreshBundle(dir);
   if (values['json']) {
     io.out(
       JSON.stringify(
-        [...reports.map((r) => ({ kind: 'picture', ...r })), ...tables.map((r) => ({ kind: 'table', ...r })), ...latex.map((r) => ({ kind: 'latex', ...r }))],
+        [...merges.map((r) => ({ kind: 'merge', ...r })), ...reports.map((r) => ({ kind: 'picture', ...r })), ...tables.map((r) => ({ kind: 'table', ...r })), ...latex.map((r) => ({ kind: 'latex', ...r }))],
         null,
         2,
       ),
     );
-  } else if (!reports.length && !tables.length && !latex.length) io.out('no live pictures, tables or LaTeX boxes');
+  } else if (!reports.length && !tables.length && !latex.length && !merges.length) io.out('no data merges, live pictures, tables or LaTeX boxes');
   else {
+    for (const r of merges) io.out(formatMergeReport(r));
     for (const r of reports) io.out(formatReport(r));
     for (const r of tables) io.out(formatTableReport(r));
     for (const r of latex) io.out(formatLatexReport(r));
@@ -389,7 +413,8 @@ async function cmdRefresh(argv: string[], io: Io): Promise<number> {
 
 async function prepareRender(dir: string, values: Values, io: Io): Promise<Deck> {
   if (!values['no-refresh']) {
-    const { tables, latex } = await refreshDerived(dir);
+    const { tables, latex, merges } = await refreshDerived(dir);
+    for (const r of merges) if (r.status === 'missing' || r.status === 'invalid') io.err(`warning: ${formatMergeReport(r)}`);
     for (const r of tables) if (r.status === 'missing' || r.status === 'invalid') io.err(`warning: ${formatTableReport(r)}`);
     for (const r of latex) if (r.status === 'error') io.err(`warning: ${formatLatexReport(r)}`);
   }
@@ -408,17 +433,54 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
     slides: { type: 'string' },
     handout: { type: 'boolean' },
     notes: { type: 'boolean' },
+    sheet: { type: 'string' },
+    landscape: { type: 'boolean' },
+    margin: { type: 'string' },
+    gap: { type: 'string' },
+    bleed: { type: 'string' },
+    'no-marks': { type: 'boolean' },
     'no-refresh': { type: 'boolean' },
   });
   const dir = deckDir(positionals[0]);
-  await prepareRender(dir, values, io);
+  const sheet = sheetOption(values);
+  const deck = await prepareRender(dir, values, io);
+  if (sheet) {
+    if (values['notes']) throw new UsageError('--sheet cannot be combined with --notes');
+    try {
+      sheetLayout(deck.slideSize, sheet);
+    } catch (e) {
+      throw new UsageError(e instanceof Error ? e.message : String(e));
+    }
+  }
   const handout = values['handout'] === true;
   const notes = values['notes'] === true;
   const pdf = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}.pdf`);
   const slides = slidesOption(values);
-  const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}), ...(handout ? { handout } : {}), ...(notes ? { notes } : {}) });
+  const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}), ...(handout ? { handout } : {}), ...(notes ? { notes } : {}), ...(sheet ? { sheet } : {}) });
   for (const f of files) io.out(f);
   return 0;
+}
+
+/** The print sheet the `--sheet` family of flags asks for (decision 0024), or null without `--sheet`. */
+function sheetOption(values: Values): Sheet | null {
+  const extras = ['landscape', 'margin', 'gap', 'bleed', 'no-marks'].filter((k) => values[k] !== undefined);
+  if (typeof values['sheet'] !== 'string') {
+    if (extras.length) throw new UsageError(`--${extras[0]} needs --sheet`);
+    return null;
+  }
+  const paper = parsePaper(values['sheet']);
+  if (!paper) throw new UsageError(`--sheet must be a paper name (${Object.keys(PAPER_SIZES).join(', ')}) or a size such as 210x297mm`);
+  const length = (key: string): number | undefined => {
+    const v = values[key];
+    if (typeof v !== 'string') return undefined;
+    const pt = parseLength(v);
+    if (pt === null || pt < 0) throw new UsageError(`--${key} must be a length such as 9, 3mm or 0.25in`);
+    return pt;
+  };
+  const margin = length('margin');
+  const gap = length('gap');
+  const bleed = length('bleed');
+  return SheetSchema.parse({ paper, landscape: values['landscape'] === true, marks: values['no-marks'] !== true, ...(margin !== undefined ? { margin } : {}), ...(gap !== undefined ? { gap } : {}), ...(bleed !== undefined ? { bleed } : {}) });
 }
 
 async function cmdRender(argv: string[], io: Io): Promise<number> {

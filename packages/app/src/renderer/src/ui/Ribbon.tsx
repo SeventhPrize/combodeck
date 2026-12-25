@@ -139,6 +139,7 @@ function FileTab(): ReactElement {
         <Cmd id="file.exportPdf" label="PDF" large />
         <Cmd id="file.exportHandout" label="Handout" large />
         <Cmd id="file.exportNotes" label="Notes" large />
+        <Cmd id="file.exportSheet" label="Sheet" large />
         <Cmd id="file.exportPng" label="PNG" large />
         <DpiSelect />
       </Group>

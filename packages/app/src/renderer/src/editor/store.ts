@@ -31,6 +31,7 @@ import {
   styledObjects,
   themeFileText,
   type Deck,
+  type Sheet,
   type Theme,
   type ThemeFile,
   type ObjectStyle,
@@ -104,6 +105,8 @@ export interface EditorState {
   macrosDialog: boolean;
   /** Repeat (tile) dialog is open. */
   repeatDialog: boolean;
+  /** The Export Print Sheet dialog (decision 0024). */
+  sheetDialog: boolean;
   /** The group being edited in isolation (decision 0019): its children act as the slide's objects. */
   isolated: string | null;
   /** The text box being edited in place (it is also the selection). */
@@ -161,6 +164,7 @@ function initialState(deck: Deck): EditorState {
     slideSizeDialog: false,
     macrosDialog: false,
     repeatDialog: false,
+    sheetDialog: false,
     isolated: null,
     editingId: null,
     pathVertex: null,
@@ -689,14 +693,14 @@ export function printableDeck(deck: Deck): string {
 /**
  * Export the visible slides to PDF; `handout` keeps only the last build step of each frame
  * (decision 0012); `notes` prints each slide with its speaker notes below (decision 0022). Asks
- * for a file unless `path` is given.
+ * for a file unless `path` is given. With `sheet`, the slides print N-up on paper (decision 0024).
  */
-export async function exportPdf(path?: string, handout = false, notes = false): Promise<string | null> {
+export async function exportPdf(path?: string, handout = false, notes = false, sheet?: Sheet): Promise<string | null> {
   const deck = session.deck;
   try {
     const slides = handout ? lastSteps(deck).map((s) => s.id) : undefined;
-    const name = `${deck.title || 'deck'}${handout ? ' (handout)' : notes ? ' (notes)' : ''}`;
-    const out = await bridge().exportPdf(printableDeck(deck), name, path, liveIdsOf(deck), JSON.stringify(get().theme), slides, notes);
+    const name = `${deck.title || 'deck'}${handout ? ' (handout)' : notes ? ' (notes)' : sheet ? ' (sheet)' : ''}`;
+    const out = await bridge().exportPdf(printableDeck(deck), name, path, liveIdsOf(deck), JSON.stringify(get().theme), slides, notes, sheet ? JSON.stringify(sheet) : undefined);
     if (out) notify(`Exported ${out}`);
     return out;
   } catch (e) {

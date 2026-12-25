@@ -28,10 +28,22 @@ const MIME: Record<string, string> = {
   '.pdf': PDF_MIME,
   '.csv': 'text/csv',
   '.tsv': 'text/tab-separated-values',
+  '.json': 'application/json',
+  '.txt': 'text/plain',
 };
 
 /** A text file is taken as complete once it ends with a newline (writers finish their last line), or after the retries. */
 function complete(bytes: Uint8Array, mime: string, lastTry: boolean): boolean {
+  if (mime === 'application/json') {
+    // A JSON file is complete once it parses (writers do not always end it with a newline).
+    if (lastTry) return true;
+    try {
+      JSON.parse(new TextDecoder().decode(bytes));
+      return true;
+    } catch {
+      return false;
+    }
+  }
   if (mime.startsWith('text/')) return lastTry || bytes.length === 0 || bytes[bytes.length - 1] === 0x0a;
   return isComplete(bytes, mime);
 }

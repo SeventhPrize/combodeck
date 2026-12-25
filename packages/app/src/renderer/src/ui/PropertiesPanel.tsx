@@ -72,7 +72,7 @@ import {
   type SymbolInstance,
 } from '@combodeck/core';
 import { CODE_LANGUAGES } from '@combodeck/render';
-import { useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
+import { mergeWatchId, refreshLiveTable, useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
 import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
@@ -1111,6 +1111,7 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
           </div>
         </>
       )}
+      <MergeSection deck={deck} slide={slide} />
       <dl>
         <dt>Size</dt>
         <dd>
@@ -1132,6 +1133,104 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
     </section>
   );
 }
+
+/**
+ * Data merge (decision 0024): a template slide makes one child slide per row of a CSV/TSV file,
+ * with `{{column}}` placeholders filled. The file is followed like a live table's.
+ */
+function MergeSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactElement | null {
+  const live = useLiveTables((s) => s[mergeWatchId(slide.id)]);
+  if (slide.mergeRow) {
+    const template = deck.slides.find((s) => s.id === slide.parent);
+    return (
+      <>
+        <h4 className="subhead">Data merge</h4>
+        <p className="muted" data-testid="merge-row">
+          This slide shows row {slide.mergeRow.number} of {slide.mergeRow.total} from the data merge of {template ? slideLabel(deck, template) : 'its template'}. Edit the template slide to change every merged slide.
+        </p>
+      </>
+    );
+  }
+  const choose = async () => {
+    try {
+      const path = await window.combodeck.table.choose();
+      if (!path) return;
+      const file = await window.combodeck.table.read(path);
+      dispatch('slide.merge', { id: slide.id, text: file.text, source: file.path }, { label: 'Merge Data' });
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), 'error');
+    }
+  };
+  if (!slide.merge) {
+    return (
+      <>
+        <h4 className="subhead">Data merge</h4>
+        <p className="muted">A data merge makes one copy of this slide for each row of a CSV or TSV file. Write {'{{column}}'} in the slide's text to show a column's value.</p>
+        <div className="button-row">
+          <button type="button" onClick={() => void choose()}>
+            Merge data from a file…
+          </button>
+        </div>
+      </>
+    );
+  }
+  const merge = slide.merge;
+  const merged = deck.slides.filter((s) => s.parent === slide.id && s.mergeRow);
+  const columns = [...new Set(merged.flatMap((s) => Object.keys(s.mergeRow!.values)))];
+  const setColumn = (which: 'key' | 'copies', value: string) => dispatch('slide.merge', { id: slide.id, [which]: value === '' ? null : value }, { label: 'Merge Settings' });
+  const columnSelect = (which: 'key' | 'copies', label: string, none: string) => (
+    <label className="field">
+      <span className="field-label wide">{label}</span>
+      <select aria-label={label} value={merge[which] ?? ''} onChange={(e) => setColumn(which, e.target.value)}>
+        <option value="">{none}</option>
+        {[...new Set([...columns, ...(merge[which] ? [merge[which]] : [])])].map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <>
+      <h4 className="subhead">Data merge</h4>
+      <dl className="picture-info">
+        <dt>Source</dt>
+        <dd>
+          <code title={live?.path ?? merge.source}>{merge.source}</code>
+        </dd>
+        <dt>Status</dt>
+        <dd data-testid="merge-status">{live?.status === 'error' ? `Stale: ${live.message}` : MERGE_STATUS[live?.status ?? 'loading']}</dd>
+        <dt>Slides</dt>
+        <dd data-testid="merge-count">{merged.length}</dd>
+      </dl>
+      {columnSelect('key', 'Slide names from', 'Row numbers')}
+      {columnSelect('copies', 'Copies from', 'One slide per row')}
+      {columns.length > 0 && <p className="muted">The data has the columns {columns.map((c) => `{{${c}}}`).join(', ')}. Use {'{{#}}'} for the slide's number in the merge.</p>}
+      <div className="button-row">
+        <button type="button" onClick={() => refreshLiveTable(mergeWatchId(slide.id))}>
+          Refresh merge
+        </button>
+        <button type="button" onClick={() => void choose()}>
+          Change data file…
+        </button>
+        <button type="button" onClick={() => dispatch('slide.unmerge', { id: slide.id }, { label: 'Remove Merge' })}>
+          Remove merge
+        </button>
+      </div>
+    </>
+  );
+}
+
+const MERGE_STATUS: Record<LiveTableStatus, string> = {
+  loading: 'Loading…',
+  ok: 'Up to date',
+  frozen: 'Frozen',
+  missing: 'The data file is missing. The merged slides show the last rows that were read.',
+  unreadable: 'The data file could not be read. The merged slides show the last rows that were read.',
+  unsupported: 'The data file is not a CSV or TSV file.',
+  error: 'Stale',
+};
 
 const BORDER_NAMES: Record<TableBorders, string> = { all: 'All borders', outer: 'Outside only', horizontal: 'Horizontal lines', booktabs: 'Booktabs', none: 'No borders' };
 

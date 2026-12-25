@@ -3,6 +3,7 @@
  * in window-less export mode (`COMBODECK_EXPORT`, see packages/app/src/main/batch.ts), so CLI
  * output matches the app exactly. Needs `pnpm build` once, and a display (xvfb-run on servers).
  */
+import type { Sheet } from '@combodeck/core';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,6 +20,8 @@ export interface RenderJob {
   handout?: boolean;
   /** Each slide with its speaker notes below. */
   notes?: boolean;
+  /** Print sheet: the slides N-up on paper (decision 0024). */
+  sheet?: Sheet;
 }
 
 const APP_DIR = fileURLToPath(new URL('../../app/', import.meta.url));

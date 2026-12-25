@@ -268,6 +268,15 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M7.5 12h5M10 9.5V14.5" transform="rotate(45 10 12)" />
     </>
   ),
+  'file.exportSheet': (
+    <>
+      <rect x="3.5" y="2.5" width="13" height="15" />
+      <rect x="5.5" y="4.5" width="4" height="5" />
+      <rect x="10.5" y="4.5" width="4" height="5" />
+      <rect x="5.5" y="10.5" width="4" height="5" />
+      <rect x="10.5" y="10.5" width="4" height="5" />
+    </>
+  ),
   'file.exportPng': (
     <>
       <rect x="2.5" y="4" width="15" height="12" rx="1" />

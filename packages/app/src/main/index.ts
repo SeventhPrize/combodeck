@@ -188,7 +188,7 @@ ipcMain.handle('deck:write', async (_e, dir: string, write: FileList, remove: st
 });
 
 /** Export the deck to PDF. Without `path`, asks where to save. Returns the path, or null if cancelled. */
-ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: string, path?: string, liveIds: string[] = [], themeJson?: string, slides?: string[], notes?: boolean) => {
+ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: string, path?: string, liveIds: string[] = [], themeJson?: string, slides?: string[], notes?: boolean, sheet?: string) => {
   let target = path ?? null;
   if (!target) {
     const win = BrowserWindow.fromWebContents(e.sender);
@@ -202,7 +202,7 @@ ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: stri
     target = result.filePath;
   }
   const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(JSON.parse(deckJson) as Deck)) };
-  await writeFile(target, await renderPdf({ deck: deckJson, live, theme: themeJson, slides, citations: citationsJson(), notes }));
+  await writeFile(target, await renderPdf({ deck: deckJson, live, theme: themeJson, slides, citations: citationsJson(), notes, sheet }));
   return target;
 });
 

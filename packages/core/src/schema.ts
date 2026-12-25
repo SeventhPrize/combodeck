@@ -564,6 +564,8 @@ export const LiveTableSchema = z.strictObject({
   frozen: z.boolean().default(false),
   /** Field separator; default: tab for `.tsv`, else comma. */
   delimiter: z.string().length(1).optional(),
+  /** In a JSON file: a JSON Pointer to the table (`/runs`); default: the whole file. */
+  pointer: z.string().regex(/^\//).optional(),
   /** Columns to show, in order; default: every column of the file. */
   columns: z.array(LiveColumnSchema).optional(),
   filter: z.array(z.strictObject({ column: z.string().min(1), op: z.enum(FILTER_OPS), value: z.union([z.string(), z.number()]) })).optional(),
@@ -748,6 +750,32 @@ export function* walkObjects(objects: readonly SlideObject[]): Generator<SlideOb
   }
 }
 
+/**
+ * A data merge on a template slide (decision 0024): one child slide per row of a CSV/TSV file, with
+ * `{{column}}` placeholders in the template's objects filled from the row.
+ */
+export const MergeSchema = z.strictObject({
+  /** The CSV or TSV file: relative to the deck folder (forward slashes) or absolute. */
+  source: z.string().min(1),
+  /** The column whose values name the child slides, so edits on them survive reordering the rows. */
+  key: z.string().min(1).optional(),
+  /** The column holding how many slides a row makes (blank: one; 0: none). */
+  copies: z.string().min(1).optional(),
+  /** The field separator; default tab for `.tsv`, else comma. */
+  delimiter: z.string().length(1).optional(),
+});
+export type Merge = z.infer<typeof MergeSchema>;
+
+/** The row a merged slide shows (decision 0024): its values, and its place among the merge's slides. */
+export const MergeRowSchema = z.strictObject({
+  values: z.record(z.string(), z.string()),
+  /** `{{#}}`: this slide's number among the slides the merge makes, from 1. */
+  number: z.number().int().positive(),
+  /** `{{##}}`: how many slides the merge makes. */
+  total: z.number().int().positive(),
+});
+export type MergeRow = z.infer<typeof MergeRowSchema>;
+
 export const SlideSchema = z
   .strictObject({
     id: IdSchema,
@@ -770,6 +798,10 @@ export const SlideSchema = z
      * (decision 0021).
      */
     restyle: z.record(IdSchema, z.record(z.string(), z.unknown())).optional(),
+    /** A template slide's data merge: its child slides come from the rows of a file (decision 0024). */
+    merge: MergeSchema.optional(),
+    /** A merged slide's row: what the `{{…}}` placeholders of the objects it inherits show. */
+    mergeRow: MergeRowSchema.optional(),
     /** Objects in z-order, back to front. */
     objects: z.array(SlideObjectSchema).default([]),
   })

@@ -11,8 +11,9 @@ import { objectMath, textFields, textScale } from './textHost.ts';
 import { resolveColor, resolveFont, type Theme } from './theme.ts';
 import { objectBounds } from './transform.ts';
 import { deviatesFrom } from './styles.ts';
+import { mergeRowOf, placeholderNames } from './merge.ts';
 
-export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow', 'equation-ref', 'named-style', 'symbol'] as const;
+export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow', 'equation-ref', 'named-style', 'symbol', 'merge-field'] as const;
 export type LintRule = (typeof LINT_RULES)[number];
 
 export interface LintFinding {
@@ -60,6 +61,18 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'>, 
       else if (deviatesFrom(o, def)) add('named-style', `${describe(o)} differs from its style "${o.namedStyle}" (update styles to restyle it)`, o.id);
     }
     if (o.type === 'symbol' && !deck.symbols?.some((s) => s.id === o.symbol)) add('symbol', `${describe(o)} is an instance of the symbol "${o.symbol}", which the deck does not have`, o.id);
+  }
+
+  // Placeholders a merged slide's row has no column for (decision 0024).
+  const row = mergeRowOf(deck, slide);
+  if (row) {
+    for (const o of walkObjects(inheritedObjects(deck, slide))) {
+      const f = textFields(o);
+      const text = f ? plainText(f.content) : o.type === 'image' ? (o.src ?? '') : o.type === 'code' ? o.source : '';
+      for (const name of new Set(placeholderNames(text))) {
+        add('merge-field', `${describe(o)} uses {{${name}}}, which the merge data has no column for (it has ${Object.keys(row.values).join(', ') || 'none'})`, o.id);
+      }
+    }
   }
 
   // References to equation labels no equation has, and labels used twice (decision 0021).

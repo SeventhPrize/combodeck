@@ -2,7 +2,7 @@
  * The page the hidden export window loads (`?print=1`): the job's slides (default: the visible
  * ones, decision 0012), one per printed page, at exact size, each flattened with what it inherits. It renders the same components as the canvas, so the PDF matches the screen.
  */
-import { DEFAULT_THEME, DeckSchema, collectMath, equationLabels, equationTeX, objectMath, parseTheme, slideObjects, visibleSlides, walkObjects, type Bibliography, type Deck, type Slide, type Theme } from '@combodeck/core';
+import { DEFAULT_THEME, DeckSchema, SheetSchema, collectMath, equationLabels, equationTeX, objectMath, parseTheme, resolveColor, sheetLayout, slideObjects, visibleSlides, walkObjects, type Bibliography, type Deck, type Sheet, type Slide, type Theme } from '@combodeck/core';
 import { CitationContext, LatexContext, MathContext, PictureContext, RichContent, SlideContent, ThemeContext, deckCitationInfo, type Citations, type PictureSource } from '@combodeck/render';
 import { bundleUrl } from './picture/pictures.ts';
 import { useEffect, useState, type ReactElement } from 'react';
@@ -35,6 +35,7 @@ export function PrintRoot(): ReactElement | null {
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
   const [citations, setCitations] = useState<Citations | null>(null);
   const [notes, setNotes] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
 
   useEffect(() => {
     void window.combodeck.print.deck().then(async (job) => {
@@ -51,6 +52,7 @@ export function PrintRoot(): ReactElement | null {
       const c = job.citations ? (JSON.parse(job.citations) as { references: Bibliography; citeStyle: string }) : null;
       setCitations(deckCitationInfo(parsed, c?.references ?? {}, c?.citeStyle));
       setNotes(job.notes === true);
+      setSheet(job.sheet ? SheetSchema.parse(JSON.parse(job.sheet)) : null);
       setDeck(parsed);
     });
   }, []);
@@ -65,16 +67,13 @@ export function PrintRoot(): ReactElement | null {
   }, [deck]);
 
   if (!deck) return null;
+  if (sheet) return wrap(<SheetPages deck={deck} pages={pages} sheet={sheet} theme={theme} />);
   const { width, height: slideHeight } = deck.slideSize;
   // Notes pages (decision 0022): the slide on top, its notes below, on a page twice as tall.
   const height = notes ? slideHeight * 2 : slideHeight;
   const notesSize = Math.max(9, slideHeight / 30);
-  return (
-    <ThemeContext value={theme}>
-    <MathContext value={MathSvg}>
-    <PictureContext value={(o): PictureSource => ({ url: o.src ? bundleUrl(o.src) : live[o.id] })}>
-    <LatexContext value={(o): PictureSource => ({ url: live[o.id] })}>
-    <CitationContext value={citations}>
+  return wrap(
+    <>
       <style>{`
         @page { size: ${width}pt ${height}pt; margin: 0; }
         html, body, #root { margin: 0; padding: 0; background: #fff; height: auto; }
@@ -93,10 +92,61 @@ export function PrintRoot(): ReactElement | null {
           )}
         </div>
       ))}
-    </CitationContext>
+    </>,
+  );
+
+  function wrap(content: ReactElement): ReactElement {
+    return (
+    <ThemeContext value={theme}>
+    <MathContext value={MathSvg}>
+    <PictureContext value={(o): PictureSource => ({ url: o.src ? bundleUrl(o.src) : live[o.id] })}>
+    <LatexContext value={(o): PictureSource => ({ url: live[o.id] })}>
+    <CitationContext value={citations}>{content}</CitationContext>
     </LatexContext>
     </PictureContext>
     </MathContext>
     </ThemeContext>
+    );
+  }
+}
+
+/**
+ * Print sheets (decision 0024): the slides N-up on paper at their exact size. Each cell is the slide
+ * plus its bleed, on the slide background; the slide draws past its own edges into the bleed.
+ */
+function SheetPages({ deck, pages, sheet, theme }: { deck: Deck; pages: readonly Slide[]; sheet: Sheet; theme: Theme }): ReactElement {
+  const size = deck.slideSize;
+  const layout = sheetLayout(size, sheet);
+  const { paper, perPage, cells, marks } = layout;
+  const b = sheet.bleed;
+  const sheets: Slide[][] = [];
+  for (let i = 0; i < pages.length; i += perPage) sheets.push(pages.slice(i, i + perPage));
+  return (
+    <>
+      <style>{`
+        @page { size: ${paper.width}pt ${paper.height}pt; margin: 0; }
+        html, body, #root { margin: 0; padding: 0; background: #fff; height: auto; }
+        .print-page { position: relative; width: ${paper.width}pt; height: ${paper.height}pt; overflow: hidden; break-after: page; }
+        .print-page:last-child { break-after: auto; }
+        .print-cell { position: absolute; width: ${size.width + 2 * b}pt; height: ${size.height + 2 * b}pt; overflow: hidden; }
+        .print-marks { position: absolute; inset: 0; width: ${paper.width}pt; height: ${paper.height}pt; pointer-events: none; }
+      `}</style>
+      {sheets.map((group, n) => (
+        <div className="print-page print-sheet" key={n}>
+          {group.map((slide, i) => (
+            <div className="print-cell" key={slide.id} style={{ left: `${cells[i]!.x - b}pt`, top: `${cells[i]!.y - b}pt`, background: resolveColor(theme, 'background') }}>
+              <SlideContent slide={slide} size={size} deck={deck} style={{ position: 'absolute', left: `${b}pt`, top: `${b}pt`, overflow: b > 0 ? 'visible' : 'hidden' }} />
+            </div>
+          ))}
+          {marks.length > 0 && (
+            <svg className="print-marks" viewBox={`0 0 ${paper.width} ${paper.height}`}>
+              {marks.map(([x1, y1, x2, y2], i) => (
+                <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#000" strokeWidth={0.25} />
+              ))}
+            </svg>
+          )}
+        </div>
+      ))}
+    </>
   );
 }
