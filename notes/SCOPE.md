@@ -73,7 +73,7 @@ operations research. It combines:
 ## 6. Functional requirements
 
 Priorities: **P0** prototype · **P1** usable for real talks · **P2** Illustrator depth and advanced
-live objects · **P3** later / stretch. Phase mapping is in `PLAN.md`.
+live objects · **P3** later / stretch. Phase mapping is in `PLAN.md`; §6.13 revises it after the Phase 1 sandbox.
 
 ### 6.1 Deck and slides
 
@@ -277,6 +277,28 @@ shell_escape = false                    # needed for minted
 | **pptx, export only** | The one editable format; Google Slides and Keynote import it. Tier 1: one picture per slide. Tier 2: native text boxes, shapes and tables; math and live objects as SVG pictures with PNG fallback and LaTeX source in alt text | P3 |
 | Beamer `.tex` | Lossy; `\pause` from parent/child chains | P3 |
 
+### 6.13 Additions after the Phase 1 sandbox (2026-12-25)
+
+These come from trying Phase 1 in a sandbox. `PLAN.md` maps each to a milestone; where they overlap
+an earlier row, this table wins.
+
+| Feature | Phase |
+|---|---|
+| Shape adjustment handles (block arrow head/stem, polygon), rounding handle on every corner and freeform kink | 2 |
+| Bézier pen tool; repeat last transform; group isolation mode; measure tool | 2 |
+| Text autofit: shrink on overflow, or fit text to the box (computed when editing, stored in the file) | 2 |
+| Automatic display equations (an equation alone in its paragraph), with an inline override | 2 |
+| Theme linked from a file or embedded in the deck, switchable | 2 |
+| Build steps that restyle inherited objects (alert a term); numbered equations and cross-references; sections and an agenda slide | 2 |
+| Markdown structures (pipe tables, code fences, callouts) and speaker notes | 2 |
+| Named object styles in the theme; symbols (reusable objects) | 2 |
+| **Data merge**: a template slide with `{{field}}` placeholders plus a CSV makes one child slide per row; print sheets with bleed and crop marks | 2 |
+| Video and animated GIF | 2 |
+| Presenting tools: presenter view, go to slide, blackout, pen, laser pointer, drag-a-rectangle highlight | 3 |
+| Keyboard-shortcut scheme; visual and wording pass over the whole app | 3 |
+| Installers: AppImage, `.deb`, desktop entry | 3.5 |
+| Markdown talk draft and export; backup slides with return links; morph | 4 (stretch) |
+
 ## 7. File format (summary)
 
 A deck is a folder bundle, so it diffs cleanly in git and LLMs can edit it with ordinary file tools:
@@ -297,5 +319,6 @@ A zipped single-file form (`.combodeckz`) is used for sending a deck to someone.
 
 - **Phase 0**: I give a real group-meeting talk (≥10 slides, math, one live figure) made only in ComboDeck.
 - **Phase 1**: I give a conference talk made only in ComboDeck and don't open PowerPoint for it.
+- **Complete**: after Phase 3 (aesthetic and polish) and Phase 3.5 (installers); Phase 4 is stretch.
 - **Ongoing**: Claude can add a correct, well-placed slide with a figure and an equation from one
   prompt, checking its own work through the rendered PNG and `check`.
