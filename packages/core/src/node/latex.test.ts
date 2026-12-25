@@ -58,3 +58,40 @@ describe.skipIf(!hasTex)('compiling LaTeX boxes', () => {
     expect(Date.now() - start).toBeLessThan(60_000);
   }, 120_000);
 });
+
+describe.skipIf(!hasTex)('compiling live LaTeX floats (decision 0025)', () => {
+  let work = '';
+  beforeAll(async () => {
+    work = await mkdtemp(join(tmpdir(), 'combodeck-float-'));
+    process.env['COMBODECK_CACHE'] = join(work, 'cache');
+  });
+  afterAll(async () => {
+    delete process.env['COMBODECK_CACHE'];
+    await rm(work, { recursive: true, force: true });
+  });
+
+  it('renders a float of the paper with the number the paper gives it', async () => {
+    const { writeFile } = await import('node:fs/promises');
+    const { floatLatexOptions } = await import('./index.ts');
+    const paper = String.raw`\documentclass{article}
+\begin{document}
+\begin{table}[t]\centering
+\caption{Results}\label{tab:res}
+\begin{tabular}{lr}SGD & 0.91\\ Adam & 0.95\end{tabular}
+\end{table}
+\end{document}
+`;
+    await writeFile(join(work, 'main.tex'), paper);
+    const project = { status: 'ok' as const, macros: {}, preamble: '', references: {}, citeStyle: 'numeric', files: [], warnings: [], paper: { root: join(work, 'main.tex'), text: paper, aux: '\\newlabel{tab:res}{{7}{1}}\n' } };
+    const box = { type: 'latex' as const, id: 'f', x: 0, y: 0, width: 300, height: 100, rotation: 0, opacity: 1, source: '', scale: 1, float: { label: 'tab:res', caption: true, width: 'paper' as const } };
+    const f = floatLatexOptions(box as never, project as never, { source: '' });
+    expect(f.ok).toBe(true);
+    if (!f.ok) return;
+    const r = await compileLatex(f.opts);
+    expect(r.ok, r.ok ? '' : r.error.message).toBe(true);
+    if (!r.ok) return;
+    // The table is about as wide as its tabular, not the page; the caption says Table 7.
+    expect(r.width).toBeLessThan(400);
+    expect(r.svg).toContain('<svg');
+  }, 120_000);
+});

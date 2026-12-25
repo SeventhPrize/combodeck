@@ -512,6 +512,26 @@
         "additionalProperties": false
       }
     },
+    "values": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
     "slides": {
       "type": "array",
       "items": {
@@ -1121,6 +1141,32 @@
             },
             "source": {
               "type": "string"
+            },
+            "float": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "region": {
+                  "type": "string",
+                  "pattern": "^\\S+$"
+                },
+                "caption": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "width": {
+                  "default": "paper",
+                  "type": "string",
+                  "enum": [
+                    "paper",
+                    "box"
+                  ]
+                }
+              },
+              "additionalProperties": false
             },
             "preamble": {
               "type": "string"
@@ -2634,6 +2680,35 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 9007199254740991
+            },
+            "script": {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "cwd": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "inputs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "timeout": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 3600
+                }
+              },
+              "required": [
+                "command"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

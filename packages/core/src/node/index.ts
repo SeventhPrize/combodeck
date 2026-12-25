@@ -4,7 +4,7 @@
  * Used by the app's main process and the CLI. Keep everything else in the DOM-free core.
  */
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import {
   DECK_FILE,
@@ -22,8 +22,10 @@ import { MacrosSchema, type Macros } from '../schema.ts';
 import { PROJECT_FILE, macrosFromPreamble, parseProject, type Project } from '../project.ts';
 import { deckCitations, isKnownCiteStyle, parseBib, type Bibliography } from '../bib.ts';
 import { svgSize } from '../latex.ts';
-import { compileLatex, latexKey, svgTag } from './latex.ts';
-import { walkObjects, type Deck } from '../schema.ts';
+import { valueRefs } from '../values.ts';
+import { expandInputs, findFloat, floatDocument, paperParts } from '../texfloat.ts';
+import { compileLatex, latexKey, svgTag, type LatexOptions } from './latex.ts';
+import { walkObjects, type Deck, type LatexObject } from '../schema.ts';
 import { DEFAULT_THEME, parseTheme, resolveTheme, type Theme } from '../theme.ts';
 
 function isErrno(e: unknown, code: string): boolean {
@@ -285,6 +287,47 @@ export async function refreshMerges(dir: string, deck: Deck): Promise<{ deck: De
   return { deck: current, reports };
 }
 
+export interface ValuesReport {
+  path: string;
+  status: 'updated' | 'unchanged' | 'missing' | 'invalid';
+  /** Pointers the file does not have (their last values stay). */
+  absent?: string[];
+  error?: string;
+}
+
+/**
+ * Re-read the data files that live values come from (`deck.setValues`, decision 0025), as the app
+ * does while it is open. A missing or broken file keeps the last values.
+ */
+export async function refreshValues(dir: string, deck: Deck): Promise<{ deck: Deck; reports: ValuesReport[] }> {
+  const registry = createRegistry();
+  const reports: ValuesReport[] = [];
+  let current = deck;
+  const sources = [...valueRefs(deck).keys()];
+  for (const source of sources) {
+    let text: string;
+    try {
+      text = await readFile(resolveLiveSource(dir, source), 'utf8');
+    } catch {
+      reports.push({ path: source, status: 'missing' });
+      continue;
+    }
+    try {
+      const r = registry.run<{ missing: string[] }>(current, 'deck.setValues', { source, text });
+      reports.push({ path: source, status: r.deck === current ? 'unchanged' : 'updated', ...(r.result.missing.length ? { absent: r.result.missing } : {}) });
+      current = r.deck;
+    } catch (e) {
+      reports.push({ path: source, status: 'invalid', error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  // Values of files nothing uses any more.
+  if (sources.length === 0 && current.values) {
+    const { values: _unused, ...rest } = current;
+    current = rest;
+  }
+  return { deck: current, reports };
+}
+
 // --- project TeX environment (decision 0014) ---------------------------------------------------
 
 /** Bundle-relative copy of what the deck uses from its project, so it renders the same without it. */
@@ -307,8 +350,13 @@ export interface LoadedProject {
    * `vancouver`, `harvard1`), or the XML of the `.csl` file the project names.
    */
   citeStyle: string;
-  /** Absolute paths to follow for changes: the project file, its preamble and bib files. */
+  /** Absolute paths to follow for changes: the project file, its preamble and bib files (and the paper's). */
   files: string[];
+  /**
+   * The paper (`tex_root`, decision 0025): its text with `\input`s expanded, and its `.aux`, for
+   * live LaTeX floats. Absent without `tex_root`, or when it cannot be read.
+   */
+  paper?: { root: string; text: string; aux?: string };
   /** Preamble or bib files that could not be read, and definitions MathJax cannot use. */
   warnings: string[];
   error?: string;
@@ -419,6 +467,26 @@ export async function loadProject(dir: string | null, deck: { project?: string |
   } else if (!isKnownCiteStyle(citeStyle)) {
     warnings.push(`cite_style "${citeStyle}" is not built in (author-year-footer, numeric, apa, vancouver, harvard1) nor a .csl file; using author-year-footer`);
   }
+  let paper: LoadedProject['paper'];
+  if (parsed.project.tex_root) {
+    const root = abs(parsed.project.tex_root);
+    const rootText = await readFile(root, 'utf8').catch(() => undefined);
+    if (rootText === undefined) warnings.push(`tex_root ${parsed.project.tex_root}: not found`);
+    else {
+      const paperDir = dirname(root);
+      const read = async (name: string) => {
+        const file = resolve(paperDir, /\.[a-z]+$/i.test(name) ? name : `${name}.tex`);
+        const t = await readFile(file, 'utf8').catch(() => undefined);
+        if (t !== undefined) files.push(file);
+        return t;
+      };
+      const text = await expandInputs(rootText, read);
+      const auxFile = root.replace(/\.tex$/i, '') + '.aux';
+      const aux = await readFile(auxFile, 'utf8').catch(() => undefined);
+      files.push(root, auxFile);
+      paper = { root, text, ...(aux !== undefined ? { aux } : {}) };
+    }
+  }
   if (dir) {
     const old = await readProjectSnapshot(dir);
     const kept = deck.slides ? pick(references, deckCitations({ slides: deck.slides })) : (old?.references ?? {});
@@ -434,7 +502,28 @@ export async function loadProject(dir: string | null, deck: { project?: string |
     citeStyle,
     files,
     warnings,
+    ...(paper ? { paper } : {}),
   };
+}
+
+/**
+ * Compile options for a live LaTeX float (decision 0025): the float found in the paper, in a
+ * document with the paper's class and preamble, compiled where the paper's files are. Or why not.
+ */
+export function floatLatexOptions(o: LatexObject, project: LoadedProject, base: LatexOptions): { ok: true; opts: LatexOptions; source: string } | { ok: false; message: string } {
+  const float = o.float;
+  if (!float) return { ok: false, message: 'not a float' };
+  const paper = project.paper;
+  if (!paper) {
+    const root = project.status === 'ok' ? project.project?.tex_root : undefined;
+    return { ok: false, message: root ? `The paper ${root} could not be read.` : 'The project names no paper: set tex_root in project.toml.' };
+  }
+  const parts = paperParts(paper.text);
+  if (!parts) return { ok: false, message: `${basename(paper.root)} has no \\begin{document}.` };
+  const found = findFloat(parts.body, float);
+  if (!found) return { ok: false, message: float.label !== undefined ? `${basename(paper.root)} has no \\label{${float.label}}.` : `${basename(paper.root)} has no region "${float.region ?? ''}" (% combodeck:begin ${float.region ?? ''} … % combodeck:end).` };
+  const document = floatDocument({ preamble: parts.preamble, source: found.source, env: found.env, float, aux: paper.aux, boxWidth: o.width / o.scale });
+  return { ok: true, source: found.source, opts: { ...base, source: found.source, boxPreamble: undefined, document, searchDirs: [dirname(paper.root), ...(base.searchDirs ?? [])] } };
 }
 
 export interface LatexReport {
@@ -459,7 +548,17 @@ export async function renderLatexBoxes(dir: string, deck: Deck, project: LoadedP
   for (const slide of deck.slides) {
     for (const o of walkObjects(slide.objects)) {
       if (o.type !== 'latex') continue;
-      const opts = { source: o.source, boxPreamble: o.preamble, preamble: project.preamble, ...(p ? { engine: p.engine, shellEscape: p.shell_escape } : {}), searchDirs };
+      let opts: LatexOptions = { source: o.source, boxPreamble: o.preamble, preamble: project.preamble, ...(p ? { engine: p.engine, shellEscape: p.shell_escape } : {}), searchDirs };
+      if (o.float) {
+        // A live float (decision 0025): its source comes from the paper; the deck keeps the last one read.
+        const f = floatLatexOptions(o, project, opts);
+        if (!f.ok) {
+          reports.push({ id: o.id, slide: slide.id, status: 'error', error: f.message });
+          continue;
+        }
+        opts = f.opts;
+        if (f.source !== o.source) current = registry.run(current, 'latex.setSource', { slide: slide.id, id: o.id, source: f.source }).deck;
+      }
       const file = join(dir, SNAPSHOTS_DIR, `${o.id}.svg`);
       const snapshot = await readFile(file, 'utf8').catch(() => undefined);
       const { hash } = latexKey(opts);
@@ -531,3 +630,4 @@ export async function loadTheme(dir: string, deck: Pick<Deck, 'theme'>): Promise
 export * from './latex.ts';
 export * from './pdf.ts';
 export * from './instances.ts';
+export * from './scripts.ts';

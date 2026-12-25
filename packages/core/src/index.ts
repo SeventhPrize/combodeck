@@ -33,3 +33,6 @@ export * from './styles.ts';
 export * from './symbols.ts';
 export * from './merge.ts';
 export * from './sheet.ts';
+export * from './values.ts';
+export * from './liveScript.ts';
+export * from './texfloat.ts';

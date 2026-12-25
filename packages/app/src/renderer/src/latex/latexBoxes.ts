@@ -29,16 +29,27 @@ function projectKey(project: LoadedProject): string {
   return `${p?.engine ?? ''}|${p?.shell_escape ? 1 : 0}|${project.preamble}`;
 }
 
+/** What live floats depend on (decision 0025): the paper's text and its .aux. */
+function paperKey(project: LoadedProject): string {
+  const p = project.paper;
+  if (!p) return 'no paper';
+  let h = 0;
+  for (const s of [p.root, p.text, p.aux ?? '']) for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
+  return String(h);
+}
+
 /** Compile boxes whose input changed since their last request. Waits for the project to load. */
 export function syncLatexBoxes(deck: Deck, project: LoadedProject | null): void {
   if (!project) return;
   const env = projectKey(project);
+  const paper = paperKey(project);
   const present = new Set<string>();
   for (const slide of deck.slides) {
     for (const o of walkObjects(slide.objects)) {
       if (o.type !== 'latex') continue;
       present.add(o.id);
-      const key = `${env}\n${o.preamble ?? ''}\n${o.source}`;
+      // A float's source comes from the paper: it depends on the paper, not on the source it last read.
+      const key = o.float ? `${env}\n${paper}\n${JSON.stringify(o.float)}\n${o.float.width === 'box' ? o.width / o.scale : ''}` : `${env}\n${o.preamble ?? ''}\n${o.source}`;
       if (requested.get(o.id) === key) continue;
       requested.set(o.id, key);
       void compile(slide.id, o, key);
@@ -50,13 +61,21 @@ export function syncLatexBoxes(deck: Deck, project: LoadedProject | null): void 
 async function compile(slideId: string, o: LatexObject, key: string): Promise<void> {
   patch(o.id, { status: 'compiling' });
   try {
-    const reply = await window.combodeck.latex.render({ id: o.id, source: o.source, ...(o.preamble ? { preamble: o.preamble } : {}) });
+    const reply = await window.combodeck.latex.render({ id: o.id, source: o.source, ...(o.preamble ? { preamble: o.preamble } : {}), ...(o.float ? { float: { float: o.float, width: o.width, scale: o.scale } } : {}) });
     if (requested.get(o.id) !== key) return; // superseded by a newer edit
     if (!reply.ok) {
       patch(o.id, { status: 'error', error: reply.error, missingTool: reply.missingTool, ...(reply.url ? { url: reply.url } : {}) });
       return;
     }
     patch(o.id, { status: 'ok', url: reply.url, error: undefined, missingTool: undefined });
+    // Keep the float's source as last read, so the deck shows what it is without the paper.
+    if (reply.source !== undefined && reply.source !== o.source) {
+      try {
+        session.execute('latex.setSource', { slide: slideId, id: o.id, source: reply.source }, { amend: true });
+      } catch {
+        // The box is gone.
+      }
+    }
     try {
       session.execute('latex.fitRender', { slide: slideId, id: o.id, width: reply.width, height: reply.height }, { amend: true });
     } catch {

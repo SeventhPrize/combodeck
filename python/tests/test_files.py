@@ -77,6 +77,17 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(self.slide_file("badge-ada")["mergeRow"]["values"], {"name": "Ada", "score": "9"})
         self.assertEqual(self.slide_file("badge-alan")["mergeRow"]["values"]["score"], "")
 
+    def test_figure_sizes(self) -> None:
+        s = self.deck.add_slide(id="fig")
+        self.deck.run("object.add", slide=s, object={"type": "rect", "id": "box", "x": 0, "y": 0, "width": 432, "height": 216})
+        self.assertEqual(self.deck.box_size(s, "box"), (6.0, 3.0))
+        os.environ["COMBODECK_WIDTH_IN"], os.environ["COMBODECK_HEIGHT_IN"] = "4", "2.5"
+        try:
+            self.assertEqual(combodeck.figure_size(), (4.0, 2.5))
+        finally:
+            del os.environ["COMBODECK_WIDTH_IN"], os.environ["COMBODECK_HEIGHT_IN"]
+        self.assertEqual(combodeck.figure_size((1, 2)), (1, 2))
+
     def test_human_owned_objects_are_refused(self) -> None:
         first = self.deck.slide_ids()[0]
         self.deck.apply([{"command": "object.add", "args": {"slide": first, "object": {"type": "rect", "id": "mine", "x": 0, "y": 0, "width": 9, "height": 9, "owner": "human"}}}], human=True)

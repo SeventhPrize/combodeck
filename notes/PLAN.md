@@ -202,7 +202,7 @@ through MCP that needed no manual fixing.
 - **M19 · Data merge (nanDeck-style).** *(done: decision 0024, `packages/app/e2e/m19-merge.test.mjs`.)* A template slide with `{{field}}` placeholders and a linked
   CSV/TSV makes one child slide per row (key column keeps ids; copies column; `{{#}}`/`{{##}}`
   counters; empty fields can hide objects); print-sheet export (N-up, gap, bleed, crop marks).
-- **M20 · Live data depth.** Live value fields; live script with size-aware env vars; live LaTeX
+- **M20 · Live data depth.** *(done: decision 0025, `packages/app/e2e/m20-live.test.mjs`.)* Live value fields; live script with size-aware env vars; live LaTeX
   float; TSV/JSON live tables.
 - **M21 · Media.** Video and animated GIF on slides (play in the show; export uses a chosen frame).
 - **M22 · Illustrator depth.** Gradients; pathfinder; outline stroke; text to outlines; recolor;

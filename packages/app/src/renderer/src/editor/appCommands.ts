@@ -31,11 +31,12 @@ import {
 } from './store.ts';
 import { usePictures } from '../picture/pictures.ts';
 import { useLiveTables } from '../table/liveTables.ts';
-import { insertLatex, insertReferences } from '../latex/latexCommands.ts';
+import { insertLatex, insertPaperFloat, insertReferences } from '../latex/latexCommands.ts';
 import { insertBlock, insertCode, insertLatexAlgorithm } from '../blocks/blockCommands.ts';
 import { BLOCK_KINDS, BLOCK_NAMES } from '@combodeck/core';
 import { useLatexBoxes } from '../latex/latexBoxes.ts';
 import { activeEditor } from '../text/active.ts';
+import { openValueDialog } from '../ui/ValueDialog.tsx';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { canCopy, copySelection, cutSelection, paste } from './clipboardCommands.ts';
 import { canRepeatTransform, duplicateSelection, repeatTransform } from './repeat.ts';
@@ -353,10 +354,12 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'slide.toggleHidden', title: 'Hide Slide', run: toggleHidden, enabled: hasSlide },
   { id: 'slide.detach', title: 'Detach from Parent', run: detachSlide, enabled: (s) => currentSlide(s)?.parent !== undefined },
   { id: 'insert.slideNumber', title: 'Slide Number', run: insertSlideNumber, enabled: hasSlide },
+  { id: 'insert.value', title: 'Value… (a live number from a data file)', run: () => openValueDialog(), enabled: hasSlide },
   { id: 'insert.sectionField', title: 'Section Name', run: insertSectionField, enabled: hasSlide },
   { id: 'insert.agenda', title: 'Agenda', run: insertAgenda, enabled: hasSlide },
   { id: 'insert.table', title: 'Table', run: () => insertTable(3, 3), enabled: hasSlide },
   { id: 'insert.latex', title: 'LaTeX', run: () => void insertLatex(), enabled: hasSlide },
+  { id: 'insert.paperFloat', title: 'Float from the Paper (a figure, table or algorithm of the project\'s paper, kept up to date)', run: () => void insertPaperFloat(), enabled: (s) => hasSlide(s) && s.project?.paper !== undefined },
   { id: 'insert.references', title: 'References', run: () => void insertReferences(), enabled: hasSlide },
   ...BLOCK_KINDS.map((kind) => ({ id: `insert.block.${kind}`, title: BLOCK_NAMES[kind], run: () => void insertBlock(kind), enabled: hasSlide })),
   { id: 'insert.latexAlgorithm', title: 'Algorithm (LaTeX)', run: () => void insertLatexAlgorithm(), enabled: hasSlide },
@@ -659,8 +662,10 @@ export function debugHandle() {
     changeSource,
     pictures: () => usePictures.getState(),
     insertLiveTable,
+    openValueDialog,
     liveTables: () => useLiveTables.getState(),
     insertLatex,
+    insertPaperFloat,
     insertReferences,
     insertBlock,
     insertCode,

@@ -236,7 +236,9 @@ export function setObjectFrame<T extends SlideObject>(o: T, frame: Box): T {
 }
 
 /** A LaTeX box's `scale` when its width becomes `width` (the box is its render times `scale`). */
-function rescaleLatex(o: { width: number; scale: number }, width: number): number {
+function rescaleLatex(o: { width: number; scale: number; float?: { width: string } | undefined }, width: number): number {
+  // A float rewrapped at the box width keeps its type size: resizing changes the wrap, not the scale.
+  if (o.float?.width === 'box') return o.scale;
   return o.width > 0 && width > 0 ? (o.scale * width) / o.width : o.scale;
 }
 

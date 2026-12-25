@@ -12,8 +12,9 @@ import { resolveColor, resolveFont, type Theme } from './theme.ts';
 import { objectBounds } from './transform.ts';
 import { deviatesFrom } from './styles.ts';
 import { mergeRowOf, placeholderNames } from './merge.ts';
+import { isValueFormat, parseValueRef } from './values.ts';
 
-export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow', 'equation-ref', 'named-style', 'symbol', 'merge-field'] as const;
+export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow', 'equation-ref', 'named-style', 'symbol', 'merge-field', 'live-value'] as const;
 export type LintRule = (typeof LINT_RULES)[number];
 
 export interface LintFinding {
@@ -36,7 +37,7 @@ export function lintDeck(deck: Deck, theme: Theme): LintFinding[] {
   return deck.slides.flatMap((s) => lintSlide(deck, s, theme));
 }
 
-export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'>, slide: Slide, theme: Theme): LintFinding[] {
+export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'> & { values?: Deck['values'] }, slide: Slide, theme: Theme): LintFinding[] {
   const out: LintFinding[] = [];
   const { width: W, height: H } = deck.slideSize;
   const minText = MIN_TEXT_PT * Math.sqrt(H / 540);
@@ -70,8 +71,21 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'>, 
       const f = textFields(o);
       const text = f ? plainText(f.content) : o.type === 'image' ? (o.src ?? '') : o.type === 'code' ? o.source : '';
       for (const name of new Set(placeholderNames(text))) {
+        if (parseValueRef(name)) continue; // a live value, checked below
         add('merge-field', `${describe(o)} uses {{${name}}}, which the merge data has no column for (it has ${Object.keys(row.values).join(', ') || 'none'})`, o.id);
       }
+    }
+  }
+
+  // Live values that have not been read, or have a format that is not one (decision 0025).
+  for (const o of walkObjects(slide.objects)) {
+    const f = textFields(o);
+    const text = [f ? plainText(f.content) : '', o.type === 'code' ? o.source : '', o.type === 'image' ? (o.src ?? '') : '', o.name ?? ''].join('\n');
+    for (const name of new Set(placeholderNames(text))) {
+      const ref = parseValueRef(name);
+      if (!ref) continue;
+      if (ref.format !== undefined && !isValueFormat(ref.format)) add('live-value', `${describe(o)} formats the value ${ref.source}#${ref.pointer} with "${ref.format}", which is not a format (use .2f, .1%, ,d or .3e)`, o.id);
+      else if (deck.values?.[ref.source]?.[ref.pointer] === undefined) add('live-value', `${describe(o)} shows the value ${ref.source}#${ref.pointer}, which has not been read (the file or the value is missing; run combodeck refresh)`, o.id);
     }
   }
 

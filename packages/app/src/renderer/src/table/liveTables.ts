@@ -4,9 +4,10 @@
  * render, so a missing or broken file leaves the table as it was, with a badge.
  *
  * Data-merge templates (decision 0024) follow their source the same way, under the id
- * `merge:<slide id>`: a change re-runs `slide.merge` with the file's text.
+ * `merge:<slide id>`: a change re-runs `slide.merge` with the file's text. The data files of live
+ * values (decision 0025) too, under `value:<source>`: a change runs `deck.setValues`.
  */
-import { walkObjects, type Deck, type TableObject } from '@combodeck/core';
+import { valueRefs, walkObjects, type Deck, type TableObject } from '@combodeck/core';
 import { create } from 'zustand';
 import type { LiveFileStatusMessage, TableTextMessage } from '../../../preload/index.ts';
 import { session } from '../editor/store.ts';
@@ -55,9 +56,23 @@ export function applyMergeText(slideId: string, text: string): void {
   }
 }
 
+const VALUE = 'value:';
+
+/** Read the live values that come from `source` out of its text (one undo step; none if nothing changed). */
+export function applyValuesText(source: string, text: string): void {
+  const id = `${VALUE}${source}`;
+  try {
+    const r = session.execute<{ missing: string[] }>('deck.setValues', { source, text }, { label: 'Refresh values' });
+    patch(id, r.missing.length ? { status: 'error', message: `${source} has no value at ${r.missing.join(', ')}` } : { status: 'ok', message: undefined });
+  } catch (e) {
+    patch(id, { status: 'error', message: e instanceof Error ? e.message : String(e) });
+  }
+}
+
 /** Rebuild table `id` from `text` (one undo step; none if nothing changed). */
 export function applyTableText(id: string, text: string): void {
   if (id.startsWith(MERGE)) return applyMergeText(id.slice(MERGE.length), text);
+  if (id.startsWith(VALUE)) return applyValuesText(id.slice(VALUE.length), text);
   const found = find(id);
   if (!found?.table.live || found.table.live.frozen) return;
   try {
@@ -91,6 +106,8 @@ export function syncLiveTables(deck: Deck, dir: string | null): void {
       wanted.set(mergeWatchId(slide.id), { path: source, ...settings });
     }
   }
+  // The pointers count as settings: a new placeholder re-reads the text we have.
+  for (const [source, refs] of valueRefs(deck)) wanted.set(`${VALUE}${source}`, { path: source, pointers: [...new Set(refs.map((r) => r.pointer))].sort() });
   for (const id of [...opened.keys()]) {
     if (wanted.has(id)) continue;
     opened.delete(id);

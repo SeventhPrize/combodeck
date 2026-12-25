@@ -18,6 +18,7 @@ function citationsJson(): string | undefined {
 import { fullMathKeys, latexUrls, registerLatexIpc } from './latex.ts';
 import { startApi, type RunningApi } from './api.ts';
 import { registerTableIpc } from './liveTables.ts';
+import { registerScriptIpc } from './liveScripts.ts';
 
 registerScheme();
 registerPictureIpc();
@@ -26,6 +27,7 @@ registerThemeIpc();
 registerProjectIpc();
 registerLatexIpc();
 registerTableIpc();
+registerScriptIpc();
 
 /** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
 const liveOwners = new Map<string, WebContents>();

@@ -3,8 +3,8 @@
  * engine, keep the last good render in the bundle (`snapshots/<id>.svg`) and serve renders to the
  * renderer pages by URL.
  */
-import { walkObjects, type Deck } from '@combodeck/core';
-import { compileLatex, latexCacheDir, latexKey, svgDepth, svgTag, writeFileAtomic, type LatexOptions } from '@combodeck/core/node';
+import { walkObjects, type Deck, type LatexFloat, type LatexObject } from '@combodeck/core';
+import { compileLatex, floatLatexOptions, latexCacheDir, latexKey, svgDepth, svgTag, writeFileAtomic, type LatexOptions } from '@combodeck/core/node';
 import { ipcMain } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -16,10 +16,12 @@ export interface LatexRenderRequest {
   id: string;
   source: string;
   preamble?: string | undefined;
+  /** A live float (decision 0025): the float, and the box's size and scale (for `width: "box"`). */
+  float?: { float: LatexFloat; width: number; scale: number } | undefined;
 }
 
 export type LatexRenderReply =
-  | { ok: true; hash: string; url: string; width: number; height: number }
+  | { ok: true; hash: string; url: string; width: number; height: number; /** A float's source as read from the paper. */ source?: string | undefined }
   | { ok: false; hash: string; error: LatexError; missingTool?: string | undefined; /** The last good render, if any. */ url?: string | undefined };
 
 /** Latest good render per box: the cache key, for export URLs of decks never saved. */
@@ -51,14 +53,27 @@ function urlFor(id: string, hash: string): string {
 }
 
 export async function renderLatex(req: LatexRenderRequest): Promise<LatexRenderReply> {
-  const opts = optionsFor(req);
+  let opts = optionsFor(req);
+  let source: string | undefined;
+  if (req.float) {
+    const loaded = currentProject();
+    const box = { type: 'latex', id: req.id, source: req.source, float: req.float.float, width: req.float.width, scale: req.float.scale } as LatexObject;
+    const f = loaded ? floatLatexOptions(box, loaded, opts) : { ok: false as const, message: 'The project is still loading.' };
+    if (!f.ok) {
+      const snapshot = await readSnapshot(req.id);
+      const old = snapshot ? svgTag(snapshot) : undefined;
+      return { ok: false, hash: '', error: { message: f.message, excerpt: '' }, url: snapshot && old ? urlFor(req.id, old) : undefined };
+    }
+    opts = f.opts;
+    source = f.source;
+  }
   const { hash } = latexKey(opts);
   const snapshot = await readSnapshot(req.id);
   if (snapshot && svgTag(snapshot) === hash) {
     const size = svgSize(snapshot);
     if (size) {
       latest.set(req.id, hash);
-      return { ok: true, hash, url: urlFor(req.id, hash), ...size };
+      return { ok: true, hash, url: urlFor(req.id, hash), ...size, source };
     }
   }
   const r = await compileLatex(opts);
@@ -72,7 +87,7 @@ export async function renderLatex(req: LatexRenderRequest): Promise<LatexRenderR
     await writeFileAtomic(join(dir, snapshotRel(req.id)), r.svg);
   }
   latest.set(req.id, hash);
-  return { ok: true, hash, url: urlFor(req.id, hash), width: r.width, height: r.height };
+  return { ok: true, hash, url: urlFor(req.id, hash), width: r.width, height: r.height, source };
 }
 
 /** The served URL of a render in the cache (decks never saved). */

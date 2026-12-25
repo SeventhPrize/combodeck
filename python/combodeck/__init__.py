@@ -25,7 +25,7 @@ from typing import Any, Iterator
 
 from ._backends import AppBackend, ComboDeckError, FileBackend, find_app, state_dir
 
-__all__ = ["Deck", "Batch", "ComboDeckError", "open", "connect", "state_dir"]
+__all__ = ["Deck", "Batch", "ComboDeckError", "open", "connect", "state_dir", "figure_size", "output_path"]
 __version__ = "0.1.0"
 
 
@@ -41,6 +41,21 @@ def open(path: str | os.PathLike[str], *, live: bool | None = None) -> "Deck":  
     if not os.path.isfile(os.path.join(os.fspath(path), "deck.json")):
         raise ComboDeckError(f"{path} is not a deck bundle (no deck.json)")
     return Deck(FileBackend(path))
+
+
+def figure_size(default: tuple[float, float] = (6.4, 4.8)) -> tuple[float, float]:
+    """The size in inches to draw a figure at: the live picture's box when ComboDeck runs this
+    script (`COMBODECK_WIDTH_IN`, `COMBODECK_HEIGHT_IN`), else `default`. For example
+    `plt.figure(figsize=combodeck.figure_size())`, then save to `combodeck.output_path()`."""
+    try:
+        return (float(os.environ["COMBODECK_WIDTH_IN"]), float(os.environ["COMBODECK_HEIGHT_IN"]))
+    except (KeyError, ValueError):
+        return default
+
+
+def output_path(default: str | None = None) -> str | None:
+    """Where ComboDeck expects the live picture's file (`COMBODECK_OUTPUT`), else `default`."""
+    return os.environ.get("COMBODECK_OUTPUT", default)
 
 
 def connect() -> "Deck":
@@ -86,6 +101,23 @@ class Deck:
     def json(self) -> dict[str, Any]:
         """The whole deck as JSON."""
         return self._b.deck()
+
+    def box_size(self, slide_id: str, object_id: str) -> tuple[float, float]:
+        """An object's box in inches (width, height): the size to draw its figure at."""
+
+        def find(objects: list[dict[str, Any]]) -> dict[str, Any] | None:
+            for o in objects:
+                if o.get("id") == object_id:
+                    return o
+                found = find(o.get("children", []))
+                if found is not None:
+                    return found
+            return None
+
+        o = find(self.slide(slide_id).get("objects", []))
+        if o is None:
+            raise ComboDeckError(f'slide "{slide_id}" has no object "{object_id}"')
+        return (o["width"] / 72, o["height"] / 72)
 
     def png(self, slide_id: str, dpi: int = 96) -> bytes:
         """The slide rendered as the app draws it."""

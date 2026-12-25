@@ -20,6 +20,7 @@ import {
   type LatexObject,
   type CodeObject,
   BlockSchema,
+  LatexFloatSchema,
   PathPointSchema,
   CropSchema,
   type Crop,
@@ -34,6 +35,7 @@ import {
   type ConnectorEnd,
   type SymbolDef,
   type SymbolInstance,
+  type LiveValue,
   type Merge,
 } from './schema.ts';
 import {
@@ -65,6 +67,7 @@ import { rerouteConnectors, toPathObject } from './paths.ts';
 import { UNITS } from './units.ts';
 import { applyNamedStyle, deviatesFrom, keepNamedStyles } from './styles.ts';
 import { mergePlan, mergeRecords } from './merge.ts';
+import { readValues, valueRefs } from './values.ts';
 import { detachedObjects, findSymbol, symbolFrame, symbolTextIds, symbolUse } from './symbols.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -168,6 +171,37 @@ export const deckSetMacros = defineCommand({
   args: z.object({ macros: MacrosSchema }),
   run(deck, { macros }) {
     deck.macros = macros;
+  },
+});
+
+export const deckSetValues = defineCommand({
+  id: 'deck.setValues',
+  title: 'Refresh values',
+  description:
+    "Read the live values that come from data file `source` (placeholders such as `{{results.json#/test/acc | .2%}}` in text; decision 0025) out of the file's `text`, into `deck.values`. JSON files use the JSON Pointer; in a CSV or TSV file `/0/acc` is row 0's `acc`, and `/adam/acc` the row whose first column is `adam`; a `.txt` file is one value. A value the file no longer has keeps its last reading and is listed in `missing`. Values of files no placeholder uses any more are dropped. The app and `combodeck refresh` run this when the files change. Returns `{ values, missing }`.",
+  args: z.object({ source: z.string().min(1), text: z.string() }),
+  run(deck, { source, text }) {
+    const refs = valueRefs(deck);
+    const pointers = [...new Set((refs.get(source) ?? []).map((r) => r.pointer))].sort();
+    let read: ReturnType<typeof readValues>;
+    try {
+      read = readValues(text, source, pointers);
+    } catch (e) {
+      throw new CommandError(e instanceof Error ? e.message : String(e));
+    }
+    const old = deck.values?.[source];
+    const next: Record<string, LiveValue> = {};
+    for (const p of pointers) {
+      if (Object.hasOwn(read.values, p)) next[p] = read.values[p]!;
+      else if (old && Object.hasOwn(old, p)) next[p] = old[p]!;
+    }
+    // Write only what changed, so an unchanged file makes no undo step.
+    if (pointers.length && JSON.stringify(old ?? null) !== JSON.stringify(next)) (deck.values ??= {})[source] = next;
+    if (deck.values) {
+      for (const s of Object.keys(deck.values)) if (!refs.has(s)) delete deck.values[s];
+      if (Object.keys(deck.values).length === 0) delete deck.values;
+    }
+    return { values: next, missing: read.missing };
   },
 });
 
@@ -1307,6 +1341,20 @@ export const latexSetSource = defineCommand({
   },
 });
 
+export const latexSetFloat = defineCommand({
+  id: 'latex.setFloat',
+  title: 'Float from the paper',
+  description:
+    'Make LaTeX box `id` show a float of the project\'s paper (`tex_root` in project.toml; decision 0025): `float` names it by `label` (its `\\label`) or `region` (between `% combodeck:begin name` and `% combodeck:end`), with `caption` (default true) and `width` (`paper`: as wide as in the paper, scaled into the box; `box`: rewrapped at the box width). The box follows the paper and is numbered as in it. `null` keeps the last source as an ordinary LaTeX box.',
+  args: z.object({ slide: IdSchema, id: IdSchema, float: LatexFloatSchema.nullable() }),
+  run(deck, { slide, id, float }) {
+    editLatex(deck, slide, id, (o) => {
+      const { float: _old, ...rest } = o;
+      return float ? { ...rest, float } : rest;
+    });
+  },
+});
+
 export const latexFitRender = defineCommand({
   id: 'latex.fitRender',
   title: 'Fit LaTeX render',
@@ -1314,8 +1362,9 @@ export const latexFitRender = defineCommand({
   args: z.object({ slide: IdSchema, id: IdSchema, width: z.number().positive(), height: z.number().positive() }),
   run(deck, { slide, id, width, height }) {
     editLatex(deck, slide, id, (o) => {
-      const w = width * o.scale;
-      const h = height * o.scale;
+      // A float rewrapped at the box width keeps the width; the height follows the render.
+      const w = o.float?.width === 'box' ? o.width : width * o.scale;
+      const h = o.float?.width === 'box' ? (height * o.width) / width : height * o.scale;
       if (Math.abs(w - o.width) < 0.01 && Math.abs(h - o.height) < 0.01) return o;
       return { ...o, width: w, height: h };
     });
@@ -1777,6 +1826,7 @@ export const BUILTIN_COMMANDS = [
   deckSetSlideSize,
   deckSetMacros,
   deckSetTheme,
+  deckSetValues,
   slideAdd,
   slideDuplicate,
   slideDelete,
@@ -1826,6 +1876,7 @@ export const BUILTIN_COMMANDS = [
   tableRefresh,
   latexSetSource,
   latexFitRender,
+  latexSetFloat,
   textSetBlock,
   codeSet,
   pathSetCorners,

@@ -11,12 +11,14 @@ import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
 import { RepeatDialog } from './ui/RepeatDialog.tsx';
 import { SheetDialog } from './ui/SheetDialog.tsx';
+import { ValueDialog } from './ui/ValueDialog.tsx';
 import { ThemeDialog } from './ui/ThemeDialog.tsx';
 import { Presenter } from './ui/Presenter.tsx';
 import { CitationContext, LatexContext, MathContext, PictureContext, ThemeContext, deckCitationInfo, type PictureSource } from '@combodeck/render';
 import { effectiveMacros, type ImageObject, type LatexObject } from '@combodeck/core';
 import { canvasSource, syncPictures, usePictures } from './picture/pictures.ts';
 import { syncLiveTables } from './table/liveTables.ts';
+import { syncLiveScripts } from './picture/liveScripts.ts';
 import { latexSource, syncLatexBoxes, useLatexBoxes } from './latex/latexBoxes.ts';
 import { MathSvg } from './text/MathSvg.tsx';
 import { setMacros } from './text/mathjax.ts';
@@ -42,6 +44,7 @@ export function App(): ReactElement {
   const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures), [pictures]);
   useEffect(() => syncPictures(deck, dir), [deck, dir]);
   useEffect(() => syncLiveTables(deck, dir), [deck, dir]);
+  useEffect(() => syncLiveScripts(deck, dir), [deck, dir]);
   const project = useEditor((s) => s.project);
   useEffect(() => syncLatexBoxes(deck, project), [deck, project]);
   const latexBoxes = useLatexBoxes();
@@ -83,6 +86,7 @@ export function App(): ReactElement {
       <MacrosDialog />
       <RepeatDialog />
       <SheetDialog />
+      <ValueDialog />
       <Presenter />
       <Dialog />
       <ThemeDialog />

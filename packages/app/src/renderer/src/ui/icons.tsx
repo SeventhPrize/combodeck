@@ -268,6 +268,12 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M7.5 12h5M10 9.5V14.5" transform="rotate(45 10 12)" />
     </>
   ),
+  'insert.value': (
+    <>
+      <path d="M6 4c-2 0-2 1-2 3s-1 3-2 3c1 0 2 1 2 3s0 3 2 3M14 4c2 0 2 1 2 3s1 3 2 3c-1 0-2 1-2 3s0 3-2 3" />
+      <path d="M8 13l1.5-6h1.5M8.5 10h3" />
+    </>
+  ),
   'file.exportSheet': (
     <>
       <rect x="3.5" y="2.5" width="13" height="15" />
@@ -451,6 +457,13 @@ const PATHS: Record<string, ReactElement> = {
     <>
       <rect x="2.5" y="3.5" width="15" height="13" rx="1" />
       <path d="M5 7.5v5h2.5M9.5 7.5h3M11 7.5v5M13.5 9.5l2 3M15.5 9.5l-2 3" />
+    </>
+  ),
+  'insert.paperFloat': (
+    <>
+      <path d="M4 2.5h8.5l3.5 3.5v11.5H4z" />
+      <rect x="6.5" y="7.5" width="7" height="5" />
+      <path d="M6.5 14.5h7" />
     </>
   ),
   'insert.block': (

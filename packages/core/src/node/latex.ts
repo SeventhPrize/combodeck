@@ -25,6 +25,8 @@ export interface LatexOptions {
   timeout?: number;
   /** Space around the content (`standalone`'s border); equations use 0pt. */
   border?: string;
+  /** A whole document to compile instead of the box template (live floats, decision 0025). */
+  document?: { tex: string; sourceLine: number } | undefined;
 }
 
 export type LatexResult =
@@ -43,7 +45,7 @@ export function latexCacheDir(): string {
 
 /** The cache key of a compile: everything that changes its output. */
 export function latexKey(opts: LatexOptions): { hash: string; tex: string; sourceLine: number } {
-  const { tex, sourceLine } = latexDocument(opts.source, opts.preamble ?? '', opts.boxPreamble ?? '', opts.border);
+  const { tex, sourceLine } = opts.document ?? latexDocument(opts.source, opts.preamble ?? '', opts.boxPreamble ?? '', opts.border);
   const hash = createHash('sha256')
     .update(`${opts.engine ?? 'pdflatex'}\n${opts.shellEscape ? 1 : 0}\n${tex}`)
     .digest('hex')

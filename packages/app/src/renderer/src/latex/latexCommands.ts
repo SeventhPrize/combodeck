@@ -1,5 +1,6 @@
 /** Insert › LaTeX and editing a box's source (decision 0014). */
-import { dispatch, select, useEditor } from '../editor/store.ts';
+import { dispatch, notify, select, useEditor } from '../editor/store.ts';
+import { paperLabels, paperParts, paperRegions } from '@combodeck/core';
 
 const state = () => useEditor.getState();
 
@@ -42,5 +43,35 @@ export function insertLatex(source = SAMPLE, preamble?: string): string | null {
   if (!r) return null;
   select([r.id]);
   focusLatexSource(r.id);
+  return r.id;
+}
+
+/**
+ * Insert a live LaTeX float (decision 0025): a box showing a float of the project's paper (the
+ * first labelled figure, table or algorithm; the LaTeX panel picks another). Returns its id.
+ */
+export function insertPaperFloat(float?: { label?: string; region?: string }): string | null {
+  const s = state();
+  if (!s.currentSlideId) return null;
+  const text = s.project?.paper?.text;
+  if (text === undefined) {
+    notify('The project names no paper, or the paper could not be read. Set tex_root in project.toml to the paper\'s main file.', 'error');
+    return null;
+  }
+  const body = paperParts(text)?.body ?? '';
+  const labels = paperLabels(body);
+  const first = labels.find((l) => /^(figure|table|algorithm)/.test(l.env ?? '')) ?? labels[0];
+  const target = float ?? (first ? { label: first.label } : paperRegions(body)[0] !== undefined ? { region: paperRegions(body)[0]! } : null);
+  if (!target) {
+    notify('The paper has no \\label and no marked region (% combodeck:begin name … % combodeck:end).', 'error');
+    return null;
+  }
+  const { width: W, height: H } = s.deck.slideSize;
+  const width = W * 0.6;
+  const height = H * 0.4;
+  const object = { type: 'latex', x: (W - width) / 2, y: (H - height) / 2, width, height, scale: 1.5, source: '', float: target };
+  const r = dispatch<{ id: string }>('object.add', { slide: s.currentSlideId, object }, { label: 'Insert Float from the Paper' });
+  if (!r) return null;
+  select([r.id]);
   return r.id;
 }

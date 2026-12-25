@@ -1,6 +1,6 @@
 /** Properties of a LaTeX box (decision 0014): its source, its own preamble lines and the compile status. */
-import type { LatexObject } from '@combodeck/core';
-import { useEffect, useState, type ReactElement } from 'react';
+import { paperLabels, paperParts, paperRegions, type LatexFloat, type LatexObject } from '@combodeck/core';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
 import { recompileLatex, useLatexBoxes } from '../latex/latexBoxes.ts';
 
@@ -27,7 +27,15 @@ export function LatexSection({ slideId, box }: { slideId: string; box: LatexObje
           : `Error${st.error?.line !== undefined ? ` on line ${st.error.line}` : ''}: ${st.error?.message ?? ''}${st.url ? ' (showing the last good render)' : ''}`;
   return (
     <section className="latex-section">
-      <h3>LaTeX</h3>
+      <h3>{box.float ? 'LaTeX from the paper' : 'LaTeX'}</h3>
+      <PaperFloat slideId={slideId} box={box} />
+      {box.float ? (
+        <details className="latex-float-source">
+          <summary>Source as last read from the paper</summary>
+          <pre className="latex-log">{box.source}</pre>
+        </details>
+      ) : (
+      <>
       <label className="field live-settings">
         <span className="field-label wide">Source (Ctrl+Enter compiles)</span>
         <textarea
@@ -50,6 +58,8 @@ export function LatexSection({ slideId, box }: { slideId: string; box: LatexObje
         <span className="field-label wide">Preamble for this box</span>
         <textarea aria-label="LaTeX box preamble" spellCheck={false} rows={2} value={preamble} placeholder="\usepackage{tikz}" onChange={(e) => setPreamble(e.target.value)} onBlur={commit} />
       </label>
+      </>
+      )}
       <p className={st?.status === 'error' ? 'field-error' : 'muted'} data-testid="latex-status">
         {status}
       </p>
@@ -58,5 +68,69 @@ export function LatexSection({ slideId, box }: { slideId: string; box: LatexObje
         Compile again
       </button>
     </section>
+  );
+}
+
+/** The floats a paper offers: its labels (with their environment and caption) and marked regions. */
+export function usePaperFloats(): { value: string; label: string; float: Pick<LatexFloat, 'label' | 'region'> }[] | null {
+  const text = useEditor((s) => s.project?.paper?.text);
+  return useMemo(() => {
+    if (text === undefined) return null;
+    const body = paperParts(text)?.body ?? '';
+    return [
+      ...paperLabels(body).map((l) => ({ value: `label:${l.label}`, label: `${l.label}${l.env ? ` (${l.env})` : ''}${l.caption ? `: ${l.caption}` : ''}`, float: { label: l.label } })),
+      ...paperRegions(body).map((r) => ({ value: `region:${r}`, label: `Region ${r}`, float: { region: r } })),
+    ];
+  }, [text]);
+}
+
+/**
+ * Live LaTeX float (decision 0025): which float of the paper the box shows, its caption and width.
+ * The box follows the paper and is numbered as in it.
+ */
+function PaperFloat({ slideId, box }: { slideId: string; box: LatexObject }): ReactElement | null {
+  const floats = usePaperFloats();
+  const f = box.float;
+  if (!floats && !f) return null;
+  const current = f ? (f.label !== undefined ? `label:${f.label}` : `region:${f.region ?? ''}`) : '';
+  const set = (float: LatexFloat | null, label: string) => dispatch('latex.setFloat', { slide: slideId, id: box.id, float }, { label });
+  const options = floats ?? [];
+  return (
+    <>
+      <label className="field">
+        <span className="field-label wide">Float of the paper</span>
+        <select
+          aria-label="Float of the paper"
+          value={current}
+          onChange={(e) => {
+            const chosen = options.find((o) => o.value === e.target.value);
+            set(chosen ? { ...chosen.float, caption: f?.caption ?? true, width: f?.width ?? 'paper' } : null, chosen ? 'Float from the paper' : 'Stop following the paper');
+          }}
+        >
+          <option value="">None: write the source here</option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+          {f && !options.some((o) => o.value === current) && <option value={current}>{`${current.replace(/^\w+:/, '')} (not in the paper)`}</option>}
+        </select>
+      </label>
+      {f && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={f.caption} onChange={(e) => set({ ...f, caption: e.target.checked }, 'Float caption')} />
+            Show the caption
+          </label>
+          <label className="field">
+            <span className="field-label wide">Width</span>
+            <select aria-label="Float width" value={f.width} onChange={(e) => set({ ...f, width: e.target.value as LatexFloat['width'] }, 'Float width')}>
+              <option value="paper">As wide as in the paper, scaled into the box</option>
+              <option value="box">Rewrapped at the width of the box</option>
+            </select>
+          </label>
+        </>
+      )}
+    </>
   );
 }

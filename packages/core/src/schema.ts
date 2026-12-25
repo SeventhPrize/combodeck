@@ -410,6 +410,27 @@ export const IMAGE_FITS = ['contain', 'cover', 'fill'] as const;
 export type ImageFit = (typeof IMAGE_FITS)[number];
 
 /** The file a live picture follows (SCOPE §6.9). */
+/**
+ * A live script (decision 0025): a command that writes the live picture's file. It runs when asked
+ * (the app's Run script, `combodeck refresh --run-scripts`), with the box size in its environment
+ * (`COMBODECK_WIDTH_IN`, `COMBODECK_HEIGHT_IN`, …), so the figure is made at the size it is shown.
+ */
+export const LiveScriptSchema = z.strictObject({
+  /** The command line, run by the shell (`python plot_loss.py`). */
+  command: z.string().min(1),
+  /** The folder it runs in, relative to the deck folder; default `..`, the folder the deck is in. */
+  cwd: z.string().min(1).optional(),
+  /** Files (relative to the deck folder) whose change runs it again, in a deck allowed to run scripts. */
+  inputs: z.array(z.string().min(1)).optional(),
+  /** Seconds before the command is stopped (default 120). */
+  timeout: z.number().positive().max(3600).optional(),
+});
+export type LiveScript = z.infer<typeof LiveScriptSchema>;
+
+/** One live value: what a data file holds at a pointer (objects and lists are kept as JSON text). */
+export const LiveValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export type LiveValue = z.infer<typeof LiveValueSchema>;
+
 export const LiveSourceSchema = z.strictObject({
   /** Source file: relative to the deck folder (forward slashes), or absolute. */
   path: z.string().min(1),
@@ -417,6 +438,8 @@ export const LiveSourceSchema = z.strictObject({
   frozen: z.boolean().default(false),
   /** For a PDF source: the page shown (1-based; default 1). */
   page: z.number().int().min(1).optional(),
+  /** A command that makes the file, sized to the box (decision 0025). */
+  script: LiveScriptSchema.optional(),
 });
 export type LiveSource = z.infer<typeof LiveSourceSchema>;
 
@@ -626,12 +649,31 @@ export type TableObject = z.infer<typeof TableSchema>;
  * drawn from its last good render (`snapshots/<id>.svg`). The box is the render's natural size
  * times `scale`; resizing changes `scale`.
  */
+/**
+ * A live LaTeX float (decision 0025): a float of the project's paper (`tex_root`), found by its
+ * `\label` or a marked region (`% combodeck:begin name` … `% combodeck:end`), rendered with the
+ * paper's class and preamble and numbered as in the paper.
+ */
+export const LatexFloatSchema = z
+  .strictObject({
+    label: z.string().min(1).optional(),
+    region: z.string().regex(/^\S+$/).optional(),
+    /** Keep the float's caption. */
+    caption: z.boolean().default(true),
+    /** `paper`: as wide as in the paper, scaled into the box. `box`: rewrapped at the box width. */
+    width: z.enum(['paper', 'box']).default('paper'),
+  })
+  .refine((f) => (f.label === undefined) !== (f.region === undefined), 'give `label` or `region`, not both');
+export type LatexFloat = z.infer<typeof LatexFloatSchema>;
+
 export const LatexSchema = z.strictObject({
   type: z.literal('latex'),
   ...common,
   ...box,
-  /** The body of the document, e.g. a `tikzpicture` or an `align*` environment. */
+  /** The body of the document, e.g. a `tikzpicture` or an `align*` environment. For a float: its source as last read from the paper. */
   source: z.string(),
+  /** Take the source from a float of the paper, following it (decision 0025). */
+  float: LatexFloatSchema.optional(),
   /** Extra preamble lines for this box only, e.g. `\usepackage{tikz}`. */
   preamble: z.string().optional(),
   /** Slide points per point of the LaTeX render (2: 10 pt text shows at 20 pt). */
@@ -868,6 +910,11 @@ const deckSettings = {
   nudge: z.number().positive().optional(),
   /** Symbols (decision 0023): reusable objects that `symbol` objects on the slides draw. */
   symbols: z.array(SymbolDefSchema).optional(),
+  /**
+   * Live values (decision 0025): the last values read for `{{file#/pointer}}` placeholders,
+   * source → JSON Pointer → value, so the deck shows them without the files.
+   */
+  values: z.record(z.string(), z.record(z.string(), LiveValueSchema)).optional(),
 };
 
 /** The in-memory document: settings plus the slides themselves, in presentation order. */

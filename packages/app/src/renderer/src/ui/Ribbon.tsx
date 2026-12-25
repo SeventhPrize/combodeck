@@ -519,6 +519,7 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.equation" large />
         <Cmd id="insert.displayEquation" large />
         <Cmd id="insert.latex" large />
+        <Cmd id="insert.paperFloat" label="Paper Float" large />
         <Cmd id="insert.references" large />
         <BlockMenu />
         <Cmd id="insert.code" large />
@@ -526,6 +527,7 @@ function InsertTab(): ReactElement {
         <div className="rb-stack">
           <Cmd id="insert.agenda" />
           <Cmd id="insert.sectionField" />
+          <Cmd id="insert.value" label="Value" />
         </div>
       </Group>
       <Group label="Shapes">

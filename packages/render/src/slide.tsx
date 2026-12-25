@@ -1,4 +1,4 @@
-import { blockNumbers, equationLabels, inheritedObjects, slideSections, type Sections, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize, type SymbolDef } from '@combodeck/core';
+import { blockNumbers, equationLabels, fillObject, inheritedObjects, valueLookup, slideSections, type Sections, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize, type SymbolDef } from '@combodeck/core';
 import { Fragment, useMemo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { RenderModeContext, SlideInfoContext, useSlideInfo, type RenderMode, type SlideInfo } from './context.tsx';
 import { ObjectView } from './objects.tsx';
@@ -12,7 +12,7 @@ export interface SlideContentProps {
    * The deck the slide belongs to. When given, the objects the slide inherits from its parent chain
    * are drawn beneath its own (in a `.cd-inherited` layer) and fields show its number (decision 0012).
    */
-  deck?: Pick<Deck, 'slides' | 'title' | 'symbols'>;
+  deck?: Pick<Deck, 'slides' | 'title' | 'symbols'> & { values?: Deck['values'] };
   /** `edit` shows placeholder prompts; default `output`. */
   mode?: RenderMode;
   /** Rendered on top of the objects, in slide coordinates (selection, handles). */
@@ -78,7 +78,13 @@ export function slideInfo(deck: Pick<Deck, 'slides' | 'title' | 'symbols'>, slid
 export function SlideContent({ slide, size, deck, mode, children, className, style, renderObject }: SlideContentProps): ReactElement {
   const theme = useTheme();
   const outerInfo = useSlideInfo();
-  const inherited = useMemo(() => (deck ? inheritedObjects(deck, slide) : []), [deck, slide]);
+  const values = deck?.values;
+  // Live values (decision 0025) are filled in for display; the editor gets the objects as written.
+  const shown = useMemo(() => {
+    const look = values ? valueLookup(values) : null;
+    return (o: SlideObject): SlideObject | null => (look ? fillObject(o, look) : o);
+  }, [values]);
+  const inherited = useMemo(() => (deck ? inheritedObjects(deck, slide).map(shown).filter((o): o is SlideObject => o !== null) : []), [deck, slide, shown]);
   const info = deck ? slideInfo(deck, slide) : outerInfo;
   const page = (
     <div
@@ -105,7 +111,9 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
         // Hidden objects are drawn nowhere (decision 0016).
         if (o.hidden) return null;
         const custom = renderObject?.(o);
-        return custom !== undefined ? <Fragment key={o.id}>{custom}</Fragment> : <ObjectView key={o.id} object={o} size={size} />;
+        if (custom !== undefined) return <Fragment key={o.id}>{custom}</Fragment>;
+        const filled = shown(o);
+        return filled ? <ObjectView key={o.id} object={filled} size={size} /> : null;
       })}
       <CitationFooter deck={deck ?? { slides: [slide] }} slide={slide} />
       {children}

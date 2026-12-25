@@ -13,6 +13,9 @@ import type { Deck, Merge, MergeRow, RichDoc, RichNode, Slide, SlideObject } fro
 /** `{{name}}`, `{{#}}` or `{{##}}` (spaces inside the braces are ignored). */
 export const PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g;
 
+/** What a placeholder name shows, or undefined to leave it as written. */
+export type Lookup = (name: string) => string | undefined;
+
 /** The value a placeholder shows: the column's value, the counters, or undefined for an unknown name. */
 function valueOf(name: string, row: MergeRow): string | undefined {
   if (name === '#') return String(row.number);
@@ -20,9 +23,13 @@ function valueOf(name: string, row: MergeRow): string | undefined {
   return Object.hasOwn(row.values, name) ? row.values[name] : undefined;
 }
 
+/** A merge row as a lookup. */
+export const rowLookup = (row: MergeRow): Lookup => (name) => valueOf(name, row);
+
 /** `text` with its placeholders filled; unknown names stay as written, so mistakes show. */
-export function fillPlaceholders(text: string, row: MergeRow): string {
-  return text.replace(PLACEHOLDER, (all, name: string) => valueOf(name, row) ?? all);
+export function fillPlaceholders(text: string, row: MergeRow | Lookup): string {
+  const look = typeof row === 'function' ? row : rowLookup(row);
+  return text.replace(PLACEHOLDER, (all, name: string) => look(name) ?? all);
 }
 
 /** The names of the placeholders in `text`, in order. */
@@ -30,17 +37,17 @@ export function placeholderNames(text: string): string[] {
   return [...text.matchAll(PLACEHOLDER)].map((m) => m[1]!);
 }
 
-/** Whether `text` is only placeholders (and spaces), every one of them empty in the row. */
-function onlyEmptyPlaceholders(text: string, row: MergeRow): boolean {
+/** Whether `text` is only placeholders (and spaces), every one of them empty. */
+function onlyEmptyPlaceholders(text: string, look: Lookup): boolean {
   const names = placeholderNames(text);
-  return names.length > 0 && text.replace(PLACEHOLDER, '').trim() === '' && names.every((n) => valueOf(n, row) === '');
+  return names.length > 0 && text.replace(PLACEHOLDER, '').trim() === '' && names.every((n) => look(n) === '');
 }
 
-function fillDoc(doc: RichDoc, row: MergeRow): RichDoc {
+function fillDoc(doc: RichDoc, look: Lookup): RichDoc {
   return mapDoc(doc, (n: RichNode): RichNode => {
-    if (n.type === 'text' && n.text && n.text.includes('{{')) return { ...n, text: fillPlaceholders(n.text, row) };
+    if (n.type === 'text' && n.text && n.text.includes('{{')) return { ...n, text: fillPlaceholders(n.text, look) };
     if ((n.type === 'inlineMath' || n.type === 'displayMath') && typeof n.attrs?.['latex'] === 'string' && n.attrs['latex'].includes('{{')) {
-      return { ...n, attrs: { ...n.attrs, latex: fillPlaceholders(n.attrs['latex'], row) } };
+      return { ...n, attrs: { ...n.attrs, latex: fillPlaceholders(n.attrs['latex'], look) } };
     }
     return n;
   });
@@ -48,32 +55,40 @@ function fillDoc(doc: RichDoc, row: MergeRow): RichDoc {
 
 /** The object with the row filled in, or null when the row leaves it empty (not drawn). */
 export function mergeObject(o: SlideObject, row: MergeRow): SlideObject | null {
-  const named = o.name?.includes('{{') ? { ...o, name: fillPlaceholders(o.name, row) } : o;
+  return fillObject(o, rowLookup(row));
+}
+
+/**
+ * The object with its placeholders filled through `look` (a merge row, live values; decision
+ * 0024 and 0025), or null when every placeholder of its text is empty (not drawn).
+ */
+export function fillObject(o: SlideObject, look: Lookup): SlideObject | null {
+  const named = o.name?.includes('{{') ? { ...o, name: fillPlaceholders(o.name, look) } : o;
   switch (named.type) {
     case 'text':
-      if (onlyEmptyPlaceholders(plainText(named.content), row)) return null;
-      return { ...named, content: fillDoc(named.content, row) };
+      if (onlyEmptyPlaceholders(plainText(named.content), look)) return null;
+      return { ...named, content: fillDoc(named.content, look) };
     case 'rect':
     case 'ellipse':
     case 'shape':
     case 'path':
       if (!named.text) return named;
-      if (onlyEmptyPlaceholders(plainText(named.text.content), row)) return null;
-      return { ...named, text: { ...named.text, content: fillDoc(named.text.content, row) } };
+      if (onlyEmptyPlaceholders(plainText(named.text.content), look)) return null;
+      return { ...named, text: { ...named.text, content: fillDoc(named.text.content, look) } };
     case 'table':
-      return { ...named, rows: named.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c ? { ...c, content: fillDoc(c.content, row) } : c)) })) };
+      return { ...named, rows: named.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c ? { ...c, content: fillDoc(c.content, look) } : c)) })) };
     case 'code':
-      return named.source.includes('{{') ? { ...named, source: fillPlaceholders(named.source, row) } : named;
+      return named.source.includes('{{') ? { ...named, source: fillPlaceholders(named.source, look) } : named;
     case 'image': {
       if (!named.src?.includes('{{')) return named;
-      if (placeholderNames(named.src).some((n) => valueOf(n, row) === '')) return null;
-      return { ...named, src: fillPlaceholders(named.src, row) };
+      if (placeholderNames(named.src).some((n) => look(n) === '')) return null;
+      return { ...named, src: fillPlaceholders(named.src, look) };
     }
     case 'symbol':
       if (!named.text) return named;
-      return { ...named, text: Object.fromEntries(Object.entries(named.text).map(([k, d]) => [k, fillDoc(d, row)])) };
+      return { ...named, text: Object.fromEntries(Object.entries(named.text).map(([k, d]) => [k, fillDoc(d, look)])) };
     case 'group': {
-      const children = named.children.map((c) => mergeObject(c, row)).filter((c): c is SlideObject => c !== null);
+      const children = named.children.map((c) => fillObject(c, look)).filter((c): c is SlideObject => c !== null);
       return children.length ? { ...named, children } : null;
     }
     default:

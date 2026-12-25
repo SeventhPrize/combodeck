@@ -170,6 +170,15 @@ const api = {
     onUpdate: (cb: (u: TableTextMessage) => void) => subscribe('table:update', cb),
     onStatus: (cb: (s: LiveFileStatusMessage) => void) => subscribe('table:status', cb),
   },
+  /** Live scripts (decision 0025): run one, the deck's permission to run them by themselves, input files. */
+  script: {
+    run: (slide: string, object: unknown): Promise<{ ok: boolean; code: number | null; output: string; ms: number }> => ipcRenderer.invoke('script:run', slide, object),
+    trusted: (dir: string): Promise<boolean> => ipcRenderer.invoke('script:trusted', dir),
+    trust: (dir: string, on: boolean): Promise<void> => ipcRenderer.invoke('script:trust', dir, on),
+    watch: (id: string, paths: string[]): Promise<void> => ipcRenderer.invoke('script:watch', id, paths),
+    unwatch: (id: string): Promise<void> => ipcRenderer.invoke('script:unwatch', id),
+    onChanged: (cb: (id: string) => void) => subscribe('script:changed', cb),
+  },
   live: {
     watch: (id: string, path: string): Promise<void> => ipcRenderer.invoke('live:watch', id, path),
     unwatch: (id: string): Promise<void> => ipcRenderer.invoke('live:unwatch', id),

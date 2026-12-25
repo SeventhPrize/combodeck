@@ -51,7 +51,8 @@ theme file the deck's colours and fonts come from, or holds the theme itself (se
 names the TeX project file (see [The TeX environment](#the-tex-environment)); without it the
 nearest `project.toml` beside the bundle or up to three folders above is used. Macros support an
 optional first argument as `[body, number of arguments, default]`. `symbols` (optional) holds the
-deck's symbols (see [Symbols](#symbols)).
+deck's symbols (see [Symbols](#symbols)). `values` (optional) keeps the live values last read
+(see [Live values](#live-values)).
 
 Editing aids (decision 0015), all optional and never drawn in slides or exports:
 
@@ -228,6 +229,16 @@ content. In the app, double-click a shape to type in it; a closed path's points 
   image from each side; the part kept fills the box. Use the `image.crop` command (or the crop
   handles: double-click a picture) rather than editing `crop` by hand: it also moves and resizes the
   box so the image keeps its scale and place.
+- **Made by a script** (decision 0025): `"live": { "path": "../figs/loss.svg", "script": {
+  "command": "python plot_loss.py", "inputs": ["../runs/log.csv"] } }` runs the command to make
+  the file at the box's size. `cwd` is the folder it runs in (relative to the deck folder; default
+  `..`), `timeout` is in seconds (default 120). The command gets `COMBODECK_WIDTH_IN`,
+  `COMBODECK_HEIGHT_IN`, `COMBODECK_WIDTH_PT`, `COMBODECK_HEIGHT_PT`, `COMBODECK_OUTPUT` (the
+  file to write, absolute), `COMBODECK_DECK`, `COMBODECK_SLIDE` and `COMBODECK_OBJECT`; in Python,
+  `combodeck.figure_size()` and `combodeck.output_path()` read them. Scripts never run by
+  themselves from a deck's files: in the app press Run script, or allow the deck to run its scripts
+  (then a script re-runs when its box is resized or an input changes); the CLI needs
+  `--run-scripts`.
 
 ### Preset shapes
 
@@ -399,6 +410,15 @@ compiles it with the project's engine and keeps the result as `snapshots/<id>.sv
 renders without TeX. After a compile the box takes the render's size times `scale` (2: 10 pt text
 shows at 20 pt); resizing the box changes `scale`. A failed compile keeps the last good render.
 
+**Floats from the paper** (decision 0025). `"float": { "label": "fig:loss" }` takes the figure,
+table or algorithm holding `\label{fig:loss}` from the project's `tex_root` (with `\input` and
+`\include` followed), and `"region": "name"` takes the lines between `% combodeck:begin name`
+and `% combodeck:end`. The box compiles with the paper's own class and preamble and keeps the
+paper's number (read from its `.aux`). `"caption": false` drops the caption. `"width": "paper"`
+(default) keeps the paper's text width and scales into the box; `"box"` rewraps the float at the
+box's width. `source` holds the float's source as last read. Set it with `latex.setFloat`
+(`float: null` keeps the source and stops following the paper).
+
 ### Citations and references
 
 Type `\cite{knuth84}` in any text: it becomes a `cite` node showing the label of the project's
@@ -514,6 +534,29 @@ side by side on paper at their exact size: `--landscape`, `--margin 10mm` (defau
 marks). Paper is `a4`, `a3`, `letter`, `legal`, `tabloid` or a size such as `100x150mm`. Lengths
 take `pt`, `mm`, `cm`, `in` or `px` (points by default).
 
+## Live values
+
+`{{../results.json#/test/acc | .2%}}` in any text shows one value from a data file (decision
+0025). The part before `#` is the file (relative to the deck folder; `.json`, `.csv`, `.tsv` or
+`.txt`), the part after it a JSON Pointer, and the part after `|` a format.
+
+- **JSON:** the pointer as it is (`/test/acc`, `/runs/0/loss`).
+- **CSV/TSV:** rows by number (`/0/acc`) or by their first column (`/adam/acc`).
+- **`.txt`:** no pointer; the whole file, trimmed.
+- **Formats:** `.3f` (fixed), `.1%` (percent), `.2e` (scientific), `.3g`, `d` (integer), `s`
+  (as text), with `,` for thousands and `+` for a sign, as in Python (`+,.2f`).
+
+`deck.json` keeps the values last read, so the deck renders without the files:
+
+```json
+"values": { "../results.json": { "/test/acc": 0.9134 } }
+```
+
+`deck.setValues { source, text }` reads a file's text into it (the app does this when the file
+changes; `combodeck refresh`, `export` and `render` read the files first). A value not read shows
+the placeholder as written, and `check` reports it (rule `live-value`). In the app, Insert › Value
+picks a value from a file.
+
 ## Sections and agendas
 
 A slide with `"section": "Results"` starts a section (decision 0021): it and the slides after it,
@@ -607,7 +650,8 @@ text box (with `$…$` math), and an image on the clipboard as a picture.
 slides (warnings, decision 0017): `off-slide` (an object past the slide's edge), `small-text`
 (under 12 pt on a 16:9 slide, more on bigger slides), `mixed-fonts` (more than two families),
 `low-contrast` (text under 3:1 against what is behind it), `overflow` (text taller than its
-fixed-height box) and `equation-ref` (a reference to an unknown equation label, or a label used
+fixed-height box), `merge-field` (a placeholder the merge data does not have), `live-value` (a
+live value not read, or a format it does not know) and `equation-ref` (a reference to an unknown equation label, or a label used
 twice). If the files are
 invalid while the app has the deck open, the app keeps showing the last good version and lists the
 errors in its status bar until the files are fixed.
@@ -621,7 +665,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `new talk.combodeck [--title T]` | Create a deck with one empty slide |
 | `check <deck> [--json] [--fix]` | Validate the files; check pictures and snapshots. `--fix` removes snapshots of deleted objects (the app also does this when it opens or closes a deck) |
 | `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
-| `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables and data merges from their files; compile changed LaTeX boxes |
+| `refresh <deck> [--json] [--run-scripts]` | Copy live-picture sources into their snapshots; rebuild live tables, data merges and live values from their files; compile changed LaTeX boxes (paper floats too). `--run-scripts` runs live scripts first |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes]` | PDF, one page per visible slide (`--handout`: last build step of each; `--notes`: each slide with its speaker notes below, on a page twice as tall), exact slide size |
 | `export <deck> --sheet a4 [--landscape] [--margin m] [--gap g] [--bleed b] [--no-marks]` | PDF print sheets: the slides N-up on paper at their exact size, with bleed and crop marks ([Data merge](#data-merge)) |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
@@ -632,7 +676,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `mcp [deck]` | An MCP server on stdio for agents (see [Agents](#agents-the-local-api-mcp-and-python)) |
 | `schema [--write dir]` | Print or write the JSON Schemas |
 
-`export` and `render` refresh snapshots and live tables first (`--no-refresh` to skip) and draw with the app's own
+`export` and `render` refresh snapshots and live tables first (`--no-refresh` to skip; `--run-scripts` runs live scripts too) and draw with the app's own
 renderer, so they need `pnpm build` once and a display (`xvfb-run` on a server).
 
 ### Command scripts

@@ -107,6 +107,8 @@ export interface EditorState {
   repeatDialog: boolean;
   /** The Export Print Sheet dialog (decision 0024). */
   sheetDialog: boolean;
+  /** The Insert Value dialog (decision 0025), with the data file it opens on. */
+  valueDialog: { file: string | null } | null;
   /** The group being edited in isolation (decision 0019): its children act as the slide's objects. */
   isolated: string | null;
   /** The text box being edited in place (it is also the selection). */
@@ -165,6 +167,7 @@ function initialState(deck: Deck): EditorState {
     macrosDialog: false,
     repeatDialog: false,
     sheetDialog: false,
+    valueDialog: null,
     isolated: null,
     editingId: null,
     pathVertex: null,
