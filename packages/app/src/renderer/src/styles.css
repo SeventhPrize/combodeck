@@ -867,6 +867,9 @@ body,
 .inherited-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
 .inherited-list label { display: flex; gap: 6px; align-items: center; font-size: 12px; padding: 1px 0; }
 .inherited-list .muted { margin-left: auto; }
+.inherited-list li { display: flex; align-items: center; gap: 6px; }
+.inherited-list li > label { flex: 1 1 auto; min-width: 0; }
+.inherited-look { font-size: 11px; max-width: 110px; }
 .thumb.child .thumb-number { width: auto; min-width: 16px; white-space: nowrap; }
 /* A child slide shows its parent's number under its own (e.g. ↳3). */
 .thumb-number { display: flex; flex-direction: column; align-items: flex-end; }
@@ -962,7 +965,7 @@ body,
 .math-full-hint {
   color: #b3261e;
 }
-.cd-cite-node.selected { outline: 2px solid var(--accent, #1a73e8); border-radius: 2px; }
+.cd-cite-node.selected, .cd-ref-node.selected, .cd-agenda-node.selected { outline: 2px solid var(--accent, #1a73e8); border-radius: 2px; }
 .cd-cite-node .cd-cite.missing { color: #c62828; }
 .block-menu { position: relative; display: flex; }
 .block-menu-pop {
@@ -1125,3 +1128,11 @@ input.layer-name {
 .measure-label strong {
   font-size: 12px;
 }
+
+/* Alerted text in the editor (decision 0021); from a later build step: dotted underline. */
+.cd-alert-mark { color: var(--cd-color-alert, var(--cd-color-accent2, #d55e00)); }
+.cd-alert-mark[data-from] { text-decoration: underline dotted; }
+
+/* A section title above the slide that starts it (decision 0021). */
+.section-header { font-size: 11px; font-weight: 600; color: var(--fg-muted, #57606a); margin: 8px 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border, #d0d7de); }
+.section-header.hidden-section { font-style: italic; opacity: 0.6; }

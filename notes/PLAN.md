@@ -192,7 +192,7 @@ through MCP that needed no manual fixing.
   (Ctrl+D); repeat/tile; group isolation mode; measure tool.
 - **M15 · Text and math.** *(done: decision 0020, `packages/app/e2e/m15-text.test.mjs`.)* Resize text to fit the box (shrink on overflow / fit); automatic display
   equations; Markdown paste in the app; theme link or embed (decision record); picture cover mode.
-- **M16 · Beamer and TeX.** Build steps that restyle inherited objects (alert a term on a step);
+- **M16 · Beamer and TeX.** *(done: decision 0021, `packages/app/e2e/m16-beamer.test.mjs`.)* Build steps that restyle inherited objects (alert a term on a step);
   numbered equations with `\tag`, `\label`/`\ref`/`\eqref` across slides; sections with an agenda
   slide and a section footer field; CSL citation styles and `\cite[p. 3]{key}`.
 - **M17 · Markdown structures and speaker notes.** Pipe tables → tables, fenced code → code,

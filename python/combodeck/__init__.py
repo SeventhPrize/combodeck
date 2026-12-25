@@ -92,7 +92,7 @@ class Deck:
         return self._b.png(slide_id, dpi)
 
     def check(self) -> dict[str, Any]:
-        """Lint findings (off-slide, small-text, mixed-fonts, low-contrast, overflow)."""
+        """Lint findings (off-slide, small-text, mixed-fonts, low-contrast, overflow, equation-ref)."""
         return self._b.check()
 
     def commands(self) -> list[dict[str, Any]]:

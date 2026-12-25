@@ -15,6 +15,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@citation-js/plugin-csl": "^0.9.0",
+    "citeproc": "^2.5.0",
     "immer": "^11.2.26",
     "smol-toml": "^1.9.1",
     "zod": "^4.6.7"

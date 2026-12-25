@@ -297,6 +297,7 @@ function FontGroup(): ReactElement {
           <Cmd id="format.strike" iconOnly pressed={t?.marks.strike ?? false} />
           <Cmd id="format.subscript" iconOnly pressed={t?.marks.subscript ?? false} />
           <Cmd id="format.superscript" iconOnly pressed={t?.marks.superscript ?? false} />
+          <Cmd id="format.alert" iconOnly pressed={t?.marks.alert ?? false} />
           <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
         </div>
       </div>
@@ -455,6 +456,10 @@ function InsertTab(): ReactElement {
         <BlockMenu />
         <Cmd id="insert.code" large />
         <Cmd id="insert.slideNumber" large />
+        <div className="rb-stack">
+          <Cmd id="insert.agenda" />
+          <Cmd id="insert.sectionField" />
+        </div>
       </Group>
       <Group label="Shapes">
         <Cmd id="insert.rect" large />

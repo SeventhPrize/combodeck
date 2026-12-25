@@ -15,6 +15,7 @@ import {
   autoDisplayMath,
   isEmptyDoc,
   citeKeys,
+  citeNotes,
   blockHeading,
   type Block,
   type Ellipse,
@@ -26,11 +27,14 @@ import {
   type TextFields,
   type ShapeHost,
   type Theme,
+  equationTeX,
+  refText,
+  alertColor,
 } from '@combodeck/core';
 import { Fragment, createContext, useContext, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useTheme } from './theme.tsx';
 import { CiteView } from './cite.tsx';
-import { useRenderMode, useSlideInfo } from './context.tsx';
+import { useRenderMode, useSlideInfo, type SlideInfo } from './context.tsx';
 
 export interface MathProps {
   latex: string;
@@ -46,11 +50,28 @@ function SourceMath({ latex, display }: MathProps): ReactElement {
 /** The component that draws an equation. */
 export const MathContext = createContext<(props: MathProps) => ReactElement>(SourceMath);
 
-/** A slide-number, slide-count or title field (decision 0012). */
+/**
+ * What a field shows (decisions 0012, 0021). Without a deck (a lone slide), PowerPoint-style markers;
+ * the section field of a slide before the first section shows nothing.
+ */
+export function fieldText(kind: string, info: SlideInfo | null): string {
+  switch (kind) {
+    case 'slideNumber':
+      return info ? String(info.number) : '#';
+    case 'slideCount':
+      return info ? String(info.count) : '##';
+    case 'title':
+      return info?.title ?? 'Title';
+    case 'section':
+      return info ? (info.section ?? '') : 'Section';
+    default:
+      return '?';
+  }
+}
+
+/** A slide-number, slide-count, title or section field. */
 function FieldView({ kind }: { kind: string }): ReactElement {
-  const info = useSlideInfo();
-  const text =
-    kind === 'slideNumber' ? (info ? String(info.number) : '#') : kind === 'slideCount' ? (info ? String(info.count) : '##') : kind === 'title' ? (info?.title ?? 'Title') : '?';
+  const text = fieldText(kind, useSlideInfo());
   return (
     <span className="cd-field" data-field={kind}>
       {text}
@@ -58,9 +79,43 @@ function FieldView({ kind }: { kind: string }): ReactElement {
   );
 }
 
+const NO_LABELS: ReadonlyMap<string, string> = new Map();
+
+/**
+ * An agenda (decision 0021): the deck's sections as a numbered list. On a slide inside a section the
+ * other sections are dimmed, as beamer's `\tableofcontents[currentsection]` does.
+ */
+export function AgendaView(): ReactElement {
+  const info = useSlideInfo();
+  const titles = info ? (info.sections ?? []) : ['Section one', 'Section two', 'Section three'];
+  const current = info?.sectionIndex;
+  if (!titles.length) return <div className="cd-agenda empty">The deck has no sections yet.</div>;
+  return (
+    <ol className="cd-agenda">
+      {titles.map((t, i) => (
+        <li key={i} className={current === undefined ? undefined : i === current ? 'current' : 'other'}>
+          {t}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** `\eqref{key}` as "(3)" or `\ref{key}` as "3": the number of a labelled equation (decision 0021). */
+export function RefView({ refKey, kind }: { refKey: string; kind: string }): ReactElement {
+  const labels = useSlideInfo()?.equations ?? NO_LABELS;
+  return (
+    <span className="cd-ref" data-ref={refKey}>
+      {refText(refKey, labels, kind !== 'ref')}
+    </span>
+  );
+}
+
+/** An equation, with its `\label` drawn as its number and `\eqref`/`\ref` resolved (decision 0021). */
 function MathView(props: MathProps): ReactElement {
   const Math = useContext(MathContext);
-  return <Math {...props} />;
+  const labels = useSlideInfo()?.equations ?? NO_LABELS;
+  return <Math {...props} latex={equationTeX(props.latex, props.display, labels)} />;
 }
 
 /** Shared CSS for text, in the static view and the editor alike. Include it once per document. */
@@ -92,6 +147,9 @@ export const TEXT_CSS = `
 .cd-text code { font-family: 'Source Code Pro', ui-monospace, monospace; font-size: 0.9em; }
 .cd-text .cd-display-math, .cd-text div[data-type="display-math"] { display: block; text-align: center; margin: 0.15em 0; }
 .cd-text p.cd-auto-display { text-align: center; margin: 0.15em 0; }
+.cd-agenda > li { margin: 0.25em 0; }
+.cd-agenda > li.other { opacity: 0.4; }
+.cd-agenda.empty { color: #8a8a8a; font-style: italic; }
 .cd-math-source { color: #b3261e; }
 .cd-placeholder { color: #8a8a8a; pointer-events: none; }
 .cd-math { display: inline; }
@@ -141,9 +199,26 @@ function withMark(mark: RichMark, child: ReactNode, key: number, theme: Theme): 
         </span>
       );
     }
+    case 'alert':
+      return (
+        <AlertSpan key={key} from={mark.attrs?.['from']} theme={theme}>
+          {child}
+        </AlertSpan>
+      );
     default:
       return <span key={key}>{child}</span>;
   }
+}
+
+/** Alerted text (decision 0021): in the alert colour, from build step `from` on when given. */
+function AlertSpan({ from, theme, children }: { from: unknown; theme: Theme; children: ReactNode }): ReactElement {
+  const step = useSlideInfo()?.step ?? 1;
+  const on = typeof from !== 'number' || step >= from;
+  return (
+    <span className={on ? 'cd-alert on' : 'cd-alert'} {...(typeof from === 'number' ? { 'data-from': from } : {})} style={on ? { color: alertColor(theme) } : undefined}>
+      {children}
+    </span>
+  );
 }
 
 /** CSS font-family for a family name or theme role, with the bundled sans as fallback. */
@@ -202,10 +277,14 @@ function renderNode(n: RichNode, key: number, theme: Theme, cell = false): React
       return <br key={key} />;
     case 'field':
       return <FieldView key={key} kind={String(n.attrs?.['kind'] ?? '')} />;
+    case 'ref':
+      return <RefView key={key} refKey={String(n.attrs?.['key'] ?? '')} kind={String(n.attrs?.['kind'] ?? 'eqref')} />;
     case 'cite':
-      return <CiteView key={key} keys={citeKeys(n)} />;
+      return <CiteView key={key} keys={citeKeys(n)} notes={citeNotes(n)} />;
     case 'inlineMath':
       return <MathView key={key} latex={String(n.attrs?.['latex'] ?? '')} display={false} full={n.attrs?.['full'] === true} />;
+    case 'agenda':
+      return <AgendaView key={key} />;
     case 'displayMath':
       return (
         <div key={key} className="cd-display-math">
@@ -230,7 +309,8 @@ export function RichContent({ doc, cell = false }: { doc: RichNode; cell?: boole
 }
 
 /** CSS for the text area of a box or shape: padding, box-level style, vertical alignment. */
-export function textAreaStyle(o: TextFields, theme: Theme = DEFAULT_THEME): CSSProperties {
+/** `alert`: the object is alerted (decision 0021), so its text takes the alert colour. */
+export function textAreaStyle(o: TextFields, theme: Theme = DEFAULT_THEME, alert = false): CSSProperties {
   const s = o.style;
   // Fitted text (decision 0020): CSS zoom scales the text and lets it rewrap in the same box; the
   // insets are divided by the scale so they stay the same size.
@@ -241,7 +321,7 @@ export function textAreaStyle(o: TextFields, theme: Theme = DEFAULT_THEME): CSSP
     ...(k !== 1 ? { zoom: k } : {}),
     fontFamily: fontStack(theme, s.fontFamily),
     fontSize: `${s.fontSize}pt`,
-    color: resolveColor(theme, s.color),
+    color: alert ? alertColor(theme) : resolveColor(theme, s.color),
     fontWeight: s.bold ? 700 : 400,
     fontStyle: s.italic ? 'italic' : 'normal',
     textAlign: s.align,
@@ -361,7 +441,7 @@ export function TextBoxView({ object }: { object: TextBox; size?: SlideSize }): 
   const prompt = object.placeholder !== undefined && mode === 'edit' && isEmptyDoc(object.content);
   return (
     <TextBoxFrame object={object}>
-      <div className={textAreaClass(object)} style={textAreaStyle(object, theme)}>
+      <div className={textAreaClass(object)} style={textAreaStyle(object, theme, object.alert)}>
         {prompt ? (
           <div className="cd-flow cd-placeholder">
             <p>{object.placeholder}</p>
@@ -408,7 +488,7 @@ export function ShapeTextView({ object }: { object: ShapeHost }): ReactElement |
   if (!fields) return null;
   return (
     <ShapeTextFrame object={object}>
-      <div className={textAreaClass(fields)} style={textAreaStyle(fields, theme)}>
+      <div className={textAreaClass(fields)} style={textAreaStyle(fields, theme, object.alert)}>
         <RichContent doc={fields.content} />
       </div>
     </ShapeTextFrame>

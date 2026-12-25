@@ -4,12 +4,13 @@
  */
 import { Node, NodeViewWrapper, ReactNodeViewRenderer, mergeAttributes, type NodeViewProps } from '@tiptap/react';
 import type { ReactElement } from 'react';
-import { useSlideInfo } from '@combodeck/render';
+import { fieldText, useSlideInfo } from '@combodeck/render';
 
 function FieldView({ node, selected }: NodeViewProps): ReactElement {
   const info = useSlideInfo();
   const kind = String(node.attrs['kind']);
-  const text = kind === 'slideNumber' ? String(info?.number ?? '#') : kind === 'slideCount' ? String(info?.count ?? '##') : (info?.title ?? 'Title');
+  // An empty section field (a slide before the first section) shows its name, so it can be found.
+  const text = fieldText(kind, info) || '‹section›';
   return (
     <NodeViewWrapper as="span" className={selected ? 'cd-field selected' : 'cd-field'} data-field={kind} contentEditable={false}>
       {text}

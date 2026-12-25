@@ -3,7 +3,7 @@
  * references list. The host provides the bibliography and style through `CitationContext`; without
  * one, citations show their keys.
  */
-import { citationScheme, citeLabel, deckCitations, referenceText, slideCitations, type Bibliography, type CitationScheme, type Deck, type ReferencesObject, type Slide } from '@combodeck/core';
+import { citationScheme, citeLabel, deckCitations, footerCitations, referencesHtml, slideCitations, type Bibliography, type CitationScheme, type CiteNotes, type Deck, type ReferencesObject, type Slide } from '@combodeck/core';
 import { createContext, useContext, type ReactElement } from 'react';
 import { resolveColor, resolveFont, useTheme } from './theme.tsx';
 
@@ -20,12 +20,12 @@ export function deckCitationInfo(deck: Pick<Deck, 'slides'>, bib: Bibliography, 
   return { scheme: citationScheme(deck, bib, style), cited: deckCitations(deck) };
 }
 
-export function CiteView({ keys }: { keys: string[] }): ReactElement {
+export function CiteView({ keys, notes = {} }: { keys: string[]; notes?: CiteNotes }): ReactElement {
   const c = useContext(CitationContext);
   const missing = c ? keys.some((k) => !c.scheme.bib[k]) : false;
   return (
     <span className={missing ? 'cd-cite missing' : 'cd-cite'} data-cite={keys.join(',')}>
-      {c ? citeLabel(keys, c.scheme) : `[${keys.join(', ')}]`}
+      {c ? citeLabel(keys, c.scheme, notes) : `[${keys.join(', ')}${notes.locator ? `, ${notes.locator}` : ''}]`}
     </span>
   );
 }
@@ -34,7 +34,7 @@ export function CiteView({ keys }: { keys: string[] }): ReactElement {
 export function CitationFooter({ deck, slide }: { deck: Pick<Deck, 'slides'>; slide: Slide }): ReactElement | null {
   const c = useContext(CitationContext);
   const theme = useTheme();
-  if (!c || c.scheme.style !== 'author-year-footer') return null;
+  if (!c || !footerCitations(c.scheme)) return null;
   const keys = slideCitations(deck, slide);
   if (!keys.length) return null;
   return (
@@ -53,8 +53,8 @@ export function CitationFooter({ deck, slide }: { deck: Pick<Deck, 'slides'>; sl
         pointerEvents: 'none',
       }}
     >
-      {keys.map((k) => (
-        <div key={k}>{referenceText(k, c.scheme)}</div>
+      {referencesHtml(c.scheme, c.cited, keys).map((r) => (
+        <div key={r.key} dangerouslySetInnerHTML={{ __html: r.html }} />
       ))}
     </div>
   );
@@ -64,8 +64,8 @@ export function CitationFooter({ deck, slide }: { deck: Pick<Deck, 'slides'>; sl
 export function ReferencesView({ object: o }: { object: ReferencesObject }): ReactElement {
   const c = useContext(CitationContext);
   const theme = useTheme();
-  const entries = c ? c.cited.map((k) => referenceText(k, c.scheme)) : [];
-  if (c && c.scheme.style !== 'numeric') entries.sort((a, b) => a.localeCompare(b));
+  // HTML from the style (italics kept); citeproc and `referencesHtml` escape the entries' text.
+  const entries = c ? referencesHtml(c.scheme, c.cited) : [];
   return (
     <div
       className="cd-object cd-references"
@@ -88,11 +88,7 @@ export function ReferencesView({ object: o }: { object: ReferencesObject }): Rea
       }}
     >
       {entries.length ? (
-        entries.map((t, i) => (
-          <p key={i} style={{ margin: '0 0 0.4em', paddingLeft: '1.5em', textIndent: '-1.5em' }}>
-            {t}
-          </p>
-        ))
+        entries.map((r) => <p key={r.key} style={{ margin: '0 0 0.4em', paddingLeft: '1.5em', textIndent: '-1.5em' }} dangerouslySetInnerHTML={{ __html: r.html }} />)
       ) : (
         <p style={{ margin: 0, opacity: 0.6 }}>References: nothing cited yet (type \cite{'{'}key{'}'} in a text box).</p>
       )}

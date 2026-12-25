@@ -1618,7 +1618,7 @@ export function Canvas(): ReactElement {
     if (o.type === 'text') {
       return (
         <TextBoxFrame object={o}>
-          <div className={`${textAreaClass(o)} editing`} style={textAreaStyle(o, theme)}>
+          <div className={`${textAreaClass(o)} editing`} style={textAreaStyle(o, theme, o.alert)}>
             <TextEditor slideId={slide.id} object={o} />
           </div>
         </TextBoxFrame>
@@ -1631,7 +1631,7 @@ export function Canvas(): ReactElement {
         <>
           <ShapeLayer object={o} size={size} />
           <ShapeTextFrame object={o}>
-            <div className={`${textAreaClass(fields)} editing`} style={textAreaStyle(fields, theme)}>
+            <div className={`${textAreaClass(fields)} editing`} style={textAreaStyle(fields, theme, o.alert)}>
               <TextEditor slideId={slide.id} object={o} />
             </div>
           </ShapeTextFrame>

@@ -29,6 +29,7 @@ import {
   setListLayout,
   textFields,
   textScale,
+  citeStyleTitle,
   textProps,
   toPt,
   unionBounds,
@@ -74,6 +75,7 @@ import { dispatch, isolateGroup, startEditingPoints, stopEditing, useEditor } fr
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { ColorPicker } from './ColorPicker.tsx';
+import { useTextEditor } from '../text/active.ts';
 import { LatexSection } from './LatexSection.tsx';
 
 function format(value: number): string {
@@ -541,7 +543,7 @@ function ReferencesSection({ slideId, box }: { slideId: string; box: ReferencesO
         <NumberField label="Size" value={box.fontSize} suffix="pt" min={1} onCommit={(v) => dispatch('object.update', { slide: slideId, id: box.id, props: { fontSize: v } })} />
       </div>
       <p className="muted">
-        {project?.status === 'ok' ? `From ${project.project?.bib.join(', ') || 'no .bib'} (${project.citeStyle}).` : 'No project bibliography: showing the copy saved with the deck.'} Cite with \cite{'{'}key{'}'} in a text box.
+        {project?.status === 'ok' ? `From ${project.project?.bib.join(', ') || 'no .bib'} (${citeStyleTitle(project.citeStyle)}).` : 'No project bibliography: showing the copy saved with the deck.'} Cite with \cite{'{'}key{'}'} in a text box.
       </p>
     </section>
   );
@@ -729,6 +731,27 @@ const fieldsOf = (o: TextHost): TextFields => textFields(o) ?? { ...emptyShapeTe
  * Text layout of text boxes and shapes: auto height (text boxes), vertical alignment, line spacing,
  * insets.
  */
+const ALERT_STEPS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const;
+const ALERT_STEP_LABELS: Record<string, string> = Object.fromEntries(ALERT_STEPS.map((s) => [s, s === '1' ? 'Every build step' : `Build step ${s} and later`]));
+
+/** While alerted text is selected in the editor: the build step its alert starts on (decision 0021). */
+function AlertStepField(): ReactElement | null {
+  const editor = useTextEditor((s) => s.editor);
+  useTextEditor((s) => s.tick);
+  if (!editor || !editor.isActive('alert')) return null;
+  const from = (editor.getAttributes('alert') as { from?: number | null }).from;
+  const value = String(typeof from === 'number' ? Math.min(from, 8) : 1) as (typeof ALERT_STEPS)[number];
+  return (
+    <Select
+      label="Alert on"
+      value={value}
+      options={ALERT_STEPS}
+      labels={ALERT_STEP_LABELS}
+      onChange={(v) => editor.chain().focus().extendMarkRange('alert').updateAttributes('alert', { from: v === '1' ? null : Number(v) }).run()}
+    />
+  );
+}
+
 function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] }): ReactElement | null {
   const strokeUnit = useEditor((s) => s.strokeUnit);
   const host = boxes[0];
@@ -758,6 +781,7 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
     <section>
       <h3>{allBoxes ? 'Text box' : 'Text'}</h3>
       {allBoxes && boxes.length === 1 && host.type === 'text' && <PlaceholderField slideId={slideId} box={host} />}
+      <AlertStepField />
       <Select
         label="Fit"
         value={fitOf(first)}
@@ -858,6 +882,50 @@ function objectLabel(o: SlideObject): string {
   return what.length > 32 ? `${what.slice(0, 31)}…` : what;
 }
 
+type Look = 'same' | 'dim' | 'alert' | 'custom';
+const LOOK_LABELS: Record<Look, string> = { same: 'Same look', dim: 'Dimmed', alert: 'Alerted', custom: 'Changed in the file' };
+const LOOK_PROPS: Record<Exclude<Look, 'custom'>, Record<string, unknown> | null> = {
+  same: null,
+  dim: { opacity: 0.3, alert: null },
+  alert: { alert: true, opacity: null },
+};
+
+/** How an inherited object looks on this build step (decision 0021): as the parent shows it, dimmed, or alerted. */
+function InheritedLook({ slide, object: o }: { slide: Slide; object: SlideObject }): ReactElement {
+  const r = slide.restyle?.[o.id];
+  const keys = Object.keys(r ?? {});
+  const look: Look = !r
+    ? 'same'
+    : keys.every((k) => k === 'opacity') && typeof r['opacity'] === 'number' && r['opacity'] < 1
+      ? 'dim'
+      : keys.every((k) => k === 'alert') && r['alert'] === true
+        ? 'alert'
+        : 'custom';
+  const options: Look[] = look === 'custom' ? ['same', 'dim', 'alert', 'custom'] : ['same', 'dim', 'alert'];
+  return (
+    <select
+      className="inherited-look"
+      aria-label={`Look of ${objectLabel(o)} on this slide`}
+      value={look}
+      onChange={(e) => {
+        const next = e.target.value as Look;
+        if (next === 'custom') return;
+        // Dimmed and alerted replace each other: the other's change goes first (one undo step).
+        const key = editKey();
+        dispatch('slide.restyle', { slide: slide.id, ids: [o.id], props: null }, { coalesceKey: key });
+        const props = LOOK_PROPS[next];
+        if (props) dispatch('slide.restyle', { slide: slide.id, ids: [o.id], props }, { coalesceKey: key });
+      }}
+    >
+      {options.map((l) => (
+        <option key={l} value={l} disabled={l === 'custom'}>
+          {LOOK_LABELS[l]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** The slide itself (nothing selected): its parent, whether it is hidden, and which inherited objects it shows. */
 function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactElement {
   const units = deck.units;
@@ -889,6 +957,12 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
         <input type="checkbox" checked={slide.hidden === true} onChange={(e) => dispatch('slide.setHidden', { ids: [slide.id], hidden: e.target.checked })} />
         Hidden (master)
       </label>
+      <TextField
+        label="Starts section"
+        value={slide.section}
+        placeholder="(continues the section before)"
+        onCommit={(v) => dispatch('slide.setSection', { id: slide.id, section: v ?? null })}
+      />
       {parent && (
         <>
           <h4 className="subhead">Inherited objects</h4>
@@ -907,6 +981,7 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
                     {objectLabel(o)}
                     <span className="muted">{TYPE_NAMES[o.type]}</span>
                   </label>
+                  {!hidden.has(o.id) && <InheritedLook slide={slide} object={o} />}
                 </li>
               ))}
             </ul>

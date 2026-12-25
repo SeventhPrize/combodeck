@@ -137,6 +137,11 @@ export function resolveColor(theme: Theme, color: string): string {
   return theme.colors[color] ?? UNKNOWN_COLOR;
 }
 
+/** The colour of alerted text (decision 0021): the theme's `alert` colour, else `accent2`. */
+export function alertColor(theme: Theme): string {
+  return resolveColor(theme, theme.colors['alert'] ? 'alert' : 'accent2');
+}
+
 /** A font family for `family`: the roles `body`, `heading` and `mono` resolve through `theme`. */
 export function resolveFont(theme: Theme, family: string): string {
   return (FONT_ROLES as readonly string[]).includes(family) ? theme.fonts[family as FontRole] : family;

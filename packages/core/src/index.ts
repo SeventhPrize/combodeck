@@ -24,5 +24,7 @@ export * from './table.ts';
 export * from './project.ts';
 export * from './latex.ts';
 export * from './bib.ts';
+export * from './csl.ts';
 export * from './blocks.ts';
 export * from './paths.ts';
+export * from './equations.ts';

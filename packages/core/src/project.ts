@@ -25,7 +25,7 @@ export const ProjectSchema = z
     /** BibTeX files for citations. */
     bib: paths.default([]),
     engine: z.enum(TEX_ENGINES).default('pdflatex'),
-    /** Citation style; `author-year-footer` (the default) and `numeric` are built in. */
+    /** Citation style (decision 0021): `author-year-footer` (the default), `numeric`, `apa`, `vancouver`, `harvard1`, or a `.csl` file. */
     cite_style: z.string().min(1).default('author-year-footer'),
     /** Pass `-shell-escape` to the engine (minted needs it). */
     shell_escape: z.boolean().default(false),

@@ -92,6 +92,8 @@ const common = {
   hidden: z.boolean().optional(),
   /** Locked against selecting and moving on the canvas; the layers panel can still select it. */
   locked: z.boolean().optional(),
+  /** Text drawn in the theme's `alert` colour (else `accent2`), like beamer's `\alert` (decision 0021). */
+  alert: z.boolean().optional(),
   /** `human`: scripts and agents (CLI `apply`, local API, MCP) may not change or delete it. */
   owner: z.literal('human').optional(),
 };
@@ -679,6 +681,7 @@ export interface Group {
   opacity: number;
   hidden?: boolean | undefined;
   locked?: boolean | undefined;
+  alert?: boolean | undefined;
   owner?: 'human' | undefined;
   /** Clipping mask: the topmost child is the mask shape; the others show only inside it. */
   clip?: boolean | undefined;
@@ -723,8 +726,19 @@ export const SlideSchema = z
     parent: IdSchema.optional(),
     /** Not presented or exported: a master that other slides inherit from. */
     hidden: z.boolean().optional(),
+    /**
+     * Starts a section with this title, like beamer's `\section`: the slide and those after it, up to
+     * the next section, belong to it. Section fields and agendas show it (decision 0021).
+     */
+    section: z.string().min(1).optional(),
     /** Inherited objects (by id) this slide does not show, nor pass on to its children. */
     hide: z.array(IdSchema).optional(),
+    /**
+     * Inherited objects drawn differently here (and on the slides that inherit from this one): object
+     * properties by object id, merged over what the parent shows, e.g. `{"title": {"opacity": 0.3}}`
+     * (decision 0021).
+     */
+    restyle: z.record(IdSchema, z.record(z.string(), z.unknown())).optional(),
     /** Objects in z-order, back to front. */
     objects: z.array(SlideObjectSchema).default([]),
   })

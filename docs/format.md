@@ -74,9 +74,10 @@ Slide size presets in the app: 16:9 (960 × 540), 4:3 (720 × 540), and posters 
 ```
 
 Optional slide fields (decision 0012): `parent` (a slide id: this slide shows everything the parent
-shows, beneath its own objects), `hidden` (`true`: a master, not presented or exported) and `hide`
-(ids of inherited objects this slide and its children do not show). See
-[Slide inheritance](#slide-inheritance).
+shows, beneath its own objects), `hidden` (`true`: a master, not presented or exported), `hide`
+(ids of inherited objects this slide and its children do not show), `restyle` (inherited objects
+drawn differently here) and `section` (the title of a section this slide starts; decision 0021). See
+[Slide inheritance](#slide-inheritance) and [Sections](#sections-and-agendas).
 
 `objects` are in z-order, back to front. Every object has `type`, `id`, optional `name`, and
 `opacity` (0–1, default 1). Fields with a default may be left out; the app writes them all back.
@@ -86,7 +87,8 @@ the editor, the show or exports), `locked: true` (cannot be clicked, dragged or 
 canvas; the layers panel can still select it) and `owner: "human"` (scripts and agents may not
 change or delete it: `combodeck apply`, the local API and the MCP server refuse the whole script;
 `apply --human` runs a script as the user). The app's layers panel sets them
-(`object.setFlags`).
+(`object.setFlags`). `alert: true` draws the object's text in the theme's `alert` colour (else
+`accent2`), like beamer's `\alert` (decision 0021).
 
 | `type` | Fields (default) |
 |---|---|
@@ -134,17 +136,21 @@ value. After a script changes fitted text, open the deck in the app to recompute
 ```
 
 - Blocks: `paragraph` (attrs.textAlign), `heading` (attrs.level), `bulletList` / `orderedList`
-  (attrs.indent, attrs.hanging in pt; attrs.start), `listItem`, `displayMath` (attrs.latex).
+  (attrs.indent, attrs.hanging in pt; attrs.start), `listItem`, `displayMath` (attrs.latex),
+  `agenda` (the deck's sections; see [Sections](#sections-and-agendas)).
 - Inline: `text` with `marks`, `hardBreak`, `inlineMath` (attrs.latex), `field` (attrs.kind:
-  `slideNumber`, `slideCount` or `title`; shows the frame number, the number of frames, the deck title),
-  `cite` (attrs.keys: bibliography keys; see [Citations](#citations-and-references)).
+  `slideNumber`, `slideCount`, `title` or `section`; shows the frame number, the number of frames,
+  the deck title, the slide's section), `cite` (attrs.keys: bibliography keys; attrs.locator and
+  attrs.prefix: notes; see [Citations](#citations-and-references)), `ref` (attrs.key: an equation
+  label; attrs.kind: `eqref` shows "(3)", `ref` shows "3"; see [Equation numbers](#equation-numbers)).
 - An `inlineMath` that is alone in its paragraph (spaces aside) is shown as display math,
   centred; `attrs.inline: true` keeps it inline (decision 0020).
 - Math nodes may set `attrs.full: true` to be typeset by the LaTeX install with the project's
   preamble instead of MathJax (for macros or packages MathJax lacks). MathJax shows until the
   render arrives or if LaTeX fails.
-- Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, and
-  `textStyle` with attrs `color`, `fontSize` (like `"24pt"`), `fontFamily`.
+- Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`,
+  `textStyle` with attrs `color`, `fontSize` (like `"24pt"`), `fontFamily`, and `alert` (the alert
+  colour; attrs.from: from that build step of the frame on, decision 0021).
 
 In scripts (`combodeck apply`, the local API, MCP, Python), `content` may instead be a **Markdown
 string** (decision 0017), also in `object.update` props:
@@ -155,11 +161,17 @@ string** (decision 0017), also in `object.update` props:
 - `**bold**`, `*italic*` or `_italic_`, `~~strike~~`, `` `code` ``, `^superscript^`,
   `~subscript~`; links keep their text.
 - `$…$` for inline math, `$$…$$` for display math (on one line, or `$$` lines around a block),
-  `\$` for a dollar sign, `\cite{key1,key2}` (or `\citep`, `\citet`) for a citation. Dollar signs
+  `\$` for a dollar sign, `\cite{key1,key2}` (or `\citep`, `\citet`) for a citation, with notes
+  `\cite[p. 3]{key}` or `\cite[see][ch. 2]{key}`; `\eqref{label}` and `\ref{label}` for equation
+  numbers. Dollar signs
   follow Pandoc's rule: the opening `$` must be followed by a non-space and the closing one
   preceded by a non-space and not followed by a digit, so `$5 and $10` stays text.
 - `[text]{color=accent1 size=28 font=mono}` styles a span (any of the three); `{align=center}`
   (or `left`, `right`, `justify`) at the end of a line aligns that paragraph.
+- `\alert{text}` or `[text]{.alert}` alerts a span; `\alert<2>{text}` or `[text]{alert=2}` from
+  build step 2 on.
+- `{slideNumber}`, `{slideCount}`, `{title}` and `{section}` are fields; a line `{agenda}` is an
+  agenda.
 - A backslash escapes the next punctuation character.
 
 ### Text in shapes
@@ -355,6 +367,22 @@ It lists every cited entry (alphabetically for author-year, by number for numeri
 `fontFamily` (`body`) and `color` (`text`). The cited entries are kept in
 `snapshots/project.json`, so citations render without the `.bib`.
 
+`cite_style` may also be a CSL style (decision 0021): `apa`, `vancouver` and `harvard1` are
+built in, or give the path of a `.csl` file. Author-date CSL styles get the slide footer; numeric
+ones (Vancouver) list their references in a `references` object.
+
+Notes follow natbib: `\cite[p. 3]{key}` adds a locator, `\cite[see][ch. 2]{key}` a prefix and a
+locator. They are kept on the node as `locator` and `prefix`.
+
+### Equation numbers
+
+A display equation with `\label{key}` is numbered (decision 0021); one without a label is not.
+`\tag{…}` sets the number. Numbers run through the shown slides in order; an equation inherited by
+a build step keeps its number. Rows of `align` and `gather` are numbered one by one; an equation
+with `aligned` inside has one number. `\eqref{key}` shows "(3)" and `\ref{key}` shows "3", in text
+(`ref` nodes) and inside equations. A label no shown equation has shows "??", and `combodeck check`
+reports it (rule `equation-ref`), as it does a label used twice.
+
 ## The TeX environment
 
 A `project.toml` (usually next to the paper) shares the paper's TeX setup with its decks:
@@ -364,7 +392,7 @@ tex_root = "main.tex"
 preamble = ["macros.tex"]      # a file or a list; paths relative to this file
 bib = "refs.bib"               # a file or a list
 engine = "pdflatex"            # or xelatex, lualatex
-cite_style = "author-year-footer"   # or numeric
+cite_style = "author-year-footer"   # or numeric, apa, vancouver, harvard1, or a .csl file
 shell_escape = false
 ```
 
@@ -397,10 +425,24 @@ One mechanism covers build steps and masters (decision 0012):
 - A `parent` that is missing or loops back is an error; a `hide` id the parent does not show is a
   `check` warning.
 
+- `restyle` changes how inherited objects look on this slide and its children (decision 0021):
+  object properties by id, merged over the parent's, e.g. `{ "aside": { "opacity": 0.3 } }` to dim
+  what was said, `{ "claim": { "alert": true } }` to alert it. The slide panel offers "Dimmed" and
+  "Alerted" for each inherited object. An `alert` mark with `from: 2` in the parent's text lights a
+  term up on the second step of the frame without restyling anything.
+
 Commands: `slide.add` (`parent`, `hidden`), `slide.setParent` (`flatten: true` copies the
-inherited objects in when detaching), `slide.setHidden`, `slide.hideInherited`,
+inherited objects in when detaching), `slide.setHidden`, `slide.hideInherited`, `slide.restyle`,
 `slide.fillPlaceholder`. Deleting a parent keeps its children's look: they get copies of what they
 showed from it and move up to its parent.
+
+## Sections and agendas
+
+A slide with `"section": "Results"` starts a section (decision 0021): it and the slides after it,
+up to the next section, belong to it. A hidden slide starts none. A `section` field shows the
+slide's section title (put one in a master's footer); an `agenda` block lists the sections, the
+slide's own section stressed and the others dimmed. The slide list shows section titles. Command:
+`slide.setSection` (`null` ends the section there).
 
 ## Themes
 
@@ -466,8 +508,9 @@ text box (with `$…$` math), and an image on the clipboard as a picture.
 `slides/results.json: objects.2.width: Too small: expected number to be >=0`. It also lints the
 slides (warnings, decision 0017): `off-slide` (an object past the slide's edge), `small-text`
 (under 12 pt on a 16:9 slide, more on bigger slides), `mixed-fonts` (more than two families),
-`low-contrast` (text under 3:1 against what is behind it) and `overflow` (text taller than its
-fixed-height box). If the files are
+`low-contrast` (text under 3:1 against what is behind it), `overflow` (text taller than its
+fixed-height box) and `equation-ref` (a reference to an unknown equation label, or a label used
+twice). If the files are
 invalid while the app has the deck open, the app keeps showing the last good version and lists the
 errors in its status bar until the files are fixed.
 

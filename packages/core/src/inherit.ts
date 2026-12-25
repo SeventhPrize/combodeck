@@ -8,7 +8,7 @@
  * next build step (beamer's `\pause`). Slide numbers count *frames*: a visible slide whose parent
  * is also visible is a step of that frame and shares its number.
  */
-import { walkObjects, type Deck, type Slide, type SlideObject } from './schema.ts';
+import { SlideObjectSchema, walkObjects, type Deck, type Slide, type SlideObject } from './schema.ts';
 
 /** The chain of parents of `slide`, nearest first. Stops at a missing parent or a cycle. */
 export function ancestors(deck: Pick<Deck, 'slides'>, slide: Slide): Slide[] {
@@ -57,17 +57,34 @@ export function slidesInCycles(deck: Pick<Deck, 'slides'>): string[] {
 /**
  * The objects `slide` inherits, back to front: the root ancestor's first. Each ancestor contributes
  * what it shows itself (its own objects, minus what it hides of its own inheritance); then this
- * slide's `hide` list removes objects by id.
+ * slide's `hide` list removes objects by id. Each slide's `restyle` changes how what it inherits
+ * looks, for itself and the slides after it in the chain (decision 0021).
  */
 export function inheritedObjects(deck: Pick<Deck, 'slides'>, slide: Slide): SlideObject[] {
   const chain = ancestors(deck, slide).reverse(); // root first
   let shown: SlideObject[] = [];
   for (const s of chain) {
     const hide = new Set(s.hide ?? []);
-    shown = [...shown.filter((o) => !hide.has(o.id)), ...s.objects];
+    shown = [...restyled(shown.filter((o) => !hide.has(o.id)), s.restyle), ...s.objects];
   }
   const hide = new Set(slide.hide ?? []);
-  return shown.filter((o) => !hide.has(o.id));
+  return restyled(shown.filter((o) => !hide.has(o.id)), slide.restyle);
+}
+
+/** One object with restyled properties merged in; the object as it was when they do not fit its type. */
+export function restyleObject(o: SlideObject, props: Record<string, unknown>): SlideObject {
+  const parsed = SlideObjectSchema.safeParse({ ...o, ...props, id: o.id, type: o.type });
+  return parsed.success ? parsed.data : o;
+}
+
+/** `objects` with a slide's `restyle` applied (to group members too). */
+function restyled(objects: SlideObject[], restyle: Slide['restyle']): SlideObject[] {
+  if (!restyle || !Object.keys(restyle).length) return objects;
+  return objects.map((o) => {
+    const r = restyle[o.id];
+    const self = r ? restyleObject(o, r) : o;
+    return self.type === 'group' ? { ...self, children: restyled(self.children, restyle) } : self;
+  });
 }
 
 /** Everything the slide shows: inherited objects underneath, then its own. */
@@ -91,6 +108,8 @@ export function visibleSlides<T extends Pick<Slide, 'hidden'>>(deck: { slides: r
 export interface SlideNumber {
   number: number;
   count: number;
+  /** The build step within the frame: 1 for its first slide, 2 for the next, … (decision 0021). */
+  step: number;
 }
 
 /**
@@ -101,18 +120,20 @@ export interface SlideNumber {
 export function slideNumbers(deck: Pick<Deck, 'slides'>): Map<string, SlideNumber> {
   const visible = new Set(deck.slides.filter((s) => !s.hidden).map((s) => s.id));
   const numbers = new Map<string, number>();
+  const steps = new Map<string, number>();
   let frame = 0;
   for (const s of deck.slides) {
     if (!visible.has(s.id)) continue;
     const step = s.parent !== undefined && visible.has(s.parent) && numbers.has(s.parent);
     numbers.set(s.id, step ? numbers.get(s.parent!)! : ++frame);
+    steps.set(s.id, step ? steps.get(s.parent!)! + 1 : 1);
   }
   const out = new Map<string, SlideNumber>();
   let last = 1;
   for (const s of deck.slides) {
     const n = numbers.get(s.id);
     if (n !== undefined) last = n;
-    out.set(s.id, { number: n ?? last, count: Math.max(frame, 1) });
+    out.set(s.id, { number: n ?? last, count: Math.max(frame, 1), step: steps.get(s.id) ?? 1 });
   }
   return out;
 }
@@ -155,4 +176,25 @@ export function childInsertPoint(deck: Pick<Deck, 'slides'>, id: string): string
 /** Every object id on any slide (for hide lists, which may name only inheritable ids). */
 export function objectIdsOf(slide: Slide): string[] {
   return [...walkObjects(slide.objects)].map((o) => o.id);
+}
+
+/** The deck's sections (decision 0021): their titles in order, and the section each slide is in. */
+export interface Sections {
+  titles: string[];
+  /** Slide id → index into `titles`; a slide before the first section is not listed. */
+  of: Map<string, number>;
+}
+
+/**
+ * Sections in deck order. A shown slide with `section` starts one; a hidden slide (a master) starts
+ * none but is counted in the section it sits in.
+ */
+export function slideSections(deck: Pick<Deck, 'slides'>): Sections {
+  const titles: string[] = [];
+  const of = new Map<string, number>();
+  for (const s of deck.slides) {
+    if (s.section !== undefined && !s.hidden) titles.push(s.section);
+    if (titles.length) of.set(s.id, titles.length - 1);
+  }
+  return { titles, of };
 }

@@ -3,7 +3,7 @@
  * points, rows at least their stored height, cells holding rich text (math included). Borders come
  * from the style's preset; `decimal` columns line numbers up on their decimal point.
  */
-import { resolveColor, type TableVerticals, type ColumnAlign, type RichNode, type TableCell, type TableObject, type Theme } from '@combodeck/core';
+import { alertColor, resolveColor, type TableVerticals, type ColumnAlign, type RichNode, type TableCell, type TableObject, type Theme } from '@combodeck/core';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { RichContent, RichNodes, fontStack } from './text.tsx';
 import { useTheme } from './theme.tsx';
@@ -175,7 +175,7 @@ export function TableView({ object: t, renderCell, cellClass, badge, title }: Ta
           fontFamily: fontStack(theme, s.fontFamily),
           fontSize: `${s.fontSize}pt`,
           lineHeight: s.lineHeight,
-          color: resolveColor(theme, s.color),
+          color: t.alert ? alertColor(theme) : resolveColor(theme, s.color),
         }}
       >
         <colgroup>

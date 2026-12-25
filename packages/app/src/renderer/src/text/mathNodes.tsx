@@ -13,6 +13,10 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { useRenderedTeX } from './MathSvg.tsx';
 import { renderTeX } from './mathjax.ts';
 import { FullMath } from '../latex/fullMath.tsx';
+import { useSlideInfo } from '@combodeck/render';
+import { equationTeX } from '@combodeck/core';
+
+const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 /**
  * Pandoc-style dollar math: no whitespace just inside either dollar sign, so
@@ -164,7 +168,9 @@ function makeView(display: boolean) {
     const auto = !display && decorations.some((d) => (d as unknown as { spec?: { autoDisplay?: boolean } }).spec?.autoDisplay === true);
     const kept = !display && node.attrs['inline'] === true;
     const shownDisplay = display || auto;
-    const rendered = useRenderedTeX(latex, shownDisplay);
+    // Labels drawn as numbers, references resolved (decision 0021).
+    const shown = equationTeX(latex, shownDisplay, useSlideInfo()?.equations ?? NO_LABELS);
+    const rendered = useRenderedTeX(shown, shownDisplay);
     const [editing, setEditing] = useState(latex === '');
     const [caretAtStart, setCaretAtStart] = useState(false);
     const ref = useRef<HTMLSpanElement>(null);
@@ -229,7 +235,7 @@ function makeView(display: boolean) {
           {...(full && latex
             ? {
                 children: (
-                  <FullMath latex={latex} display={shownDisplay} fallback={<span dangerouslySetInnerHTML={{ __html: rendered?.html ?? '' }} />} />
+                  <FullMath latex={shown} display={shownDisplay} fallback={<span dangerouslySetInnerHTML={{ __html: rendered?.html ?? '' }} />} />
                 ),
               }
             : { dangerouslySetInnerHTML: { __html: rendered?.html ?? (latex ? '' : '<span class="math-empty">□</span>') } })}

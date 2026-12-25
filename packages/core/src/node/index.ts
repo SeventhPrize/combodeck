@@ -20,7 +20,7 @@ import { pdfPageToSvg } from './pdf.ts';
 import { createRegistry } from '../builtins.ts';
 import { MacrosSchema, type Macros } from '../schema.ts';
 import { PROJECT_FILE, macrosFromPreamble, parseProject, type Project } from '../project.ts';
-import { CITE_STYLES, deckCitations, parseBib, type Bibliography } from '../bib.ts';
+import { deckCitations, isKnownCiteStyle, parseBib, type Bibliography } from '../bib.ts';
 import { svgSize } from '../latex.ts';
 import { compileLatex, latexKey, svgTag } from './latex.ts';
 import { walkObjects, type Deck } from '../schema.ts';
@@ -262,7 +262,10 @@ export interface LoadedProject {
   preamble: string;
   /** The bibliography, parsed (from the bundle's copy when the project is missing: cited entries only). */
   references: Bibliography;
-  /** Citation style (`author-year-footer` or `numeric`). */
+  /**
+   * Citation style (decision 0021): a style name (`author-year-footer`, `numeric`, `apa`,
+   * `vancouver`, `harvard1`), or the XML of the `.csl` file the project names.
+   */
   citeStyle: string;
   /** Absolute paths to follow for changes: the project file, its preamble and bib files. */
   files: string[];
@@ -364,8 +367,18 @@ export async function loadProject(dir: string | null, deck: { project?: string |
   const references = parseBib(await read(parsed.project.bib));
   const { macros, skipped } = macrosFromPreamble(preamble);
   for (const s of skipped) warnings.push(`not usable in equations: ${s}`);
-  const citeStyle = parsed.project.cite_style;
-  if (!(CITE_STYLES as readonly string[]).includes(citeStyle)) warnings.push(`cite_style "${citeStyle}" is not built in (author-year-footer, numeric); using author-year-footer`);
+  let citeStyle = parsed.project.cite_style;
+  const files = [path, ...parsed.project.preamble.map(abs), ...parsed.project.bib.map(abs)];
+  if (/\.csl$/i.test(citeStyle)) {
+    const xml = await readFile(abs(citeStyle), 'utf8').catch(() => undefined);
+    files.push(abs(citeStyle));
+    if (xml === undefined || !/<style[\s>]/.test(xml)) {
+      warnings.push(`cite_style "${citeStyle}": ${xml === undefined ? 'not found' : 'not a CSL style'}; using author-year-footer`);
+      citeStyle = 'author-year-footer';
+    } else citeStyle = xml;
+  } else if (!isKnownCiteStyle(citeStyle)) {
+    warnings.push(`cite_style "${citeStyle}" is not built in (author-year-footer, numeric, apa, vancouver, harvard1) nor a .csl file; using author-year-footer`);
+  }
   if (dir) {
     const old = await readProjectSnapshot(dir);
     const kept = deck.slides ? pick(references, deckCitations({ slides: deck.slides })) : (old?.references ?? {});
@@ -379,7 +392,7 @@ export async function loadProject(dir: string | null, deck: { project?: string |
     preamble,
     references,
     citeStyle,
-    files: [path, ...parsed.project.preamble.map(abs), ...parsed.project.bib.map(abs)],
+    files,
     warnings,
   };
 }

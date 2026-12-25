@@ -8,7 +8,7 @@ import { compileLatex, latexCacheDir, latexKey, svgDepth, svgTag, writeFileAtomi
 import { ipcMain } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { mathLatexSource, objectMath, svgSize, type LatexError } from '@combodeck/core';
+import { equationLabels, equationTeX, mathLatexSource, objectMath, svgSize, type LatexError } from '@combodeck/core';
 import { currentProject } from './project.ts';
 import { SCHEME, bundleUrl, getDeckDir } from './pictures.ts';
 
@@ -120,9 +120,10 @@ function mathOptions(latex: string, display: boolean): LatexOptions {
  */
 export function fullMathKeys(deck: Pick<Deck, 'slides'>): Set<string> {
   const keys = new Set<string>();
+  const labels = equationLabels(deck);
   for (const s of deck.slides)
     for (const o of walkObjects(s.objects))
-      for (const m of objectMath(o)) if (m.full && m.latex) keys.add(latexKey(mathOptions(m.latex, m.display)).hash);
+      for (const m of objectMath(o)) if (m.full && m.latex) keys.add(latexKey(mathOptions(equationTeX(m.latex, m.display, labels), m.display)).hash);
   return keys;
 }
 

@@ -1,4 +1,4 @@
-import { blockNumbers, inheritedObjects, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize } from '@combodeck/core';
+import { blockNumbers, equationLabels, inheritedObjects, slideSections, type Sections, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize } from '@combodeck/core';
 import { Fragment, useMemo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { RenderModeContext, SlideInfoContext, useSlideInfo, type RenderMode, type SlideInfo } from './context.tsx';
 import { ObjectView } from './objects.tsx';
@@ -26,6 +26,7 @@ export interface SlideContentProps {
 /** Slide numbers by slide id, computed once per deck. */
 const numbersCache = new WeakMap<object, Map<string, { number: number; count: number }>>();
 const blocksCache = new WeakMap<object, Map<string, string>>();
+const sectionsCache = new WeakMap<object, Sections>();
 
 /** What fields on `slide` show. */
 export function slideInfo(deck: Pick<Deck, 'slides' | 'title'>, slide: Slide): SlideInfo {
@@ -39,8 +40,21 @@ export function slideInfo(deck: Pick<Deck, 'slides' | 'title'>, slide: Slide): S
     blocks = blockNumbers(deck);
     blocksCache.set(deck.slides, blocks);
   }
-  const n = numbers.get(slide.id) ?? { number: 1, count: 1 };
-  return { ...n, title: deck.title, blocks };
+  let sections = sectionsCache.get(deck.slides);
+  if (!sections) {
+    sections = slideSections(deck);
+    sectionsCache.set(deck.slides, sections);
+  }
+  const n = numbers.get(slide.id) ?? { number: 1, count: 1, step: 1 };
+  const at = sections.of.get(slide.id);
+  return {
+    ...n,
+    title: deck.title,
+    blocks,
+    equations: equationLabels(deck),
+    sections: sections.titles,
+    ...(at !== undefined ? { sectionIndex: at, section: sections.titles[at]! } : {}),
+  };
 }
 
 /**

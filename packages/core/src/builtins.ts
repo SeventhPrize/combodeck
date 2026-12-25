@@ -298,6 +298,7 @@ export const slideSetParent = defineCommand({
       }
       delete slide.parent;
       delete slide.hide;
+      delete slide.restyle;
       return;
     }
     const problem = parentProblem(current(deck) as Deck, id, parent);
@@ -305,6 +306,7 @@ export const slideSetParent = defineCommand({
     if (slide.parent === parent) return;
     slide.parent = parent;
     delete slide.hide;
+    delete slide.restyle;
   },
 });
 
@@ -319,6 +321,20 @@ export const slideSetHidden = defineCommand({
       if (hidden) slide.hidden = true;
       else delete slide.hidden;
     }
+  },
+});
+
+export const slideSetSection = defineCommand({
+  id: 'slide.setSection',
+  title: 'Start section',
+  description:
+    'Make slide `id` start a section titled `section` (beamer\'s `\\section`): it and the slides after it, up to the next section, belong to it. Section fields and agendas show the title. `null` ends the section there: the slide joins the section before it.',
+  args: z.object({ id: IdSchema, section: z.string().nullable() }),
+  run(deck, { id, section }) {
+    const slide = findSlide(deck, id);
+    const title = section?.trim();
+    if (title) slide.section = title;
+    else delete slide.section;
   },
 });
 
@@ -339,6 +355,36 @@ export const slideHideInherited = defineCommand({
     }
     if (set.size) slide.hide = [...set];
     else delete slide.hide;
+  },
+});
+
+export const slideRestyle = defineCommand({
+  id: 'slide.restyle',
+  title: 'Restyle inherited object',
+  description:
+    'Draw inherited objects `ids` differently on slide `slide` (and on the slides that inherit from it), as beamer restyles an item on a build step: `props` are object properties merged over what the parent shows, e.g. `{ "opacity": 0.3 }` to dim or `{ "alert": true }` for the alert colour. A property set to null goes back to the parent\'s; `props: null` drops all of the slide\'s changes to those objects.',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, props: z.record(z.string(), z.unknown()).nullable() }),
+  run(deck, { slide: slideId, ids, props }) {
+    const slide = findSlide(deck, slideId);
+    const plain = current(slide) as Slide;
+    const inherited = new Map([...walkObjects(inheritedObjects(current(deck) as Deck, { ...plain, restyle: {} }))].map((o) => [o.id, o]));
+    const restyle: Record<string, Record<string, unknown>> = { ...(plain.restyle ?? {}) };
+    for (const id of ids) {
+      const base = inherited.get(id);
+      if (!base) throw new CommandError(`slide "${slideId}" does not inherit an object "${id}"`);
+      const next: Record<string, unknown> = props === null ? {} : { ...restyle[id] };
+      for (const [k, v] of Object.entries(props ?? {})) {
+        if (k === 'id' || k === 'type') throw new CommandError(`restyle cannot change "${k}"`);
+        if (v === null) delete next[k];
+        else next[k] = v;
+      }
+      const parsed = SlideObjectSchema.safeParse({ ...base, ...next });
+      if (!parsed.success) throw new CommandError(`${id}: ${z.prettifyError(parsed.error)}`);
+      if (Object.keys(next).length) restyle[id] = next;
+      else delete restyle[id];
+    }
+    if (Object.keys(restyle).length) slide.restyle = restyle;
+    else delete slide.restyle;
   },
 });
 
@@ -1323,7 +1369,9 @@ export const BUILTIN_COMMANDS = [
   slideMove,
   slideSetParent,
   slideSetHidden,
+  slideSetSection,
   slideHideInherited,
+  slideRestyle,
   slideFillPlaceholder,
   objectAdd,
   objectDelete,

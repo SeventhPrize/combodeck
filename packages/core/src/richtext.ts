@@ -55,22 +55,55 @@ export function docFromPlainText(text: string): RichDoc {
   return { type: 'doc', content: blocks };
 }
 
-/** `\cite{a, b}` (or `\citep`, `\citet`) in text. */
-const CITE_COMMAND = /\\cite[pt]?\{([^{}]+)\}/g;
+/**
+ * `\cite{a, b}` (or `\citep`, `\citet`) in text, with natbib's optional notes: `\cite[p. 3]{a}` (a
+ * locator) and `\cite[see][p. 3]{a}` (a prefix, then the locator).
+ */
+export const CITE_COMMAND = /\\cite[pt]?(?:\[([^\]\n]*)\])?(?:\[([^\]\n]*)\])?\{([^{}]+)\}/g;
 
-/** Split a text run at its `\cite{…}` commands into text and citation nodes (decision 0014). */
-export function splitCites(n: RichNode): RichNode[] {
-  if (n.type !== 'text' || !n.text?.includes('\\cite')) return [n];
-  const text = n.text;
+/** A citation node from a `CITE_COMMAND` match. */
+export function citeFromMatch(m: RegExpMatchArray): RichNode {
+  const [first, second, keys] = [m[1], m[2], m[3]!];
+  const locator = (second ?? first)?.trim();
+  const prefix = second !== undefined ? first?.trim() : undefined;
+  return {
+    type: 'cite',
+    attrs: { keys: keys.split(',').map((k) => k.trim()).filter(Boolean), ...(locator ? { locator } : {}), ...(prefix ? { prefix } : {}) },
+  };
+}
+
+/** `\eqref{key}` (the number in parentheses) or `\ref{key}` (the bare number) in text (decision 0021). */
+export const REF_COMMAND = /\\(eqref|ref)\{([^{}\s]+)\}/g;
+export type RefKind = 'eqref' | 'ref';
+
+/** A reference to a labelled equation: `{ type: 'ref', attrs: { key, kind } }`. */
+export function refNode(key: string, kind: RefKind = 'eqref'): RichNode {
+  return { type: 'ref', attrs: { key, kind } };
+}
+
+function splitAt(n: RichNode, re: RegExp, make: (m: RegExpMatchArray) => RichNode): RichNode[] {
+  const text = n.text ?? '';
   const out: RichNode[] = [];
   let last = 0;
-  for (const m of text.matchAll(CITE_COMMAND)) {
+  for (const m of text.matchAll(re)) {
     if (m.index > last) out.push({ ...n, text: text.slice(last, m.index) });
-    out.push({ type: 'cite', attrs: { keys: m[1]!.split(',').map((k) => k.trim()).filter(Boolean) } });
+    out.push(make(m));
     last = m.index + m[0].length;
   }
+  if (last === 0) return [n];
   if (last < text.length) out.push({ ...n, text: text.slice(last) });
   return out;
+}
+
+/**
+ * Split a text run at its `\cite{…}` commands into citation nodes (decision 0014), and at its
+ * `\eqref{…}`/`\ref{…}` commands into equation references (decision 0021).
+ */
+export function splitCites(n: RichNode): RichNode[] {
+  if (n.type !== 'text' || !n.text?.includes('\\')) return [n];
+  return splitAt(n, CITE_COMMAND, citeFromMatch).flatMap((p) =>
+    p.type === 'text' ? splitAt(p, REF_COMMAND, (m) => refNode(m[2]!, m[1] as RefKind)) : [p],
+  );
 }
 
 /**
@@ -132,8 +165,11 @@ export function convertDollarMath(doc: RichDoc): RichDoc {
 
 const BLOCKS = new Set(['paragraph', 'heading', 'listItem', 'displayMath']);
 
-/** What a `field` node shows (decision 0012): the frame number, the frame count, or the deck title. */
-export const FIELD_KINDS = ['slideNumber', 'slideCount', 'title'] as const;
+/**
+ * What a `field` node shows (decision 0012): the frame number, the frame count, the deck title, or
+ * the title of the slide's section (decision 0021).
+ */
+export const FIELD_KINDS = ['slideNumber', 'slideCount', 'title', 'section'] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
 /** A rich-text field node, e.g. `{ type: 'field', attrs: { kind: 'slideNumber' } }`. */
@@ -141,10 +177,15 @@ export function fieldNode(kind: FieldKind): RichNode {
   return { type: 'field', attrs: { kind } };
 }
 
+/** An agenda block: the deck's sections as a list, the slide's own section stressed (decision 0021). */
+export function agendaNode(): RichNode {
+  return { type: 'agenda' };
+}
+
 /** True when the document shows nothing: no text, math or fields (empty paragraphs only). */
 export function isEmptyDoc(node: RichNode): boolean {
   if (node.type === 'text') return !node.text;
-  if (node.type === 'inlineMath' || node.type === 'displayMath' || node.type === 'field' || node.type === 'cite') return false;
+  if (node.type === 'inlineMath' || node.type === 'displayMath' || node.type === 'field' || node.type === 'cite' || node.type === 'ref' || node.type === 'agenda') return false;
   return (node.content ?? []).every(isEmptyDoc);
 }
 
@@ -155,7 +196,13 @@ export function plainText(node: RichNode): string {
   if (node.type === 'inlineMath') return `$${String(node.attrs?.['latex'] ?? '')}$`;
   if (node.type === 'displayMath') return `$$${String(node.attrs?.['latex'] ?? '')}$$`;
   if (node.type === 'field') return `{${String(node.attrs?.['kind'] ?? 'field')}}`;
-  if (node.type === 'cite') return `\\cite{${(Array.isArray(node.attrs?.['keys']) ? (node.attrs['keys'] as unknown[]) : []).join(',')}}`;
+  if (node.type === 'agenda') return '{agenda}';
+  if (node.type === 'ref') return `\\${node.attrs?.['kind'] === 'ref' ? 'ref' : 'eqref'}{${String(node.attrs?.['key'] ?? '')}}`;
+  if (node.type === 'cite') {
+    const a = node.attrs ?? {};
+    const notes = typeof a['prefix'] === 'string' ? `[${a['prefix']}][${String(a['locator'] ?? '')}]` : typeof a['locator'] === 'string' ? `[${a['locator']}]` : '';
+    return `\\cite${notes}{${(Array.isArray(a['keys']) ? (a['keys'] as unknown[]) : []).join(',')}}`;
+  }
   const parts = (node.content ?? []).map(plainText);
   if (node.type === 'doc' || node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'listItem') {
     return parts.filter((p) => p !== '').join('\n');

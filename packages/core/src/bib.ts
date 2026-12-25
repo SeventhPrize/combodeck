@@ -1,11 +1,13 @@
 /**
- * Citations (SCOPE §6.2/§6.4, decision 0014): a BibTeX reader and the two built-in styles,
- * `author-year-footer` and `numeric`. Pure: the bibliography text comes from `core/node`.
+ * Citations (SCOPE §6.2/§6.4, decisions 0014 and 0021): a BibTeX reader, the two built-in styles
+ * `author-year-footer` and `numeric`, and CSL styles through `csl.ts`. Pure: the bibliography text
+ * comes from `core/node`.
  */
 import type { Deck, RichNode } from './schema.ts';
 import { slideObjects, visibleSlides } from './inherit.ts';
 import { walkObjects } from './schema.ts';
 import { objectDocs } from './textHost.ts';
+import { CSL_STYLE_NAMES, cslFormatter, cslStyleXml, type CiteItem, type CslFormatter } from './csl.ts';
 
 export interface BibEntry {
   /** Entry type, lower case: `article`, `inproceedings`, `misc`, … */
@@ -16,8 +18,12 @@ export interface BibEntry {
 
 export type Bibliography = Record<string, BibEntry>;
 
+/** ComboDeck's own styles; a project may also name a CSL style (`CSL_STYLE_NAMES`) or a `.csl` file. */
 export const CITE_STYLES = ['author-year-footer', 'numeric'] as const;
 export type CiteStyle = (typeof CITE_STYLES)[number];
+
+/** Whether `name` is a style ComboDeck knows by name. */
+export const isKnownCiteStyle = (name: string): boolean => (CITE_STYLES as readonly string[]).includes(name) || (CSL_STYLE_NAMES as readonly string[]).includes(name);
 
 const ACCENTS: Record<string, Record<string, string>> = {
   '"': { a: 'ä', o: 'ö', u: 'ü', e: 'ë', i: 'ï', A: 'Ä', O: 'Ö', U: 'Ü', y: 'ÿ' },
@@ -188,16 +194,49 @@ function venue(e: BibEntry): string {
 }
 
 export interface CitationScheme {
-  style: CiteStyle;
+  /** A built-in style, or `csl` (then `csl` formats). */
+  style: CiteStyle | 'csl';
   bib: Bibliography;
   /** Numeric style: the number of each key, by first citation in the deck. */
   numbers: Map<string, number>;
+  csl?: CslFormatter;
 }
 
-/** The inline label of a citation of `keys`, e.g. "(Smith et al., 2020; Lee, 2019)" or "[1, 3]". */
-export function citeLabel(keys: readonly string[], s: CitationScheme): string {
-  if (s.style === 'numeric') return `[${keys.map((k) => (s.numbers.get(k) ?? '?')).join(', ')}]`;
-  return `(${keys.map((k) => (s.bib[k] ? `${shortAuthors(s.bib[k])}, ${year(s.bib[k])}` : `${k}?`)).join('; ')})`;
+/** A citation's optional notes: `\cite[see][p. 3]{key}` has prefix "see" and locator "p. 3". */
+export interface CiteNotes {
+  locator?: string | undefined;
+  prefix?: string | undefined;
+}
+
+/**
+ * The inline label of a citation of `keys`, e.g. "(Smith et al., 2020; Lee, 2019)" or "[1, 3]". A
+ * locator goes with the last key ("[1, p. 3]"), a prefix before the first.
+ */
+export function citeLabel(keys: readonly string[], s: CitationScheme, notes: CiteNotes = {}): string {
+  if (s.csl) {
+    const items: CiteItem[] = keys.map((key, i) => ({ key, ...(i === keys.length - 1 && notes.locator ? { locator: notes.locator } : {}), ...(i === 0 && notes.prefix ? { prefix: notes.prefix } : {}) }));
+    return s.csl.cite(items);
+  }
+  const pre = notes.prefix ? `${notes.prefix} ` : '';
+  const loc = notes.locator ? `, ${notes.locator}` : '';
+  if (s.style === 'numeric') return `[${pre}${keys.map((k) => (s.numbers.get(k) ?? '?')).join(', ')}${loc}]`;
+  return `(${pre}${keys.map((k) => (s.bib[k] ? `${shortAuthors(s.bib[k])}, ${year(s.bib[k])}` : `${k}?`)).join('; ')}${loc})`;
+}
+
+/** Whether the style puts each slide's references in a footer (author-year styles; numeric ones use a references slide). */
+export function footerCitations(s: CitationScheme): boolean {
+  return s.csl ? !s.csl.numeric : s.style === 'author-year-footer';
+}
+
+const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** References as HTML, for a footer (`keys`) or the references list (every cited key), in the style's order. */
+export function referencesHtml(s: CitationScheme, cited: readonly string[], keys?: readonly string[]): { key: string; html: string }[] {
+  if (s.csl) return s.csl.references(keys);
+  const list = (keys ?? cited).map((k) => ({ key: k, html: escapeHtml(referenceText(k, s)) }));
+  // The references list: numbered in citation order, author-year alphabetically.
+  if (!keys && s.style !== 'numeric') list.sort((a, b) => a.html.localeCompare(b.html));
+  return list;
 }
 
 /** A one-line reference for a footer or the references list. */
@@ -238,12 +277,27 @@ export function deckCitations(deck: Pick<Deck, 'slides'>): string[] {
 
 /** The scheme for a deck: its style (unknown styles fall back to author-year) and numbering. */
 export function citationScheme(deck: Pick<Deck, 'slides'>, bib: Bibliography, style: string | undefined): CitationScheme {
-  const s: CiteStyle = style === 'numeric' ? 'numeric' : 'author-year-footer';
-  return { style: s, bib, numbers: new Map(deckCitations(deck).map((k, i) => [k, i + 1])) };
+  const cited = deckCitations(deck);
+  const numbers = new Map(cited.map((k, i) => [k, i + 1]));
+  const xml = cslStyleXml(style);
+  if (xml) {
+    try {
+      return { style: 'csl', bib, numbers, csl: cslFormatter(xml, bib, cited) };
+    } catch {
+      // An unusable style falls back to the built-in author-year style (`check` reports it).
+    }
+  }
+  return { style: style === 'numeric' ? 'numeric' : 'author-year-footer', bib, numbers };
 }
 
-/** A citation node for `keys`. */
-export function citeNode(keys: string[]): RichNode {
-  return { type: 'cite', attrs: { keys } };
+/** A citation node's notes (`attrs.locator`, `attrs.prefix`). */
+export function citeNotes(node: RichNode): CiteNotes {
+  const a = node.attrs ?? {};
+  return { ...(typeof a['locator'] === 'string' && a['locator'] ? { locator: a['locator'] } : {}), ...(typeof a['prefix'] === 'string' && a['prefix'] ? { prefix: a['prefix'] } : {}) };
+}
+
+/** A citation node for `keys`, with optional notes. */
+export function citeNode(keys: string[], notes: CiteNotes = {}): RichNode {
+  return { type: 'cite', attrs: { keys, ...citeNotes({ type: 'cite', attrs: { ...notes } }) } };
 }
 

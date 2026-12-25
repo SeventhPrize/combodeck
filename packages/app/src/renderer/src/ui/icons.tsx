@@ -78,6 +78,20 @@ const PATHS: Record<string, ReactElement> = {
       <text x="13.5" y="14" fontSize="7" textAnchor="middle" fill="currentColor" stroke="none">#</text>
     </>
   ),
+  'insert.agenda': (
+    <>
+      <path d="M7 5h10M7 10h10M7 15h10" />
+      <text x="3.5" y="7" fontSize="5" textAnchor="middle" fill="currentColor" stroke="none">1</text>
+      <text x="3.5" y="12" fontSize="5" textAnchor="middle" fill="currentColor" stroke="none">2</text>
+      <text x="3.5" y="17" fontSize="5" textAnchor="middle" fill="currentColor" stroke="none">3</text>
+    </>
+  ),
+  'insert.sectionField': (
+    <>
+      <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
+      <path d="M4.5 13h7" />
+    </>
+  ),
   'edit.undo': <path d="M7 5L3.5 8.5 7 12M4 8.5h8a4.5 4.5 0 0 1 0 9H9" />,
   'edit.redo': <path d="M13 5l3.5 3.5L13 12M16 8.5H8a4.5 4.5 0 0 0 0 9h3" />,
   'edit.delete': <path d="M4.5 6h11M8 6V4h4v2M6 6l.8 10.5h6.4L14 6" />,
@@ -121,6 +135,13 @@ const PATHS: Record<string, ReactElement> = {
       <text x="15" y="18" fontSize="8" fill="currentColor" stroke="none" textAnchor="middle">
         2
       </text>
+    </>
+  ),
+  'format.alert': (
+    <>
+      {glyph('A', { fontWeight: 700, x: 8 })}
+      <path d="M16 4v7" strokeWidth="2" />
+      <circle cx="16" cy="15" r="1.2" fill="currentColor" stroke="none" />
     </>
   ),
   'format.superscript': (

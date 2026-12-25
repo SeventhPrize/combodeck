@@ -61,7 +61,7 @@ import {
   splitCell,
   toggleStyle,
 } from './tableCommands.ts';
-import { hasText, indent, insertEquation, insertSlideNumber, selectedTextHosts, setAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
+import { hasText, indent, insertEquation, insertAgenda, insertSectionField, insertSlideNumber, selectedTextHosts, setAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
 
 export interface AppCommand {
   id: string;
@@ -310,6 +310,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'slide.toggleHidden', title: 'Hide Slide', run: toggleHidden, enabled: hasSlide },
   { id: 'slide.detach', title: 'Detach from Parent', run: detachSlide, enabled: (s) => currentSlide(s)?.parent !== undefined },
   { id: 'insert.slideNumber', title: 'Slide Number', run: insertSlideNumber, enabled: hasSlide },
+  { id: 'insert.sectionField', title: 'Section Name', run: insertSectionField, enabled: hasSlide },
+  { id: 'insert.agenda', title: 'Agenda', run: insertAgenda, enabled: hasSlide },
   { id: 'insert.table', title: 'Table', run: () => insertTable(3, 3), enabled: hasSlide },
   { id: 'insert.latex', title: 'LaTeX', run: () => void insertLatex(), enabled: hasSlide },
   { id: 'insert.references', title: 'References', run: () => void insertReferences(), enabled: hasSlide },
@@ -371,6 +373,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'format.italic', title: 'Italic', run: () => toggleMark('italic'), enabled: hasText },
   { id: 'format.underline', title: 'Underline', run: () => toggleMark('underline'), enabled: hasText },
   { id: 'format.strike', title: 'Strikethrough', run: () => toggleMark('strike'), enabled: hasText },
+  { id: 'format.alert', title: 'Alert', run: () => toggleMark('alert'), enabled: hasText },
   { id: 'format.subscript', title: 'Subscript', run: () => toggleMark('subscript'), enabled: hasText },
   { id: 'format.superscript', title: 'Superscript', run: () => toggleMark('superscript'), enabled: hasText },
   { id: 'format.bullets', title: 'Bullets', run: () => toggleList('bullet'), enabled: hasText },

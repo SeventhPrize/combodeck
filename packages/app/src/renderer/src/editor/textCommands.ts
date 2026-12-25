@@ -20,7 +20,7 @@ import {
 import { activeEditor } from '../text/active.ts';
 import { dispatch, select, startEditing, useEditor, type EditorState } from './store.ts';
 
-export type MarkType = 'bold' | 'italic' | 'underline' | 'strike' | 'subscript' | 'superscript' | 'code';
+export type MarkType = 'bold' | 'italic' | 'underline' | 'strike' | 'subscript' | 'superscript' | 'code' | 'alert';
 export type Align = TextStyle['align'];
 
 export const FONT_FAMILIES = ['Source Sans 3', 'Source Serif 4', 'Source Code Pro'] as const;
@@ -174,7 +174,44 @@ export function insertEquation(display = false): void {
  * right-aligned text box in the bottom-right corner (put it on a master to number every slide).
  */
 export function insertSlideNumber(): void {
-  const field = { type: 'field', attrs: { kind: 'slideNumber' } };
+  insertField('slideNumber');
+}
+
+/** Insert a section field (decision 0021): at the cursor, else as a footer box in the bottom-left corner. */
+export function insertSectionField(): void {
+  insertField('section');
+}
+
+/**
+ * Insert an agenda (decision 0021): at the cursor while editing text, else as a text box holding
+ * the deck's sections.
+ */
+export function insertAgenda(): void {
+  const editor = activeEditor();
+  if (editor) {
+    editor.chain().focus().insertContent({ type: 'agenda' }).run();
+    return;
+  }
+  const s = state();
+  if (!s.currentSlideId) return;
+  const { width: W, height: H } = s.deck.slideSize;
+  const object = {
+    type: 'text',
+    name: 'Agenda',
+    x: W * 0.1,
+    y: H * 0.25,
+    width: W * 0.8,
+    height: H * 0.6,
+    autoHeight: false,
+    style: { fontSize: 24 },
+    content: { type: 'doc', content: [{ type: 'agenda' }] },
+  };
+  const r = dispatch<{ id: string }>('object.add', { slide: s.currentSlideId, object });
+  if (r) select([r.id]);
+}
+
+function insertField(kind: 'slideNumber' | 'section'): void {
+  const field = { type: 'field', attrs: { kind } };
   const editor = activeEditor();
   if (editor) {
     editor.chain().focus().insertContent(field).run();
@@ -184,18 +221,18 @@ export function insertSlideNumber(): void {
   if (!s.currentSlideId) return;
   const { width: W, height: H } = s.deck.slideSize;
   const fontSize = 12;
-  const width = 72;
+  const width = kind === 'section' ? W * 0.4 : 72;
   const height = fontSize * 1.2 + 7.2;
   const object = {
     type: 'text',
-    name: 'Slide number',
-    x: W - width - 24,
+    name: kind === 'section' ? 'Section' : 'Slide number',
+    x: kind === 'section' ? 24 : W - width - 24,
     y: H - height - 18,
     width,
     height,
     autoHeight: false,
     verticalAlign: 'bottom',
-    style: { align: 'right', fontSize },
+    style: { align: kind === 'section' ? 'left' : 'right', fontSize },
     content: { type: 'doc', content: [{ type: 'paragraph', content: [field] }] },
   };
   const r = dispatch<{ id: string }>('object.add', { slide: s.currentSlideId, object });
@@ -218,7 +255,7 @@ export function textState(): TextState | null {
   const box = fieldsOf(host);
   const editor = activeEditor();
   const marks = {} as Record<MarkType, boolean>;
-  for (const m of ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code'] as const) {
+  for (const m of ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code', 'alert'] as const) {
     marks[m] = editor ? editor.isActive(m) : hasMarkEverywhere(box.content, m);
   }
   marks.bold ||= box.style.bold;

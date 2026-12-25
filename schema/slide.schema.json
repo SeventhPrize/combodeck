@@ -15,11 +15,29 @@
     "hidden": {
       "type": "boolean"
     },
+    "section": {
+      "type": "string",
+      "minLength": 1
+    },
     "hide": {
       "type": "array",
       "items": {
         "type": "string",
         "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+      }
+    },
+    "restyle": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {}
       }
     },
     "objects": {
@@ -77,6 +95,9 @@
               "type": "boolean"
             },
             "locked": {
+              "type": "boolean"
+            },
+            "alert": {
               "type": "boolean"
             },
             "owner": {
@@ -574,6 +595,9 @@
             "locked": {
               "type": "boolean"
             },
+            "alert": {
+              "type": "boolean"
+            },
             "owner": {
               "type": "string",
               "const": "human"
@@ -643,6 +667,9 @@
               "type": "boolean"
             },
             "locked": {
+              "type": "boolean"
+            },
+            "alert": {
               "type": "boolean"
             },
             "owner": {
@@ -716,6 +743,9 @@
               "type": "boolean"
             },
             "locked": {
+              "type": "boolean"
+            },
+            "alert": {
               "type": "boolean"
             },
             "owner": {
@@ -819,6 +849,9 @@
               "type": "boolean"
             },
             "locked": {
+              "type": "boolean"
+            },
+            "alert": {
               "type": "boolean"
             },
             "owner": {
@@ -975,6 +1008,9 @@
             "locked": {
               "type": "boolean"
             },
+            "alert": {
+              "type": "boolean"
+            },
             "owner": {
               "type": "string",
               "const": "human"
@@ -1122,6 +1158,9 @@
           "type": "boolean"
         },
         "locked": {
+          "type": "boolean"
+        },
+        "alert": {
           "type": "boolean"
         },
         "owner": {
@@ -1484,6 +1523,9 @@
         "locked": {
           "type": "boolean"
         },
+        "alert": {
+          "type": "boolean"
+        },
         "owner": {
           "type": "string",
           "const": "human"
@@ -1567,6 +1609,9 @@
           "type": "boolean"
         },
         "locked": {
+          "type": "boolean"
+        },
+        "alert": {
           "type": "boolean"
         },
         "owner": {
@@ -1694,6 +1739,9 @@
           "type": "boolean"
         },
         "locked": {
+          "type": "boolean"
+        },
+        "alert": {
           "type": "boolean"
         },
         "owner": {
@@ -1921,6 +1969,9 @@
         "locked": {
           "type": "boolean"
         },
+        "alert": {
+          "type": "boolean"
+        },
         "owner": {
           "type": "string",
           "const": "human"
@@ -2070,6 +2121,9 @@
         "locked": {
           "type": "boolean"
         },
+        "alert": {
+          "type": "boolean"
+        },
         "owner": {
           "type": "string",
           "const": "human"
@@ -2151,6 +2205,9 @@
           "type": "boolean"
         },
         "locked": {
+          "type": "boolean"
+        },
+        "alert": {
           "type": "boolean"
         },
         "owner": {

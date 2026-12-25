@@ -3,14 +3,15 @@
  * and the SDK report about a deck's slides, beyond whether the files are valid. Heuristics without
  * a layout engine: each finding says what it is about and where, and none blocks anything.
  */
+import { equationIndex, objectRefs } from './equations.ts';
 import { inheritedObjects } from './inherit.ts';
 import { plainText } from './richtext.ts';
 import { walkObjects, type Deck, type RichNode, type Slide, type SlideObject } from './schema.ts';
-import { textFields, textScale } from './textHost.ts';
+import { objectMath, textFields, textScale } from './textHost.ts';
 import { resolveColor, resolveFont, type Theme } from './theme.ts';
 import { objectBounds } from './transform.ts';
 
-export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow'] as const;
+export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow', 'equation-ref'] as const;
 export type LintRule = (typeof LINT_RULES)[number];
 
 export interface LintFinding {
@@ -48,6 +49,19 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize'>, slide: Slide
     const name = describe(o);
     if (b.maxX <= 0 || b.maxY <= 0 || b.minX >= W || b.minY >= H) add('off-slide', `${name} is entirely off the slide`, o.id);
     else if (b.minX < -1 || b.minY < -1 || b.maxX > W + 1 || b.maxY > H + 1) add('off-slide', `${name} extends past the slide edge`, o.id);
+  }
+
+  // References to equation labels no equation has, and labels used twice (decision 0021).
+  const eqs = equationIndex(deck);
+  for (const o of walkObjects(slide.objects)) {
+    for (const key of new Set(objectRefs(o))) {
+      if (!eqs.labels.has(key)) add('equation-ref', `${describe(o)} refers to the equation label "${key}", which no equation on a shown slide has`, o.id);
+    }
+    for (const m of objectMath(o)) {
+      for (const l of m.latex.matchAll(/\\label\{([^{}]+)\}/g)) {
+        if (eqs.duplicates.includes(l[1]!.trim())) add('equation-ref', `${describe(o)} uses the equation label "${l[1]!.trim()}", which another equation also uses`, o.id);
+      }
+    }
   }
 
   // Everything drawn, back to front, with the top-level object each belongs to.

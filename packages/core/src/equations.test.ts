@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { equationNumbers, equationTeX, objectRefs } from './equations.ts';
+import { markdownToDoc } from './markdown.ts';
+import { plainText } from './richtext.ts';
+import type { Deck, SlideObject } from './schema.ts';
+
+const box = (id: string, md: string): SlideObject =>
+  ({ id, type: 'text', x: 0, y: 0, width: 100, height: 50, rotation: 0, content: markdownToDoc(md) }) as unknown as SlideObject;
+
+describe('equation numbers', () => {
+  const deck = {
+    slides: [
+      { id: 'a', objects: [box('t1', '$$a = b \\label{eq:first}$$'), box('t2', '$$c = d$$')] },
+      { id: 'h', hidden: true, objects: [box('t3', '$$x \\label{eq:hidden}$$')] },
+      // A build step inherits t4: it keeps its number.
+      { id: 'b', objects: [box('t4', '$$\\begin{align} e &= f \\label{eq:e} \\\\ g &= h \\tag{*} \\label{eq:g} \\\\ i &= j \\label{eq:i} \\end{align}$$')] },
+      { id: 'b2', parent: 'b', objects: [box('t5', 'See $x \\label{eq:inline}$.\n\n$$k \\label{eq:first}$$')] },
+    ],
+  } as unknown as Pick<Deck, 'slides'>;
+
+  it('numbers labelled display equations on shown slides in order', () => {
+    const { labels, duplicates } = equationNumbers(deck);
+    expect(Object.fromEntries(labels)).toEqual({ 'eq:first': '1', 'eq:e': '2', 'eq:g': '*', 'eq:i': '3' });
+    expect(duplicates).toEqual(['eq:first']);
+  });
+
+  it('draws labels as tags and resolves references', () => {
+    const labels = new Map([['a', '4'], ['b', '5']]);
+    expect(equationTeX('x \\label{a}', true, labels)).toBe('x \\tag{4}');
+    expect(equationTeX('\\begin{align}x \\label{a} \\\\ y \\tag{z} \\label{b}\\end{align}', true, labels)).toBe('\\begin{align}x  \\tag{4}\\\\ y \\tag{z} \\end{align}');
+    // One equation: one number, after the inner environment.
+    expect(equationTeX('\\begin{aligned}x \\label{a} \\\\ y\\end{aligned}', true, labels)).toBe('\\begin{aligned}x  \\\\ y\\end{aligned}\\tag{4}');
+    expect(equationTeX('x \\label{a}', false, labels)).toBe('x ');
+    expect(equationTeX('by \\eqref{a} and \\ref{b} and \\eqref{c}', false, labels)).toBe('by \\text{(4)} and \\text{5} and \\text{(??)}');
+    expect(equationTeX('x^2', true, labels)).toBe('x^2');
+  });
+
+  it('reads references from Markdown text and equations', () => {
+    const o = box('r', 'By \\eqref{eq:a} and \\ref{eq_b}, $x = \\eqref{eq:c}$.');
+    expect(objectRefs(o)).toEqual(['eq:a', 'eq_b', 'eq:c']);
+    const doc = markdownToDoc('By \\eqref{eq:a} and \\ref{eq_b}.');
+    expect(plainText(doc)).toBe('By \\eqref{eq:a} and \\ref{eq_b}.');
+  });
+});

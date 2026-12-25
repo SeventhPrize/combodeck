@@ -25,7 +25,8 @@ function sameThumb(a: ThumbProps, b: ThumbProps): boolean {
   if (ca.length !== cb.length || ca.some((s, i) => s !== cb[i])) return false;
   const ia = slideInfo(a.deck, a.slide);
   const ib = slideInfo(b.deck, b.slide);
-  return ia.number === ib.number && ia.count === ib.count && ia.title === ib.title;
+  const key = (i: typeof ia) => `${i.sectionIndex ?? ''}|${(i.sections ?? []).join('\u0000')}|${[...(i.equations ?? [])].join(';')}`;
+  return ia.number === ib.number && ia.count === ib.count && ia.step === ib.step && ia.title === ib.title && key(ia) === key(ib);
 }
 
 const Thumbnail = memo(function Thumbnail({ slide, size, deck, width }: ThumbProps): ReactElement {
@@ -79,6 +80,11 @@ export function SlideSorter(): ReactElement {
     <aside className="sidebar" aria-label="Slides" onDrop={onDrop} onDragOver={(e) => dragging && e.preventDefault()}>
       {slides.map((slide, index) => (
         <div key={slide.id} style={{ paddingLeft: indentOf(slide) }}>
+          {slide.section !== undefined && (
+            <div className={slide.hidden ? 'section-header hidden-section' : 'section-header'} title={slide.hidden ? 'This slide is hidden, so its section does not count.' : `Section: ${slide.section}`}>
+              {slide.section}
+            </div>
+          )}
           {dropAt === index && <div className="drop-line" />}
           <button
             type="button"

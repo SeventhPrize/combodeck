@@ -18,9 +18,19 @@ export function useRenderMode(): RenderMode {
 export interface SlideInfo {
   number: number;
   count: number;
+  /** The build step within the frame (1 for its first slide; decision 0021). */
+  step?: number;
   title: string;
   /** Numbers of the deck's numbered blocks by object id (theorems, algorithms; decision 0014). */
   blocks?: ReadonlyMap<string, string>;
+  /** The deck's section titles, in order (decision 0021). */
+  sections?: readonly string[];
+  /** The index in `sections` of the slide's section; none before the first section. */
+  sectionIndex?: number;
+  /** The title of the slide's section. */
+  section?: string;
+  /** Numbers of the deck's labelled equations: `\label` key → number (decision 0021). */
+  equations?: ReadonlyMap<string, string>;
 }
 
 /** Without a deck (a lone slide), fields show PowerPoint's `‹#›`-style markers. */

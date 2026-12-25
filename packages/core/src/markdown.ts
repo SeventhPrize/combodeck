@@ -7,13 +7,17 @@
  *   indenting two spaces (or a tab) per level.
  * - `**bold**` / `__bold__`, `*italic*` / `_italic_`, `~~strike~~`, `` `code` ``, `^sup^`, `~sub~`,
  *   `[text](url)` (the text is kept), `$math$`, a line `$$…$$` (or `$$` lines around a block) for
- *   display math, `\cite{key}`, and `\` before punctuation for a literal character.
+ *   display math, `\cite{key}`, `\eqref{label}`, and `\` before punctuation for a literal character.
+ * - Fields: `{slideNumber}`, `{slideCount}`, `{title}`, `{section}`.
+ * - A line `{agenda}` lists the deck's sections (decision 0021).
+ * - Alerts (decision 0021): `\alert{text}`, `[text]{.alert}`, and from a build step on
+ *   `\alert<2>{text}` or `[text]{alert=2}`.
  * - Attributes: `[text]{color=accent1 size=24 font=mono}` styles a span; a line ending in
  *   `{align=center}` (left, center, right, justify) aligns its paragraph.
  *
  * Plain text without Markdown comes out as one paragraph per line, as before.
  */
-import { mergeTextRuns, splitCites } from './richtext.ts';
+import { CITE_COMMAND, FIELD_KINDS, REF_COMMAND, fieldNode, mergeTextRuns, splitCites, type FieldKind } from './richtext.ts';
 import type { RichDoc, RichMark, RichNode } from './schema.ts';
 
 const ALIGNS = new Set(['left', 'center', 'right', 'justify']);
@@ -44,6 +48,12 @@ export function markdownToDoc(text: string): RichDoc {
         i = end;
         continue;
       }
+    }
+    // An agenda: the deck's sections (decision 0021).
+    if (/^\s*\{agenda\}\s*$/.test(raw)) {
+      closeLists();
+      blocks.push({ type: 'agenda' });
+      continue;
     }
     const { body, attrs } = lineAttributes(raw);
     const heading = /^(#{1,3})\s+(.*)$/.exec(body);
@@ -130,6 +140,10 @@ function findClose(s: string, from: number, delim: string, check?: (at: number) 
 const isWord = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 const isSpace = (c: string | undefined) => c === undefined || /\s/.test(c);
 
+const FIELD_AT = new RegExp(`^\\{(${FIELD_KINDS.join('|')})\\}`);
+const CITE_AT = new RegExp(`^(?:${CITE_COMMAND.source})`);
+const REF_AT = new RegExp(`^(?:${REF_COMMAND.source})`);
+
 /** Inline Markdown with the marks already in force. */
 function inline(s: string, marks: RichMark[]): RichNode[] {
   const out: RichNode[] = [];
@@ -138,14 +152,40 @@ function inline(s: string, marks: RichMark[]): RichNode[] {
     if (buf) out.push(...splitCites({ type: 'text', text: buf, ...(marks.length ? { marks } : {}) }));
     buf = '';
   };
-  const wrap = (inner: string, mark: RichMark) => {
+  const wrap = (inner: string, mark: RichMark | RichMark[]) => {
     flush();
-    out.push(...inline(inner, [...marks, mark]));
+    out.push(...inline(inner, [...marks, ...(Array.isArray(mark) ? mark : [mark])]));
   };
   for (let i = 0; i < s.length; i++) {
     const c = s[i]!;
     const next = s[i + 1];
-    if (c === '\\' && next !== undefined && PUNCT.test(next) && !/^\\cite[pt]?\{/.test(s.slice(i))) {
+    // A citation (notes and all) or an equation reference stays text here; `splitCites` makes the node.
+    const cite =
+      c === '\\' && next === 'c' ? CITE_AT.exec(s.slice(i)) : c === '\\' && (next === 'r' || next === 'e') ? REF_AT.exec(s.slice(i)) : null;
+    if (cite) {
+      buf += cite[0];
+      i += cite[0].length - 1;
+      continue;
+    }
+    // A field: `{slideNumber}`, `{slideCount}`, `{title}`, `{section}` (decisions 0012, 0021).
+    const field = c === '{' ? FIELD_AT.exec(s.slice(i)) : null;
+    if (field) {
+      flush();
+      out.push(fieldNode(field[1] as FieldKind));
+      i += field[0].length - 1;
+      continue;
+    }
+    // Beamer's `\alert{…}`, optionally `\alert<2>{…}` or `\alert<2->{…}` (from step 2 on).
+    const alert = c === '\\' && next === 'a' ? /^\\alert(?:<(\d+)-?>)?\{/.exec(s.slice(i)) : null;
+    if (alert) {
+      const close = findClose(s, i + alert[0].length, '}');
+      if (close > 0) {
+        wrap(s.slice(i + alert[0].length, close), alertMark(alert[1]));
+        i = close;
+        continue;
+      }
+    }
+    if (c === '\\' && next !== undefined && PUNCT.test(next)) {
       buf += next;
       i++;
       continue;
@@ -207,8 +247,8 @@ function inline(s: string, marks: RichMark[]): RichNode[] {
           continue;
         }
         if (attrs) {
-          const style = spanStyle(parseAttrs(attrs[1]!));
-          if (style) {
+          const style = spanStyle(attrs[1]!);
+          if (style.length) {
             wrap(label, style);
             i = close + attrs[0].length;
             continue;
@@ -222,11 +262,22 @@ function inline(s: string, marks: RichMark[]): RichNode[] {
   return out;
 }
 
-/** `[text]{color=… size=… font=…}` as a textStyle mark. */
-function spanStyle(kv: Record<string, string>): RichMark | null {
+/** An alert mark (decision 0021), from build step `from` on when given. */
+function alertMark(from: string | undefined): RichMark {
+  const n = Number(from);
+  return from && Number.isInteger(n) && n > 1 ? { type: 'alert', attrs: { from: n } } : { type: 'alert' };
+}
+
+/** `[text]{color=… size=… font=…}` as a textStyle mark; `{.alert}` or `{alert=2}` as an alert mark. */
+function spanStyle(spec: string): RichMark[] {
+  const kv = parseAttrs(spec);
+  const marks: RichMark[] = [];
+  if (/(^|\s)\.alert(\s|$)/.test(spec)) marks.push(alertMark(undefined));
+  else if (kv['alert']) marks.push(alertMark(kv['alert']));
   const attrs: Record<string, string> = {};
   if (kv['color']) attrs['color'] = kv['color'];
   if (kv['size'] && Number.isFinite(Number(kv['size'].replace(/pt$/, '')))) attrs['fontSize'] = `${Number(kv['size'].replace(/pt$/, ''))}pt`;
   if (kv['font']) attrs['fontFamily'] = kv['font'];
-  return Object.keys(attrs).length ? { type: 'textStyle', attrs } : null;
+  if (Object.keys(attrs).length) marks.push({ type: 'textStyle', attrs });
+  return marks;
 }

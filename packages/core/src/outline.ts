@@ -28,6 +28,8 @@ export interface SlideOutline {
   title: string;
   parent?: string;
   hidden?: true;
+  /** The section this slide starts (decision 0021). */
+  section?: string;
   objects: ObjectOutline[];
 }
 
@@ -74,6 +76,7 @@ export function outlineDeck(deck: Pick<Deck, 'slides'>): SlideOutline[] {
     const out: SlideOutline = { id: s.id, index: i + 1, title: slideTitle(s.objects), objects: s.objects.map(outlineObject) };
     if (s.parent) out.parent = s.parent;
     if (s.hidden) out.hidden = true;
+    if (s.section) out.section = s.section;
     return out;
   });
 }
