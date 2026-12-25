@@ -3,8 +3,10 @@
  * Electron with `COMBODECK_EXPORT=<job JSON>`; we render with the same print page as the app's
  * own export, write the files, print one `COMBODECK_EXPORT_OK <json>` line and exit.
  */
-import { formatBundleErrors, lastSteps, slideObjects, visibleSlides, walkObjects } from '@combodeck/core';
-import { loadBundle, loadTheme, writeFileAtomic } from '@combodeck/core/node';
+import { latexUrls } from './latex.ts';
+import { setCurrentProject } from './project.ts';
+import { effectiveMacros, formatBundleErrors, lastSteps, slideObjects, visibleSlides, walkObjects } from '@combodeck/core';
+import { loadBundle, loadProject, loadTheme, writeFileAtomic } from '@combodeck/core/node';
 import { join, resolve } from 'node:path';
 import { renderPdf, renderPngs } from './exportPdf.ts';
 import { liveUrls, setDeckDir } from './pictures.ts';
@@ -58,12 +60,17 @@ export async function runExportJob(exportJob: ExportJob): Promise<number> {
     const liveIds = pages.flatMap((s) =>
       [...walkObjects(slideObjects(deck, s))].filter((o) => o.type === 'image' && o.live).map((o) => o.id),
     );
-    const live = await liveUrls(liveIds);
+    const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(deck)) };
     const theme = await loadTheme(dir, deck);
     if (theme.status === 'missing' || theme.status === 'invalid') {
       console.error(`warning: theme ${theme.path} is ${theme.status}; using the copy in the bundle`);
     }
-    const job = { deck: JSON.stringify(deck), live, theme: JSON.stringify(theme.theme), slides: pages.map((s) => s.id) };
+    const project = await loadProject(dir, deck);
+    setCurrentProject(project); // LaTeX renders made during export use it
+    if (project.status === 'invalid') console.error(`warning: ${project.path} is invalid (${project.error ?? ''}); using the copy in the bundle`);
+    for (const w of project.warnings) console.error(`warning: project: ${w}`);
+    const printable = { ...deck, macros: effectiveMacros(deck.macros, project.macros) };
+    const job = { deck: JSON.stringify(printable), live, theme: JSON.stringify(theme.theme), slides: pages.map((s) => s.id), citations: JSON.stringify({ references: project.references, citeStyle: project.citeStyle }) };
     const files: string[] = [];
     if (exportJob.pdf) {
       const out = resolve(exportJob.pdf);

@@ -48,13 +48,22 @@ import {
   TABLE_BORDERS,
   type TableBorders,
   type TableObject,
+  type ReferencesObject,
+  type CodeObject,
+  type Block,
+  type BlockKind,
+  BLOCK_KINDS,
+  BLOCK_NAMES,
+  ITALIC_BLOCKS,
 } from '@combodeck/core';
+import { CODE_LANGUAGES } from '@combodeck/render';
 import { useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { ColorPicker } from './ColorPicker.tsx';
+import { LatexSection } from './LatexSection.tsx';
 
 function format(value: number): string {
   return String(Number(value.toFixed(4)));
@@ -257,6 +266,123 @@ function BoxTransform({
   );
 }
 
+/** A text field that commits on Enter or blur and reverts on Escape; empty commits undefined. */
+function TextField({ label, value, placeholder, onCommit }: { label: string; value: string | undefined; placeholder?: string; onCommit: (value: string | undefined) => void }): ReactElement {
+  const [text, setText] = useState(value ?? '');
+  useEffect(() => setText(value ?? ''), [value]);
+  const commit = () => {
+    const v = text.trim() || undefined;
+    if (v !== value) onCommit(v);
+  };
+  return (
+    <label className="field">
+      <span className="field-label wide">{label}</span>
+      <input
+        value={text}
+        aria-label={label}
+        placeholder={placeholder}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+          if (e.key === 'Escape') setText(value ?? '');
+        }}
+      />
+    </label>
+  );
+}
+
+/** A text box as a styled block: kind, title, name and number (decision 0014). */
+function BlockSection({ slideId, box }: { slideId: string; box: TextBox }): ReactElement {
+  const block = box.block;
+  const setBlock = (next: Block | null) => {
+    const key = editKey();
+    dispatch('text.setBlock', { slide: slideId, id: box.id, block: next }, { label: 'Block style', coalesceKey: key });
+    // Theorem-like statements are set in italics, as amsthm's plain style does.
+    const italic = next ? ITALIC_BLOCKS.has(next.kind) : false;
+    const was = block ? ITALIC_BLOCKS.has(block.kind) : false;
+    if (italic !== was) dispatch('object.update', { slide: slideId, id: box.id, props: { style: { ...box.style, italic } } }, { label: 'Block style', coalesceKey: key });
+  };
+  const patch = (p: Partial<Block>) => {
+    if (!block) return;
+    const next: Block = { ...block, ...p };
+    for (const k of ['title', 'heading', 'number'] as const) if (next[k] === undefined) delete next[k];
+    setBlock(next);
+  };
+  return (
+    <section className="block-section">
+      <h3>Block</h3>
+      <label className="field">
+        <span className="field-label wide">Style</span>
+        <select
+          aria-label="Block style"
+          value={block?.kind ?? ''}
+          onChange={(e) => {
+            const kind = e.target.value as BlockKind | '';
+            setBlock(kind ? { ...(block ?? {}), kind, numbered: block?.numbered ?? kind !== 'proof' } : null);
+          }}
+        >
+          <option value="">None (plain text)</option>
+          {BLOCK_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {BLOCK_NAMES[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {block && (
+        <>
+          <TextField label="Title" value={block.title} placeholder={block.kind === 'algorithm' ? 'Gradient descent' : 'Cauchy–Schwarz'} onCommit={(title) => patch({ title })} />
+          <TextField label="Name" value={block.heading} placeholder={BLOCK_NAMES[block.kind]} onCommit={(heading) => patch({ heading })} />
+          {block.kind !== 'proof' && (
+            <>
+              <label className="field">
+                <input type="checkbox" checked={block.numbered} onChange={(e) => patch({ numbered: e.target.checked })} /> Numbered
+              </label>
+              {block.numbered && <TextField label="Number" value={block.number} placeholder="automatic" onCommit={(number) => patch({ number })} />}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** A code listing: language, size and line numbers; double-click the listing to edit its source. */
+function CodeSection({ slideId, code }: { slideId: string; code: CodeObject }): ReactElement {
+  const set = (p: Partial<Pick<CodeObject, 'language' | 'fontSize' | 'lineNumbers'>>) => dispatch('code.set', { slide: slideId, id: code.id, ...p }, { label: 'Edit code' });
+  const languages = CODE_LANGUAGES.includes(code.language) ? CODE_LANGUAGES : [code.language, ...CODE_LANGUAGES];
+  return (
+    <section className="code-section">
+      <h3>Code</h3>
+      <Select label="Language" value={code.language} options={languages} onChange={(language) => set({ language })} />
+      <div className="field-grid">
+        <NumberField label="Size" value={code.fontSize} suffix="pt" min={1} onCommit={(fontSize) => set({ fontSize })} />
+      </div>
+      <label className="field">
+        <input type="checkbox" checked={code.lineNumbers} onChange={(e) => set({ lineNumbers: e.target.checked })} /> Line numbers
+      </label>
+      <p className="muted">Double-click the listing to edit it.</p>
+    </section>
+  );
+}
+
+/** The references list: its type size (the entries come from the project's bibliography). */
+function ReferencesSection({ slideId, box }: { slideId: string; box: ReferencesObject }): ReactElement {
+  const project = useEditor((s) => s.project);
+  return (
+    <section>
+      <h3>References</h3>
+      <div className="field-grid">
+        <NumberField label="Size" value={box.fontSize} suffix="pt" min={1} onCommit={(v) => dispatch('object.update', { slide: slideId, id: box.id, props: { fontSize: v } })} />
+      </div>
+      <p className="muted">
+        {project?.status === 'ok' ? `From ${project.project?.bib.join(', ') || 'no .bib'} (${project.citeStyle}).` : 'No project bibliography: showing the copy saved with the deck.'} Cite with \cite{'{'}key{'}'} in a text box.
+      </p>
+    </section>
+  );
+}
+
 function LineTransform({ slideId, line, units }: { slideId: string; line: Line; units: Unit }): ReactElement {
   const set = (props: Partial<Line>) => dispatch('object.update', { slide: slideId, id: line.id, props });
   const field = (key: 'x1' | 'y1' | 'x2' | 'y2', label: string) => (
@@ -306,7 +432,7 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   const theme = useEditor((s) => s.theme);
   const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
   const filled = objects.filter((o): o is Rect | Ellipse | TextBox => o.type === 'rect' || o.type === 'ellipse' || o.type === 'text');
-  const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image' && o.type !== 'table') as Exclude<SlideObject, { type: 'group' | 'image' | 'table' }>[];
+  const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image' && o.type !== 'table' && o.type !== 'latex' && o.type !== 'references') as Exclude<SlideObject, { type: 'group' | 'image' | 'table' | 'latex' | 'references' }>[];
   const lines = objects.filter((o): o is Line => o.type === 'line');
   const first = objects[0];
   if (!first) return null;
@@ -809,6 +935,9 @@ const TYPE_NAMES: Record<SlideObject['type'], string> = {
   line: 'Line',
   group: 'Group',
   table: 'Table',
+  latex: 'LaTeX box',
+  references: 'References',
+  code: 'Code',
 };
 
 export function PropertiesPanel(): ReactElement {
@@ -835,6 +964,10 @@ export function PropertiesPanel(): ReactElement {
           {selected.every((o) => o.type === 'text') && <TextSection slideId={slide.id} boxes={selected.filter(canHoldText)} />}
           {only?.type === 'image' && <PictureSection picture={only} />}
           {only?.type === 'table' && <TableSection slideId={slide.id} table={only} units={units} />}
+          {only?.type === 'latex' && <LatexSection slideId={slide.id} box={only} />}
+          {only?.type === 'references' && <ReferencesSection slideId={slide.id} box={only} />}
+          {only?.type === 'code' && <CodeSection slideId={slide.id} code={only} />}
+          {only?.type === 'text' && <BlockSection slideId={slide.id} box={only} />}
           <StyleSection slideId={slide.id} objects={selected} />
           {/* A shape's text options come after its fill and outline. */}
           {selected.every((o) => canHoldText(o)) && !selected.every((o) => o.type === 'text') && (

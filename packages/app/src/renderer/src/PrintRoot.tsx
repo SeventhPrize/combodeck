@@ -2,23 +2,25 @@
  * The page the hidden export window loads (`?print=1`): the job's slides (default: the visible
  * ones, decision 0012), one per printed page, at exact size, each flattened with what it inherits. It renders the same components as the canvas, so the PDF matches the screen.
  */
-import { DEFAULT_THEME, DeckSchema, collectMath, objectDocs, parseTheme, slideObjects, visibleSlides, walkObjects, type Deck, type Slide, type Theme } from '@combodeck/core';
-import { MathContext, PictureContext, SlideContent, ThemeContext, type PictureSource } from '@combodeck/render';
+import { DEFAULT_THEME, DeckSchema, collectMath, objectDocs, parseTheme, slideObjects, visibleSlides, walkObjects, type Bibliography, type Deck, type Slide, type Theme } from '@combodeck/core';
+import { CitationContext, LatexContext, MathContext, PictureContext, SlideContent, ThemeContext, deckCitationInfo, type Citations, type PictureSource } from '@combodeck/render';
 import { bundleUrl } from './picture/pictures.ts';
 import { useEffect, useState, type ReactElement } from 'react';
 import { MathSvg } from './text/MathSvg.tsx';
 import { prerender, setMacros } from './text/mathjax.ts';
+import { ensureFullMath } from './latex/fullMath.tsx';
 
 /** Render every equation of the deck first, so the slides show them on first paint. */
 async function prepare(deck: Deck, slides: readonly Slide[]): Promise<void> {
   setMacros(deck.macros);
-  const math: { latex: string; display: boolean }[] = [];
+  const math: { latex: string; display: boolean; full?: boolean }[] = [];
   for (const slide of slides) {
     for (const o of walkObjects(slideObjects(deck, slide))) {
       for (const doc of objectDocs(o)) collectMath(doc, math);
     }
   }
-  await prerender(math);
+  // Full-LaTeX equations show MathJax until their render arrives: wait for both.
+  await Promise.all([prerender(math), ...math.filter((m) => m.full && m.latex).map((m) => ensureFullMath(m.latex, m.display))]);
 }
 
 export function PrintRoot(): ReactElement | null {
@@ -26,6 +28,7 @@ export function PrintRoot(): ReactElement | null {
   const [pages, setPages] = useState<Slide[]>([]);
   const [live, setLive] = useState<Record<string, string>>({});
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
+  const [citations, setCitations] = useState<Citations | null>(null);
 
   useEffect(() => {
     void window.combodeck.print.deck().then(async (job) => {
@@ -39,6 +42,8 @@ export function PrintRoot(): ReactElement | null {
       setLive(job.live);
       const t = job.theme ? parseTheme(job.theme) : null;
       if (t?.ok) setTheme(t.theme);
+      const c = job.citations ? (JSON.parse(job.citations) as { references: Bibliography; citeStyle: string }) : null;
+      setCitations(deckCitationInfo(parsed, c?.references ?? {}, c?.citeStyle));
       setDeck(parsed);
     });
   }, []);
@@ -58,6 +63,8 @@ export function PrintRoot(): ReactElement | null {
     <ThemeContext value={theme}>
     <MathContext value={MathSvg}>
     <PictureContext value={(o): PictureSource => ({ url: o.src ? bundleUrl(o.src) : live[o.id] })}>
+    <LatexContext value={(o): PictureSource => ({ url: live[o.id] })}>
+    <CitationContext value={citations}>
       <style>{`
         @page { size: ${width}pt ${height}pt; margin: 0; }
         html, body, #root { margin: 0; padding: 0; background: #fff; height: auto; }
@@ -69,6 +76,8 @@ export function PrintRoot(): ReactElement | null {
           <SlideContent slide={slide} size={deck.slideSize} deck={deck} />
         </div>
       ))}
+    </CitationContext>
+    </LatexContext>
     </PictureContext>
     </MathContext>
     </ThemeContext>

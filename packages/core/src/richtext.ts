@@ -49,9 +49,28 @@ export function docFromPlainText(text: string): RichDoc {
       } else buf += c;
     }
     flush();
-    return content.length ? { type: 'paragraph', content } : { type: 'paragraph' };
+    const parts = content.flatMap(splitCites);
+    return parts.length ? { type: 'paragraph', content: parts } : { type: 'paragraph' };
   });
   return { type: 'doc', content: blocks };
+}
+
+/** `\cite{a, b}` (or `\citep`, `\citet`) in text. */
+const CITE_COMMAND = /\\cite[pt]?\{([^{}]+)\}/g;
+
+/** Split a text run at its `\cite{…}` commands into text and citation nodes (decision 0014). */
+export function splitCites(n: RichNode): RichNode[] {
+  if (n.type !== 'text' || !n.text?.includes('\\cite')) return [n];
+  const text = n.text;
+  const out: RichNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(CITE_COMMAND)) {
+    if (m.index > last) out.push({ ...n, text: text.slice(last, m.index) });
+    out.push({ type: 'cite', attrs: { keys: m[1]!.split(',').map((k) => k.trim()).filter(Boolean) } });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ ...n, text: text.slice(last) });
+  return out;
 }
 
 /**
@@ -125,7 +144,7 @@ export function fieldNode(kind: FieldKind): RichNode {
 /** True when the document shows nothing: no text, math or fields (empty paragraphs only). */
 export function isEmptyDoc(node: RichNode): boolean {
   if (node.type === 'text') return !node.text;
-  if (node.type === 'inlineMath' || node.type === 'displayMath' || node.type === 'field') return false;
+  if (node.type === 'inlineMath' || node.type === 'displayMath' || node.type === 'field' || node.type === 'cite') return false;
   return (node.content ?? []).every(isEmptyDoc);
 }
 
@@ -136,6 +155,7 @@ export function plainText(node: RichNode): string {
   if (node.type === 'inlineMath') return `$${String(node.attrs?.['latex'] ?? '')}$`;
   if (node.type === 'displayMath') return `$$${String(node.attrs?.['latex'] ?? '')}$$`;
   if (node.type === 'field') return `{${String(node.attrs?.['kind'] ?? 'field')}}`;
+  if (node.type === 'cite') return `\\cite{${(Array.isArray(node.attrs?.['keys']) ? (node.attrs['keys'] as unknown[]) : []).join(',')}}`;
   const parts = (node.content ?? []).map(plainText);
   if (node.type === 'doc' || node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'listItem') {
     return parts.filter((p) => p !== '').join('\n');
@@ -153,10 +173,13 @@ export function mapDoc(doc: RichDoc, f: (n: RichNode) => RichNode): RichDoc {
   return mapNodes(doc, f) as RichDoc;
 }
 
-/** Every TeX source in the document, with whether it is display math. */
-export function collectMath(node: RichNode, out: { latex: string; display: boolean }[] = []): { latex: string; display: boolean }[] {
+/** Every TeX source in the document, with whether it is display math and rendered with full LaTeX. */
+export function collectMath(
+  node: RichNode,
+  out: { latex: string; display: boolean; full?: boolean }[] = [],
+): { latex: string; display: boolean; full?: boolean }[] {
   if (node.type === 'inlineMath' || node.type === 'displayMath') {
-    out.push({ latex: String(node.attrs?.['latex'] ?? ''), display: node.type === 'displayMath' });
+    out.push({ latex: String(node.attrs?.['latex'] ?? ''), display: node.type === 'displayMath', ...(node.attrs?.['full'] === true ? { full: true } : {}) });
   }
   for (const c of node.content ?? []) collectMath(c, out);
   return out;

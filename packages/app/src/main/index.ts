@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron';
-import { BUNDLE_EXTENSION, DECK_FILE } from '@combodeck/core';
+import { BUNDLE_EXTENSION, DECK_FILE, type Deck } from '@combodeck/core';
 import { readBundleFiles } from '@combodeck/core/node';
 import { readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -9,12 +9,21 @@ import { renderPdf, renderPngs } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
 import { copyBundleMedia, handleProtocol, liveUrls, registerClipboardIpc, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
 import { registerThemeIpc } from './theme.ts';
+import { currentCitations, registerProjectIpc } from './project.ts';
+
+function citationsJson(): string | undefined {
+  const c = currentCitations();
+  return c ? JSON.stringify(c) : undefined;
+}
+import { latexUrls, registerLatexIpc } from './latex.ts';
 import { registerTableIpc } from './liveTables.ts';
 
 registerScheme();
 registerPictureIpc();
 registerClipboardIpc();
 registerThemeIpc();
+registerProjectIpc();
+registerLatexIpc();
 registerTableIpc();
 
 /** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
@@ -173,7 +182,8 @@ ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: stri
     if (result.canceled || !result.filePath) return null;
     target = result.filePath;
   }
-  await writeFile(target, await renderPdf({ deck: deckJson, live: await liveUrls(liveIds), theme: themeJson, slides }));
+  const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(JSON.parse(deckJson) as Deck)) };
+  await writeFile(target, await renderPdf({ deck: deckJson, live, theme: themeJson, slides, citations: citationsJson() }));
   return target;
 });
 
@@ -195,7 +205,8 @@ ipcMain.handle(
       if (result.canceled || !result.filePaths[0]) return null;
       target = result.filePaths[0];
     }
-    const pngs = await renderPngs({ deck: deckJson, live: await liveUrls(liveIds), theme: themeJson }, dpi);
+    const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(JSON.parse(deckJson) as Deck)) };
+    const pngs = await renderPngs({ deck: deckJson, live, theme: themeJson, citations: citationsJson() }, dpi);
     const digits = Math.max(2, String(pngs.length).length);
     const safe = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'slide';
     const files: string[] = [];

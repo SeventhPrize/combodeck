@@ -5,3 +5,6 @@ export * from './image.tsx';
 export * from './theme.tsx';
 export * from './context.tsx';
 export * from './table.tsx';
+export * from './latex.tsx';
+export * from './cite.tsx';
+export * from './code.tsx';

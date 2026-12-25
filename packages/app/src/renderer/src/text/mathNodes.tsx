@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { TextSelection } from '@tiptap/pm/state';
 import { useRenderedTeX } from './MathSvg.tsx';
 import { renderTeX } from './mathjax.ts';
+import { FullMath } from '../latex/fullMath.tsx';
 
 /**
  * Pandoc-style dollar math: no whitespace just inside either dollar sign, so
@@ -39,6 +40,8 @@ function MathPopover({
   initial,
   display,
   caretAtStart,
+  full,
+  onFull,
   onApply,
   onCancel,
 }: {
@@ -46,11 +49,15 @@ function MathPopover({
   initial: string;
   display: boolean;
   caretAtStart: boolean;
+  /** Rendered with full LaTeX (decision 0014). */
+  full: boolean;
+  onFull: (full: boolean) => void;
   onApply: (latex: string, exit: Exit) => void;
   onCancel: () => void;
 }): ReactElement {
   const [value, setValue] = useState(initial);
   const [preview, setPreview] = useState('');
+  const [previewError, setPreviewError] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const latest = useRef(value);
@@ -76,7 +83,11 @@ function MathPopover({
   }, []);
   useEffect(() => {
     let live = true;
-    void renderTeX(value, display).then((r) => live && setPreview(r.html));
+    void renderTeX(value, display).then((r) => {
+      if (!live) return;
+      setPreview(r.html);
+      setPreviewError(Boolean(r.error));
+    });
     return () => {
       live = false;
     };
@@ -121,6 +132,11 @@ function MathPopover({
         }}
       />
       <div className="math-preview" dangerouslySetInnerHTML={{ __html: value ? preview : '' }} />
+      <label className="math-full" title="Compile this equation with the project's LaTeX (packages and macros MathJax lacks)">
+        <input type="checkbox" checked={full} onChange={(e) => onFull(e.target.checked)} onKeyDown={(e) => e.stopPropagation()} />
+        Render with full LaTeX
+        {previewError && !full && <span className="math-full-hint"> — MathJax cannot render this</span>}
+      </label>
       <div className="math-hint">Enter to apply · Shift+Enter for a new line · Esc to cancel · arrow keys past either end leave</div>
     </div>,
     document.body,
@@ -130,6 +146,7 @@ function MathPopover({
 function makeView(display: boolean) {
   return function MathNodeView({ node, updateAttributes, deleteNode, selected, editor, getPos }: NodeViewProps): ReactElement {
     const latex = String(node.attrs['latex'] ?? '');
+    const full = node.attrs['full'] === true;
     const rendered = useRenderedTeX(latex, display);
     const [editing, setEditing] = useState(latex === '');
     const [caretAtStart, setCaretAtStart] = useState(false);
@@ -192,7 +209,13 @@ function makeView(display: boolean) {
             setCaretAtStart(false);
             setEditing(true);
           }}
-          dangerouslySetInnerHTML={{ __html: rendered?.html ?? (latex ? '' : '<span class="math-empty">□</span>') }}
+          {...(full && latex
+            ? {
+                children: (
+                  <FullMath latex={latex} display={display} fallback={<span dangerouslySetInnerHTML={{ __html: rendered?.html ?? '' }} />} />
+                ),
+              }
+            : { dangerouslySetInnerHTML: { __html: rendered?.html ?? (latex ? '' : '<span class="math-empty">□</span>') } })}
         />
         {editing && ref.current && (
           <MathPopover
@@ -200,6 +223,8 @@ function makeView(display: boolean) {
             initial={latex}
             display={display}
             caretAtStart={caretAtStart}
+            full={full}
+            onFull={(v) => updateAttributes({ full: v ? true : null })}
             onApply={finish}
             onCancel={() => finish(null, 'after')}
           />
@@ -226,7 +251,14 @@ export const InlineMath = Node.create({
   selectable: true,
 
   addAttributes() {
-    return { latex: { default: '' } };
+    return {
+      latex: { default: '' },
+      full: {
+        default: null,
+        parseHTML: (el: HTMLElement) => (el.getAttribute('data-full') === 'true' ? true : null),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs['full'] ? { 'data-full': 'true' } : {}),
+      },
+    };
   },
 
   parseHTML() {
@@ -283,7 +315,14 @@ export const DisplayMath = Node.create({
   selectable: true,
 
   addAttributes() {
-    return { latex: { default: '' } };
+    return {
+      latex: { default: '' },
+      full: {
+        default: null,
+        parseHTML: (el: HTMLElement) => (el.getAttribute('data-full') === 'true' ? true : null),
+        renderHTML: (attrs: Record<string, unknown>) => (attrs['full'] ? { 'data-full': 'true' } : {}),
+      },
+    };
   },
 
   parseHTML() {

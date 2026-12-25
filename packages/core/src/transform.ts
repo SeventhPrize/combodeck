@@ -87,6 +87,9 @@ export function objectBounds(o: SlideObject): Bounds {
     case 'text':
     case 'image':
     case 'table':
+    case 'latex':
+    case 'references':
+    case 'code':
       return boxBounds(o);
     case 'line':
       return boundsOfPoints([
@@ -187,7 +190,10 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
     case 'ellipse':
     case 'text':
     case 'image':
-    case 'table': {
+    case 'table':
+    case 'latex':
+    case 'references':
+    case 'code': {
       const r = ((o.rotation ?? 0) * Math.PI) / 180;
       const cos = Math.cos(r);
       const sin = Math.sin(r);
@@ -199,6 +205,7 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
       const scaled = { ...o, x: c.x - width / 2, y: c.y - height / 2, width, height };
       if (o.type === 'rect' && o.cornerRadius) return { ...scaled, cornerRadius: o.cornerRadius * Math.min(kx, ky) };
       if (o.type === 'table') return fitTableToFrame(scaled as TableObject) as T;
+      if (o.type === 'latex') return { ...scaled, scale: rescaleLatex(o, width) };
       return scaled;
     }
     case 'line': {
@@ -219,9 +226,16 @@ export function mapObject<T extends SlideObject>(o: T, from: Box, to: Box): T {
 export function setObjectFrame<T extends SlideObject>(o: T, frame: Box): T {
   if (isBoxObject(o)) {
     const framed = { ...o, x: frame.x, y: frame.y, width: frame.width, height: frame.height, rotation: frame.rotation ?? 0 };
-    return framed.type === 'table' ? (fitTableToFrame(framed) as T) : framed;
+    if (framed.type === 'table') return fitTableToFrame(framed) as T;
+    if (o.type === 'latex') return { ...framed, scale: rescaleLatex(o, frame.width) } as T;
+    return framed;
   }
   const unrotated = { ...frame, rotation: 0 };
   const mapped = mapObject(o, objectFrame(o), unrotated);
   return rotateObject(mapped, boxCenter(unrotated), frame.rotation ?? 0);
+}
+
+/** A LaTeX box's `scale` when its width becomes `width` (the box is its render times `scale`). */
+function rescaleLatex(o: { width: number; scale: number }, width: number): number {
+  return o.width > 0 && width > 0 ? (o.scale * width) / o.width : o.scale;
 }

@@ -298,6 +298,30 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M8 13.5a1.5 1.5 0 1 0 0 0.1" />
     </>
   ),
+  'insert.latex': (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="13" rx="1" />
+      <path d="M5 7.5v5h2.5M9.5 7.5h3M11 7.5v5M13.5 9.5l2 3M15.5 9.5l-2 3" />
+    </>
+  ),
+  'insert.block': (
+    <>
+      <rect x="3" y="3.5" width="14" height="13" rx="1" />
+      <path d="M3 3.5v13" strokeWidth="2.5" />
+      <path d="M6.5 7h5M6.5 10h7.5M6.5 13h6" />
+    </>
+  ),
+  'insert.code': (
+    <>
+      <path d="M7 6l-4 4 4 4M13 6l4 4-4 4M11.5 4.5l-3 11" />
+    </>
+  ),
+  'insert.references': (
+    <>
+      <path d="M4 3.5h9l3 3v10H4z" />
+      <path d="M6.5 8h1M9 8h4.5M6.5 11h1M9 11h4.5M6.5 14h1M9 14h4.5" />
+    </>
+  ),
   'insert.table': (
     <>
       <rect x="2.5" y="4" width="15" height="12" rx="0.5" />

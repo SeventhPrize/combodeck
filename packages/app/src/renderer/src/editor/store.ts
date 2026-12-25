@@ -8,7 +8,9 @@
  * Save (Ctrl+S) and closing the window asks first. External edits to the bundle are merged back in
  * per file.
  */
+import type { LoadedProject } from '@combodeck/core/node';
 import {
+  effectiveMacros,
   CommandError,
   DEFAULT_THEME,
   DocumentSession,
@@ -60,6 +62,8 @@ export interface EditorState {
   themeInfo: ThemeInfo;
   /** Theme dialog is open. */
   themeDialog: boolean;
+  /** The project TeX environment (decision 0014); null until loaded. */
+  project: LoadedProject | null;
   /** Set while the bundle on disk does not parse; the last good document stays open. */
   externalError: string | null;
   /** Short-lived message in the status bar (command errors, reload notices). */
@@ -118,6 +122,7 @@ function initialState(deck: Deck): EditorState {
     theme: DEFAULT_THEME,
     themeInfo: { status: deck.theme ? 'loading' : 'default' },
     themeDialog: false,
+    project: null,
     externalError: null,
     notice: null,
     dialog: null,
@@ -197,6 +202,7 @@ session.subscribe((change) => {
   });
   if (change.kind !== 'reset') scheduleSave();
   if (deck.theme !== prev.theme) void syncTheme();
+  else if (deck.project !== prev.project) void syncProject();
 });
 
 // --- commands ----------------------------------------------------------------------------------
@@ -425,6 +431,11 @@ function listen(): void {
   listening = true;
   bridge().onExternal(onExternal);
   bridge().onWatchError((message) => notify(message, 'error'));
+  window.combodeck.project.onUpdate((loaded) => {
+    set({ project: loaded });
+    if (loaded.status === 'ok') notify('Project TeX environment updated');
+    else if (loaded.status === 'invalid') notify(`project.toml has an error: ${loaded.error ?? ''}`, 'error');
+  });
   window.combodeck.theme.onUpdate((loaded) => {
     set({ theme: loaded.theme, themeInfo: { status: loaded.status, path: loaded.path, error: loaded.error } });
     if (loaded.status === 'ok') notify('Theme updated');
@@ -442,6 +453,7 @@ function listen(): void {
 let themeRequest = 0;
 /** Load the deck's theme file (and follow it). */
 export async function syncTheme(): Promise<void> {
+  void syncProject(); // loaded wherever the theme is (deck opened, saved elsewhere, new)
   const request = ++themeRequest;
   const { dir, deck } = get();
   try {
@@ -450,6 +462,19 @@ export async function syncTheme(): Promise<void> {
     set({ theme: loaded.theme, themeInfo: { status: loaded.status, path: loaded.path, error: loaded.error } });
   } catch (e) {
     if (request === themeRequest) set({ themeInfo: { status: 'invalid', error: String(e) } });
+  }
+}
+
+let projectRequest = 0;
+/** Load the deck's project TeX environment (and follow its files). */
+export async function syncProject(): Promise<void> {
+  const request = ++projectRequest;
+  const { dir, deck } = get();
+  try {
+    const loaded = await window.combodeck.project.load(dir, deck.project ?? null);
+    if (request === projectRequest) set({ project: loaded });
+  } catch (e) {
+    if (request === projectRequest) notify(`Could not load the project: ${String(e)}`, 'error');
   }
 }
 
@@ -536,7 +561,12 @@ export async function saveDeckTo(dir: string): Promise<void> {
   }
 }
 
-/** Export every slide to a PDF; asks for a file unless `path` is given (tests). */
+/** The deck as sent to the print page: with the project's preamble macros merged in. */
+function printableDeck(deck: Deck): string {
+  const project = get().project;
+  return JSON.stringify(project ? { ...deck, macros: effectiveMacros(deck.macros, project.macros) } : deck);
+}
+
 /**
  * Export the visible slides to PDF; `handout` keeps only the last build step of each frame
  * (decision 0012). Asks for a file unless `path` is given.
@@ -546,7 +576,7 @@ export async function exportPdf(path?: string, handout = false): Promise<string 
   try {
     const slides = handout ? lastSteps(deck).map((s) => s.id) : undefined;
     const name = `${deck.title || 'deck'}${handout ? ' (handout)' : ''}`;
-    const out = await bridge().exportPdf(JSON.stringify(deck), name, path, liveIdsOf(deck), JSON.stringify(get().theme), slides);
+    const out = await bridge().exportPdf(printableDeck(deck), name, path, liveIdsOf(deck), JSON.stringify(get().theme), slides);
     if (out) notify(`Exported ${out}`);
     return out;
   } catch (e) {
@@ -563,7 +593,7 @@ function liveIdsOf(deck: Deck): string[] {
 export async function exportPng(dir?: string): Promise<string[] | null> {
   const deck = session.deck;
   try {
-    const files = await bridge().exportPng(JSON.stringify(deck), deck.title || 'slide', get().pngDpi, dir, liveIdsOf(deck), JSON.stringify(get().theme));
+    const files = await bridge().exportPng(printableDeck(deck), deck.title || 'slide', get().pngDpi, dir, liveIdsOf(deck), JSON.stringify(get().theme));
     if (files) notify(`Exported ${files.length} PNG${files.length === 1 ? '' : 's'}`);
     return files;
   } catch (e) {

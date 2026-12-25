@@ -18,3 +18,7 @@ export * from './clipboard.ts';
 export * from './colors.ts';
 export * from './inherit.ts';
 export * from './table.ts';
+export * from './project.ts';
+export * from './latex.ts';
+export * from './bib.ts';
+export * from './blocks.ts';

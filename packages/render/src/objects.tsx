@@ -11,12 +11,18 @@ import {
   type Stroke,
   type ImageObject,
   type TextBox,
+  type LatexObject,
+  type ReferencesObject,
+  type CodeObject,
   type TableObject,
 } from '@combodeck/core';
 import type { ReactElement, SVGProps } from 'react';
 import { ImageView } from './image.tsx';
 import { ShapeTextView, TextBoxView } from './text.tsx';
 import { TableView } from './table.tsx';
+import { LatexView } from './latex.tsx';
+import { ReferencesView } from './cite.tsx';
+import { CodeView } from './code.tsx';
 import { useTheme } from './theme.tsx';
 
 /**
@@ -167,18 +173,18 @@ export function ObjectShape({ object: o, html = true }: { object: SlideObject; h
       {o.type === 'ellipse' && <EllipseShape o={o} />}
       {o.type === 'line' && <LineShape o={o} />}
       {o.type === 'group' && <GroupShape o={o} />}
-      {html && (o.type === 'text' || o.type === 'image' || o.type === 'table' || ((o.type === 'rect' || o.type === 'ellipse') && o.text)) && <HtmlInGroup o={o} />}
+      {html && (o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code' || ((o.type === 'rect' || o.type === 'ellipse') && o.text)) && <HtmlInGroup o={o} />}
     </g>
   );
 }
 
 /** A text box or picture inside a group: HTML in a foreignObject spanning the slide. */
-function HtmlInGroup({ o }: { o: TextBox | ImageObject | TableObject | Rect | Ellipse }): ReactElement {
+function HtmlInGroup({ o }: { o: TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | Rect | Ellipse }): ReactElement {
   return (
     <foreignObject x={0} y={0} width="100%" height="100%" overflow="visible" style={{ overflow: 'visible' }}>
       {/* CSS px inside equal user units (pt here); scale so CSS pt come out right. */}
       <div style={{ position: 'relative', transform: 'scale(0.75)', transformOrigin: '0 0' }}>
-        {o.type === 'text' ? <TextBoxView object={o} /> : o.type === 'image' ? <ImageView object={o} /> : o.type === 'table' ? <TableView object={o} /> : <ShapeTextView object={o} />}
+        {o.type === 'text' ? <TextBoxView object={o} /> : o.type === 'image' ? <ImageView object={o} /> : o.type === 'table' ? <TableView object={o} /> : o.type === 'latex' ? <LatexView object={o} /> : o.type === 'references' ? <ReferencesView object={o} /> : o.type === 'code' ? <CodeView object={o} /> : <ShapeTextView object={o} />}
       </div>
     </foreignObject>
   );
@@ -199,6 +205,9 @@ export function ObjectView({ object, size }: { object: SlideObject; size: SlideS
   if (object.type === 'text') return <TextBoxView object={object} />;
   if (object.type === 'image') return <ImageView object={object} />;
   if (object.type === 'table') return <TableView object={object} />;
+  if (object.type === 'latex') return <LatexView object={object} />;
+  if (object.type === 'references') return <ReferencesView object={object} />;
+  if (object.type === 'code') return <CodeView object={object} />;
   const layer = <ShapeLayer object={object} size={size} />;
   if ((object.type === 'rect' || object.type === 'ellipse') && object.text) {
     return (

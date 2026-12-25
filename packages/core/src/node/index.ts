@@ -5,6 +5,7 @@
  */
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 import {
   DECK_FILE,
   SLIDES_DIR,
@@ -16,6 +17,11 @@ import {
 } from '../bundle.ts';
 import { extensionOf, imageMime, isCompleteImage, SNAPSHOTS_DIR, snapshotPath } from '../image.ts';
 import { createRegistry } from '../builtins.ts';
+import { MacrosSchema, type Macros } from '../schema.ts';
+import { PROJECT_FILE, macrosFromPreamble, parseProject, type Project } from '../project.ts';
+import { CITE_STYLES, deckCitations, parseBib, type Bibliography } from '../bib.ts';
+import { svgSize } from '../latex.ts';
+import { compileLatex, latexKey, svgTag } from './latex.ts';
 import { walkObjects, type Deck } from '../schema.ts';
 import { DEFAULT_THEME, parseTheme, type Theme } from '../theme.ts';
 
@@ -202,6 +208,195 @@ export async function refreshLiveTables(dir: string, deck: Deck): Promise<{ deck
   return { deck: current, reports };
 }
 
+// --- project TeX environment (decision 0014) ---------------------------------------------------
+
+/** Bundle-relative copy of what the deck uses from its project, so it renders the same without it. */
+export const PROJECT_SNAPSHOT = `${SNAPSHOTS_DIR}/project.json`;
+
+export interface LoadedProject {
+  /** `none`: no project. `missing`/`invalid`: using the bundle's copy (macros, cited references), if any. */
+  status: 'none' | 'ok' | 'missing' | 'invalid';
+  /** Absolute path of `project.toml`, when there is one (or the deck names one). */
+  path?: string;
+  project?: Project;
+  /** Macros read from the preamble. */
+  macros: Macros;
+  /** The preamble files' text, in order (for LaTeX boxes). */
+  preamble: string;
+  /** The bibliography, parsed (from the bundle's copy when the project is missing: cited entries only). */
+  references: Bibliography;
+  /** Citation style (`author-year-footer` or `numeric`). */
+  citeStyle: string;
+  /** Absolute paths to follow for changes: the project file, its preamble and bib files. */
+  files: string[];
+  /** Preamble or bib files that could not be read, and definitions MathJax cannot use. */
+  warnings: string[];
+  error?: string;
+}
+
+/** The deck's `project.toml`: the one it names, else the nearest beside the bundle or up to three folders above. */
+export function findProjectFile(dir: string, deck: { project?: string | undefined }): string | undefined {
+  if (deck.project) return resolveLiveSource(dir, deck.project);
+  let folder = dirname(resolve(dir));
+  for (let k = 0; k < 4; k++) {
+    const candidate = join(folder, PROJECT_FILE);
+    if (existsSync(candidate)) return candidate;
+    const up = dirname(folder);
+    if (up === folder) break;
+    folder = up;
+  }
+  return undefined;
+}
+
+/** `snapshots/project.json`: what the deck uses from its project. */
+interface ProjectSnapshot {
+  macros: Macros;
+  citeStyle?: string;
+  /** The bibliography entries the deck cites. */
+  references: Bibliography;
+}
+
+async function readProjectSnapshot(dir: string | null): Promise<ProjectSnapshot | undefined> {
+  if (!dir) return undefined;
+  const text = await readFile(join(dir, PROJECT_SNAPSHOT), 'utf8').catch(() => undefined);
+  if (text === undefined) return undefined;
+  try {
+    const raw = JSON.parse(text) as { macros?: unknown; citeStyle?: unknown; references?: unknown };
+    const macros = MacrosSchema.safeParse(raw.macros ?? {});
+    const references = raw.references && typeof raw.references === 'object' ? (raw.references as Bibliography) : {};
+    return { macros: macros.success ? macros.data : {}, references, ...(typeof raw.citeStyle === 'string' ? { citeStyle: raw.citeStyle } : {}) };
+  } catch {
+    return undefined;
+  }
+}
+
+async function writeProjectSnapshot(dir: string, snap: ProjectSnapshot): Promise<void> {
+  const text = `${JSON.stringify(snap, null, 2)}\n`;
+  const file = join(dir, PROJECT_SNAPSHOT);
+  if ((await readFile(file, 'utf8').catch(() => undefined)) !== text) await writeFileAtomic(file, text);
+}
+
+const pick = (bib: Bibliography, keys: readonly string[]): Bibliography => Object.fromEntries(keys.filter((k) => bib[k]).map((k) => [k, bib[k]!]));
+
+/**
+ * Keep the bibliography entries `keys` (the deck's citations) in the bundle's copy, so the deck
+ * shows its citations without the `.bib`. Only for a project that loaded (`ok`).
+ */
+export async function saveCitedReferences(dir: string, loaded: LoadedProject, keys: readonly string[]): Promise<void> {
+  if (loaded.status !== 'ok') return;
+  await writeProjectSnapshot(dir, { macros: loaded.macros, citeStyle: loaded.citeStyle, references: pick(loaded.references, keys) });
+}
+
+/**
+ * Load the project environment of the deck in `dir` (null: a deck not yet saved, which can only use
+ * a project it names by absolute path). Keeps `snapshots/project.json` current when `dir` is given;
+ * given the whole deck, its cited references are kept there too.
+ */
+export async function loadProject(dir: string | null, deck: { project?: string | undefined; slides?: Deck['slides'] }): Promise<LoadedProject> {
+  const path = dir ? findProjectFile(dir, deck) : deck.project && isAbsolute(deck.project) ? deck.project : undefined;
+  const empty = { macros: {}, preamble: '', references: {}, citeStyle: 'author-year-footer', files: path ? [path] : [], warnings: [] };
+  const fallback = async (status: 'none' | 'missing' | 'invalid', error?: string): Promise<LoadedProject> => {
+    const snap = await readProjectSnapshot(dir);
+    const s = status === 'none' && snap ? 'missing' : status;
+    return {
+      ...empty,
+      status: s,
+      ...(path ? { path } : {}),
+      ...(snap ? { macros: snap.macros, references: snap.references, ...(snap.citeStyle ? { citeStyle: snap.citeStyle } : {}) } : {}),
+      ...(error ? { error } : {}),
+    };
+  };
+  if (!path) return fallback('none');
+  const text = await readFile(path, 'utf8').catch(() => undefined);
+  if (text === undefined) return fallback('missing');
+  const parsed = parseProject(text);
+  if (!parsed.ok) return fallback('invalid', parsed.error);
+  const base = dirname(path);
+  const abs = (p: string) => (isAbsolute(p) ? p : resolve(base, p));
+  const warnings: string[] = [];
+  const read = async (files: string[]) => {
+    const parts: string[] = [];
+    for (const f of files) {
+      const t = await readFile(abs(f), 'utf8').catch(() => undefined);
+      if (t === undefined) warnings.push(`${f}: not found`);
+      else parts.push(t);
+    }
+    return parts.join('\n');
+  };
+  const preamble = await read(parsed.project.preamble);
+  const references = parseBib(await read(parsed.project.bib));
+  const { macros, skipped } = macrosFromPreamble(preamble);
+  for (const s of skipped) warnings.push(`not usable in equations: ${s}`);
+  const citeStyle = parsed.project.cite_style;
+  if (!(CITE_STYLES as readonly string[]).includes(citeStyle)) warnings.push(`cite_style "${citeStyle}" is not built in (author-year-footer, numeric); using author-year-footer`);
+  if (dir) {
+    const old = await readProjectSnapshot(dir);
+    const kept = deck.slides ? pick(references, deckCitations({ slides: deck.slides })) : (old?.references ?? {});
+    await writeProjectSnapshot(dir, { macros, citeStyle, references: kept });
+  }
+  return {
+    status: 'ok',
+    path,
+    project: parsed.project,
+    macros,
+    preamble,
+    references,
+    citeStyle,
+    files: [path, ...parsed.project.preamble.map(abs), ...parsed.project.bib.map(abs)],
+    warnings,
+  };
+}
+
+export interface LatexReport {
+  id: string;
+  slide: string;
+  status: 'compiled' | 'unchanged' | 'error';
+  /** The error, with its line in the box's source when known. */
+  error?: string;
+}
+
+/**
+ * Compile every LaTeX box whose snapshot (`snapshots/<id>.svg`) is not for its current source and
+ * project, keep the render as the snapshot, and size the box to it (`latex.fitRender`). A box that
+ * fails keeps its last good snapshot. Returns the new deck; the caller saves it.
+ */
+export async function renderLatexBoxes(dir: string, deck: Deck, project: LoadedProject): Promise<{ deck: Deck; reports: LatexReport[] }> {
+  const registry = createRegistry();
+  const reports: LatexReport[] = [];
+  let current = deck;
+  const searchDirs = [...new Set(project.files.slice(1).map((f) => dirname(f)))];
+  const p = project.status === 'ok' ? project.project : undefined;
+  for (const slide of deck.slides) {
+    for (const o of walkObjects(slide.objects)) {
+      if (o.type !== 'latex') continue;
+      const opts = { source: o.source, boxPreamble: o.preamble, preamble: project.preamble, ...(p ? { engine: p.engine, shellEscape: p.shell_escape } : {}), searchDirs };
+      const file = join(dir, SNAPSHOTS_DIR, `${o.id}.svg`);
+      const snapshot = await readFile(file, 'utf8').catch(() => undefined);
+      const { hash } = latexKey(opts);
+      let svg: string;
+      let status: LatexReport['status'];
+      if (snapshot !== undefined && svgTag(snapshot) === hash) {
+        svg = snapshot;
+        status = 'unchanged';
+      } else {
+        const r = await compileLatex(opts);
+        if (!r.ok) {
+          reports.push({ id: o.id, slide: slide.id, status: 'error', error: `${r.error.message}${r.error.line !== undefined ? ` (line ${r.error.line})` : ''}` });
+          continue;
+        }
+        await mkdir(join(dir, SNAPSHOTS_DIR), { recursive: true });
+        await writeFileAtomic(file, r.svg);
+        svg = r.svg;
+        status = 'compiled';
+      }
+      const size = svgSize(svg);
+      if (size) current = registry.run(current, 'latex.fitRender', { slide: slide.id, id: o.id, ...size }).deck;
+      reports.push({ id: o.id, slide: slide.id, status });
+    }
+  }
+  return { deck: current, reports };
+}
+
 /** Bundle-relative copy of the deck's theme file, so the deck opens the same without it. */
 export const THEME_SNAPSHOT = `${SNAPSHOTS_DIR}/theme.json`;
 
@@ -239,3 +434,4 @@ export async function loadTheme(dir: string, deck: Pick<Deck, 'theme'>): Promise
   if ((await readFile(snapshot, 'utf8').catch(() => undefined)) !== text) await writeFileAtomic(snapshot, text);
   return { theme: parsed.theme, status: 'ok', path };
 }
+export * from './latex.ts';

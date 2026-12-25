@@ -5,6 +5,7 @@
 import type { MathProps } from '@combodeck/render';
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { mathGeneration, onMathReset, peekTeX, renderTeX, type Rendered } from './mathjax.ts';
+import { FullMath } from '../latex/fullMath.tsx';
 
 export function useRenderedTeX(latex: string, display: boolean): Rendered | undefined {
   const generation = useSyncExternalStore(onMathReset, mathGeneration);
@@ -24,7 +25,12 @@ export function useRenderedTeX(latex: string, display: boolean): Rendered | unde
   return rendered;
 }
 
-export function MathSvg({ latex, display }: MathProps): ReactElement {
+export function MathSvg({ latex, display, full }: MathProps): ReactElement {
+  if (full) return <FullMath latex={latex} display={display} fallback={<MathJaxSvg latex={latex} display={display} />} />;
+  return <MathJaxSvg latex={latex} display={display} />;
+}
+
+function MathJaxSvg({ latex, display }: MathProps): ReactElement {
   const r = useRenderedTeX(latex, display);
   if (!r) {
     return (

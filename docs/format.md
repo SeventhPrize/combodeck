@@ -47,7 +47,10 @@ whole deck and are how scripts address objects, so pick readable ones (`loss-fig
 `slides` is the presentation order. A slide file that is not listed is ignored, so write the slide
 file first and then add its id here. `macros` are TeX macros for every equation, MathJax style
 (name without backslash → body, or `[body, number of arguments]`). `theme` (optional) names the
-theme file the deck's colours and fonts come from (see [Themes](#themes)).
+theme file the deck's colours and fonts come from (see [Themes](#themes)). `project` (optional)
+names the TeX project file (see [The TeX environment](#the-tex-environment)); without it the
+nearest `project.toml` beside the bundle or up to three folders above is used. Macros support an
+optional first argument as `[body, number of arguments, default]`.
 
 ## Slide files
 
@@ -103,12 +106,17 @@ and `join`.
 - Blocks: `paragraph` (attrs.textAlign), `heading` (attrs.level), `bulletList` / `orderedList`
   (attrs.indent, attrs.hanging in pt; attrs.start), `listItem`, `displayMath` (attrs.latex).
 - Inline: `text` with `marks`, `hardBreak`, `inlineMath` (attrs.latex), `field` (attrs.kind:
-  `slideNumber`, `slideCount` or `title`; shows the frame number, the number of frames, the deck title).
+  `slideNumber`, `slideCount` or `title`; shows the frame number, the number of frames, the deck title),
+  `cite` (attrs.keys: bibliography keys; see [Citations](#citations-and-references)).
+- Math nodes may set `attrs.full: true` to be typeset by the LaTeX install with the project's
+  preamble instead of MathJax (for macros or packages MathJax lacks). MathJax shows until the
+  render arrives or if LaTeX fails.
 - Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, and
   `textStyle` with attrs `color`, `fontSize` (like `"24pt"`), `fontFamily`.
 
 Through `combodeck apply` (below), `content` may instead be a **string**: one paragraph per line,
-`$…$` for inline math, a line `$$…$$` for display math, `\$` for a dollar sign. Dollar signs follow
+`$…$` for inline math, a line `$$…$$` for display math, `\$` for a dollar sign, and
+`\cite{key1,key2}` (or `\citep`, `\citet`) for a citation. Dollar signs follow
 Pandoc's rule: the opening `$` must be followed by a non-space and the closing one preceded by a
 non-space and not followed by a digit, so `$5 and $10` stays text.
 
@@ -177,6 +185,88 @@ Column options, keyed by `name` (never by position): `label` (header text, `$…
 `format` (`auto`, `fixed`, `percent`, `scientific`), `decimals`, `thousands`, `std` (a column of
 standard deviations shown as `mean ± std`), `best` (`max` or `min`: bold), `second` (underline the
 runner-up), `colorScale` (`{ "low": "#ffffff", "high": "#2a7f62" }`), `align`, `width`.
+
+### Styled blocks
+
+A text box with a `block` is drawn as a theorem, proof or algorithm (decision 0014):
+
+```json
+{ "type": "text", "id": "thm", "x": 72, "y": 140, "width": 600, "height": 60,
+  "block": { "kind": "theorem", "title": "Cauchy–Schwarz" },
+  "style": { "italic": true }, "content": "For all $u, v$: $|\\langle u, v \\rangle| \\le \\|u\\| \\|v\\|$." }
+```
+
+- `kind`: `theorem`, `lemma`, `proposition`, `corollary`, `definition`, `example`, `remark`,
+  `proof`, `algorithm`. The heading reads "Theorem 2 (Cauchy–Schwarz)."; a proof ends with ∎.
+- Theorem-like kinds share one counter and algorithms have their own, numbered in the order of the
+  visible slides. `number` fixes the number (`"3.2"`, to match the paper), `numbered: false`
+  drops it, `heading` renames the kind (`"Conjecture"`).
+- The body is ordinary rich text; the app starts theorem-like blocks in italics.
+
+### Code
+
+```json
+{ "type": "code", "id": "sgd", "x": 72, "y": 140, "width": 600,
+  "language": "python", "fontSize": 14, "lineNumbers": true,
+  "source": "for x, y in batches:\n    w -= lr * grad(w, x, y)\n" }
+```
+
+Syntax highlighting uses highlight.js language names (`python`, `julia`, `r`, `matlab`, `cpp`, `c`,
+`csharp`, `java`, `kotlin`, `scala`, `rust`, `go`, `haskell`, `javascript`, `typescript`, `bash`,
+`sql`, `latex`, `json`, `yaml`, `markdown`, or `plaintext`). Lines never wrap; `height` follows the
+number of lines (`object.add` fills it in when omitted, `code.set` refits it). `fill` defaults to the
+theme's `light`.
+
+### LaTeX boxes
+
+```json
+{ "type": "latex", "id": "fig", "x": 72, "y": 120, "width": 400, "height": 82, "scale": 2,
+  "source": "\\begin{tikzpicture}\\draw[->] (0,0) -- (2,1);\\end{tikzpicture}",
+  "preamble": "\\usepackage{tikz}" }
+```
+
+`source` is the body of a `standalone` document whose preamble is amsmath, amssymb, the project's
+preamble and the box's own `preamble`. The app (and `combodeck refresh`, `export`, `render`)
+compiles it with the project's engine and keeps the result as `snapshots/<id>.svg`, so the deck
+renders without TeX. After a compile the box takes the render's size times `scale` (2: 10 pt text
+shows at 20 pt); resizing the box changes `scale`. A failed compile keeps the last good render.
+
+### Citations and references
+
+Type `\cite{knuth84}` in any text: it becomes a `cite` node showing the label of the project's
+`cite_style`. With `author-year-footer` (the default) the label is "(Knuth, 1984)" and every slide
+lists the references it cites along its bottom edge. With `numeric` the label is "[1]", numbered by
+first citation over the visible slides; add a `references` object for the list:
+
+```json
+{ "type": "references", "id": "refs", "x": 72, "y": 100, "width": 800, "height": 380, "fontSize": 12 }
+```
+
+It lists every cited entry (alphabetically for author-year, by number for numeric), with
+`fontFamily` (`body`) and `color` (`text`). The cited entries are kept in
+`snapshots/project.json`, so citations render without the `.bib`.
+
+## The TeX environment
+
+A `project.toml` (usually next to the paper) shares the paper's TeX setup with its decks:
+
+```toml
+tex_root = "main.tex"
+preamble = ["macros.tex"]      # a file or a list; paths relative to this file
+bib = "refs.bib"               # a file or a list
+engine = "pdflatex"            # or xelatex, lualatex
+cite_style = "author-year-footer"   # or numeric
+shell_escape = false
+```
+
+- **Macros.** `\newcommand`, `\renewcommand`, `\providecommand`, `\DeclareRobustCommand`,
+  `\DeclareMathOperator` and `\def` in the preamble become equation macros; the deck's own `macros`
+  win. Definitions that cannot be used in MathJax are reported by `combodeck check` (use full-LaTeX
+  equations or LaTeX boxes for those).
+- **LaTeX boxes** and **full-LaTeX equations** compile with the whole preamble.
+- The app follows the toml and the files it names: editing the paper's macros updates the slides.
+- `snapshots/project.json` keeps the macros, citation style and cited entries the deck last used, so
+  the deck renders the same without the project.
 
 ## Slide inheritance
 
@@ -273,7 +363,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `new talk.combodeck [--title T]` | Create a deck with one empty slide |
 | `check <deck> [--json]` | Validate the files; check pictures and snapshots |
 | `apply <deck> <script.json \| -> [--dry-run]` | Apply a list of commands (all or nothing) |
-| `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables from their files |
+| `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables from their files; compile changed LaTeX boxes |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout]` | PDF, one page per visible slide (`--handout`: last build step of each), exact slide size |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
 | `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |

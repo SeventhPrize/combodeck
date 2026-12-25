@@ -1,7 +1,8 @@
-import { inheritedObjects, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize } from '@combodeck/core';
+import { blockNumbers, inheritedObjects, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize } from '@combodeck/core';
 import { Fragment, useMemo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { RenderModeContext, SlideInfoContext, useSlideInfo, type RenderMode, type SlideInfo } from './context.tsx';
 import { ObjectView } from './objects.tsx';
+import { CitationFooter } from './cite.tsx';
 import { resolveColor, themeCssVars, useTheme } from './theme.tsx';
 
 export interface SlideContentProps {
@@ -24,6 +25,7 @@ export interface SlideContentProps {
 
 /** Slide numbers by slide id, computed once per deck. */
 const numbersCache = new WeakMap<object, Map<string, { number: number; count: number }>>();
+const blocksCache = new WeakMap<object, Map<string, string>>();
 
 /** What fields on `slide` show. */
 export function slideInfo(deck: Pick<Deck, 'slides' | 'title'>, slide: Slide): SlideInfo {
@@ -32,8 +34,13 @@ export function slideInfo(deck: Pick<Deck, 'slides' | 'title'>, slide: Slide): S
     numbers = slideNumbers(deck);
     numbersCache.set(deck.slides, numbers);
   }
+  let blocks = blocksCache.get(deck.slides);
+  if (!blocks) {
+    blocks = blockNumbers(deck);
+    blocksCache.set(deck.slides, blocks);
+  }
   const n = numbers.get(slide.id) ?? { number: 1, count: 1 };
-  return { ...n, title: deck.title };
+  return { ...n, title: deck.title, blocks };
 }
 
 /**
@@ -70,6 +77,7 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
         const custom = renderObject?.(o);
         return custom !== undefined ? <Fragment key={o.id}>{custom}</Fragment> : <ObjectView key={o.id} object={o} size={size} />;
       })}
+      <CitationFooter deck={deck ?? { slides: [slide] }} slide={slide} />
       {children}
     </div>
   );

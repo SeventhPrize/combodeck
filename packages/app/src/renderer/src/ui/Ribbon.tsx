@@ -346,6 +346,68 @@ function AlignGroup(): ReactElement {
   );
 }
 
+const BLOCK_MENU = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'remark', 'proof', 'algorithm'].map((k) => `insert.block.${k}`);
+
+/** Insert › Block: a menu of styled blocks (decision 0014). */
+function BlockMenu(): ReactElement {
+  const [open, setOpen] = useState(false);
+  const enabled = useEditor((s) => s.currentSlideId !== null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('.block-menu')) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  const item = (id: string) => (
+    <button
+      key={id}
+      type="button"
+      role="menuitem"
+      data-command={id}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        setOpen(false);
+        runAppCommand(id);
+      }}
+    >
+      {appCommand(id).title}
+    </button>
+  );
+  return (
+    <div className="block-menu">
+      <button
+        type="button"
+        className="rb rb-large"
+        disabled={!enabled}
+        title="Insert a theorem, proof or algorithm block"
+        aria-label="Block"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-command="insert.block"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="insert.block" />
+        <span>Block ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label="Blocks">
+          {BLOCK_MENU.map(item)}
+          <hr />
+          {item('insert.latexAlgorithm')}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function InsertTab(): ReactElement {
   return (
     <>
@@ -361,6 +423,10 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.text" large />
         <Cmd id="insert.equation" large />
         <Cmd id="insert.displayEquation" large />
+        <Cmd id="insert.latex" large />
+        <Cmd id="insert.references" large />
+        <BlockMenu />
+        <Cmd id="insert.code" large />
         <Cmd id="insert.slideNumber" large />
       </Group>
       <Group label="Shapes">

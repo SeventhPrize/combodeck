@@ -8,6 +8,7 @@
  */
 import { ASSETS_DIR, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, snapshotPath } from '@combodeck/core';
 import { writeFileAtomic } from '@combodeck/core/node';
+import { latexCacheFile } from './latex.ts';
 import { BrowserWindow, clipboard, dialog, ipcMain, protocol, type WebContents } from 'electron';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
@@ -27,6 +28,10 @@ export function registerScheme(): void {
 let deckDir: string | null = null;
 export function setDeckDir(dir: string | null): void {
   deckDir = dir;
+}
+
+export function getDeckDir(): string | null {
+  return deckDir;
 }
 
 /** A path as stored in the deck: relative to the bundle folder (forward slashes) when there is one. */
@@ -64,6 +69,10 @@ export function handleProtocol(): void {
       const entry = latest.get(parts[0] ?? '');
       if (!entry || entry.hash !== parts[1]) return new Response(null, { status: 404 });
       return new Response(entry.bytes.slice().buffer, { headers: { 'content-type': entry.mime, 'cache-control': 'no-store' } });
+    }
+    if (url.host === 'latex') {
+      const bytes = await latexCacheFile(parts[0] ?? '');
+      return bytes ? new Response(bytes.slice().buffer, { headers: { 'content-type': 'image/svg+xml' } }) : new Response(null, { status: 404 });
     }
     if (url.host === 'bundle') {
       const abs = inBundle(parts.join('/'));

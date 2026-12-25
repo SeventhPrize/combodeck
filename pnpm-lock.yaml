@@ -300,6 +300,9 @@ importers:
       immer:
         specifier: ^11.2.26
         version: 11.2.26
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -319,6 +322,9 @@ importers:
       '@combodeck/core':
         specifier: workspace:*
         version: link:../core
+      highlight.js:
+        specifier: ^11.13.0
+        version: 11.13.0
     devDependencies:
       '@types/react':
         specifier: ^19.3.4
@@ -1264,6 +1270,10 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
+  highlight.js@11.13.0:
+    resolution: {integrity: sha512-eyn4tCkC3kKevzvqd8cCxa2q32BRvWj9unB3+4X+2O1JYYuet+bOcKi5eSmnj/T4efffovvinVoYZa0qO/PgQw==}
+    engines: {node: '>=20.0.0'}
+
   immer@11.2.26:
     resolution: {integrity: sha512-NHZ1azJ8XTJY0eShnZuSFlvWY+jwtmpx1J69sXHssT9Fl9teTT1en/Majtd/2Ya6JlQwdlwBgKXECybMjgPdqw==}
 
@@ -1516,6 +1526,10 @@ packages:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
+
+  smol-toml@1.9.1:
+    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
+    engines: {node: '>= 18'}
 
   source-map-js@1.3.0:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
@@ -2452,6 +2466,8 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
+  highlight.js@11.13.0: {}
+
   immer@11.2.26: {}
 
   js-tokens@4.0.0: {}
@@ -2713,6 +2729,8 @@ snapshots:
   semver@6.3.2: {}
 
   semver@7.8.6: {}
+
+  smol-toml@1.9.1: {}
 
   source-map-js@1.3.0: {}
 

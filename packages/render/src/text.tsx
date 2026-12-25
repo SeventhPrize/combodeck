@@ -12,6 +12,9 @@ import {
   textArea,
   textFields,
   isEmptyDoc,
+  citeKeys,
+  blockHeading,
+  type Block,
   type Ellipse,
   type Rect,
   type RichMark,
@@ -23,11 +26,14 @@ import {
 } from '@combodeck/core';
 import { Fragment, createContext, useContext, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useTheme } from './theme.tsx';
+import { CiteView } from './cite.tsx';
 import { useRenderMode, useSlideInfo } from './context.tsx';
 
 export interface MathProps {
   latex: string;
   display: boolean;
+  /** Render with full LaTeX instead of MathJax (the per-equation fallback, decision 0014). */
+  full?: boolean | undefined;
 }
 
 function SourceMath({ latex, display }: MathProps): ReactElement {
@@ -56,6 +62,14 @@ function MathView(props: MathProps): ReactElement {
 
 /** Shared CSS for text, in the static view and the editor alike. Include it once per document. */
 export const TEXT_CSS = `
+.cd-block-head { position: relative; box-sizing: border-box; white-space: pre-wrap; }
+.cd-block.fixed { display: flex; flex-direction: column; }
+.cd-block.fixed > .cd-text { position: relative; inset: auto; flex: 1 1 auto; min-height: 0; }
+.cd-block-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 3pt; }
+.cd-block-rule { position: absolute; left: 0; right: 0; height: 1.25pt; }
+.cd-block-rule.top { top: 0; }
+.cd-block-rule.bottom { bottom: 0; }
+.cd-qed { position: absolute; line-height: 1; pointer-events: none; }
 .cd-text { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: visible; }
 .cd-text.auto { position: relative; inset: auto; }
 .cd-text.v-middle { justify-content: center; }
@@ -174,12 +188,14 @@ function renderNode(n: RichNode, key: number, theme: Theme): ReactNode {
       return <br key={key} />;
     case 'field':
       return <FieldView key={key} kind={String(n.attrs?.['kind'] ?? '')} />;
+    case 'cite':
+      return <CiteView key={key} keys={citeKeys(n)} />;
     case 'inlineMath':
-      return <MathView key={key} latex={String(n.attrs?.['latex'] ?? '')} display={false} />;
+      return <MathView key={key} latex={String(n.attrs?.['latex'] ?? '')} display={false} full={n.attrs?.['full'] === true} />;
     case 'displayMath':
       return (
         <div key={key} className="cd-display-math">
-          <MathView latex={String(n.attrs?.['latex'] ?? '')} display />
+          <MathView latex={String(n.attrs?.['latex'] ?? '')} display full={n.attrs?.['full'] === true} />
         </div>
       );
     default:
@@ -228,9 +244,10 @@ export function textAreaClass(o: TextFields): string {
 export function TextBoxFrame({ object: o, children }: { object: TextBox; children: ReactNode }): ReactElement {
   const theme = useTheme();
   const stroke = o.stroke && o.stroke.width > 0 ? o.stroke : null;
+  const block = o.block;
   return (
     <div
-      className="cd-object cd-textbox"
+      className={block ? `cd-object cd-textbox cd-block cd-block-${block.kind}${o.autoHeight ? '' : ' fixed'}` : 'cd-object cd-textbox'}
       data-object-id={o.id}
       data-object-type="text"
       style={{
@@ -258,8 +275,64 @@ export function TextBoxFrame({ object: o, children }: { object: TextBox; childre
           />
         </svg>
       )}
+      {block && <BlockHead object={o} block={block} />}
       {children}
+      {block?.kind === 'proof' && (
+        <span className="cd-qed" aria-hidden="true" style={{ right: `${o.padding.right}pt`, bottom: `calc(${o.padding.bottom}pt + ${(o.style.lineHeight - 1) / 2 + 0.25}em)`, fontSize: `${o.style.fontSize}pt`, color: resolveColor(theme, o.style.color) }}>
+          ∎
+        </span>
+      )}
     </div>
+  );
+}
+
+const THEOREM_LIKE = new Set(['theorem', 'lemma', 'proposition', 'corollary', 'definition']);
+
+/** A block's heading ("Theorem 2 (Title).") above its text, with the kind's rules or bar. */
+function BlockHead({ object: o, block }: { object: TextBox; block: Block }): ReactElement {
+  const theme = useTheme();
+  const info = useSlideInfo();
+  const h = blockHeading(block, info?.blocks?.get(o.id));
+  const accent = resolveColor(theme, 'accent1');
+  const text = resolveColor(theme, o.style.color);
+  const algorithm = block.kind === 'algorithm';
+  const head = h.number ? `${h.name} ${h.number}` : h.name;
+  return (
+    <>
+      {THEOREM_LIKE.has(block.kind) && <span className="cd-block-bar" style={{ background: accent }} />}
+      {algorithm && <span className="cd-block-rule top" style={{ background: text }} />}
+      {algorithm && <span className="cd-block-rule bottom" style={{ background: text }} />}
+      <div
+        className="cd-block-head"
+        data-block-head={block.kind}
+        style={{
+          padding: `${o.padding.top}pt ${o.padding.right}pt 0 ${o.padding.left}pt`,
+          fontFamily: fontStack(theme, o.style.fontFamily),
+          fontSize: `${o.style.fontSize}pt`,
+          lineHeight: o.style.lineHeight,
+          color: THEOREM_LIKE.has(block.kind) ? accent : text,
+          ...(algorithm ? { borderBottom: `0.75pt solid ${text}`, paddingBottom: '2pt' } : {}),
+        }}
+      >
+        {algorithm ? (
+          <>
+            <b>{head}</b>
+            {h.title ? ` ${h.title}` : ''}
+          </>
+        ) : block.kind === 'proof' || block.kind === 'example' || block.kind === 'remark' ? (
+          <i>
+            {head}
+            {h.title ? ` (${h.title})` : ''}.
+          </i>
+        ) : (
+          <>
+            <b>{head}</b>
+            {h.title ? ` (${h.title})` : ''}
+            <b>.</b>
+          </>
+        )}
+      </div>
+    </>
   );
 }
 

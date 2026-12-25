@@ -13,6 +13,9 @@ import {
   RichDocSchema,
   TableStyleSchema,
   TEXT_ALIGNS,
+  type LatexObject,
+  type CodeObject,
+  BlockSchema,
   type TableObject,
   type ImageObject,
   SlideSizeSchema,
@@ -45,6 +48,7 @@ import {
   splitCell,
 } from './table.ts';
 import { ColorSchema } from './theme.ts';
+import { codeHeight } from './blocks.ts';
 import { UNITS } from './units.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -377,7 +381,12 @@ export const objectAdd = defineCommand({
       const children = Array.isArray(raw['children'])
         ? { children: (raw['children'] as unknown[]).map((c) => fill(c as Record<string, unknown>)) }
         : {};
-      return { ...raw, id, ...children };
+      // A code listing without a height gets the one that fits its lines.
+      const fit =
+        raw['type'] === 'code' && raw['height'] === undefined
+          ? { height: codeHeight({ source: String(raw['source'] ?? ''), fontSize: typeof raw['fontSize'] === 'number' ? raw['fontSize'] : 14 }) }
+          : {};
+      return { ...raw, id, ...children, ...fit };
     };
     // Convenience for scripts: text as plain text with `$math$` (see expandShorthand).
     const parsed = SlideObjectSchema.safeParse(fill(expandShorthand(object)));
@@ -908,6 +917,89 @@ export const tableRefresh = defineCommand({
   },
 });
 
+// --- LaTeX boxes (decision 0014) -----------------------------------------------------------------
+
+function editLatex(deck: DeckDraft, slideId: string, id: string, f: (o: LatexObject) => LatexObject): void {
+  const { object, replace } = locate(findSlide(deck, slideId), id);
+  if (object.type !== 'latex') throw new CommandError(`"${id}" is not a LaTeX box`);
+  const next = f(object);
+  if (JSON.stringify(next) !== JSON.stringify(object)) replace(next);
+}
+
+export const latexSetSource = defineCommand({
+  id: 'latex.setSource',
+  title: 'Edit LaTeX',
+  description: 'Set the LaTeX source of box `id` (the body of the document), and optionally its own `preamble` lines. The app (or `combodeck refresh`) compiles it.',
+  args: z.object({ slide: IdSchema, id: IdSchema, source: z.string(), preamble: z.string().optional() }),
+  run(deck, { slide, id, source, preamble }) {
+    editLatex(deck, slide, id, (o) => {
+      const next: LatexObject = { ...o, source };
+      if (preamble !== undefined) {
+        if (preamble.trim() === '') delete next.preamble;
+        else next.preamble = preamble;
+      }
+      return next;
+    });
+  },
+});
+
+export const latexFitRender = defineCommand({
+  id: 'latex.fitRender',
+  title: 'Fit LaTeX render',
+  description: 'Size box `id` to its render: `width`/`height` are the render’s natural size in points, times the box’s `scale`. The top-left corner stays. Used after a compile.',
+  args: z.object({ slide: IdSchema, id: IdSchema, width: z.number().positive(), height: z.number().positive() }),
+  run(deck, { slide, id, width, height }) {
+    editLatex(deck, slide, id, (o) => {
+      const w = width * o.scale;
+      const h = height * o.scale;
+      if (Math.abs(w - o.width) < 0.01 && Math.abs(h - o.height) < 0.01) return o;
+      return { ...o, width: w, height: h };
+    });
+  },
+});
+
+// --- Styled blocks and code listings (decision 0014) --------------------------------------------
+
+export const textSetBlock = defineCommand({
+  id: 'text.setBlock',
+  title: 'Set block style',
+  description: 'Show text box `id` as a styled block (`kind`: theorem, lemma, proposition, corollary, definition, example, remark, proof, algorithm; optional `title`, `heading`, fixed `number`, `numbered`), or as plain text with `block: null`.',
+  args: z.object({ slide: IdSchema, id: IdSchema, block: BlockSchema.nullable() }),
+  run(deck, { slide, id, block }) {
+    const { object, replace } = locate(findSlide(deck, slide), id);
+    if (object.type !== 'text') throw new CommandError(`"${id}" is not a text box`);
+    const next = { ...object };
+    if (block) next.block = block;
+    else delete next.block;
+    if (JSON.stringify(next) !== JSON.stringify(object)) replace(next);
+  },
+});
+
+export const codeSet = defineCommand({
+  id: 'code.set',
+  title: 'Edit code',
+  description: 'Change code listing `id`: its `source`, `language` (highlight.js name, `plaintext` for none), `fontSize` or `lineNumbers`. The box height follows the number of lines.',
+  args: z.object({
+    slide: IdSchema,
+    id: IdSchema,
+    source: z.string().optional(),
+    language: z.string().min(1).optional(),
+    fontSize: z.number().positive().optional(),
+    lineNumbers: z.boolean().optional(),
+  }),
+  run(deck, { slide, id, ...props }) {
+    const { object, replace } = locate(findSlide(deck, slide), id);
+    if (object.type !== 'code') throw new CommandError(`"${id}" is not a code listing`);
+    const next: CodeObject = { ...object };
+    if (props.source !== undefined) next.source = props.source;
+    if (props.language !== undefined) next.language = props.language;
+    if (props.fontSize !== undefined) next.fontSize = props.fontSize;
+    if (props.lineNumbers !== undefined) next.lineNumbers = props.lineNumbers;
+    next.height = codeHeight(next);
+    if (JSON.stringify(next) !== JSON.stringify(object)) replace(next);
+  },
+});
+
 export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
@@ -950,6 +1042,10 @@ export const BUILTIN_COMMANDS = [
   tableSetCells,
   tableSetStyle,
   tableRefresh,
+  latexSetSource,
+  latexFitRender,
+  textSetBlock,
+  codeSet,
 ] as const;
 
 /** A registry holding every built-in command. */

@@ -19,6 +19,8 @@ export interface PrintJob {
    * stays whole, so the printed slides still inherit from their parents and keep their numbers.
    */
   slides?: string[] | undefined;
+  /** The bibliography and citation style as JSON (`{ references, citeStyle }`), decision 0014. */
+  citations?: string | undefined;
 }
 const pending = new Map<number, PrintJob>();
 ipcMain.handle('print:deck', (e) => pending.get(e.sender.id) ?? null);

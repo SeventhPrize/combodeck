@@ -177,6 +177,26 @@ export const PaddingSchema = z.strictObject({
   left: z.number().nonnegative(),
 });
 
+/** Styled block kinds (decision 0014): theorem-like blocks share one counter; algorithms have their own. */
+export const BLOCK_KINDS = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'remark', 'proof', 'algorithm'] as const;
+export type BlockKind = (typeof BLOCK_KINDS)[number];
+
+/**
+ * A text box shown as a styled block: a heading such as "Theorem 2 (Title)." above its text,
+ * numbered in deck order unless `number` fixes it (to match the paper) or `numbered` is false.
+ */
+export const BlockSchema = z.strictObject({
+  kind: z.enum(BLOCK_KINDS),
+  /** Shown after the name and number, in parentheses (for an algorithm, after them). */
+  title: z.string().min(1).optional(),
+  /** Replaces the kind's name, e.g. "Conjecture" on a theorem-like block. */
+  heading: z.string().min(1).optional(),
+  /** A fixed number, e.g. "3.2"; otherwise the next one in deck order. */
+  number: z.string().min(1).optional(),
+  numbered: z.boolean().default(true),
+});
+export type Block = z.infer<typeof BlockSchema>;
+
 /** A text box: rich text in a box. With `autoHeight` the box grows with its text. */
 export const TextSchema = z.strictObject({
   type: z.literal('text'),
@@ -194,6 +214,8 @@ export const TextSchema = z.strictObject({
    * never in a show or export. On a master, slides that inherit it fill it in (decision 0012).
    */
   placeholder: z.string().min(1).optional(),
+  /** Show the box as a theorem, proof, algorithm… block (decision 0014). */
+  block: BlockSchema.optional(),
 });
 export type TextBox = z.infer<typeof TextSchema>;
 
@@ -412,8 +434,59 @@ export const TableSchema = z
   });
 export type TableObject = z.infer<typeof TableSchema>;
 
+/**
+ * A LaTeX box (SCOPE §6.3, decision 0014): `source` compiled with the project preamble and engine,
+ * drawn from its last good render (`snapshots/<id>.svg`). The box is the render's natural size
+ * times `scale`; resizing changes `scale`.
+ */
+export const LatexSchema = z.strictObject({
+  type: z.literal('latex'),
+  ...common,
+  ...box,
+  /** The body of the document, e.g. a `tikzpicture` or an `align*` environment. */
+  source: z.string(),
+  /** Extra preamble lines for this box only, e.g. `\usepackage{tikz}`. */
+  preamble: z.string().optional(),
+  /** Slide points per point of the LaTeX render (2: 10 pt text shows at 20 pt). */
+  scale: z.number().positive().default(2),
+});
+export type LatexObject = z.infer<typeof LatexSchema>;
+
+/**
+ * A code listing (decision 0014): plain source, syntax-highlighted for `language` (highlight.js
+ * names: python, julia, r, cpp, …; `plaintext` for none). Lines do not wrap; the box height follows
+ * the number of lines.
+ */
+export const CodeSchema = z.strictObject({
+  type: z.literal('code'),
+  ...common,
+  ...box,
+  source: z.string(),
+  language: z.string().min(1).default('plaintext'),
+  /** Points. */
+  fontSize: z.number().positive().default(14),
+  lineNumbers: z.boolean().default(false),
+  fill: FillSchema.default('light'),
+  stroke: StrokeSchema.nullable().default(null),
+});
+export type CodeObject = z.infer<typeof CodeSchema>;
+
+/**
+ * A references list (SCOPE §6.4, decision 0014): every key cited in the deck, formatted in the
+ * project's citation style from its bibliography. It updates as citations change.
+ */
+export const ReferencesSchema = z.strictObject({
+  type: z.literal('references'),
+  ...common,
+  ...box,
+  fontFamily: z.string().min(1).default('body'),
+  fontSize: z.number().positive().default(12),
+  color: ColorSchema.default('text'),
+});
+export type ReferencesObject = z.infer<typeof ReferencesSchema>;
+
 /** Objects with a box (x, y, width, height, rotation). */
-export type BoxObject = Rect | Ellipse | TextBox | ImageObject | TableObject;
+export type BoxObject = Rect | Ellipse | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject;
 
 /**
  * A group: its children move, scale and rotate together. Children keep slide coordinates; the
@@ -427,7 +500,7 @@ export interface Group {
   children: SlideObject[];
 }
 
-export type SlideObject = Rect | Ellipse | TextBox | ImageObject | TableObject | Line | Group;
+export type SlideObject = Rect | Ellipse | TextBox | ImageObject | TableObject | LatexObject | ReferencesObject | CodeObject | Line | Group;
 export type SlideObjectType = SlideObject['type'];
 
 export const GroupSchema = z.strictObject({
@@ -441,11 +514,11 @@ export const GroupSchema = z.strictObject({
 
 /** Every kind of slide object. */
 export const SlideObjectSchema: z.ZodType<SlideObject, unknown> = z.lazy(() =>
-  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, ImageSchema, TableSchema, LineSchema, GroupSchema]),
+  z.discriminatedUnion('type', [RectSchema, EllipseSchema, TextSchema, ImageSchema, TableSchema, LatexSchema, ReferencesSchema, CodeSchema, LineSchema, GroupSchema]),
 );
 
 export function isBoxObject(o: SlideObject): o is BoxObject {
-  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'text' || o.type === 'image' || o.type === 'table';
+  return o.type === 'rect' || o.type === 'ellipse' || o.type === 'text' || o.type === 'image' || o.type === 'table' || o.type === 'latex' || o.type === 'references' || o.type === 'code';
 }
 
 /** Depth-first walk over objects and their group children. */
@@ -481,7 +554,7 @@ export type Slide = z.infer<typeof SlideSchema>;
 
 export const MacrosSchema = z.record(
   z.string().regex(/^[A-Za-z]+$/, 'macro names are letters only'),
-  z.union([z.string(), z.tuple([z.string(), z.number().int().min(1).max(9)])]),
+  z.union([z.string(), z.tuple([z.string(), z.number().int().min(1).max(9)]), z.tuple([z.string(), z.number().int().min(1).max(9), z.string()])]),
 );
 export type Macros = z.infer<typeof MacrosSchema>;
 
@@ -503,6 +576,11 @@ const deckSettings = {
    * usually shared by the project, e.g. `../theme.json`. Without one, the built-in theme applies.
    */
   theme: z.string().min(1).optional(),
+  /**
+   * Project TeX environment (decision 0014): a `project.toml`, relative to the deck folder or
+   * absolute. Without one, a `project.toml` beside the bundle or up to three folders above is used.
+   */
+  project: z.string().min(1).optional(),
 };
 
 /** The in-memory document: settings plus the slides themselves, in presentation order. */

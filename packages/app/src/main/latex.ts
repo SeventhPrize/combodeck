@@ -1,0 +1,135 @@
+/**
+ * LaTeX boxes in the app (decision 0014): compile on request with the project's preamble and
+ * engine, keep the last good render in the bundle (`snapshots/<id>.svg`) and serve renders to the
+ * renderer pages by URL.
+ */
+import { walkObjects, type Deck } from '@combodeck/core';
+import { compileLatex, latexCacheDir, latexKey, svgDepth, svgTag, writeFileAtomic, type LatexOptions } from '@combodeck/core/node';
+import { ipcMain } from 'electron';
+import { mkdir, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { mathLatexSource, svgSize, type LatexError } from '@combodeck/core';
+import { currentProject } from './project.ts';
+import { SCHEME, bundleUrl, getDeckDir } from './pictures.ts';
+
+export interface LatexRenderRequest {
+  id: string;
+  source: string;
+  preamble?: string | undefined;
+}
+
+export type LatexRenderReply =
+  | { ok: true; hash: string; url: string; width: number; height: number }
+  | { ok: false; hash: string; error: LatexError; missingTool?: string | undefined; /** The last good render, if any. */ url?: string | undefined };
+
+/** Latest good render per box: the cache key, for export URLs of decks never saved. */
+const latest = new Map<string, string>();
+
+const snapshotRel = (id: string) => `snapshots/${id}.svg`;
+
+/** Compile options for a box from the current project. */
+function optionsFor(req: LatexRenderRequest): LatexOptions {
+  const loaded = currentProject();
+  const project = loaded?.status === 'ok' ? loaded.project : undefined;
+  const dirs = loaded?.files.slice(1).map((f) => dirname(f)) ?? [];
+  return {
+    source: req.source,
+    boxPreamble: req.preamble,
+    preamble: loaded?.preamble ?? '',
+    ...(project ? { engine: project.engine, shellEscape: project.shell_escape } : {}),
+    searchDirs: [...new Set(dirs)],
+  };
+}
+
+async function readSnapshot(id: string): Promise<string | undefined> {
+  const dir = getDeckDir();
+  return dir ? readFile(join(dir, snapshotRel(id)), 'utf8').catch(() => undefined) : undefined;
+}
+
+function urlFor(id: string, hash: string): string {
+  return getDeckDir() ? bundleUrl(snapshotRel(id), hash) : `${SCHEME}://latex/${hash}`;
+}
+
+export async function renderLatex(req: LatexRenderRequest): Promise<LatexRenderReply> {
+  const opts = optionsFor(req);
+  const { hash } = latexKey(opts);
+  const snapshot = await readSnapshot(req.id);
+  if (snapshot && svgTag(snapshot) === hash) {
+    const size = svgSize(snapshot);
+    if (size) {
+      latest.set(req.id, hash);
+      return { ok: true, hash, url: urlFor(req.id, hash), ...size };
+    }
+  }
+  const r = await compileLatex(opts);
+  if (!r.ok) {
+    const old = snapshot ? svgTag(snapshot) : undefined;
+    return { ok: false, hash, error: r.error, missingTool: r.missingTool, url: snapshot && old ? urlFor(req.id, old) : undefined };
+  }
+  const dir = getDeckDir();
+  if (dir) {
+    await mkdir(join(dir, 'snapshots'), { recursive: true });
+    await writeFileAtomic(join(dir, snapshotRel(req.id)), r.svg);
+  }
+  latest.set(req.id, hash);
+  return { ok: true, hash, url: urlFor(req.id, hash), width: r.width, height: r.height };
+}
+
+/** The served URL of a render in the cache (decks never saved). */
+export async function latexCacheFile(hash: string): Promise<Uint8Array | null> {
+  if (!/^[0-9a-f]{8,64}$/.test(hash)) return null;
+  return readFile(join(latexCacheDir(), `${hash}.svg`)).catch(() => null);
+}
+
+/** Render URLs of every LaTeX box in the deck, for export (the print page loads them like pictures). */
+export async function latexUrls(deck: Deck): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const slide of deck.slides) {
+    for (const o of walkObjects(slide.objects)) {
+      if (o.type !== 'latex') continue;
+      const snapshot = await readSnapshot(o.id);
+      const tag = snapshot ? svgTag(snapshot) : undefined;
+      if (snapshot && tag) out[o.id] = urlFor(o.id, tag);
+      else if (latest.has(o.id)) out[o.id] = `${SCHEME}://latex/${latest.get(o.id)!}`;
+    }
+  }
+  return out;
+}
+
+export interface MathRenderRequest {
+  latex: string;
+  display: boolean;
+}
+
+export type MathRenderReply =
+  | { ok: true; url: string; width: number; height: number; depth: number }
+  | { ok: false; error: LatexError; missingTool?: string | undefined };
+
+/**
+ * One equation with full LaTeX (the per-equation fallback): from the bundle's snapshot
+ * (`snapshots/math-<key>.svg`), else the cache, else a compile.
+ */
+export async function renderMath(req: MathRenderRequest): Promise<MathRenderReply> {
+  const opts = { ...optionsFor({ id: '', source: mathLatexSource(req.latex, req.display) }), border: '0pt' };
+  const { hash } = latexKey(opts);
+  const rel = `snapshots/math-${hash}.svg`;
+  const dir = getDeckDir();
+  const url = dir ? bundleUrl(rel) : `${SCHEME}://latex/${hash}`;
+  const snapshot = dir ? await readFile(join(dir, rel), 'utf8').catch(() => undefined) : undefined;
+  if (snapshot) {
+    const size = svgSize(snapshot);
+    if (size) return { ok: true, url, ...size, depth: svgDepth(snapshot) ?? 0 };
+  }
+  const r = await compileLatex(opts);
+  if (!r.ok) return { ok: false, error: r.error, missingTool: r.missingTool };
+  if (dir) {
+    await mkdir(join(dir, 'snapshots'), { recursive: true });
+    await writeFileAtomic(join(dir, rel), r.svg);
+  }
+  return { ok: true, url, width: r.width, height: r.height, depth: r.depth ?? 0 };
+}
+
+export function registerLatexIpc(): void {
+  ipcMain.handle('latex:render', (_e, req: LatexRenderRequest) => renderLatex(req));
+  ipcMain.handle('latex:renderMath', (_e, req: MathRenderRequest) => renderMath(req));
+}

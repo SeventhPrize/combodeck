@@ -24,6 +24,7 @@ import {
   runScript,
   slideIdFromPath,
   walkObjects,
+  deckCitations,
   type Deck,
   type ScriptStep,
   type Theme,
@@ -31,14 +32,17 @@ import {
 import {
   findSnapshot,
   loadBundle,
+  loadProject,
   loadTheme,
   refreshLiveTables,
+  renderLatexBoxes,
   refreshSnapshots,
   resolveLiveSource,
   saveBundle,
   writeFileAtomic,
   type SnapshotReport,
   type TableReport,
+  type LatexReport,
 } from '@combodeck/core/node';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -173,6 +177,12 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
   if (loaded.deck.slides.length > 0 && loaded.deck.slides.every((s) => s.hidden)) {
     warnings.push('every slide is hidden: nothing is presented or exported');
   }
+  const project = await loadProject(dir, loaded.deck);
+  if (project.status === 'missing' && project.path) warnings.push(`project: ${project.path} not found; using the macros saved with the deck`);
+  if (project.status === 'invalid') warnings.push(`project: ${project.path ?? 'project.toml'} is not valid: ${project.error ?? ''}`);
+  for (const w of project.warnings) warnings.push(`project: ${w}`);
+  const unknown = deckCitations(loaded.deck).filter((k) => !project.references[k]);
+  if (unknown.length) warnings.push(`citations: no bibliography entry for ${unknown.join(', ')}`);
   const theme = await loadTheme(dir, loaded.deck);
   if (theme.status === 'missing') warnings.push(`deck.json: theme "${loaded.deck.theme}" not found; using the last copy in the bundle`);
   if (theme.status === 'invalid') errors.push(`deck.json: theme "${loaded.deck.theme}" is not valid:\n${theme.error}`);
@@ -288,33 +298,55 @@ function formatTableReport(r: TableReport): string {
   return `${r.slide}/${r.id} ${r.path}: ${what[r.status]}`;
 }
 
-/** Refresh live tables (their rows are the snapshot) and save the deck if any changed. */
-async function refreshTables(dir: string): Promise<TableReport[]> {
+/**
+ * Refresh what the deck derives from files: live tables (their rows are the snapshot) and LaTeX
+ * boxes (compiled when their source or the project changed). Saves the deck if anything changed.
+ */
+async function refreshDerived(dir: string): Promise<{ tables: TableReport[]; latex: LatexReport[] }> {
   const { deck, files } = await readDeck(dir);
-  const { deck: next, reports } = await refreshLiveTables(dir, deck);
-  if (next !== deck) await saveBundle(dir, next, files);
-  return reports;
+  const t = await refreshLiveTables(dir, deck);
+  const project = await loadProject(dir, deck);
+  const l = await renderLatexBoxes(dir, t.deck, project);
+  if (l.deck !== deck) await saveBundle(dir, l.deck, files);
+  return { tables: t.reports, latex: l.reports };
+}
+
+async function refreshTables(dir: string): Promise<TableReport[]> {
+  return (await refreshDerived(dir)).tables;
+}
+
+function formatLatexReport(r: LatexReport): string {
+  return `${r.slide}/${r.id} LaTeX: ${r.status === 'error' ? `error: ${r.error ?? ''}; keeping the last render` : r.status}`;
 }
 
 async function cmdRefresh(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
   const dir = deckDir(positionals[0]);
-  const tables = await refreshTables(dir);
+  const { tables, latex } = await refreshDerived(dir);
   const { deck } = await readDeck(dir);
   const reports = await refreshSnapshots(dir, deck);
   if (values['json']) {
-    io.out(JSON.stringify([...reports.map((r) => ({ kind: 'picture', ...r })), ...tables.map((r) => ({ kind: 'table', ...r }))], null, 2));
-  } else if (!reports.length && !tables.length) io.out('no live pictures or tables');
+    io.out(
+      JSON.stringify(
+        [...reports.map((r) => ({ kind: 'picture', ...r })), ...tables.map((r) => ({ kind: 'table', ...r })), ...latex.map((r) => ({ kind: 'latex', ...r }))],
+        null,
+        2,
+      ),
+    );
+  } else if (!reports.length && !tables.length && !latex.length) io.out('no live pictures, tables or LaTeX boxes');
   else {
     for (const r of reports) io.out(formatReport(r));
     for (const r of tables) io.out(formatTableReport(r));
+    for (const r of latex) io.out(formatLatexReport(r));
   }
   return 0;
 }
 
 async function prepareRender(dir: string, values: Values, io: Io): Promise<Deck> {
   if (!values['no-refresh']) {
-    for (const r of await refreshTables(dir)) if (r.status === 'missing' || r.status === 'invalid') io.err(`warning: ${formatTableReport(r)}`);
+    const { tables, latex } = await refreshDerived(dir);
+    for (const r of tables) if (r.status === 'missing' || r.status === 'invalid') io.err(`warning: ${formatTableReport(r)}`);
+    for (const r of latex) if (r.status === 'error') io.err(`warning: ${formatLatexReport(r)}`);
   }
   const { deck } = await readDeck(dir);
   if (!values['no-refresh']) {

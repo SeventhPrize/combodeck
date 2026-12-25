@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { LoadedTheme } from '@combodeck/core/node';
+import type { LoadedProject, LoadedTheme } from '@combodeck/core/node';
+import type { LatexRenderReply, LatexRenderRequest, MathRenderReply, MathRenderRequest } from '../main/latex.ts';
 
 export interface LiveFileUpdateMessage {
   id: string;
@@ -113,11 +114,24 @@ const api = {
     absPath: (dir: string | null, path: string): Promise<string> => ipcRenderer.invoke('theme:absPath', dir, path),
     onUpdate: (cb: (loaded: LoadedTheme) => void) => subscribe('theme:update', cb),
   },
+  /** LaTeX boxes (decision 0014): compile (or reuse the snapshot) and get the render's URL and size. */
+  latex: {
+    render: (req: LatexRenderRequest): Promise<LatexRenderReply> => ipcRenderer.invoke('latex:render', req),
+    /** One equation with full LaTeX (the per-equation fallback). */
+    renderMath: (req: MathRenderRequest): Promise<MathRenderReply> => ipcRenderer.invoke('latex:renderMath', req),
+  },
+  /** The project TeX environment (decision 0014). */
+  project: {
+    load: (dir: string | null, path: string | null): Promise<LoadedProject> => ipcRenderer.invoke('project:load', dir, path),
+    onUpdate: (cb: (loaded: LoadedProject) => void) => subscribe('project:update', cb),
+    /** Keep the cited bibliography entries in the bundle. */
+    saveReferences: (dir: string, keys: string[]): Promise<void> => ipcRenderer.invoke('project:saveReferences', dir, keys),
+  },
   /** The file path of a file dropped on the window (drag and drop). */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** Used by the hidden print page during export. */
   print: {
-    deck: (): Promise<{ deck: string; live: Record<string, string>; theme?: string; slides?: string[] } | null> => ipcRenderer.invoke('print:deck'),
+    deck: (): Promise<{ deck: string; live: Record<string, string>; theme?: string; slides?: string[]; citations?: string } | null> => ipcRenderer.invoke('print:deck'),
     ready: (): void => ipcRenderer.send('print:ready'),
   },
   /** Pictures (SCOPE §6.9); images load from `combodeck://` URLs. */

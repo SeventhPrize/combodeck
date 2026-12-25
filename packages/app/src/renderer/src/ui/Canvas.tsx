@@ -59,6 +59,8 @@ import {
 import { dispatch, select, selectCell, setTool, setZoom, startEditing, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
 import { CellEditor, TextEditor } from '../text/TextEditor.tsx';
 import { cellRange, editCell, moveCell } from '../editor/tableCommands.ts';
+import { focusLatexSource } from '../latex/latexCommands.ts';
+import { CodeEditor } from '../blocks/CodeEditor.tsx';
 import { liveTableBadge, useLiveTables } from '../table/liveTables.ts';
 import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
 import { expectTyping } from '../editor/appCommands.ts';
@@ -554,7 +556,8 @@ export function Canvas(): ReactElement {
   // Hold Space to pan with the left button.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !(e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) {
+      // Not while a text editor is starting up: the space is part of the typing.
+      if (e.code === 'Space' && useEditor.getState().editingId === null && !(e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) {
         setSpaceDown(true);
         e.preventDefault();
       }
@@ -841,10 +844,16 @@ export function Canvas(): ReactElement {
     const o = hit ? objects.find((x) => x.id === hit) : undefined;
     // Double-click a text box or a rectangle/oval to type in it, or a table cell.
     if (o && canHoldText(o)) startEditing(o.id, { x: e.clientX, y: e.clientY });
+    if (o?.type === 'code') startEditing(o.id);
     const td = target.closest<HTMLElement>('.cd-table td[data-row]');
     if (o?.type === 'table' && td) {
       select([o.id]);
       editCell(Number(td.dataset['row']), Number(td.dataset['col']), { x: e.clientX, y: e.clientY });
+    }
+    // A LaTeX box is edited in the format panel: put the caret in its source.
+    if (o?.type === 'latex') {
+      select([o.id]);
+      focusLatexSource(o.id);
     }
   };
 
@@ -912,6 +921,7 @@ export function Canvas(): ReactElement {
       );
     }
     if (o.id !== editingId || !slide) return undefined;
+    if (o.type === 'code') return <CodeEditor slideId={slide.id} object={o} />;
     if (o.type === 'text') {
       return (
         <TextBoxFrame object={o}>

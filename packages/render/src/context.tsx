@@ -19,6 +19,8 @@ export interface SlideInfo {
   number: number;
   count: number;
   title: string;
+  /** Numbers of the deck's numbered blocks by object id (theorems, algorithms; decision 0014). */
+  blocks?: ReadonlyMap<string, string>;
 }
 
 /** Without a deck (a lone slide), fields show PowerPoint's `‹#›`-style markers. */

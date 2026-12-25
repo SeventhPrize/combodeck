@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, type ReactElement } from 'react';
 import { debugHandle, handleKeyDown } from './editor/appCommands.ts';
 import { startup, useEditor } from './editor/store.ts';
 import { Canvas } from './ui/Canvas.tsx';
@@ -9,10 +9,11 @@ import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
 import { ThemeDialog } from './ui/ThemeDialog.tsx';
 import { Presenter } from './ui/Presenter.tsx';
-import { MathContext, PictureContext, ThemeContext, type PictureSource } from '@combodeck/render';
-import type { ImageObject } from '@combodeck/core';
+import { CitationContext, LatexContext, MathContext, PictureContext, ThemeContext, deckCitationInfo, type PictureSource } from '@combodeck/render';
+import { effectiveMacros, type ImageObject, type LatexObject } from '@combodeck/core';
 import { canvasSource, syncPictures, usePictures } from './picture/pictures.ts';
 import { syncLiveTables } from './table/liveTables.ts';
+import { latexSource, syncLatexBoxes, useLatexBoxes } from './latex/latexBoxes.ts';
 import { MathSvg } from './text/MathSvg.tsx';
 import { setMacros } from './text/mathjax.ts';
 import { SlideSorter } from './ui/SlideSorter.tsx';
@@ -27,7 +28,9 @@ declare global {
 
 export function App(): ReactElement {
   const title = useEditor((s) => s.deck.title);
-  const macros = useEditor((s) => s.deck.macros);
+  const deckMacros = useEditor((s) => s.deck.macros);
+  const projectMacros = useEditor((s) => s.project?.macros);
+  const macros = useMemo(() => effectiveMacros(deckMacros, projectMacros), [deckMacros, projectMacros]);
   const deck = useEditor((s) => s.deck);
   const dir = useEditor((s) => s.dir);
   const theme = useEditor((s) => s.theme);
@@ -35,7 +38,17 @@ export function App(): ReactElement {
   const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures), [pictures]);
   useEffect(() => syncPictures(deck, dir), [deck, dir]);
   useEffect(() => syncLiveTables(deck, dir), [deck, dir]);
+  const project = useEditor((s) => s.project);
+  useEffect(() => syncLatexBoxes(deck, project), [deck, project]);
+  const latexBoxes = useLatexBoxes();
+  const latexResolve = useCallback((o: LatexObject): PictureSource => latexSource(o, latexBoxes[o.id]), [latexBoxes]);
   setMacros(macros); // before children render their math
+  const citations = useMemo(() => deckCitationInfo(deck, project?.references ?? {}, project?.citeStyle), [deck, project]);
+  const citedKey = citations.cited.join('\n');
+  useEffect(() => {
+    // Keep the bundle's copy of the cited entries current, so the deck shows them without the .bib.
+    if (dir && project?.status === 'ok') void window.combodeck.project.saveReferences(dir, citedKey ? citedKey.split('\n') : []);
+  }, [dir, project, citedKey]);
 
   useEffect(() => {
     document.title = `${title} — ComboDeck`;
@@ -52,6 +65,8 @@ export function App(): ReactElement {
     <ThemeContext value={theme}>
     <MathContext value={MathSvg}>
     <PictureContext value={pictureSource}>
+    <LatexContext value={latexResolve}>
+    <CitationContext value={citations}>
     <div className="app">
       <Ribbon />
       <SlideSorter />
@@ -64,6 +79,8 @@ export function App(): ReactElement {
       <Dialog />
       <ThemeDialog />
     </div>
+    </CitationContext>
+    </LatexContext>
     </PictureContext>
     </MathContext>
     </ThemeContext>

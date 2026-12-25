@@ -519,6 +519,220 @@
           "additionalProperties": false
         },
         {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "latex"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "opacity": {
+              "default": 1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rotation": {
+              "default": 0,
+              "type": "number"
+            },
+            "source": {
+              "type": "string"
+            },
+            "preamble": {
+              "type": "string"
+            },
+            "scale": {
+              "default": 2,
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "x",
+            "y",
+            "width",
+            "height",
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "references"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "opacity": {
+              "default": 1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rotation": {
+              "default": 0,
+              "type": "number"
+            },
+            "fontFamily": {
+              "default": "body",
+              "type": "string",
+              "minLength": 1
+            },
+            "fontSize": {
+              "default": 12,
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "color": {
+              "default": "text",
+              "$ref": "#/$defs/Color"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "x",
+            "y",
+            "width",
+            "height"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "code"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "opacity": {
+              "default": 1,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rotation": {
+              "default": 0,
+              "type": "number"
+            },
+            "source": {
+              "type": "string"
+            },
+            "language": {
+              "default": "plaintext",
+              "type": "string",
+              "minLength": 1
+            },
+            "fontSize": {
+              "default": 14,
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "lineNumbers": {
+              "default": false,
+              "type": "boolean"
+            },
+            "fill": {
+              "default": "light",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "none"
+                },
+                {
+                  "$ref": "#/$defs/Color"
+                }
+              ]
+            },
+            "stroke": {
+              "default": null,
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Stroke"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "x",
+            "y",
+            "width",
+            "height",
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        {
           "$ref": "#/$defs/Line"
         },
         {
@@ -1091,6 +1305,45 @@
         "placeholder": {
           "type": "string",
           "minLength": 1
+        },
+        "block": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "theorem",
+                "lemma",
+                "proposition",
+                "corollary",
+                "definition",
+                "example",
+                "remark",
+                "proof",
+                "algorithm"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "heading": {
+              "type": "string",
+              "minLength": 1
+            },
+            "number": {
+              "type": "string",
+              "minLength": 1
+            },
+            "numbered": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

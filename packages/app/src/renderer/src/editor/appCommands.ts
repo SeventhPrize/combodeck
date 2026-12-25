@@ -30,6 +30,10 @@ import {
 } from './store.ts';
 import { usePictures } from '../picture/pictures.ts';
 import { useLiveTables } from '../table/liveTables.ts';
+import { insertLatex, insertReferences } from '../latex/latexCommands.ts';
+import { insertBlock, insertCode, insertLatexAlgorithm } from '../blocks/blockCommands.ts';
+import { BLOCK_KINDS, BLOCK_NAMES } from '@combodeck/core';
+import { useLatexBoxes } from '../latex/latexBoxes.ts';
 import { activeEditor } from '../text/active.ts';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { canCopy, copySelection, cutSelection, duplicateSelection, paste } from './clipboardCommands.ts';
@@ -244,6 +248,11 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'slide.detach', title: 'Detach from Parent', run: detachSlide, enabled: (s) => currentSlide(s)?.parent !== undefined },
   { id: 'insert.slideNumber', title: 'Slide Number', run: insertSlideNumber, enabled: hasSlide },
   { id: 'insert.table', title: 'Table', run: () => insertTable(3, 3), enabled: hasSlide },
+  { id: 'insert.latex', title: 'LaTeX', run: () => void insertLatex(), enabled: hasSlide },
+  { id: 'insert.references', title: 'References', run: () => void insertReferences(), enabled: hasSlide },
+  ...BLOCK_KINDS.map((kind) => ({ id: `insert.block.${kind}`, title: BLOCK_NAMES[kind], run: () => void insertBlock(kind), enabled: hasSlide })),
+  { id: 'insert.latexAlgorithm', title: 'Algorithm (LaTeX)', run: () => void insertLatexAlgorithm(), enabled: hasSlide },
+  { id: 'insert.code', title: 'Code', run: () => void insertCode(), enabled: hasSlide },
   { id: 'insert.liveTable', title: 'Live Table', run: () => void insertLiveTable(), enabled: hasSlide },
   { id: 'table.insertRowAbove', title: 'Insert Row Above', run: () => insertRow(false), enabled: hasTable },
   { id: 'table.insertRowBelow', title: 'Insert Row Below', run: () => insertRow(true), enabled: hasTable },
@@ -467,7 +476,7 @@ function typeToCell(e: KeyboardEvent, s: EditorState, slide: string, table: Tabl
     const editor = activeEditor();
     if (editor && !editor.isDestroyed && typing?.id !== id) {
       e.preventDefault();
-      editor.chain().focus('end').insertContent(e.key).run();
+      editor.chain().focus('end').insertContent({ type: 'text', text: e.key }).run();
       return;
     }
   }
@@ -481,8 +490,10 @@ function typeToCell(e: KeyboardEvent, s: EditorState, slide: string, table: Tabl
 }
 
 function typeToEdit(e: KeyboardEvent): void {
-  if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
   const s = state();
+  // Space is panning, except while an editor that is starting up collects the typing.
+  if (e.key === ' ' && !(s.editingId !== null && typing?.id === s.editingId)) return;
   const table = selectedTable(s);
   if (s.currentSlideId && table) return typeToCell(e, s, s.currentSlideId, table);
   const host = selectedTextHosts(s)[0];
@@ -496,7 +507,7 @@ function typeToEdit(e: KeyboardEvent): void {
     if (editor && !editor.isDestroyed) {
       // The editor is there but does not have the focus yet: type into it and give it the focus.
       e.preventDefault();
-      editor.chain().focus('end').insertContent(e.key).run();
+      editor.chain().focus('end').insertContent({ type: 'text', text: e.key }).run();
       return;
     }
     typing.text += e.key;
@@ -524,5 +535,10 @@ export function debugHandle() {
     pictures: () => usePictures.getState(),
     insertLiveTable,
     liveTables: () => useLiveTables.getState(),
+    insertLatex,
+    insertReferences,
+    insertBlock,
+    insertCode,
+    latexBoxes: () => useLatexBoxes.getState(),
   };
 }

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -143,6 +144,20 @@ describe('combodeck CLI', () => {
     expect((await table()).rows).toHaveLength(4);
     expect((await run(['check', deck])).err).toContain('table "t"');
   });
+
+  it.skipIf(spawnSync('pdflatex', ['--version'], { timeout: 30_000 }).status !== 0)('compiles LaTeX boxes with the project preamble', async () => {
+    await writeFile(join(tmp, 'project.toml'), 'preamble = "macros.tex"\n');
+    await writeFile(join(tmp, 'macros.tex'), '\\newcommand{\\R}{\\mathbb{R}}\n');
+    const add = { command: 'object.add', args: { slide: 'title', object: { type: 'latex', id: 'tex', x: 10, y: 10, width: 10, height: 10, source: '$\\R^n$' } } };
+    expect((await run(['apply', deck, '-'], JSON.stringify([add]))).code).toBe(0);
+    expect(existsSync(join(deck, 'snapshots', 'tex.svg'))).toBe(true);
+    const box = (JSON.parse(await readFile(join(deck, 'slides', 'title.json'), 'utf8')) as { objects: { id: string; width: number }[] }).objects.find((o) => o.id === 'tex')!;
+    expect(box.width).toBeGreaterThan(20); // fitted to the render × 2
+    expect((await run(['refresh', deck])).out).toContain('tex LaTeX: unchanged');
+    const bad = { command: 'latex.setSource', args: { slide: 'title', id: 'tex', source: '\\nosuch' } };
+    expect((await run(['apply', deck, '-'], JSON.stringify([bad]))).code).toBe(0);
+    expect((await run(['refresh', deck])).out).toContain('Undefined control sequence');
+  }, 120_000);
 
   it('lists commands and schemas as JSON', async () => {
     const commands = JSON.parse((await run(['commands', '--json'])).out) as { id: string }[];

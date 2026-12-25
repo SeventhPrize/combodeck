@@ -9,6 +9,37 @@ export function MacrosDialog(): ReactElement | null {
   return <MacrosForm />;
 }
 
+/** What the project's preamble adds (decision 0014); the deck's own macros above win. */
+function ProjectMacros(): ReactElement {
+  const project = useEditor((s) => s.project);
+  if (!project || project.status === 'none') {
+    return (
+      <p className="muted" data-testid="project-macros">
+        No project: put a <code>project.toml</code> beside the deck (or a folder above) naming the paper&apos;s preamble to use its macros.
+      </p>
+    );
+  }
+  const names = Object.keys(project.macros);
+  const where = project.path ?? 'project.toml';
+  return (
+    <div className="project-macros" data-testid="project-macros">
+      <p className="muted">
+        {project.status === 'ok'
+          ? `From the project (${where}): ${names.length} macro${names.length === 1 ? '' : 's'}`
+          : project.status === 'missing'
+            ? `Project not found (${where}); using the ${names.length} macros saved with the deck`
+            : `${where} has an error (${project.error ?? ''}); using the ${names.length} macros saved with the deck`}
+        {names.length > 0 && <span className="macro-names">: {names.map((n) => `\\${n}`).join(' ')}</span>}
+      </p>
+      {project.warnings.map((w) => (
+        <p key={w} className="field-error">
+          {w}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function MacrosForm(): ReactElement {
   const macros = useEditor((s) => s.deck.macros);
   const [text, setText] = useState(() => formatMacros(macros));
@@ -35,6 +66,7 @@ function MacrosForm(): ReactElement {
         </p>
         <textarea aria-label="Macros" autoFocus spellCheck={false} rows={10} value={text} onChange={(e) => setText(e.target.value)} />
         {!parsed.ok && <p className="error-text">{parsed.message}</p>}
+        <ProjectMacros />
         <div className="dialog-buttons">
           <button type="button" onClick={close}>
             Cancel

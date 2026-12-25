@@ -937,3 +937,49 @@ body,
   color: #b3261e;
   font-size: 11px;
 }
+
+/* LaTeX boxes (M9) */
+.latex-log {
+  max-height: 120px;
+  overflow: auto;
+  font: 11px ui-monospace, Consolas, monospace;
+  background: #f6f7f8;
+  border: 1px solid var(--border);
+  padding: 4px 6px;
+  white-space: pre-wrap;
+}
+.latex-section button {
+  margin-top: 4px;
+}
+.math-full {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  padding-top: 4px;
+}
+.math-full-hint {
+  color: #b3261e;
+}
+.cd-cite-node.selected { outline: 2px solid var(--accent, #1a73e8); border-radius: 2px; }
+.cd-cite-node .cd-cite.missing { color: #c62828; }
+.block-menu { position: relative; display: flex; }
+.block-menu-pop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  padding: 4px 0;
+}
+.block-menu-pop button { border: 0; background: none; text-align: left; padding: 5px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.block-menu-pop button:hover, .block-menu-pop button:focus-visible { background: var(--hover, #eef3fb); }
+.block-menu-pop hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.code-section textarea { font-family: 'Source Code Pro', Consolas, monospace; font-size: 12px; }
