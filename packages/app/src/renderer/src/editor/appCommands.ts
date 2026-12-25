@@ -6,6 +6,7 @@
 import { SLIDE_SIZE_PRESETS } from '@combodeck/core';
 import {
   dispatch,
+  exportPdf,
   flushSave,
   newDeck,
   openDeck,
@@ -14,9 +15,11 @@ import {
   select,
   session,
   setCurrentSlide,
+  setTool,
   setZoom,
   undo,
   useEditor,
+  type DrawTool,
   type EditorState,
 } from './store.ts';
 
@@ -65,22 +68,62 @@ function deleteSelection(): void {
   else if (sidebarFocused()) deleteSlide();
 }
 
-function insertRectangle(): void {
-  const { currentSlideId, deck } = state();
-  if (!currentSlideId) return;
-  const width = 144;
-  const height = 72;
-  const object = {
-    type: 'rect',
-    x: (deck.slideSize.width - width) / 2,
-    y: (deck.slideSize.height - height) / 2,
-    width,
-    height,
-    fill: '#d9e6e8',
-    stroke: { color: '#2b6f77', width: 1 },
-  };
-  const r = dispatch<{ id: string }>('object.add', { slide: currentSlideId, object });
+const hasSelection = (s: EditorState) => s.selection.length > 0;
+const hasMany = (n: number) => (s: EditorState) => s.selection.length >= n;
+
+/** Run a document command on the current slide's selection. */
+function onSelection(id: string, args: Record<string, unknown> = {}): void {
+  const { currentSlideId, selection } = state();
+  if (currentSlideId && selection.length) dispatch(id, { slide: currentSlideId, ids: selection, ...args });
+}
+
+function toggleTool(tool: DrawTool): void {
+  setTool(state().tool === tool ? null : tool);
+}
+
+function group(): void {
+  const { currentSlideId, selection } = state();
+  if (!currentSlideId || selection.length < 2) return;
+  const r = dispatch<{ id: string }>('object.group', { slide: currentSlideId, ids: selection });
   if (r) select([r.id]);
+}
+
+function ungroup(): void {
+  const { currentSlideId, selection } = state();
+  if (!currentSlideId || !selection.length) return;
+  const groups = selection.filter((id) =>
+    state().deck.slides.find((s) => s.id === currentSlideId)?.objects.some((o) => o.id === id && o.type === 'group'),
+  );
+  if (!groups.length) return;
+  const r = dispatch<{ ids: string[] }>('object.ungroup', { slide: currentSlideId, ids: groups });
+  if (r) select([...selection.filter((id) => !groups.includes(id)), ...r.ids]);
+}
+
+const isGroupSelected = (s: EditorState) =>
+  s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects.some((o) => o.type === 'group' && s.selection.includes(o.id)) ??
+  false;
+
+function align(edge: string): void {
+  const { selection, alignTo } = state();
+  onSelection('object.align', { edge, relativeTo: selection.length === 1 ? 'slide' : alignTo });
+}
+
+function distribute(axis: 'horizontal' | 'vertical'): void {
+  onSelection('object.distribute', { axis, relativeTo: state().alignTo });
+}
+
+/** Arrow keys nudge the selection by 1 pt (10 pt with Shift). */
+function nudge(dx: number, dy: number): () => void {
+  return () => {
+    const { currentSlideId, selection } = state();
+    if (!currentSlideId || !selection.length) return;
+    dispatch('object.move', { slide: currentSlideId, ids: selection, dx, dy }, { coalesceKey: `nudge-${selection.join(',')}` });
+  };
+}
+
+function escape(): void {
+  if (state().tool) setTool(null);
+  else select([]);
 }
 
 function selectAll(): void {
@@ -92,16 +135,53 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.new', title: 'New', run: newDeck },
   { id: 'file.open', title: 'Open…', run: openDeck },
   { id: 'file.saveAs', title: 'Save As…', run: saveDeckAs },
+  { id: 'file.exportPdf', title: 'Export PDF…', run: async () => void (await exportPdf()) },
   { id: 'file.save', title: 'Save now', run: flushSave },
   { id: 'edit.undo', title: 'Undo', run: undo, enabled: (s) => s.undoLabel !== undefined },
   { id: 'edit.redo', title: 'Redo', run: redo, enabled: (s) => s.redoLabel !== undefined },
   { id: 'edit.delete', title: 'Delete', run: deleteSelection },
   { id: 'edit.selectAll', title: 'Select all', run: selectAll, enabled: hasSlide },
-  { id: 'edit.deselect', title: 'Deselect', run: () => select([]) },
+  { id: 'edit.deselect', title: 'Deselect', run: escape },
+  { id: 'edit.nudgeLeft', title: 'Nudge left', run: nudge(-1, 0), enabled: hasSelection },
+  { id: 'edit.nudgeRight', title: 'Nudge right', run: nudge(1, 0), enabled: hasSelection },
+  { id: 'edit.nudgeUp', title: 'Nudge up', run: nudge(0, -1), enabled: hasSelection },
+  { id: 'edit.nudgeDown', title: 'Nudge down', run: nudge(0, 1), enabled: hasSelection },
+  { id: 'edit.nudgeLeftMore', title: 'Nudge left 10 pt', run: nudge(-10, 0), enabled: hasSelection },
+  { id: 'edit.nudgeRightMore', title: 'Nudge right 10 pt', run: nudge(10, 0), enabled: hasSelection },
+  { id: 'edit.nudgeUpMore', title: 'Nudge up 10 pt', run: nudge(0, -10), enabled: hasSelection },
+  { id: 'edit.nudgeDownMore', title: 'Nudge down 10 pt', run: nudge(0, 10), enabled: hasSelection },
   { id: 'slide.new', title: 'New Slide', run: newSlide },
   { id: 'slide.duplicate', title: 'Duplicate', run: duplicateSlide, enabled: hasSlide },
   { id: 'slide.delete', title: 'Delete Slide', run: deleteSlide, enabled: hasSlide },
-  { id: 'insert.rectangle', title: 'Rectangle', run: insertRectangle, enabled: hasSlide },
+  { id: 'insert.rect', title: 'Rectangle', run: () => toggleTool('rect'), enabled: hasSlide },
+  { id: 'insert.roundRect', title: 'Rounded Rectangle', run: () => toggleTool('roundRect'), enabled: hasSlide },
+  { id: 'insert.ellipse', title: 'Oval', run: () => toggleTool('ellipse'), enabled: hasSlide },
+  { id: 'insert.line', title: 'Line', run: () => toggleTool('line'), enabled: hasSlide },
+  { id: 'insert.arrow', title: 'Arrow', run: () => toggleTool('arrow'), enabled: hasSlide },
+  { id: 'arrange.front', title: 'Bring to Front', run: () => onSelection('object.order', { to: 'front' }), enabled: hasSelection },
+  { id: 'arrange.forward', title: 'Bring Forward', run: () => onSelection('object.order', { to: 'forward' }), enabled: hasSelection },
+  { id: 'arrange.backward', title: 'Send Backward', run: () => onSelection('object.order', { to: 'backward' }), enabled: hasSelection },
+  { id: 'arrange.back', title: 'Send to Back', run: () => onSelection('object.order', { to: 'back' }), enabled: hasSelection },
+  { id: 'arrange.group', title: 'Group', run: group, enabled: hasMany(2) },
+  { id: 'arrange.ungroup', title: 'Ungroup', run: ungroup, enabled: isGroupSelected },
+  { id: 'align.left', title: 'Align Left', run: () => align('left'), enabled: hasSelection },
+  { id: 'align.center', title: 'Align Center', run: () => align('center'), enabled: hasSelection },
+  { id: 'align.right', title: 'Align Right', run: () => align('right'), enabled: hasSelection },
+  { id: 'align.top', title: 'Align Top', run: () => align('top'), enabled: hasSelection },
+  { id: 'align.middle', title: 'Align Middle', run: () => align('middle'), enabled: hasSelection },
+  { id: 'align.bottom', title: 'Align Bottom', run: () => align('bottom'), enabled: hasSelection },
+  {
+    id: 'align.distributeH',
+    title: 'Distribute Horizontally',
+    run: () => distribute('horizontal'),
+    enabled: (s) => s.selection.length >= (s.alignTo === 'slide' ? 1 : 3),
+  },
+  {
+    id: 'align.distributeV',
+    title: 'Distribute Vertically',
+    run: () => distribute('vertical'),
+    enabled: (s) => s.selection.length >= (s.alignTo === 'slide' ? 1 : 3),
+  },
   { id: 'view.zoomIn', title: 'Zoom in', run: () => setZoom(nextZoom(state().zoom, 1)) },
   { id: 'view.zoomOut', title: 'Zoom out', run: () => setZoom(nextZoom(state().zoom, -1)) },
   { id: 'view.zoomFit', title: 'Fit slide to window', run: () => setZoom(state().zoom, true) },
@@ -116,6 +196,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     title: 'Standard (4:3)',
     run: () => void dispatch('deck.setSlideSize', SLIDE_SIZE_PRESETS['4:3']),
   },
+  { id: 'design.customSize', title: 'Custom Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
 ];
 
 const byId = new Map(APP_COMMANDS.map((c) => [c.id, c]));
@@ -148,6 +229,16 @@ export const KEYMAP: Readonly<Record<string, string>> = {
   'Ctrl+=': 'view.zoomIn',
   'Ctrl+-': 'view.zoomOut',
   'Ctrl+0': 'view.zoomFit',
+  ArrowLeft: 'edit.nudgeLeft',
+  ArrowRight: 'edit.nudgeRight',
+  ArrowUp: 'edit.nudgeUp',
+  ArrowDown: 'edit.nudgeDown',
+  'Shift+ArrowLeft': 'edit.nudgeLeftMore',
+  'Shift+ArrowRight': 'edit.nudgeRightMore',
+  'Shift+ArrowUp': 'edit.nudgeUpMore',
+  'Shift+ArrowDown': 'edit.nudgeDownMore',
+  'Ctrl+G': 'arrange.group',
+  'Ctrl+Shift+G': 'arrange.ungroup',
 };
 
 export function keyName(e: KeyboardEvent): string {
@@ -173,5 +264,5 @@ export function handleKeyDown(e: KeyboardEvent): void {
 
 /** Exposed for tests and the smoke run. */
 export function debugHandle() {
-  return { session, state, runAppCommand };
+  return { session, state, runAppCommand, exportPdf };
 }

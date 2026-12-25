@@ -1,33 +1,66 @@
-import { fromPt, toPt, type SlideObject, type Unit } from '@combodeck/core';
-import { useEffect, useState, type ReactElement } from 'react';
+/**
+ * The format panel: exact transform (9-point reference, document units) and style (fill, stroke,
+ * arrowheads, opacity) of the selection. Every edit is a document command.
+ */
+import {
+  ARROWHEADS,
+  DASH_PRESETS,
+  LINE_CAPS,
+  LINE_JOINS,
+  REF_POINTS,
+  UNITS,
+  anchorPoint,
+  boundsToBox,
+  fromPt,
+  isBoxObject,
+  moveAnchorTo,
+  normalizeAngle,
+  objectBounds,
+  resizeAbout,
+  rotateAbout,
+  toPt,
+  unionBounds,
+  type Box,
+  type Line,
+  type SlideObject,
+  type Stroke,
+  type Unit,
+} from '@combodeck/core';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
 
 function format(value: number): string {
   return String(Number(value.toFixed(4)));
 }
 
+let editCounter = 0;
+/** One undo step for an edit that touches several objects. */
+const editKey = () => `panel-${++editCounter}`;
+
 /** A number field that commits on Enter or blur and reverts on Escape or bad input. */
 function NumberField({
   label,
   value,
   suffix,
+  min,
   onCommit,
 }: {
   label: string;
   value: number;
-  suffix: string;
+  suffix?: ReactNode;
+  min?: number;
   onCommit: (value: number) => void;
 }): ReactElement {
   const [text, setText] = useState(format(value));
   useEffect(() => setText(format(value)), [value]);
   const commit = () => {
     const v = Number(text);
-    if (text.trim() !== '' && Number.isFinite(v) && format(v) !== format(value)) onCommit(v);
+    if (text.trim() !== '' && Number.isFinite(v) && (min === undefined || v >= min) && format(v) !== format(value)) onCommit(v);
     else setText(format(value));
   };
   return (
     <label className="field">
-      <span className="field-label">{label}</span>
+      <span className={label.length > 2 ? 'field-label wide' : 'field-label'}>{label}</span>
       <input
         value={text}
         inputMode="decimal"
@@ -39,47 +72,333 @@ function NumberField({
           if (e.key === 'Escape') setText(format(value));
         }}
       />
-      <span className="field-suffix">{suffix}</span>
+      {suffix !== undefined && <span className="field-suffix">{suffix}</span>}
     </label>
   );
 }
 
-function ObjectProperties({ slideId, object, units }: { slideId: string; object: SlideObject; units: Unit }): ReactElement {
-  const update = (props: Record<string, unknown>) => dispatch('object.update', { slide: slideId, id: object.id, props });
-  const length = (key: 'x' | 'y' | 'width' | 'height', label: string) => (
-    <NumberField
-      label={label}
-      value={fromPt(object[key], units)}
-      suffix={units}
-      onCommit={(v) => update({ [key]: toPt(v, units) })}
-    />
+function Select<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly T[];
+  onChange: (value: T) => void;
+}): ReactElement {
+  return (
+    <label className="field">
+      <span className="field-label wide">{label}</span>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    </label>
   );
+}
+
+function ColorField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (color: string) => void;
+}): ReactElement {
+  return (
+    <label className="field">
+      <span className="field-label wide">{label}</span>
+      <input type="color" aria-label={label} value={value.slice(0, 7)} onChange={(e) => onChange(e.target.value)} />
+      <code className="field-suffix">{value}</code>
+    </label>
+  );
+}
+
+/** The 9-point reference picker: which point of the frame X/Y refer to and resizing keeps fixed. */
+function RefPicker(): ReactElement {
+  const ref = useEditor((s) => s.refPoint);
+  return (
+    <div className="ref-picker" role="radiogroup" aria-label="Reference point">
+      {REF_POINTS.map((p) => {
+        const active = p.u === ref.u && p.v === ref.v;
+        return (
+          <button
+            key={`${p.u},${p.v}`}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={`Reference ${p.u},${p.v}`}
+            className={active ? 'ref-dot active' : 'ref-dot'}
+            onClick={() => useEditor.setState({ refPoint: p })}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+// --- transform ---------------------------------------------------------------------------------
+
+/** Transform of one box object, or of the bounds of a group or multi-selection. */
+function BoxTransform({
+  slideId,
+  objects,
+  units,
+}: {
+  slideId: string;
+  objects: SlideObject[];
+  units: Unit;
+}): ReactElement {
+  const ref = useEditor((s) => s.refPoint);
+  const lockAspect = useEditor((s) => s.lockAspect);
+  const only = objects.length === 1 && isBoxObject(objects[0]!) ? objects[0] : undefined;
+  const box: Box = only
+    ? { x: only.x, y: only.y, width: only.width, height: only.height, rotation: only.rotation }
+    : boundsToBox(unionBounds(objects.map(objectBounds)));
+  const anchor = anchorPoint(box, ref);
+  const ids = objects.map((o) => o.id);
+
+  const apply = (next: Box) => {
+    if (only) {
+      dispatch('object.setFrame', { slide: slideId, id: only.id, ...next });
+    } else {
+      const strip = (b: Box) => ({ x: b.x, y: b.y, width: b.width, height: b.height });
+      dispatch('object.scale', { slide: slideId, ids, from: strip(box), to: strip(next) });
+    }
+  };
+  const resize = (w: number, h: number) => apply(resizeAbout(box, ref, w, h));
+  const len = (pt: number) => fromPt(pt, units);
+  const pt = (v: number) => toPt(v, units);
+
   return (
     <section>
-      <h2>
-        Rectangle <span className="muted">{object.name ?? object.id}</span>
-      </h2>
-      <div className="field-grid">
-        {length('x', 'X')}
-        {length('y', 'Y')}
-        {length('width', 'W')}
-        {length('height', 'H')}
-        <NumberField label="Rotation" value={object.rotation} suffix="°" onCommit={(v) => update({ rotation: v })} />
-      </div>
-      {object.type === 'rect' && (
-        <label className="field">
-          <span className="field-label">Fill</span>
-          <input
-            type="color"
-            aria-label="Fill"
-            value={object.fill === 'none' ? '#ffffff' : object.fill.slice(0, 7)}
-            onChange={(e) => update({ fill: e.target.value })}
+      <h3>Position and size</h3>
+      <div className="transform">
+        <RefPicker />
+        <div className="field-grid">
+          <NumberField label="X" value={len(anchor.x)} suffix={units} onCommit={(v) => apply(moveAnchorTo(box, ref, { x: pt(v), y: anchor.y }))} />
+          <NumberField label="Y" value={len(anchor.y)} suffix={units} onCommit={(v) => apply(moveAnchorTo(box, ref, { x: anchor.x, y: pt(v) }))} />
+          <NumberField
+            label="W"
+            value={len(box.width)}
+            suffix={units}
+            min={0}
+            onCommit={(v) => resize(pt(v), lockAspect && box.width > 0 ? (box.height * pt(v)) / box.width : box.height)}
           />
+          <NumberField
+            label="H"
+            value={len(box.height)}
+            suffix={units}
+            min={0}
+            onCommit={(v) => resize(lockAspect && box.height > 0 ? (box.width * pt(v)) / box.height : box.width, pt(v))}
+          />
+        </div>
+      </div>
+      <div>
+        {only ? (
+          <NumberField
+            label="Rotation"
+            value={box.rotation ?? 0}
+            suffix="°"
+            onCommit={(v) => apply(rotateAbout(box, ref, normalizeAngle(v)))}
+          />
+        ) : (
+          <NumberField
+            label="Rotate by"
+            value={0}
+            suffix="°"
+            onCommit={(v) => dispatch('object.rotate', { slide: slideId, ids, angle: v, about: anchor })}
+          />
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={lockAspect}
+            onChange={(e) => useEditor.setState({ lockAspect: e.target.checked })}
+          />
+          Lock aspect ratio
         </label>
-      )}
+      </div>
     </section>
   );
 }
+
+function LineTransform({ slideId, line, units }: { slideId: string; line: Line; units: Unit }): ReactElement {
+  const set = (props: Partial<Line>) => dispatch('object.update', { slide: slideId, id: line.id, props });
+  const field = (key: 'x1' | 'y1' | 'x2' | 'y2', label: string) => (
+    <NumberField label={label} value={fromPt(line[key], units)} suffix={units} onCommit={(v) => set({ [key]: toPt(v, units) })} />
+  );
+  const length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
+  const angle = (Math.atan2(line.y2 - line.y1, line.x2 - line.x1) * 180) / Math.PI;
+  return (
+    <section>
+      <h3>Line</h3>
+      <div className="field-grid">
+        {field('x1', 'X1')}
+        {field('y1', 'Y1')}
+        {field('x2', 'X2')}
+        {field('y2', 'Y2')}
+      </div>
+      <div className="field-grid">
+        <NumberField
+          label="Len"
+          value={fromPt(length, units)}
+          suffix={units}
+          min={0}
+          onCommit={(v) => {
+            const r = (angle * Math.PI) / 180;
+            const l = toPt(v, units);
+            set({ x2: line.x1 + l * Math.cos(r), y2: line.y1 + l * Math.sin(r) });
+          }}
+        />
+        <NumberField
+          label="Angle"
+          value={angle}
+          suffix="°"
+          onCommit={(v) => {
+            const r = (v * Math.PI) / 180;
+            set({ x2: line.x1 + length * Math.cos(r), y2: line.y1 + length * Math.sin(r) });
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+
+// --- style -------------------------------------------------------------------------------------
+
+const DEFAULT_STROKE: Stroke = { color: '#1f2328', width: 1, dash: 'solid', cap: 'butt', join: 'miter' };
+
+function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObject[] }): ReactElement | null {
+  const strokeUnit = useEditor((s) => s.strokeUnit);
+  const filled = objects.filter(isBoxObject);
+  const stroked = objects.filter((o) => o.type !== 'group') as Exclude<SlideObject, { type: 'group' }>[];
+  const lines = objects.filter((o): o is Line => o.type === 'line');
+  const first = objects[0];
+  if (!first) return null;
+
+  /** Apply per-object props as one undo step. */
+  const each = <T extends SlideObject>(targets: T[], props: (o: T) => Record<string, unknown>) => {
+    const key = editKey();
+    for (const o of targets) dispatch('object.update', { slide: slideId, id: o.id, props: props(o) }, { coalesceKey: key });
+  };
+  const strokeOf = (o: (typeof stroked)[number]): Stroke | null => o.stroke;
+  const setStroke = (patch: Partial<Stroke>) =>
+    each(stroked, (o) => ({ stroke: { ...(strokeOf(o) ?? DEFAULT_STROKE), ...patch } }));
+
+  const shownFill = filled[0]?.fill;
+  const shownStroke = stroked.length ? strokeOf(stroked[0]!) : undefined;
+  const allStrokesFixed = filled.length === stroked.length; // no lines: stroke may be removed
+
+  return (
+    <>
+      {filled.length === objects.length && shownFill !== undefined && (
+        <section>
+          <h3>Fill</h3>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={shownFill === 'none'}
+              onChange={(e) => each(filled, () => ({ fill: e.target.checked ? 'none' : '#d9e6e8' }))}
+            />
+            No fill
+          </label>
+          {shownFill !== 'none' && <ColorField label="Color" value={shownFill} onChange={(c) => each(filled, () => ({ fill: c }))} />}
+          {filled.every((o) => o.type === 'rect') && (
+            <NumberField
+              label="Corner radius"
+              value={fromPt(filled[0]!.type === 'rect' ? filled[0]!.cornerRadius : 0, strokeUnit)}
+              suffix={strokeUnit}
+              min={0}
+              onCommit={(v) => each(filled, () => ({ cornerRadius: toPt(v, strokeUnit) }))}
+            />
+          )}
+        </section>
+      )}
+      {stroked.length === objects.length && shownStroke !== undefined && (
+        <section>
+          <h3>{lines.length === objects.length ? 'Line style' : 'Outline'}</h3>
+          {allStrokesFixed && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={shownStroke === null}
+                onChange={(e) => each(filled, (o) => ({ stroke: e.target.checked ? null : (o.stroke ?? DEFAULT_STROKE) }))}
+              />
+              No outline
+            </label>
+          )}
+          {shownStroke && (
+            <>
+              <ColorField label="Color" value={shownStroke.color} onChange={(color) => setStroke({ color })} />
+              <div className="field-row">
+                <NumberField
+                  label="Width"
+                  value={fromPt(shownStroke.width, strokeUnit)}
+                  min={0}
+                  onCommit={(v) => setStroke({ width: toPt(v, strokeUnit) })}
+                />
+                <select
+                  aria-label="Stroke unit"
+                  value={strokeUnit}
+                  onChange={(e) => useEditor.setState({ strokeUnit: e.target.value as Unit })}
+                >
+                  {UNITS.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Select
+                label="Dash"
+                value={Array.isArray(shownStroke.dash) ? 'custom' : shownStroke.dash}
+                options={Array.isArray(shownStroke.dash) ? [...DASH_PRESETS, 'custom'] : DASH_PRESETS}
+                onChange={(dash) => dash !== 'custom' && setStroke({ dash })}
+              />
+              <Select label="Cap" value={shownStroke.cap} options={LINE_CAPS} onChange={(cap) => setStroke({ cap })} />
+              <Select label="Join" value={shownStroke.join} options={LINE_JOINS} onChange={(join) => setStroke({ join })} />
+            </>
+          )}
+          {lines.length === objects.length && (
+            <>
+              <Select
+                label="Start arrow"
+                value={lines[0]!.startArrow}
+                options={ARROWHEADS}
+                onChange={(startArrow) => each(lines, () => ({ startArrow }))}
+              />
+              <Select
+                label="End arrow"
+                value={lines[0]!.endArrow}
+                options={ARROWHEADS}
+                onChange={(endArrow) => each(lines, () => ({ endArrow }))}
+              />
+            </>
+          )}
+        </section>
+      )}
+      <section>
+        <h3>Opacity</h3>
+        <NumberField
+          label="Opacity"
+          value={first.opacity * 100}
+          suffix="%"
+          min={0}
+          onCommit={(v) => each(objects, () => ({ opacity: Math.min(100, v) / 100 }))}
+        />
+      </section>
+    </>
+  );
+}
+
+const TYPE_NAMES: Record<SlideObject['type'], string> = { rect: 'Rectangle', ellipse: 'Oval', line: 'Line', group: 'Group' };
 
 export function PropertiesPanel(): ReactElement {
   const deck = useEditor((s) => s.deck);
@@ -91,12 +410,19 @@ export function PropertiesPanel(): ReactElement {
   const only = selected.length === 1 ? selected[0] : undefined;
   return (
     <aside className="properties" aria-label="Properties">
-      {only && slide ? (
-        <ObjectProperties slideId={slide.id} object={only} units={units} />
-      ) : selected.length > 1 ? (
-        <section>
-          <h2>{selected.length} objects selected</h2>
-        </section>
+      {slide && selected.length > 0 ? (
+        <>
+          <h2>
+            {only ? TYPE_NAMES[only.type] : `${selected.length} objects`}{' '}
+            {only && <span className="muted">{only.name ?? only.id}</span>}
+          </h2>
+          {only?.type === 'line' ? (
+            <LineTransform slideId={slide.id} line={only} units={units} />
+          ) : (
+            <BoxTransform slideId={slide.id} objects={selected} units={units} />
+          )}
+          <StyleSection slideId={slide.id} objects={selected} />
+        </>
       ) : (
         <section>
           <h2>Slide</h2>
@@ -117,3 +443,4 @@ export function PropertiesPanel(): ReactElement {
     </aside>
   );
 }
+

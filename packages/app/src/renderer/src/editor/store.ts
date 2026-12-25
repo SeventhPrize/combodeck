@@ -18,6 +18,8 @@ import {
   serializeDeck,
   type Deck,
   type ExecuteOptions,
+  type RefPoint,
+  type Unit,
 } from '@combodeck/core';
 import { create } from 'zustand';
 import type { ExternalBundleChange } from '../../../preload/index.ts';
@@ -44,7 +46,21 @@ export interface EditorState {
   zoom: number;
   /** Keep zoom fitted to the window. */
   fit: boolean;
+  /** Drawing tool armed from the Insert tab; the next drag on the canvas draws it. */
+  tool: DrawTool | null;
+  /** Transform panel's 9-point reference. */
+  refPoint: RefPoint;
+  /** Transform panel: W and H change together. */
+  lockAspect: boolean;
+  /** Align/distribute relative to the selection or the slide. */
+  alignTo: 'selection' | 'slide';
+  /** Unit for stroke widths in the format panel (points by default, like PowerPoint). */
+  strokeUnit: Unit;
+  /** Custom slide size dialog is open. */
+  slideSizeDialog: boolean;
 }
+
+export type DrawTool = 'rect' | 'roundRect' | 'ellipse' | 'line' | 'arrow';
 
 export const session = new DocumentSession(createDeck(), createRegistry());
 
@@ -62,7 +78,20 @@ function initialState(deck: Deck): EditorState {
     selection: [],
     zoom: 1,
     fit: true,
+    tool: null,
+    // Top-left, so X/Y mean what they mean in PowerPoint.
+    refPoint: { u: 0, v: 0 },
+    lockAspect: false,
+    alignTo: 'selection',
+    strokeUnit: 'pt',
+    slideSizeDialog: false,
   };
+}
+
+/** View preferences that survive opening another deck. */
+function viewPrefs(): Partial<EditorState> {
+  const { refPoint, lockAspect, alignTo, strokeUnit } = get();
+  return { refPoint, lockAspect, alignTo, strokeUnit };
 }
 
 export const useEditor = create<EditorState>(() => initialState(session.deck));
@@ -248,6 +277,7 @@ export async function openDeckAt(dir: string): Promise<boolean> {
   session.reset(parsed.deck);
   set({
     ...initialState(parsed.deck),
+    ...viewPrefs(),
     dir: opened.dir,
     save: { state: 'saved' },
   });
@@ -267,7 +297,7 @@ export async function newDeck(): Promise<void> {
   const deck = createDeck();
   savedFiles = new Map();
   session.reset(deck);
-  set(initialState(deck));
+  set({ ...initialState(deck), ...viewPrefs() });
 }
 
 export async function saveDeckAs(): Promise<void> {
@@ -287,6 +317,23 @@ export async function saveDeckTo(dir: string): Promise<void> {
   } catch (e) {
     set({ dialog: { title: 'Could not save deck', message: `${dir}\n\n${String(e)}` } });
   }
+}
+
+/** Export every slide to a PDF; asks for a file unless `path` is given (tests). */
+export async function exportPdf(path?: string): Promise<string | null> {
+  const deck = session.deck;
+  try {
+    const out = await bridge().exportPdf(JSON.stringify(deck), deck.title || 'deck', path);
+    if (out) notify(`Exported ${out}`);
+    return out;
+  } catch (e) {
+    set({ dialog: { title: 'Could not export PDF', message: String(e) } });
+    return null;
+  }
+}
+
+export function setTool(tool: DrawTool | null): void {
+  set({ tool, ...(tool ? { selection: [] } : {}) });
 }
 
 /** Startup: open the deck given on the command line, if any. */

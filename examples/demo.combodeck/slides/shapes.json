@@ -4,40 +4,52 @@
     {
       "type": "rect",
       "id": "box-a",
+      "opacity": 1,
       "x": 120,
       "y": 150,
       "width": 216,
       "height": 144,
       "rotation": 0,
+      "cornerRadius": 0,
       "fill": "#d9e6e8",
       "stroke": {
         "color": "#2b6f77",
-        "width": 2
+        "width": 2,
+        "dash": "solid",
+        "cap": "butt",
+        "join": "miter"
       }
     },
     {
       "type": "rect",
       "id": "box-b",
+      "opacity": 1,
       "x": 420,
       "y": 190,
       "width": 160,
       "height": 160,
       "rotation": 30,
+      "cornerRadius": 0,
       "fill": "#f2c14e",
       "stroke": null
     },
     {
       "type": "rect",
       "id": "box-c",
+      "opacity": 1,
       "x": 660,
       "y": 230,
       "width": 180,
       "height": 100,
       "rotation": 0,
+      "cornerRadius": 0,
       "fill": "none",
       "stroke": {
         "color": "#1f2328",
-        "width": 1
+        "width": 1,
+        "dash": "solid",
+        "cap": "butt",
+        "join": "miter"
       }
     }
   ]

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from './builtins.ts';
 import { CommandError } from './commands.ts';
-import { createDeck, type Deck } from './schema.ts';
+import { createDeck, type Deck, type Rect } from './schema.ts';
 import { DocumentSession } from './session.ts';
 
 const rect = { type: 'rect', x: 10, y: 10, width: 100, height: 50 };
@@ -94,11 +94,11 @@ describe('undo and redo', () => {
     const s = session();
     const { id } = s.execute<{ id: string }>('object.add', { slide: 's1', object: rect });
     for (let x = 11; x <= 20; x++) s.execute('object.update', { slide: 's1', id, props: { x } }, { coalesceKey: 'drag' });
-    expect(s.deck.slides[0]!.objects[0]!.x).toBe(20);
+    expect((s.deck.slides[0]!.objects[0] as Rect).x).toBe(20);
     s.undo();
-    expect(s.deck.slides[0]!.objects[0]!.x).toBe(10);
+    expect((s.deck.slides[0]!.objects[0] as Rect).x).toBe(10);
     s.redo();
-    expect(s.deck.slides[0]!.objects[0]!.x).toBe(20);
+    expect((s.deck.slides[0]!.objects[0] as Rect).x).toBe(20);
   });
 
   it('records a no-op command as nothing', () => {
@@ -111,7 +111,7 @@ describe('undo and redo', () => {
     const s = session();
     const { id } = s.execute<{ id: string }>('object.add', { slide: 's1', object: rect });
     const next = structuredClone(s.deck) as Deck;
-    next.slides[0]!.objects[0]!.x = 99;
+    (next.slides[0]!.objects[0] as Rect).x = 99;
     next.title = 'From disk';
     const changes: number[] = [];
     s.subscribe((c) => {

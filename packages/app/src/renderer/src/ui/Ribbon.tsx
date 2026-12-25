@@ -8,22 +8,35 @@ const TABS = ['File', 'Home', 'Insert', 'Design'] as const;
 type Tab = (typeof TABS)[number];
 
 /** A ribbon button bound to an app command; disabled when the command is. */
-function Cmd({ id, label, large = false }: { id: string; label?: string; large?: boolean }): ReactElement {
+function Cmd({
+  id,
+  label,
+  large = false,
+  iconOnly = false,
+}: {
+  id: string;
+  label?: string;
+  large?: boolean;
+  iconOnly?: boolean;
+}): ReactElement {
   const command = appCommand(id);
   const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
+  const pressed = useEditor((s) => (id.startsWith('insert.') ? s.tool === id.slice('insert.'.length) : undefined));
   const undoLabel = useEditor((s) => (id === 'edit.undo' ? s.undoLabel : id === 'edit.redo' ? s.redoLabel : undefined));
   const title = undoLabel ? `${command.title} ${undoLabel}` : command.title;
   return (
     <button
       type="button"
-      className={large ? 'rb rb-large' : 'rb'}
+      className={[large ? 'rb rb-large' : 'rb', pressed ? 'pressed' : '', iconOnly ? 'rb-icon' : ''].join(' ').trim()}
       disabled={!enabled}
       title={title}
+      aria-label={label ?? command.title}
+      {...(pressed !== undefined ? { 'aria-pressed': pressed } : {})}
       data-command={id}
       onClick={() => runAppCommand(id)}
     >
       <Icon name={id} />
-      <span>{label ?? command.title}</span>
+      {!iconOnly && <span>{label ?? command.title}</span>}
     </button>
   );
 }
@@ -62,6 +75,9 @@ function FileTab(): ReactElement {
         <Cmd id="file.open" large />
         <Cmd id="file.saveAs" large />
       </Group>
+      <Group label="Export">
+        <Cmd id="file.exportPdf" label="PDF" large />
+      </Group>
       <div className="rb-path" title={dir ?? undefined}>
         {dir ? (
           <>
@@ -87,6 +103,21 @@ function HomeTab(): ReactElement {
         <Cmd id="slide.duplicate" />
         <Cmd id="slide.delete" />
       </Group>
+      <Group label="Arrange">
+        <div className="rb-stack">
+          <Cmd id="arrange.front" />
+          <Cmd id="arrange.back" />
+        </div>
+        <div className="rb-stack">
+          <Cmd id="arrange.forward" />
+          <Cmd id="arrange.backward" />
+        </div>
+        <div className="rb-stack">
+          <Cmd id="arrange.group" />
+          <Cmd id="arrange.ungroup" />
+        </div>
+      </Group>
+      <AlignGroup />
       <Group label="Editing">
         <Cmd id="edit.delete" />
       </Group>
@@ -94,10 +125,43 @@ function HomeTab(): ReactElement {
   );
 }
 
+function AlignGroup(): ReactElement {
+  const alignTo = useEditor((s) => s.alignTo);
+  return (
+    <Group label="Align">
+      <div className="rb-grid">
+        <Cmd id="align.left" iconOnly />
+        <Cmd id="align.center" iconOnly />
+        <Cmd id="align.right" iconOnly />
+        <Cmd id="align.distributeH" iconOnly />
+        <Cmd id="align.top" iconOnly />
+        <Cmd id="align.middle" iconOnly />
+        <Cmd id="align.bottom" iconOnly />
+        <Cmd id="align.distributeV" iconOnly />
+      </div>
+      <label className="rb-field">
+        <span>Relative to</span>
+        <select
+          aria-label="Align relative to"
+          value={alignTo}
+          onChange={(e) => useEditor.setState({ alignTo: e.target.value as 'selection' | 'slide' })}
+        >
+          <option value="selection">Selection</option>
+          <option value="slide">Slide</option>
+        </select>
+      </label>
+    </Group>
+  );
+}
+
 function InsertTab(): ReactElement {
   return (
     <Group label="Shapes">
-      <Cmd id="insert.rectangle" large />
+      <Cmd id="insert.rect" large />
+      <Cmd id="insert.roundRect" large />
+      <Cmd id="insert.ellipse" large />
+      <Cmd id="insert.line" large />
+      <Cmd id="insert.arrow" large />
     </Group>
   );
 }
@@ -108,6 +172,7 @@ function DesignTab(): ReactElement {
       <Group label="Slide size">
         <Cmd id="design.size16x9" label="16:9" large />
         <Cmd id="design.size4x3" label="4:3" large />
+        <Cmd id="design.customSize" label="Custom…" large />
       </Group>
       <Group label="Document">
         <UnitsSelect />

@@ -108,7 +108,8 @@ electron-vite app; Zod schema; deck bundle load/save; slide sidebar
 ribbon shell (Home / Insert / Design); hot reload on external file change.
 *Done when:* a deck edited by hand in a text editor updates in the open app.
 
-**M2 · Shapes and precision.** Rectangle (corner radius), ellipse, line, arrow line; move, resize,
+**M2 · Shapes and precision.** *(done: decision 0006, `packages/app/e2e/m2-shapes.test.mjs`; PDF
+export landed here too)* Rectangle (corner radius), ellipse, line, arrow line; move, resize,
 rotate handles; transform panel with 9-point reference and document units; fill, stroke (exact
 width, dash, caps, joins), opacity; z-order; group/ungroup; align/distribute; slide size setting.
 *Done when:* a 25.4 mm × 10 mm rectangle with a 0.1 mm stroke measures exactly that in exported PDF.
@@ -124,7 +125,7 @@ watcher and API refresh; stale/missing badge; snapshot in the bundle; freeze; co
 *Done when:* S3's matplotlib loop drives a live figure in the app with no glitches.
 
 **M5 · Present and export.** Presentation mode (full screen, next/prev, counter); PDF export of
-all slides; PNG export per slide.
+all slides (done in M2); PNG export per slide.
 
 **M6 · Hook v0.** Published JSON Schema; `docs/format.md`; CLI `export`, `refresh`, `render --png`,
 `apply` (apply a JSON list of commands to a deck offline).

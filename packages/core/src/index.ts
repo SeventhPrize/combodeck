@@ -6,3 +6,4 @@ export * from './builtins.ts';
 export * from './reconcile.ts';
 export * from './session.ts';
 export * from './geometry.ts';
+export * from './transform.ts';

@@ -29,8 +29,8 @@ test('a hand edit to a slide file updates the open slide', async () => {
   slide.objects[0].fill = '#aa3333';
   await writeFile(join(ctx.deck, 'slides/title.json'), JSON.stringify(slide)); // terse, not canonical
   const banner = ctx.page.locator('[data-testid=slide-canvas] [data-object-id=banner]');
-  await eventually(async () => (await banner.getAttribute('style'))?.includes('left: 72pt'), { message: 'banner moved' });
-  assert.equal(await banner.locator('rect').getAttribute('fill'), '#aa3333');
+  await eventually(async () => (await banner.locator('rect').first().getAttribute('x')) === '72', { message: 'banner moved' });
+  assert.equal(await banner.locator('rect').first().getAttribute('fill'), '#aa3333');
   // The app does not rewrite a file just because it was not in canonical form.
   await new Promise((r) => setTimeout(r, 600));
   assert.equal(await readFile(join(ctx.deck, 'slides/title.json'), 'utf8'), JSON.stringify(slide));
@@ -83,7 +83,8 @@ test('click, shift-click, marquee and Delete select and remove objects', async (
   const canvas = ctx.page.locator('[data-testid=slide-canvas]');
   await canvas.locator('[data-object-id=box-a]').click();
   assert.deepEqual(await selected(), ['box-a']);
-  await canvas.locator('[data-object-id=box-c]').click({ modifiers: ['Shift'] });
+  // box-c has no fill: it is picked on its outline, not its empty middle.
+  await canvas.locator('[data-object-id=box-c]').click({ modifiers: ['Shift'], position: { x: 4, y: 20 } });
   assert.deepEqual((await selected()).sort(), ['box-a', 'box-c']);
   // Marquee from the slide's top-left corner to its bottom-right selects everything.
   const box = await canvas.boundingBox();

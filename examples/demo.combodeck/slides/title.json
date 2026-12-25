@@ -5,11 +5,13 @@
       "type": "rect",
       "id": "banner",
       "name": "Title banner",
+      "opacity": 1,
       "x": 0,
       "y": 180,
       "width": 960,
       "height": 144,
       "rotation": 0,
+      "cornerRadius": 0,
       "fill": "#2b6f77",
       "stroke": null
     }

@@ -1,18 +1,24 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { PrintRoot } from './PrintRoot.tsx';
 import './styles.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root element');
 
 // Throwaway spike pages (M0) load with ?spike=s1 / ?spike=s2. See docs/decisions/.
-const spike = new URLSearchParams(window.location.search).get('spike');
+const params = new URLSearchParams(window.location.search);
+const spike = params.get('spike');
+// The hidden PDF export window loads ?print=1.
+const print = params.get('print') === '1';
 const SpikeRoot = lazy(() => import('./spikes/SpikeRoot.tsx'));
 
 createRoot(root).render(
   <StrictMode>
-    {spike ? (
+    {print ? (
+      <PrintRoot />
+    ) : spike ? (
       <Suspense fallback={null}>
         <SpikeRoot spike={spike} />
       </Suspense>

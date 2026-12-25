@@ -31,21 +31,57 @@ export const ColorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/, 'colors are "#rrggbb" or "#rrggbbaa"');
 
+/** Dash presets scale with the stroke width (like PowerPoint); an array gives exact lengths in pt. */
+export const DASH_PRESETS = ['solid', 'dash', 'dot', 'dashDot', 'longDash'] as const;
+export type DashPreset = (typeof DASH_PRESETS)[number];
+export const LINE_CAPS = ['butt', 'round', 'square'] as const;
+export const LINE_JOINS = ['miter', 'round', 'bevel'] as const;
+
 export const StrokeSchema = z.strictObject({
   color: ColorSchema,
   /** Width in points. */
   width: z.number().nonnegative(),
+  /** A preset, or an explicit on/off pattern in points (e.g. `[3, 2]`). */
+  dash: z.union([z.enum(DASH_PRESETS), z.array(z.number().nonnegative()).min(2)]).default('solid'),
+  cap: z.enum(LINE_CAPS).default('butt'),
+  join: z.enum(LINE_JOINS).default('miter'),
 });
 export type Stroke = z.infer<typeof StrokeSchema>;
 
-/**
- * Fields every slide object has. The box is in points, top-left origin; `rotation` is in degrees,
- * clockwise, about the box center.
- */
-const objectBase = {
+/** Dash pattern in points for SVG/PDF, or undefined for a solid line. */
+export function dashArray(stroke: Stroke): number[] | undefined {
+  const w = Math.max(stroke.width, 0.25);
+  if (Array.isArray(stroke.dash)) return stroke.dash;
+  switch (stroke.dash) {
+    case 'solid':
+      return undefined;
+    case 'dash':
+      return [4 * w, 3 * w];
+    case 'dot':
+      return [w, w];
+    case 'dashDot':
+      return [4 * w, 3 * w, w, 3 * w];
+    case 'longDash':
+      return [8 * w, 3 * w];
+  }
+}
+
+export const FillSchema = z.union([ColorSchema, z.literal('none')]);
+export type Fill = z.infer<typeof FillSchema>;
+
+const common = {
   id: IdSchema,
   /** Optional human-readable name (shown in the layers panel, usable by scripts). */
   name: z.string().optional(),
+  /** Object opacity, 0–1. */
+  opacity: z.number().min(0).max(1).default(1),
+};
+
+/**
+ * Box geometry: in points, top-left origin, y down. `rotation` is in degrees, clockwise, about the
+ * box center; `x`, `y`, `width`, `height` describe the box before rotation.
+ */
+const box = {
   x: z.number(),
   y: z.number(),
   width: z.number().nonnegative(),
@@ -55,18 +91,86 @@ const objectBase = {
 
 export const RectSchema = z.strictObject({
   type: z.literal('rect'),
-  ...objectBase,
+  ...common,
+  ...box,
+  /** Corner radius in points (clamped to half the shorter side when drawn). */
+  cornerRadius: z.number().nonnegative().default(0),
   /** Fill color, or `none`. */
-  fill: z.union([ColorSchema, z.literal('none')]).default('#d9e6e8'),
-  /** Outline, or `null` for none. Centered on the box edge. */
+  fill: FillSchema.default('#d9e6e8'),
+  /** Outline, or `null` for none. Centered on the edge. */
   stroke: StrokeSchema.nullable().default(null),
 });
 export type Rect = z.infer<typeof RectSchema>;
 
-/** Every kind of slide object. Shapes, text and live objects join this union in M2–M4. */
-export const SlideObjectSchema = z.discriminatedUnion('type', [RectSchema]);
-export type SlideObject = z.infer<typeof SlideObjectSchema>;
+export const EllipseSchema = z.strictObject({
+  type: z.literal('ellipse'),
+  ...common,
+  ...box,
+  fill: FillSchema.default('#d9e6e8'),
+  stroke: StrokeSchema.nullable().default(null),
+});
+export type Ellipse = z.infer<typeof EllipseSchema>;
+
+export const ARROWHEADS = ['none', 'triangle', 'open', 'circle'] as const;
+export type Arrowhead = (typeof ARROWHEADS)[number];
+
+/** A straight line from (x1, y1) to (x2, y2), with optional arrowheads at either end. */
+export const LineSchema = z.strictObject({
+  type: z.literal('line'),
+  ...common,
+  x1: z.number(),
+  y1: z.number(),
+  x2: z.number(),
+  y2: z.number(),
+  stroke: StrokeSchema.default({ color: '#1f2328', width: 1.5, dash: 'solid', cap: 'butt', join: 'miter' }),
+  startArrow: z.enum(ARROWHEADS).default('none'),
+  endArrow: z.enum(ARROWHEADS).default('none'),
+});
+export type Line = z.infer<typeof LineSchema>;
+
+/** Objects with a box (x, y, width, height, rotation). */
+export type BoxObject = Rect | Ellipse;
+
+/**
+ * A group: its children move, scale and rotate together. Children keep slide coordinates; the
+ * group has no box of its own (its frame is the bounds of its children).
+ */
+export interface Group {
+  type: 'group';
+  id: string;
+  name?: string | undefined;
+  opacity: number;
+  children: SlideObject[];
+}
+
+export type SlideObject = Rect | Ellipse | Line | Group;
 export type SlideObjectType = SlideObject['type'];
+
+export const GroupSchema = z.strictObject({
+  type: z.literal('group'),
+  ...common,
+  /** Children in z-order, back to front. */
+  get children(): z.ZodArray<z.ZodType<SlideObject, unknown>> {
+    return z.array(SlideObjectSchema).min(1);
+  },
+});
+
+/** Every kind of slide object. Text and live objects join this union in M3–M4. */
+export const SlideObjectSchema: z.ZodType<SlideObject, unknown> = z.lazy(() =>
+  z.discriminatedUnion('type', [RectSchema, EllipseSchema, LineSchema, GroupSchema]),
+);
+
+export function isBoxObject(o: SlideObject): o is BoxObject {
+  return o.type === 'rect' || o.type === 'ellipse';
+}
+
+/** Depth-first walk over objects and their group children. */
+export function* walkObjects(objects: readonly SlideObject[]): Generator<SlideObject> {
+  for (const o of objects) {
+    yield o;
+    if (o.type === 'group') yield* walkObjects(o.children);
+  }
+}
 
 export const SlideSchema = z
   .strictObject({
@@ -78,16 +182,12 @@ export const SlideSchema = z
   })
   .superRefine((slide, ctx) => {
     const seen = new Set<string>();
-    slide.objects.forEach((o, i) => {
+    for (const o of walkObjects(slide.objects)) {
       if (seen.has(o.id)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['objects', i, 'id'],
-          message: `duplicate object id "${o.id}"`,
-        });
+        ctx.addIssue({ code: 'custom', path: ['objects'], message: `duplicate object id "${o.id}"` });
       }
       seen.add(o.id);
-    });
+    }
   });
 export type Slide = z.infer<typeof SlideSchema>;
 
@@ -144,6 +244,6 @@ export function createDeck(title = 'Untitled deck'): Deck {
 /** Every object id in the deck, for generating fresh ones. */
 export function objectIds(deck: Deck): Set<string> {
   const ids = new Set<string>();
-  for (const s of deck.slides) for (const o of s.objects) ids.add(o.id);
+  for (const s of deck.slides) for (const o of walkObjects(s.objects)) ids.add(o.id);
   return ids;
 }

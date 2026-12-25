@@ -25,7 +25,7 @@ body,
 .app {
   display: grid;
   height: 100%;
-  grid-template-columns: 176px 1fr 250px;
+  grid-template-columns: 176px 1fr 300px;
   grid-template-rows: auto 1fr 26px;
   grid-template-areas:
     'ribbon ribbon ribbon'
@@ -371,4 +371,120 @@ body,
 .dialog-buttons {
   display: flex;
   justify-content: flex-end;
+}
+
+/* M2 additions */
+.rb.pressed {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.rb-icon {
+  padding: 3px;
+}
+.rb-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.rb-grid {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 0;
+}
+.canvas.drawing {
+  cursor: crosshair;
+}
+.properties section {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.properties section:last-child {
+  border-bottom: none;
+}
+.properties h3 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.transform {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.transform .field-grid {
+  flex: 1;
+}
+.field-grid .field:last-child {
+  grid-column: auto;
+}
+.field-grid .field:last-child .field-label {
+  width: 18px;
+}
+.field-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.field {
+  margin-bottom: 6px;
+}
+.field-label.wide {
+  width: 84px;
+  flex: none;
+}
+.field-row .field {
+  flex: 1;
+  margin-bottom: 0;
+}
+.field-row .check {
+  margin-bottom: 0;
+}
+.field select {
+  flex: 1;
+  font: inherit;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  white-space: nowrap;
+}
+.ref-picker {
+  display: grid;
+  grid-template-columns: repeat(3, 14px);
+  grid-template-rows: repeat(3, 14px);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: #fff;
+}
+.ref-dot {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ref-dot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--muted);
+  background: #fff;
+}
+.ref-dot.active::after {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.dialog-buttons {
+  gap: 8px;
 }

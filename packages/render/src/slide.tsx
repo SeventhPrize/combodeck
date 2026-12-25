@@ -30,7 +30,7 @@ export function SlideContent({ slide, size, children, className, style }: SlideC
       }}
     >
       {slide.objects.map((o) => (
-        <ObjectView key={o.id} object={o} />
+        <ObjectView key={o.id} object={o} size={size} />
       ))}
       {children}
     </div>

@@ -15,7 +15,7 @@ function sample(): Deck {
   return {
     ...createDeck('Talk'),
     slides: [
-      { id: 's1', objects: [{ type: 'rect', id: 'r1', x: 10, y: 20, width: 100, height: 50, rotation: 0, fill: '#ff0000', stroke: null }] },
+      { id: 's1', objects: [{ type: 'rect', id: 'r1', x: 10, y: 20, width: 100, height: 50, rotation: 0, opacity: 1, cornerRadius: 0, fill: '#ff0000', stroke: null }] },
       { id: 's2', objects: [] },
     ],
   };

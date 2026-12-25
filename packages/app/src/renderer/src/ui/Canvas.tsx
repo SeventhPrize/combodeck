@@ -1,9 +1,33 @@
 /**
- * The slide canvas: one slide at the current zoom, with selection. Zoom is a single CSS
- * `transform: scale()` on the slide (decision 0001); the viewport owns scrolling and panning.
+ * The slide canvas: one slide at the current zoom, with selection, move/resize/rotate handles and
+ * drawing tools. Zoom is a single CSS `transform: scale()` on the slide (decision 0001); the
+ * viewport owns scrolling and panning. Handles are drawn in screen pixels on top, so they keep
+ * their size at any zoom.
+ *
+ * Every change goes through document commands; a drag is one undo step (coalesced commands).
  */
-import { boundsContain, boundsFromPoints, boxBounds, boxCorners, type Point, type SlideObject } from '@combodeck/core';
-import { SlideContent } from '@combodeck/render';
+import {
+  CENTER,
+  boundsContain,
+  boundsFromPoints,
+  boundsToBox,
+  boxCenter,
+  boxCorners,
+  isBoxObject,
+  normalizeAngle,
+  objectBounds,
+  objectFrame,
+  objectOutline,
+  resizeAbout,
+  rotatePoint,
+  unionBounds,
+  type Box,
+  type BoxObject,
+  type Line,
+  type Point,
+  type SlideObject,
+} from '@combodeck/core';
+import { ObjectView, SlideContent } from '@combodeck/render';
 import {
   useCallback,
   useEffect,
@@ -13,7 +37,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from 'react';
-import { select, setZoom, useEditor } from '../editor/store.ts';
+import { dispatch, select, setTool, setZoom, useEditor, type DrawTool } from '../editor/store.ts';
 
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
@@ -21,60 +45,234 @@ const PX_PER_PT = 96 / 72;
 const PAD = 40;
 /** A press that moves less than this (px) is a click, not a drag. */
 const CLICK_SLOP = 3;
+/** Handle square size and rotation-handle distance, in px. */
+const HANDLE = 8;
+const ROTATE_OFFSET = 24;
+/** Smallest size a resize can reach, in points. */
+const MIN_SIZE = 0.5;
+
+const ACCENT = '#2b6f77';
+
+/** The 8 resize handles as (u, v) reference points of the frame. */
+const RESIZE_HANDLES = [
+  [0, 0],
+  [0.5, 0],
+  [1, 0],
+  [1, 0.5],
+  [1, 1],
+  [0.5, 1],
+  [0, 1],
+  [0, 0.5],
+] as const;
+
+type Selected =
+  | { kind: 'box'; object: BoxObject }
+  | { kind: 'line'; object: Line }
+  | { kind: 'bounds'; box: Box; objects: SlideObject[] };
+
+function describeSelection(objects: readonly SlideObject[], selection: readonly string[]): Selected | null {
+  const picked = objects.filter((o) => selection.includes(o.id));
+  if (picked.length === 0) return null;
+  const only = picked.length === 1 ? picked[0]! : undefined;
+  if (only && isBoxObject(only)) return { kind: 'box', object: only };
+  if (only?.type === 'line') return { kind: 'line', object: only };
+  return { kind: 'bounds', box: boundsToBox(unionBounds(picked.map(objectBounds))), objects: picked };
+}
 
 type Gesture =
-  | { kind: 'press'; id: string; start: Point; moved: boolean }
+  | { kind: 'move'; start: Point; applied: Point; key: string; moved: boolean; press: string | null }
+  | { kind: 'resize'; u: number; v: number; start: Box; single: boolean; applied: Box; key: string }
+  | { kind: 'rotate'; center: Point; startAngle: number; single: BoxObject | null; applied: number; key: string }
+  | { kind: 'endpoint'; line: Line; end: 1 | 2; key: string }
+  | { kind: 'draw'; tool: DrawTool; start: Point; current: Point; moved: boolean }
   | { kind: 'marquee'; start: Point; additive: boolean; base: string[]; moved: boolean }
   | { kind: 'pan'; x: number; y: number; left: number; top: number };
 
-function SelectionOverlay({
+let gestureCounter = 0;
+const nextKey = () => `gesture-${++gestureCounter}`;
+
+/** Outermost object under `target` on the canvas slide (clicking a group's child selects the group). */
+function topLevelHit(target: Element): string | undefined {
+  let el = target.closest<HTMLElement>('.cd-object');
+  let id: string | undefined;
+  while (el) {
+    id = el.dataset['objectId'];
+    el = el.parentElement?.closest<HTMLElement>('.cd-object') ?? null;
+  }
+  return id;
+}
+
+function angleDeg(c: Point, p: Point): number {
+  return (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI;
+}
+
+/** Snap the vector from `a` to `b` to a multiple of 45°. */
+function snap45(a: Point, b: Point): Point {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const ang = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4)) * (Math.PI / 4);
+  return { x: a.x + len * Math.cos(ang), y: a.y + len * Math.sin(ang) };
+}
+
+const SHAPE_STYLE = { fill: '#d9e6e8', stroke: { color: ACCENT, width: 1 } };
+
+/** The object a drawing tool makes from a drag (or a click: default size at the point). */
+function drawnObject(tool: DrawTool, a: Point, b: Point, moved: boolean, constrain: boolean): Record<string, unknown> {
+  if (tool === 'line' || tool === 'arrow') {
+    const end = moved ? (constrain ? snap45(a, b) : b) : { x: a.x + 144, y: a.y };
+    return { type: 'line', x1: a.x, y1: a.y, x2: end.x, y2: end.y, ...(tool === 'arrow' ? { endArrow: 'triangle' } : {}) };
+  }
+  let box: Box;
+  if (!moved) {
+    const w = tool === 'ellipse' ? 108 : 144;
+    const h = tool === 'ellipse' ? 108 : 72;
+    box = { x: a.x - w / 2, y: a.y - h / 2, width: w, height: h };
+  } else {
+    let w = b.x - a.x;
+    let h = b.y - a.y;
+    if (constrain) {
+      const s = Math.max(Math.abs(w), Math.abs(h));
+      w = Math.sign(w || 1) * s;
+      h = Math.sign(h || 1) * s;
+    }
+    box = { x: Math.min(a.x, a.x + w), y: Math.min(a.y, a.y + h), width: Math.abs(w), height: Math.abs(h) };
+  }
+  if (tool === 'ellipse') return { type: 'ellipse', ...box, ...SHAPE_STYLE };
+  const radius = tool === 'roundRect' ? Math.min(box.width, box.height) / 6 : 0;
+  return { type: 'rect', ...box, cornerRadius: radius, ...SHAPE_STYLE };
+}
+
+/** A drawable stand-in for the object being drawn (defaults filled in by hand, not validated). */
+function previewObject(raw: Record<string, unknown>): SlideObject {
+  const common = { id: '__preview', opacity: 1 };
+  if (raw['type'] === 'line') {
+    return {
+      ...common,
+      type: 'line',
+      x1: raw['x1'] as number,
+      y1: raw['y1'] as number,
+      x2: raw['x2'] as number,
+      y2: raw['y2'] as number,
+      stroke: { color: '#1f2328', width: 1.5, dash: 'solid', cap: 'butt', join: 'miter' },
+      startArrow: 'none',
+      endArrow: (raw['endArrow'] as Line['endArrow'] | undefined) ?? 'none',
+    };
+  }
+  const box = {
+    x: raw['x'] as number,
+    y: raw['y'] as number,
+    width: raw['width'] as number,
+    height: raw['height'] as number,
+    rotation: 0,
+  };
+  const stroke = { color: ACCENT, width: 1, dash: 'solid' as const, cap: 'butt' as const, join: 'miter' as const };
+  if (raw['type'] === 'ellipse') return { ...common, type: 'ellipse', ...box, fill: SHAPE_STYLE.fill, stroke };
+  return { ...common, type: 'rect', ...box, cornerRadius: (raw['cornerRadius'] as number) ?? 0, fill: SHAPE_STYLE.fill, stroke };
+}
+
+/** Overlay in screen px: selection outlines, frame, handles and the marquee. */
+function HandlesOverlay({
   objects,
+  selected,
   selection,
   marquee,
-  size,
+  zoom,
+  width,
+  height,
 }: {
   objects: readonly SlideObject[];
+  selected: Selected | null;
   selection: readonly string[];
   marquee: { a: Point; b: Point } | null;
-  size: { width: number; height: number };
+  zoom: number;
+  width: number;
+  height: number;
 }): ReactElement {
-  const selected = new Set(selection);
+  const k = PX_PER_PT * zoom;
+  const px = (p: Point) => ({ x: p.x * k, y: p.y * k });
+  const pts = (ps: Point[]) => ps.map((p) => `${p.x * k},${p.y * k}`).join(' ');
+  const handle = (p: Point, key: string, cursor: string) => (
+    <rect
+      key={key}
+      data-handle={key}
+      x={p.x - HANDLE / 2}
+      y={p.y - HANDLE / 2}
+      width={HANDLE}
+      height={HANDLE}
+      fill="#ffffff"
+      stroke={ACCENT}
+      strokeWidth={1.25}
+      style={{ pointerEvents: 'all', cursor }}
+    />
+  );
+  let frame: ReactElement | null = null;
+  if (selected && selected.kind !== 'line') {
+    const box = selected.kind === 'box' ? objectFrame(selected.object) : selected.box;
+    const c = boxCenter(box);
+    const rot = box.rotation ?? 0;
+    const at = (u: number, v: number) => px(rotatePoint({ x: box.x + u * box.width, y: box.y + v * box.height }, c, rot));
+    const top = at(0.5, 0);
+    const up = rotatePoint({ x: 0, y: -ROTATE_OFFSET }, { x: 0, y: 0 }, rot);
+    const knob = { x: top.x + up.x, y: top.y + up.y };
+    frame = (
+      <g>
+        {selected.kind === 'bounds' && (
+          <polygon points={pts(boxCorners(box))} fill="none" stroke={ACCENT} strokeWidth={1} strokeDasharray="4 3" />
+        )}
+        <line x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} stroke={ACCENT} strokeWidth={1} />
+        <circle
+          data-handle="rotate"
+          cx={knob.x}
+          cy={knob.y}
+          r={HANDLE / 2 + 1}
+          fill="#ffffff"
+          stroke={ACCENT}
+          strokeWidth={1.25}
+          style={{ pointerEvents: 'all', cursor: 'grab' }}
+        />
+        {RESIZE_HANDLES.map(([u, v]) =>
+          handle(at(u, v), `${u},${v}`, u === 0.5 ? 'ns-resize' : v === 0.5 ? 'ew-resize' : u === v ? 'nwse-resize' : 'nesw-resize'),
+        )}
+      </g>
+    );
+  }
+  if (selected?.kind === 'line') {
+    const o = selected.object;
+    frame = (
+      <g>
+        {handle(px({ x: o.x1, y: o.y1 }), 'end1', 'move')}
+        {handle(px({ x: o.x2, y: o.y2 }), 'end2', 'move')}
+      </g>
+    );
+  }
   return (
     <svg
       className="selection-overlay"
-      viewBox={`0 0 ${size.width} ${size.height}`}
-      width="100%"
-      height="100%"
+      width={width}
+      height={height}
       overflow="visible"
-      style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}
+      style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'visible' }}
     >
       {objects
-        .filter((o) => selected.has(o.id))
-        .map((o) => (
-          <polygon
-            key={o.id}
-            data-selected-id={o.id}
-            points={boxCorners(o)
-              .map((p) => `${p.x},${p.y}`)
-              .join(' ')}
-            fill="none"
-            stroke="#2b6f77"
-            strokeWidth={1.5}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
+        .filter((o) => selection.includes(o.id))
+        .map((o) =>
+          o.type === 'line' ? (
+            <polyline key={o.id} data-selected-id={o.id} points={pts(objectOutline(o))} fill="none" stroke={ACCENT} strokeWidth={1} />
+          ) : (
+            <polygon key={o.id} data-selected-id={o.id} points={pts(objectOutline(o))} fill="none" stroke={ACCENT} strokeWidth={1.5} />
+          ),
+        )}
+      {frame}
       {marquee && (
         <rect
           className="marquee"
-          x={Math.min(marquee.a.x, marquee.b.x)}
-          y={Math.min(marquee.a.y, marquee.b.y)}
-          width={Math.abs(marquee.b.x - marquee.a.x)}
-          height={Math.abs(marquee.b.y - marquee.a.y)}
+          x={Math.min(marquee.a.x, marquee.b.x) * k}
+          y={Math.min(marquee.a.y, marquee.b.y) * k}
+          width={Math.abs(marquee.b.x - marquee.a.x) * k}
+          height={Math.abs(marquee.b.y - marquee.a.y) * k}
           fill="rgba(43, 111, 119, 0.08)"
-          stroke="#2b6f77"
+          stroke={ACCENT}
           strokeWidth={1}
           strokeDasharray="4 3"
-          vectorEffect="non-scaling-stroke"
         />
       )}
     </svg>
@@ -87,15 +285,19 @@ export function Canvas(): ReactElement {
   const selection = useEditor((s) => s.selection);
   const zoom = useEditor((s) => s.zoom);
   const fit = useEditor((s) => s.fit);
+  const tool = useEditor((s) => s.tool);
   const viewport = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const zoomAnchor = useRef<{ slide: Point; client: Point } | null>(null);
   const [marquee, setMarquee] = useState<{ a: Point; b: Point } | null>(null);
+  const [preview, setPreview] = useState<SlideObject | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
 
   const widthPx = size.width * PX_PER_PT * zoom;
   const heightPx = size.height * PX_PER_PT * zoom;
+  const objects = slide?.objects ?? [];
+  const selected = describeSelection(objects, selection);
 
   // Fit zoom follows the window size.
   const applyFit = useCallback(() => {
@@ -158,7 +360,7 @@ export function Canvas(): ReactElement {
   // Hold Space to pan with the left button.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !(e.target as HTMLElement).closest('input, textarea, [contenteditable="true"]')) {
+      if (e.code === 'Space' && !(e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) {
         setSpaceDown(true);
         e.preventDefault();
       }
@@ -174,50 +376,165 @@ export function Canvas(): ReactElement {
     };
   }, []);
 
+  const begin = (g: Gesture, e: ReactPointerEvent) => {
+    gesture.current = g;
+    viewport.current!.setPointerCapture(e.pointerId);
+  };
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     const el = viewport.current!;
     if (e.button === 1 || (e.button === 0 && spaceDown)) {
-      gesture.current = { kind: 'pan', x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
-      el.setPointerCapture(e.pointerId);
+      begin({ kind: 'pan', x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop }, e);
       e.preventDefault();
       return;
     }
     if (e.button !== 0 || !slide) return;
     el.focus();
-    const additive = e.shiftKey || e.ctrlKey;
-    const hit = (e.target as HTMLElement).closest<HTMLElement>('.cd-object')?.dataset['objectId'];
-    if (hit) {
-      if (additive) select(selection.includes(hit) ? selection.filter((id) => id !== hit) : [...selection, hit]);
-      else if (!selection.includes(hit)) select([hit]);
-      else {
-        // Clicking one of several selected objects selects just it on release, unless it drags.
-        gesture.current = { kind: 'press', id: hit, start: toSlide(e.clientX, e.clientY), moved: false };
-        el.setPointerCapture(e.pointerId);
-      }
-      return; // dragging objects arrives with M2
+    const p = toSlide(e.clientX, e.clientY);
+
+    if (tool) {
+      begin({ kind: 'draw', tool, start: p, current: p, moved: false }, e);
+      return;
     }
-    const start = toSlide(e.clientX, e.clientY);
-    gesture.current = { kind: 'marquee', start, additive, base: additive ? selection : [], moved: false };
-    el.setPointerCapture(e.pointerId);
+
+    const handle = (e.target as Element).closest<SVGElement>('[data-handle]')?.dataset['handle'];
+    if (handle && selected) {
+      const key = nextKey();
+      if (handle === 'rotate' && selected.kind !== 'line') {
+        const box = selected.kind === 'box' ? objectFrame(selected.object) : selected.box;
+        const center = boxCenter(box);
+        const single = selected.kind === 'box' ? selected.object : null;
+        begin({ kind: 'rotate', center, startAngle: angleDeg(center, p), single, applied: 0, key }, e);
+      } else if ((handle === 'end1' || handle === 'end2') && selected.kind === 'line') {
+        begin({ kind: 'endpoint', line: selected.object, end: handle === 'end1' ? 1 : 2, key }, e);
+      } else if (selected.kind !== 'line') {
+        const [u, v] = handle.split(',').map(Number) as [number, number];
+        const start = selected.kind === 'box' ? objectFrame(selected.object) : selected.box;
+        begin({ kind: 'resize', u, v, start, single: selected.kind === 'box', applied: start, key }, e);
+      }
+      return;
+    }
+
+    const additive = e.shiftKey || e.ctrlKey;
+    const hit = topLevelHit(e.target as Element);
+    if (hit) {
+      let press: string | null = null;
+      if (additive) {
+        select(selection.includes(hit) ? selection.filter((id) => id !== hit) : [...selection, hit]);
+        if (selection.includes(hit)) return; // toggled off: nothing to drag
+      } else if (!selection.includes(hit)) select([hit]);
+      else press = hit; // clicking one of several selected objects selects just it, unless it drags
+      begin({ kind: 'move', start: p, applied: { x: 0, y: 0 }, key: nextKey(), moved: false, press }, e);
+      return;
+    }
+    begin({ kind: 'marquee', start: p, additive, base: additive ? selection : [], moved: false }, e);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
-    if (!g) return;
+    if (!g || !slide) return;
     if (g.kind === 'pan') {
       viewport.current!.scrollLeft = g.left - (e.clientX - g.x);
       viewport.current!.scrollTop = g.top - (e.clientY - g.y);
       return;
     }
     const p = toSlide(e.clientX, e.clientY);
-    const movedPx = Math.hypot(p.x - g.start.x, p.y - g.start.y) * PX_PER_PT * zoom;
-    if (!g.moved && movedPx < CLICK_SLOP) return;
-    g.moved = true;
-    if (g.kind === 'press') return;
-    setMarquee({ a: g.start, b: p });
-    const box = boundsFromPoints(g.start, p);
-    const inside = (slide?.objects ?? []).filter((o) => boundsContain(box, boxBounds(o))).map((o) => o.id);
-    select([...new Set([...g.base, ...inside])]);
+    const sel = useEditor.getState().selection;
+    const slideId = slide.id;
+    const slop = (a: Point) => Math.hypot(p.x - a.x, p.y - a.y) * PX_PER_PT * zoom < CLICK_SLOP;
+
+    switch (g.kind) {
+      case 'move': {
+        if (!g.moved && slop(g.start)) return;
+        g.moved = true;
+        let dx = p.x - g.start.x;
+        let dy = p.y - g.start.y;
+        if (e.shiftKey) {
+          if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+          else dx = 0;
+        }
+        const step = { x: dx - g.applied.x, y: dy - g.applied.y };
+        if (step.x || step.y) {
+          dispatch('object.move', { slide: slideId, ids: sel, dx: step.x, dy: step.y }, { coalesceKey: g.key });
+          g.applied = { x: dx, y: dy };
+        }
+        return;
+      }
+      case 'resize': {
+        const b0 = g.start;
+        const c0 = boxCenter(b0);
+        const local = rotatePoint(p, c0, -(b0.rotation ?? 0));
+        const fromCenter = e.altKey;
+        const extent = (h: number, lo: number, len: number, q: number, c: number): number => {
+          if (h === 0.5) return len;
+          if (fromCenter) return 2 * Math.abs(q - c);
+          return h === 0 ? lo + len - q : q - lo;
+        };
+        let w = extent(g.u, b0.x, b0.width, local.x, c0.x);
+        let h = extent(g.v, b0.y, b0.height, local.y, c0.y);
+        if (e.shiftKey && g.u !== 0.5 && g.v !== 0.5 && b0.width > 0 && b0.height > 0) {
+          const s = Math.max(w / b0.width, h / b0.height);
+          w = b0.width * s;
+          h = b0.height * s;
+        }
+        w = Math.max(w, MIN_SIZE);
+        h = Math.max(h, MIN_SIZE);
+        const ref = fromCenter ? CENTER : { u: 1 - g.u, v: 1 - g.v };
+        const next = resizeAbout(b0, ref, g.u === 0.5 ? b0.width : w, g.v === 0.5 ? b0.height : h);
+        if (g.single) {
+          dispatch(
+            'object.setFrame',
+            { slide: slideId, id: sel[0], x: next.x, y: next.y, width: next.width, height: next.height },
+            { coalesceKey: g.key },
+          );
+        } else {
+          const from = { x: g.applied.x, y: g.applied.y, width: g.applied.width, height: g.applied.height };
+          const to = { x: next.x, y: next.y, width: next.width, height: next.height };
+          dispatch('object.scale', { slide: slideId, ids: sel, from, to }, { coalesceKey: g.key });
+          g.applied = next;
+        }
+        return;
+      }
+      case 'rotate': {
+        let delta = angleDeg(g.center, p) - g.startAngle;
+        if (g.single) {
+          let total = g.single.rotation + delta;
+          if (e.shiftKey) total = Math.round(total / 15) * 15;
+          dispatch('object.setFrame', { slide: slideId, id: g.single.id, rotation: normalizeAngle(total) }, { coalesceKey: g.key });
+        } else {
+          if (e.shiftKey) delta = Math.round(delta / 15) * 15;
+          const step = delta - g.applied;
+          if (step) {
+            dispatch('object.rotate', { slide: slideId, ids: sel, angle: step, about: g.center }, { coalesceKey: g.key });
+            g.applied = delta;
+          }
+        }
+        return;
+      }
+      case 'endpoint': {
+        const other = g.end === 1 ? { x: g.line.x2, y: g.line.y2 } : { x: g.line.x1, y: g.line.y1 };
+        const q = e.shiftKey ? snap45(other, p) : p;
+        const props = g.end === 1 ? { x1: q.x, y1: q.y } : { x2: q.x, y2: q.y };
+        dispatch('object.update', { slide: slideId, id: g.line.id, props }, { coalesceKey: g.key });
+        return;
+      }
+      case 'draw': {
+        if (!g.moved && slop(g.start)) return;
+        g.moved = true;
+        g.current = p;
+        setPreview(previewObject(drawnObject(g.tool, g.start, p, true, e.shiftKey)));
+        return;
+      }
+      case 'marquee': {
+        if (!g.moved && slop(g.start)) return;
+        g.moved = true;
+        setMarquee({ a: g.start, b: p });
+        const box = boundsFromPoints(g.start, p);
+        const inside = objects.filter((o) => boundsContain(box, objectBounds(o))).map((o) => o.id);
+        select([...new Set([...g.base, ...inside])]);
+        return;
+      }
+    }
   };
 
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -225,14 +542,23 @@ export function Canvas(): ReactElement {
     gesture.current = null;
     viewport.current?.releasePointerCapture(e.pointerId);
     setMarquee(null);
-    if (g?.kind === 'marquee' && !g.moved && !g.additive) select([]);
-    if (g?.kind === 'press' && !g.moved) select([g.id]);
+    setPreview(null);
+    if (!g || !slide) return;
+    if (g.kind === 'marquee' && !g.moved && !g.additive) select([]);
+    if (g.kind === 'move' && !g.moved && g.press) select([g.press]);
+    if (g.kind === 'draw') {
+      const object = drawnObject(g.tool, g.start, g.current, g.moved, e.shiftKey);
+      const r = dispatch<{ id: string }>('object.add', { slide: slide.id, object });
+      setTool(null);
+      if (r) select([r.id]);
+    }
   };
 
+  const className = ['canvas', spaceDown ? 'panning' : '', tool ? 'drawing' : ''].filter(Boolean).join(' ');
   return (
     <main
       ref={viewport}
-      className={spaceDown ? 'canvas panning' : 'canvas'}
+      className={className}
       tabIndex={-1}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -250,9 +576,22 @@ export function Canvas(): ReactElement {
           >
             <div style={{ transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
               <SlideContent slide={slide} size={size}>
-                <SelectionOverlay objects={slide.objects} selection={selection} marquee={marquee} size={size} />
+                {preview && (
+                  <div className="draw-preview" style={{ opacity: 0.6 }}>
+                    <ObjectView object={preview} size={size} />
+                  </div>
+                )}
               </SlideContent>
             </div>
+            <HandlesOverlay
+              objects={objects}
+              selected={selected}
+              selection={selection}
+              marquee={marquee}
+              zoom={zoom}
+              width={widthPx}
+              height={heightPx}
+            />
           </div>
         ) : (
           <div className="canvas-empty">No slides. Use New Slide on the Home tab.</div>
@@ -261,4 +600,3 @@ export function Canvas(): ReactElement {
     </main>
   );
 }
-

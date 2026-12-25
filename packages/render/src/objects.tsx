@@ -1,49 +1,181 @@
-import type { Rect, SlideObject } from '@combodeck/core';
-import type { CSSProperties, ReactElement } from 'react';
+import {
+  dashArray,
+  type Ellipse,
+  type Group,
+  type Line,
+  type Rect,
+  type SlideObject,
+  type SlideSize,
+  type Stroke,
+} from '@combodeck/core';
+import type { ReactElement, SVGProps } from 'react';
 
 /**
- * Each object is its own absolutely positioned element, sized in CSS `pt` so one document point is
- * one CSS point, and rotated about its center (decision 0001). Text and shapes can then interleave
- * in z-order.
+ * Each top-level object is its own element, so objects of any kind (shapes now, HTML text boxes
+ * in M3) interleave in z-order (decision 0001). A shape is a slide-sized SVG at the slide origin
+ * whose user unit is the point, with its geometry inside: positions are exact. (Positioning an
+ * element with CSS `left`/`top` snaps it to whole CSS pixels, 0.75 pt, in print and PDF.)
+ *
+ * Hit testing: the SVG ignores the pointer; painted parts of each shape (and an invisible margin
+ * around thin outlines) receive it, so empty space inside an unfilled shape does not select.
+ * Every object element, nested group children included, carries `cd-object` and its id.
  */
-export function boxStyle(o: SlideObject): CSSProperties {
+
+/** Extra hit area around outlines and lines, in points. */
+const HIT_STROKE = 6;
+
+type StrokeAttrs = Pick<SVGProps<SVGElement>, 'stroke' | 'strokeWidth' | 'strokeLinecap' | 'strokeLinejoin' | 'strokeDasharray'>;
+
+function strokeProps(stroke: Stroke | null): StrokeAttrs {
+  if (!stroke || stroke.width === 0) return { stroke: 'none' };
+  const dash = dashArray(stroke);
   return {
-    position: 'absolute',
-    left: `${o.x}pt`,
-    top: `${o.y}pt`,
-    width: `${o.width}pt`,
-    height: `${o.height}pt`,
-    ...(o.rotation ? { transform: `rotate(${o.rotation}deg)` } : {}),
+    stroke: stroke.color,
+    strokeWidth: stroke.width,
+    strokeLinecap: stroke.cap,
+    strokeLinejoin: stroke.join,
+    ...(dash ? { strokeDasharray: dash.join(' ') } : {}),
   };
 }
 
-function RectView({ o }: { o: Rect }): ReactElement {
-  // The SVG's user unit is the point; the stroke is centered on the box edge and may overflow it.
+function rotation(o: Rect | Ellipse): string | undefined {
+  return o.rotation ? `rotate(${o.rotation} ${o.x + o.width / 2} ${o.y + o.height / 2})` : undefined;
+}
+
+/** An invisible wide stroke so thin outlines are easy to click. */
+function HitOutline({ children }: { children: ReactElement }): ReactElement {
   return (
-    <svg
-      width="100%"
-      height="100%"
-      viewBox={`0 0 ${o.width} ${o.height}`}
-      preserveAspectRatio="none"
-      overflow="visible"
-      style={{ display: 'block', overflow: 'visible' }}
-    >
-      <rect
-        x={0}
-        y={0}
-        width={o.width}
-        height={o.height}
-        fill={o.fill}
-        {...(o.stroke ? { stroke: o.stroke.color, strokeWidth: o.stroke.width } : {})}
-      />
-    </svg>
+    <g className="cd-hit" fill="none" stroke="transparent" strokeWidth={HIT_STROKE} style={{ pointerEvents: 'stroke' }}>
+      {children}
+    </g>
   );
 }
 
-export function ObjectView({ object }: { object: SlideObject }): ReactElement {
+function RectShape({ o }: { o: Rect }): ReactElement {
+  const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
+  const geometry = { x: o.x, y: o.y, width: o.width, height: o.height, ...(r > 0 ? { rx: r, ry: r } : {}) };
   return (
-    <div className="cd-object" data-object-id={object.id} data-object-type={object.type} style={boxStyle(object)}>
-      {object.type === 'rect' && <RectView o={object} />}
-    </div>
+    <g transform={rotation(o)}>
+      <rect {...geometry} fill={o.fill} {...strokeProps(o.stroke)} style={{ pointerEvents: 'visiblePainted' }} />
+      {o.fill === 'none' && <HitOutline>{<rect {...geometry} />}</HitOutline>}
+    </g>
+  );
+}
+
+function EllipseShape({ o }: { o: Ellipse }): ReactElement {
+  const geometry = { cx: o.x + o.width / 2, cy: o.y + o.height / 2, rx: o.width / 2, ry: o.height / 2 };
+  return (
+    <g transform={rotation(o)}>
+      <ellipse {...geometry} fill={o.fill} {...strokeProps(o.stroke)} style={{ pointerEvents: 'visiblePainted' }} />
+      {o.fill === 'none' && <HitOutline>{<ellipse {...geometry} />}</HitOutline>}
+    </g>
+  );
+}
+
+/** Arrowhead length and half-width in points for a stroke of width `w`. */
+export function arrowSize(w: number): { length: number; halfWidth: number } {
+  const length = 3 * w + 4;
+  return { length, halfWidth: length * 0.45 };
+}
+
+/** Arrowhead at `tip`, pointing along unit vector (ux, uy). */
+function arrowhead(kind: Line['endArrow'], tip: { x: number; y: number }, ux: number, uy: number, w: number, color: string) {
+  const { length, halfWidth } = arrowSize(w);
+  const bx = tip.x - ux * length;
+  const by = tip.y - uy * length;
+  const left = `${bx - uy * halfWidth},${by + ux * halfWidth}`;
+  const right = `${bx + uy * halfWidth},${by - ux * halfWidth}`;
+  switch (kind) {
+    case 'triangle':
+      return <polygon points={`${tip.x},${tip.y} ${left} ${right}`} fill={color} stroke="none" />;
+    case 'open':
+      return (
+        <polyline
+          points={`${left} ${tip.x},${tip.y} ${right}`}
+          fill="none"
+          stroke={color}
+          strokeWidth={w}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      );
+    case 'circle':
+      return <circle cx={tip.x - (ux * length) / 3} cy={tip.y - (uy * length) / 3} r={length / 3} fill={color} stroke="none" />;
+    case 'none':
+      return null;
+  }
+}
+
+/** How far the stroke stops short of an end, so it does not poke through the arrowhead. */
+function inset(kind: Line['endArrow'], w: number): number {
+  const { length } = arrowSize(w);
+  if (kind === 'triangle') return length * 0.8;
+  if (kind === 'circle') return length / 3;
+  return 0;
+}
+
+function LineShape({ o }: { o: Line }): ReactElement {
+  const a = { x: o.x1, y: o.y1 };
+  const b = { x: o.x2, y: o.y2 };
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const ux = (b.x - a.x) / len;
+  const uy = (b.y - a.y) / len;
+  const w = o.stroke.width;
+  const s0 = Math.min(inset(o.startArrow, w), len / 2);
+  const s1 = Math.min(inset(o.endArrow, w), len / 2);
+  return (
+    <g>
+      <g style={{ pointerEvents: 'visiblePainted' }}>
+        <line x1={a.x + ux * s0} y1={a.y + uy * s0} x2={b.x - ux * s1} y2={b.y - uy * s1} fill="none" {...strokeProps(o.stroke)} />
+        {arrowhead(o.startArrow, a, -ux, -uy, w, o.stroke.color)}
+        {arrowhead(o.endArrow, b, ux, uy, w, o.stroke.color)}
+      </g>
+      <HitOutline>
+        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+      </HitOutline>
+    </g>
+  );
+}
+
+/** One object as SVG content (slide coordinates), tagged for hit testing. */
+export function ObjectShape({ object: o }: { object: SlideObject }): ReactElement {
+  return (
+    <g
+      className="cd-object"
+      data-object-id={o.id}
+      data-object-type={o.type}
+      {...(o.opacity !== 1 ? { opacity: o.opacity } : {})}
+    >
+      {o.type === 'rect' && <RectShape o={o} />}
+      {o.type === 'ellipse' && <EllipseShape o={o} />}
+      {o.type === 'line' && <LineShape o={o} />}
+      {o.type === 'group' && <GroupShape o={o} />}
+    </g>
+  );
+}
+
+function GroupShape({ o }: { o: Group }): ReactElement {
+  return (
+    <>
+      {o.children.map((c) => (
+        <ObjectShape key={c.id} object={c} />
+      ))}
+    </>
+  );
+}
+
+/** A top-level object: its own slide-sized layer. */
+export function ObjectView({ object, size }: { object: SlideObject; size: SlideSize }): ReactElement {
+  return (
+    <svg
+      className="cd-layer"
+      width={`${size.width}pt`}
+      height={`${size.height}pt`}
+      viewBox={`0 0 ${size.width} ${size.height}`}
+      overflow="visible"
+      style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}
+    >
+      <ObjectShape object={object} />
+    </svg>
   );
 }

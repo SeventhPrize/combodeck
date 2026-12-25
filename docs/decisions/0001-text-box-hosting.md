@@ -38,6 +38,8 @@ rotation preserved (−30° in PDF space), **0 raster images**.
 
 - Z-order between text boxes and SVG shapes needs care: a shape cannot sit above a text box if all text
   lives in one layer. Plan: render each object as its own absolutely positioned element in z-order
-  (SVG shapes get their own small `<svg>` each), so text and shapes interleave freely.
+  (SVG shapes get their own `<svg>` each), so text and shapes interleave freely.
+  *Update (M2, decision 0006):* each shape's `<svg>` is slide-sized at the origin, because CSS
+  `left`/`top` positions are snapped to whole pixels in print; text boxes will use `translate()`.
 - ProseMirror scrolls the selection into view after clicks; the canvas must own scrolling.
 - SVG/DXF export (laser cutting, P2) needs text → outlines separately; not affected by this choice.

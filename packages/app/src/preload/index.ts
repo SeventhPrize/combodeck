@@ -50,8 +50,16 @@ const api = {
     write: (dir: string, write: BundleFileList, remove: string[]): Promise<void> =>
       ipcRenderer.invoke('deck:write', dir, write, remove),
     close: (): Promise<void> => ipcRenderer.invoke('deck:close'),
+    /** Export to PDF; asks for a file unless `path` is given. Resolves to the path or null. */
+    exportPdf: (deckJson: string, suggestedName: string, path?: string): Promise<string | null> =>
+      ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path),
     onExternal: (cb: (change: ExternalBundleChange) => void) => subscribe('deck:external', cb),
     onWatchError: (cb: (message: string) => void) => subscribe('deck:watchError', cb),
+  },
+  /** Used by the hidden print page during export. */
+  print: {
+    deck: (): Promise<string | null> => ipcRenderer.invoke('print:deck'),
+    ready: (): void => ipcRenderer.send('print:ready'),
   },
   live: {
     watch: (id: string, path: string): Promise<void> => ipcRenderer.invoke('live:watch', id, path),

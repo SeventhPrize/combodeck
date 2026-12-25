@@ -5,6 +5,7 @@ import { Canvas } from './ui/Canvas.tsx';
 import { Dialog } from './ui/Dialog.tsx';
 import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
+import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { SlideSorter } from './ui/SlideSorter.tsx';
 import { StatusBar } from './ui/StatusBar.tsx';
 
@@ -36,6 +37,7 @@ export function App(): ReactElement {
       <Canvas />
       <PropertiesPanel />
       <StatusBar />
+      <SlideSizeDialog />
       <Dialog />
     </div>
   );

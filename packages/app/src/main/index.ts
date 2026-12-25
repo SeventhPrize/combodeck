@@ -4,6 +4,7 @@ import { readBundleFiles } from '@combodeck/core/node';
 import { readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
+import { renderPdf } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
 
 /** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
@@ -126,6 +127,24 @@ ipcMain.handle('deck:create', async (e, dir: string, files: FileList) => {
 ipcMain.handle('deck:write', async (_e, dir: string, write: FileList, remove: string[]) => {
   if (!bundle || bundle.dir !== dir) throw new Error(`deck ${dir} is not open`);
   await bundle.write(write, remove);
+});
+
+/** Export the deck to PDF. Without `path`, asks where to save. Returns the path, or null if cancelled. */
+ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: string, path?: string) => {
+  let target = path ?? null;
+  if (!target) {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const options = {
+      title: 'Export PDF',
+      defaultPath: `${suggestedName}.pdf`,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    };
+    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return null;
+    target = result.filePath;
+  }
+  await writeFile(target, await renderPdf(deckJson));
+  return target;
 });
 
 ipcMain.handle('deck:close', async () => {
