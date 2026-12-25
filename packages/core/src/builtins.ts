@@ -3,7 +3,7 @@ import { current, type Draft } from 'immer';
 import { z } from 'zod';
 import { CommandError, CommandRegistry, defineCommand } from './commands.ts';
 import { boxCenter, type Box } from './geometry.ts';
-import { clearParagraphAlign, setList, stripMarks } from './richtext.ts';
+import { clearParagraphAlign, isEmptyDoc, setList, stripMarks } from './richtext.ts';
 import { markdownToDoc } from './markdown.ts';
 import {
   IdSchema,
@@ -57,6 +57,7 @@ import {
 } from './table.ts';
 import { ColorSchema, ThemeSchema } from './theme.ts';
 import { codeHeight } from './blocks.ts';
+import { markdownToObjects } from './mdblocks.ts';
 import { rerouteConnectors, toPathObject } from './paths.ts';
 import { UNITS } from './units.ts';
 
@@ -335,6 +336,49 @@ export const slideSetSection = defineCommand({
     const title = section?.trim();
     if (title) slide.section = title;
     else delete slide.section;
+  },
+});
+
+export const slideSetNotes = defineCommand({
+  id: 'slide.setNotes',
+  title: 'Speaker notes',
+  description:
+    'Set the speaker notes of slide `id`: Markdown (with `$…$` math) or rich text, or `null` to remove them. Notes are for the presenter and are not drawn on the slide.',
+  args: z.object({ id: IdSchema, notes: z.union([z.string(), RichDocSchema]).nullable() }),
+  run(deck, { id, notes }) {
+    const slide = findSlide(deck, id);
+    const doc = typeof notes === 'string' ? markdownToDoc(notes) : notes;
+    if (doc && !isEmptyDoc(doc)) slide.notes = doc;
+    else delete slide.notes;
+  },
+});
+
+export const slideAddMarkdown = defineCommand({
+  id: 'slide.addMarkdown',
+  title: 'Add Markdown',
+  description:
+    'Add Markdown to slide `slide` as objects stacked down a column: plain text becomes text boxes; each pipe table a table (the first row is the header; colons in the rule line align the columns); each ``` fence a code listing in the fence\'s language; each callout (`> [!theorem] Title` followed by `>` lines; also lemma, definition, proof, algorithm, …, or note and tip as remarks) a styled block. `x`, `y` and `width` place the column (default: the body area of the slide); `fontSize` sets the text size (20 pt). Returns `{ ids }`.',
+  args: z.object({
+    slide: IdSchema,
+    markdown: z.string(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+    width: z.number().positive().optional(),
+    fontSize: z.number().positive().optional(),
+  }),
+  run(deck, { slide: slideId, markdown, x, y, width, fontSize }) {
+    const slide = findSlide(deck, slideId);
+    const { width: W, height: H } = deck.slideSize;
+    const column = { x: x ?? W * 0.08, y: y ?? H * 0.22, width: width ?? W * 0.84, ...(fontSize !== undefined ? { fontSize } : {}) };
+    const taken = allIds(deck);
+    const ids: string[] = [];
+    for (const raw of markdownToObjects(markdown, column)) {
+      const parsed = SlideObjectSchema.safeParse({ ...expandShorthand(raw), id: freshId(deck, String(raw['type']), taken) });
+      if (!parsed.success) throw new CommandError(`slide.addMarkdown: ${z.prettifyError(parsed.error)}`);
+      slide.objects.push(parsed.data);
+      ids.push(parsed.data.id);
+    }
+    return { ids };
   },
 });
 
@@ -1370,6 +1414,8 @@ export const BUILTIN_COMMANDS = [
   slideSetParent,
   slideSetHidden,
   slideSetSection,
+  slideSetNotes,
+  slideAddMarkdown,
   slideHideInherited,
   slideRestyle,
   slideFillPlaceholder,

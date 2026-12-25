@@ -6,6 +6,7 @@
  * text box; `$…$` becomes math), a picture (stored in the deck's assets folder).
  */
 import {
+  hasMarkdownStructures,
   clipboardText,
   defaultPictureBox,
   objectBounds,
@@ -117,6 +118,14 @@ function addObjects(raws: Record<string, unknown>[], label: string, offset?: num
 export function pasteTextBox(text: string, at?: Point): string | undefined {
   const s = state();
   if (!s.currentSlideId || !text.trim()) return undefined;
+  // Tables, code and callouts become their own objects, stacked down a column (decision 0022).
+  if (hasMarkdownStructures(text)) {
+    const { width: W } = s.deck.slideSize;
+    const column = at ? { x: at.x, y: at.y, width: Math.min(W * 0.84, W - at.x) } : {};
+    const r = dispatch<{ ids: string[] }>('slide.addMarkdown', { slide: s.currentSlideId, markdown: text, ...column }, { label: 'Paste' });
+    if (r) select(r.ids);
+    return r?.ids[0];
+  }
   const t = s.theme.defaults.text;
   const { width: W, height: H } = s.deck.slideSize;
   const width = Math.min(PASTED_TEXT_WIDTH, W * 0.8);

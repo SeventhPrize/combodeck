@@ -28,9 +28,10 @@ export async function launchOnDemo() {
 
 /**
  * Launch the app on a deck folder and wait for the canvas. The local API's discovery files go to a
- * temp folder unless `env` names one.
+ * temp folder unless `env` names one. The speaker-notes pane starts hidden (most tests measure the
+ * canvas at the zoom it had before the pane existed) unless `notes` is true.
  */
-export async function launchOn(deck, env = {}) {
+export async function launchOn(deck, env = {}, { notes = false } = {}) {
   const app = await _electron.launch({
     executablePath: electronPath,
     args: ['.'],
@@ -39,6 +40,13 @@ export async function launchOn(deck, env = {}) {
   });
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid=slide-canvas]');
+  if (!notes) {
+    await page.evaluate(() => {
+      const d = window.__combodeckDebug;
+      if (d.state().showNotes) d.runAppCommand('view.notes');
+    });
+    await page.waitForSelector('[data-testid=notes-pane]', { state: 'detached' });
+  }
   return { app, page };
 }
 

@@ -21,6 +21,8 @@ export interface PrintJob {
   slides?: string[] | undefined;
   /** The bibliography and citation style as JSON (`{ references, citeStyle }`), decision 0014. */
   citations?: string | undefined;
+  /** Notes pages (decision 0022): each slide with its speaker notes below, on a page twice as tall. */
+  notes?: boolean | undefined;
 }
 const pending = new Map<number, PrintJob>();
 ipcMain.handle('print:deck', (e) => pending.get(e.sender.id) ?? null);
@@ -82,7 +84,7 @@ export async function renderPdf(job: PrintJob): Promise<Uint8Array> {
       printBackground: true,
       margins: { top: 0, bottom: 0, left: 0, right: 0 },
     });
-    return await fixPageBoxes(raw, deck.slideSize.width, deck.slideSize.height);
+    return await fixPageBoxes(raw, deck.slideSize.width, deck.slideSize.height * (job.notes ? 2 : 1));
   });
 }
 

@@ -55,6 +55,17 @@ export function markdownToDoc(text: string): RichDoc {
       blocks.push({ type: 'agenda' });
       continue;
     }
+    // A code fence inside one text box: its lines in monospace (decision 0022; on a slide it is a code listing).
+    const fence = /^\s*(`{3,}|~{3,})/.exec(raw);
+    if (fence) {
+      const end = lines.findIndex((l, j) => j > i && l.trim().startsWith(fence[1]!) && l.trim().replace(/[`~]/g, '') === '');
+      if (end > i) {
+        closeLists();
+        for (const l of lines.slice(i + 1, end)) blocks.push(l ? { type: 'paragraph', content: [{ type: 'text', text: l, marks: [{ type: 'code' }] }] } : { type: 'paragraph' });
+        i = end;
+        continue;
+      }
+    }
     const { body, attrs } = lineAttributes(raw);
     const heading = /^(#{1,3})\s+(.*)$/.exec(body);
     if (heading) {

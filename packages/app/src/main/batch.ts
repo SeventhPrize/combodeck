@@ -22,6 +22,8 @@ export interface ExportJob {
   slides?: string[];
   /** Only the last build step of each frame (decision 0012); ignored with `slides`. */
   handout?: boolean;
+  /** Notes pages: each slide with its speaker notes below (decision 0022). */
+  notes?: boolean;
 }
 
 export function exportJobFromEnv(): ExportJob | null {
@@ -70,7 +72,7 @@ export async function runExportJob(exportJob: ExportJob): Promise<number> {
     if (project.status === 'invalid') console.error(`warning: ${project.path} is invalid (${project.error ?? ''}); using the copy in the bundle`);
     for (const w of project.warnings) console.error(`warning: project: ${w}`);
     const printable = { ...deck, macros: effectiveMacros(deck.macros, project.macros) };
-    const job = { deck: JSON.stringify(printable), live, theme: JSON.stringify(theme.theme), slides: pages.map((s) => s.id), citations: JSON.stringify({ references: project.references, citeStyle: project.citeStyle }) };
+    const job = { deck: JSON.stringify(printable), live, theme: JSON.stringify(theme.theme), slides: pages.map((s) => s.id), citations: JSON.stringify({ references: project.references, citeStyle: project.citeStyle }), notes: exportJob.notes === true };
     const files: string[] = [];
     if (exportJob.pdf) {
       const out = resolve(exportJob.pdf);

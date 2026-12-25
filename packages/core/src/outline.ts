@@ -30,6 +30,8 @@ export interface SlideOutline {
   hidden?: true;
   /** The section this slide starts (decision 0021). */
   section?: string;
+  /** Speaker notes as plain text, shortened (decision 0022). */
+  notes?: string;
   objects: ObjectOutline[];
 }
 
@@ -77,6 +79,8 @@ export function outlineDeck(deck: Pick<Deck, 'slides'>): SlideOutline[] {
     if (s.parent) out.parent = s.parent;
     if (s.hidden) out.hidden = true;
     if (s.section) out.section = s.section;
+    const notes = s.notes ? plainText(s.notes).trim() : '';
+    if (notes) out.notes = notes.length > TEXT_LIMIT ? `${notes.slice(0, TEXT_LIMIT - 1)}…` : notes;
     return out;
   });
 }

@@ -209,12 +209,12 @@ export const RichNodeSchema: z.ZodType<RichNode, unknown> = z.lazy(() =>
   }),
 );
 
-export const RichDocSchema = z
-  .strictObject({
-    type: z.literal('doc'),
-    content: z.array(RichNodeSchema).min(1),
-  })
-  .default({ type: 'doc', content: [{ type: 'paragraph' }] });
+/** A rich-text document; `RichDocSchema` fills in an empty one when it is left out. */
+export const RichDocValueSchema = z.strictObject({
+  type: z.literal('doc'),
+  content: z.array(RichNodeSchema).min(1),
+});
+export const RichDocSchema = RichDocValueSchema.default({ type: 'doc', content: [{ type: 'paragraph' }] });
 export type RichDoc = z.infer<typeof RichDocSchema>;
 
 export const TEXT_ALIGNS = ['left', 'center', 'right', 'justify'] as const;
@@ -731,6 +731,8 @@ export const SlideSchema = z
      * the next section, belong to it. Section fields and agendas show it (decision 0021).
      */
     section: z.string().min(1).optional(),
+    /** Speaker notes: rich text with math, for the presenter (decision 0022). */
+    notes: RichDocValueSchema.optional(),
     /** Inherited objects (by id) this slide does not show, nor pass on to its children. */
     hide: z.array(IdSchema).optional(),
     /**

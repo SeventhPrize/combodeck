@@ -3,6 +3,7 @@ import { debugHandle, handleKeyDown } from './editor/appCommands.ts';
 import { startup, useEditor } from './editor/store.ts';
 import { listenForApi } from './editor/agentApi.ts';
 import { Canvas } from './ui/Canvas.tsx';
+import { NotesPane } from './ui/NotesPane.tsx';
 import { Dialog } from './ui/Dialog.tsx';
 import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
@@ -74,6 +75,7 @@ export function App(): ReactElement {
       <Ribbon />
       <SlideSorter />
       <Canvas />
+      <NotesPane />
       <PropertiesPanel />
       <StatusBar />
       <SlideSizeDialog />

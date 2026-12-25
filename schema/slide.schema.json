@@ -19,6 +19,27 @@
       "type": "string",
       "minLength": 1
     },
+    "notes": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "doc"
+        },
+        "content": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RichNode"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "content"
+      ],
+      "additionalProperties": false
+    },
     "hide": {
       "type": "array",
       "items": {
@@ -53,6 +74,59 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "RichNode": {
+      "description": "A ProseMirror/TipTap JSON node (see docs/format.md).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attrs": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RichNode"
+          }
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "attrs": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
     "SlideObject": {
       "description": "Any slide object, by its `type`.",
       "oneOf": [
@@ -1400,59 +1474,6 @@
       },
       "additionalProperties": false,
       "description": "Text inside a rectangle, oval, preset shape or closed path."
-    },
-    "RichNode": {
-      "description": "A ProseMirror/TipTap JSON node (see docs/format.md).",
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "minLength": 1
-        },
-        "attrs": {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {}
-        },
-        "content": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/RichNode"
-          }
-        },
-        "marks": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "minLength": 1
-              },
-              "attrs": {
-                "type": "object",
-                "propertyNames": {
-                  "type": "string"
-                },
-                "additionalProperties": {}
-              }
-            },
-            "required": [
-              "type"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "text": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "type"
-      ],
-      "additionalProperties": false
     },
     "TextStyle": {
       "type": "object",

@@ -195,7 +195,7 @@ through MCP that needed no manual fixing.
 - **M16 · Beamer and TeX.** *(done: decision 0021, `packages/app/e2e/m16-beamer.test.mjs`.)* Build steps that restyle inherited objects (alert a term on a step);
   numbered equations with `\tag`, `\label`/`\ref`/`\eqref` across slides; sections with an agenda
   slide and a section footer field; CSL citation styles and `\cite[p. 3]{key}`.
-- **M17 · Markdown structures and speaker notes.** Pipe tables → tables, fenced code → code,
+- **M17 · Markdown structures and speaker notes.** *(done: decision 0022, `packages/app/e2e/m17-markdown.test.mjs`.)* Pipe tables → tables, fenced code → code,
   callouts (`> [!theorem]`) → styled blocks, wherever Markdown is accepted; speaker notes per slide.
 - **M18 · Named styles and symbols.** Named object styles in `theme.json` (blocks and code take
   theme colours); symbols: a reusable object whose instances update with it and may override text.

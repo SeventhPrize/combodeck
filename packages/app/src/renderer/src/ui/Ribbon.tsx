@@ -138,6 +138,7 @@ function FileTab(): ReactElement {
       <Group label="Export">
         <Cmd id="file.exportPdf" label="PDF" large />
         <Cmd id="file.exportHandout" label="Handout" large />
+        <Cmd id="file.exportNotes" label="Notes" large />
         <Cmd id="file.exportPng" label="PNG" large />
         <DpiSelect />
       </Group>
@@ -737,6 +738,7 @@ function ViewTab(): ReactElement {
   const grid = useEditor((s) => s.deck.grid);
   const nudge = useEditor((s) => s.deck.nudge ?? 1);
   const measuring = useEditor((s) => s.tool === 'measure');
+  const notes = useEditor((s) => s.showNotes);
   return (
     <>
       <Group label="Grid">
@@ -751,6 +753,9 @@ function ViewTab(): ReactElement {
       </Group>
       <Group label="Measure">
         <Cmd id="view.measure" pressed={measuring} large />
+      </Group>
+      <Group label="Show">
+        <Cmd id="view.notes" pressed={notes} large />
       </Group>
       <Group label="Nudge">
         <LengthField label="Arrow keys move" value={nudge} onCommit={(n) => dispatch('deck.setNudge', { nudge: n }, { label: 'Nudge distance' })} />

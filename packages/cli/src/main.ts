@@ -82,9 +82,10 @@ Usage:
   combodeck apply <deck> <script.json | -> [--dry-run] [--human]
                                                    apply a JSON list of commands
   combodeck refresh <deck> [--json]                update live-picture snapshots from their files
-  combodeck export <deck> [-o out.pdf] [--slides a,b] [--handout] [--no-refresh]
+  combodeck export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes] [--no-refresh]
                                                    export a PDF (one page per visible slide;
-                                                   --handout: last build step of each)
+                                                   --handout: last build step of each;
+                                                   --notes: speaker notes under each slide)
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh]
                                                    render visible slides to <slide id>.png
   combodeck outline <deck> [--slide id]            print the deck's outline as JSON (or one slide)
@@ -404,14 +405,16 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
     output: { type: 'string', short: 'o' },
     slides: { type: 'string' },
     handout: { type: 'boolean' },
+    notes: { type: 'boolean' },
     'no-refresh': { type: 'boolean' },
   });
   const dir = deckDir(positionals[0]);
   await prepareRender(dir, values, io);
   const handout = values['handout'] === true;
+  const notes = values['notes'] === true;
   const pdf = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}.pdf`);
   const slides = slidesOption(values);
-  const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}), ...(handout ? { handout } : {}) });
+  const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}), ...(handout ? { handout } : {}), ...(notes ? { notes } : {}) });
   for (const f of files) io.out(f);
   return 0;
 }

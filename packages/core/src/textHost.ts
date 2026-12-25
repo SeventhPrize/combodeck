@@ -9,6 +9,8 @@ import { collectMath } from './richtext.ts';
 import { ShapeTextSchema, type Ellipse, type PathObject, type Rect, type RichDoc, type ShapeObject, type ShapeText, type SlideObject, type TextBox } from './schema.ts';
 
 import { expandTableShorthand } from './table.ts';
+import { soleCallout } from './mdblocks.ts';
+import { blockPreset } from './blocks.ts';
 
 export type TextHost = TextBox | Rect | Ellipse | ShapeObject | PathObject;
 
@@ -78,6 +80,15 @@ export function textProps(o: TextHost, patch: Partial<ShapeText>): Record<string
  */
 export function expandShorthand(raw: Record<string, unknown>): Record<string, unknown> {
   const out = { ...raw };
+  // A text box whose whole Markdown is one callout becomes that styled block (decision 0022).
+  const callout = out['type'] === 'text' && typeof out['content'] === 'string' && out['block'] === undefined ? soleCallout(out['content']) : null;
+  if (callout) {
+    const preset = blockPreset(callout.block);
+    out['block'] = { ...preset.block, ...(callout.title ? { title: callout.title } : {}), ...(callout.heading ? { heading: callout.heading } : {}) };
+    out['style'] = { ...preset.style, ...(out['style'] as object | undefined) };
+    out['padding'] ??= preset.padding;
+    out['content'] = callout.markdown;
+  }
   if (out['type'] === 'text' && typeof out['content'] === 'string') out['content'] = markdownToDoc(out['content']);
   if (isShapeHost(out as { type: string; closed?: boolean })) {
     const text = out['text'];

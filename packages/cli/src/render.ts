@@ -17,6 +17,8 @@ export interface RenderJob {
   slides?: string[];
   /** Last build step of each frame only. */
   handout?: boolean;
+  /** Each slide with its speaker notes below. */
+  notes?: boolean;
 }
 
 const APP_DIR = fileURLToPath(new URL('../../app/', import.meta.url));

@@ -76,7 +76,8 @@ Slide size presets in the app: 16:9 (960 × 540), 4:3 (720 × 540), and posters 
 Optional slide fields (decision 0012): `parent` (a slide id: this slide shows everything the parent
 shows, beneath its own objects), `hidden` (`true`: a master, not presented or exported), `hide`
 (ids of inherited objects this slide and its children do not show), `restyle` (inherited objects
-drawn differently here) and `section` (the title of a section this slide starts; decision 0021). See
+drawn differently here), `section` (the title of a section this slide starts; decision 0021) and
+`notes` (speaker notes, rich text; decision 0022). See
 [Slide inheritance](#slide-inheritance) and [Sections](#sections-and-agendas).
 
 `objects` are in z-order, back to front. Every object has `type`, `id`, optional `name`, and
@@ -173,6 +174,19 @@ string** (decision 0017), also in `object.update` props:
 - `{slideNumber}`, `{slideCount}`, `{title}` and `{section}` are fields; a line `{agenda}` is an
   agenda.
 - A backslash escapes the next punctuation character.
+- Inside one text box, a code fence (```` ``` ```` lines) becomes monospace lines, and a box whose
+  whole text is a callout (`> [!theorem] Title` and `>` lines) becomes that styled block.
+
+**Markdown structures** (decision 0022). `slide.addMarkdown` (and Markdown pasted on a slide)
+turns Markdown into objects stacked down a column: plain text into text boxes, each pipe table
+into a table (the first row is the header; colons in the rule line align columns), each fence into
+a code listing in its language, each callout into a styled block (`theorem`, `lemma`,
+`definition`, `proof`, `algorithm`, …; `note`, `tip` and other names become remarks with that
+heading). Pasted into a text box being edited, the leading text goes in the box and the rest below
+it as objects.
+
+**Speaker notes** (decision 0022): `slide.setNotes` with Markdown or rich text; the app edits them in
+the pane under the slide (View › Notes), and `export --notes` prints them.
 
 ### Text in shapes
 
@@ -524,7 +538,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `check <deck> [--json] [--fix]` | Validate the files; check pictures and snapshots. `--fix` removes snapshots of deleted objects (the app also does this when it opens or closes a deck) |
 | `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
 | `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables from their files; compile changed LaTeX boxes |
-| `export <deck> [-o out.pdf] [--slides a,b] [--handout]` | PDF, one page per visible slide (`--handout`: last build step of each), exact slide size |
+| `export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes]` | PDF, one page per visible slide (`--handout`: last build step of each; `--notes`: each slide with its speaker notes below, on a page twice as tall), exact slide size |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
 | `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |
 | `theme --init theme.json` | Write a starter theme file with every value |

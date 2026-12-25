@@ -177,6 +177,16 @@ class Deck:
             raise ComboDeckError(f"no object {object_id} on slide {slide}")
         self.run("object.update", slide=slide, id=object_id, props={"content": text} if kind == "text" else {"text": text})
 
+    def add_markdown(self, slide: str, markdown: str, **column: float) -> list[str]:
+        """Markdown as objects stacked down a column: text boxes, a table per pipe table, a code
+        listing per ``` fence, a styled block per callout (`> [!theorem] Title`). Optional `x`, `y`,
+        `width`, `fontSize`. Returns the new ids."""
+        return self.run("slide.addMarkdown", slide=slide, markdown=markdown, **column)["ids"]
+
+    def set_notes(self, slide: str, notes: str | None) -> None:
+        """Set a slide's speaker notes (Markdown with `$…$` math), or remove them with None."""
+        self.run("slide.setNotes", id=slide, notes=notes)
+
 
 class Batch:
     """Commands collected by `Deck.batch()`; `results` is filled in when the block ends."""

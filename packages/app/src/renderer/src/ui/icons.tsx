@@ -66,6 +66,13 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M6.5 8.5v3M13.5 8.5v3M5 13l3-3" />
     </>
   ),
+  'file.exportNotes': (
+    <>
+      <path d="M5.5 2.5h9v15h-9z" />
+      <rect x="7" y="4" width="6" height="4" />
+      <path d="M7 11h6M7 13.5h6M7 16h4" />
+    </>
+  ),
   'file.exportHandout': (
     <>
       <path d="M5.5 2.5h6l3 3v12h-9z" />
@@ -76,6 +83,12 @@ const PATHS: Record<string, ReactElement> = {
     <>
       <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
       <text x="13.5" y="14" fontSize="7" textAnchor="middle" fill="currentColor" stroke="none">#</text>
+    </>
+  ),
+  'view.notes': (
+    <>
+      <rect x="3.5" y="2.5" width="13" height="8" rx="1" />
+      <path d="M4 13.5h12M4 16h9" />
     </>
   ),
   'insert.agenda': (

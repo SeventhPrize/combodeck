@@ -4,7 +4,7 @@
  * (one undo step per editing session); a change to the text from elsewhere (an external file edit)
  * is loaded back in.
  */
-import { compactDoc, contentProps, deepEqual, emptyDoc, markdownToDoc, textFields, type RichDoc, type TableObject, type TextHost } from '@combodeck/core';
+import { compactDoc, contentProps, deepEqual, emptyDoc, hasMarkdownStructures, markdownToDoc, splitLeadingText, textFields, type RichDoc, type TableObject, type TextHost } from '@combodeck/core';
 import { Slice } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor as useTiptap, type JSONContent } from '@tiptap/react';
@@ -24,11 +24,18 @@ const MARKDOWN = /^\s*(#{1,3} |[-*+] |\d+[.)] )|\*\*|__|~~|`|\$|\\cite|\]\{/m;
  * same dialect as scripts use. Rich text copied from this app or another program keeps its own
  * formatting, unless its plain form is Markdown and it is not from this editor.
  */
-function pasteMarkdown(view: EditorView, e: ClipboardEvent): boolean {
+function pasteMarkdown(view: EditorView, e: ClipboardEvent, onStructures?: (rest: string) => void): boolean {
   const data = e.clipboardData;
-  const text = data?.getData('text/plain') ?? '';
+  let text = data?.getData('text/plain') ?? '';
   const html = data?.getData('text/html') ?? '';
-  if (!text || html.includes('data-pm-slice') || !MARKDOWN.test(text)) return false;
+  if (!text || html.includes('data-pm-slice')) return false;
+  // Tables, code and callouts become their own objects; the text before them goes in here.
+  if (onStructures && hasMarkdownStructures(text)) {
+    const { lead, rest } = splitLeadingText(text);
+    onStructures(rest);
+    if (!lead.trim()) return true;
+    text = lead;
+  } else if (!MARKDOWN.test(text)) return false;
   const doc = markdownToDoc(text.replace(/\n+$/, ''));
   const node = view.state.schema.nodeFromJSON(doc);
   // Open paragraph ends join the text around the caret; lists and display math stay blocks.
@@ -49,9 +56,18 @@ interface RichEditorProps {
   onKey?: (e: KeyboardEvent) => boolean;
   /** A table cell (equations alone in a paragraph stay inline). */
   cell?: boolean;
+  /**
+   * Always on screen (the speaker notes): not the ribbon's editor, no focus when it appears, Escape
+   * leaves it, and each visit is its own undo step.
+   */
+  standalone?: boolean;
+  /** Markdown pasted with tables, code or callouts: the text after its leading plain text (decision 0022). */
+  onPasteStructures?: (rest: string) => void;
 }
 
-function RichEditor({ editId, label, content, commit, onKey, cell = false }: RichEditorProps): ReactElement {
+function RichEditor({ editId, label, content, commit, onKey, cell = false, standalone = false, onPasteStructures }: RichEditorProps): ReactElement {
+  const structuresRef = useRef(onPasteStructures);
+  structuresRef.current = onPasteStructures;
   /** The content as last sent to (or loaded from) the document. Compared by value: key order differs. */
   const lastSent = useRef<RichDoc>(content);
   const commitRef = useRef(commit);
@@ -64,7 +80,15 @@ function RichEditor({ editId, label, content, commit, onKey, cell = false }: Ric
     content: content as JSONContent,
     editorProps: {
       attributes: { class: 'cd-flow', 'aria-label': label, spellcheck: 'true', 'data-editing-id': editId },
-      handlePaste: (view, e) => pasteMarkdown(view, e),
+      handlePaste: (view, e) => pasteMarkdown(view, e, structuresRef.current),
+      handleDOMEvents: standalone
+        ? {
+            focus: () => {
+              key.current = `text-edit-${++sessions}`;
+              return false;
+            },
+          }
+        : {},
       handleKeyDown: (_view, e) => {
         if (keyRef.current?.(e)) {
           e.preventDefault();
@@ -73,7 +97,8 @@ function RichEditor({ editId, label, content, commit, onKey, cell = false }: Ric
         if (e.key === 'Escape') {
           // Handled here: the window's keys must not also see it (Escape there deselects).
           e.preventDefault();
-          stopEditing();
+          if (standalone) (e.target as HTMLElement).blur();
+          else stopEditing();
           return true;
         }
         noteArrowKey(e);
@@ -81,6 +106,7 @@ function RichEditor({ editId, label, content, commit, onKey, cell = false }: Ric
       },
     },
     onCreate: ({ editor: ed }) => {
+      if (standalone) return;
       const at = useEditor.getState().editCaret;
       const pos = at && at !== 'all' && 'x' in at ? ed.view.posAtCoords({ left: at.x, top: at.y }) : null;
       if (pos) ed.chain().focus().setTextSelection(pos.pos).run();
@@ -97,9 +123,10 @@ function RichEditor({ editId, label, content, commit, onKey, cell = false }: Ric
   });
 
   useEffect(() => {
+    if (standalone) return;
     setActiveEditor(editor);
     return () => setActiveEditor(null);
-  }, [editor]);
+  }, [editor, standalone]);
 
   // The text changed outside the editor (e.g. the slide file was edited): show that.
   useEffect(() => {
@@ -110,6 +137,20 @@ function RichEditor({ editId, label, content, commit, onKey, cell = false }: Ric
   }, [editor, content]);
 
   return <EditorContent editor={editor} className="cd-editor" />;
+}
+
+/** The speaker notes of the current slide, under the canvas (decision 0022). */
+export function NotesEditor({ slideId, notes }: { slideId: string; notes: RichDoc | undefined }): ReactElement {
+  return (
+    <RichEditor
+      key={slideId}
+      editId={`notes-${slideId}`}
+      label="Speaker notes"
+      content={notes ?? emptyDoc()}
+      standalone
+      commit={(doc, key) => dispatch('slide.setNotes', { id: slideId, notes: doc }, { coalesceKey: key, label: 'Edit notes' })}
+    />
+  );
 }
 
 export function TextEditor({ slideId, object }: { slideId: string; object: TextHost }): ReactElement {
@@ -124,6 +165,12 @@ export function TextEditor({ slideId, object }: { slideId: string; object: TextH
       commit={(doc, key) =>
         dispatch('object.update', { slide: slideId, id: object.id, props: contentProps(latest.current, doc) }, { coalesceKey: key, label: 'Edit text' })
       }
+      onPasteStructures={(rest) => {
+        // Below the box, as wide as it (decision 0022).
+        const o = latest.current;
+        const at = 'width' in o ? { x: o.x, y: o.y + o.height + 12, width: o.width } : {};
+        dispatch('slide.addMarkdown', { slide: slideId, markdown: rest, ...at }, { label: 'Paste' });
+      }}
     />
   );
 }

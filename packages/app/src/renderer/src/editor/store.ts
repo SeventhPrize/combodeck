@@ -92,6 +92,8 @@ export interface EditorState {
   alignTo: 'selection' | 'slide';
   /** Unit for stroke widths in the format panel (points by default, like PowerPoint). */
   strokeUnit: Unit;
+  /** The speaker-notes pane under the slide is shown (decision 0022). */
+  showNotes: boolean;
   /** Custom slide size dialog is open. */
   slideSizeDialog: boolean;
   /** Deck macros dialog is open. */
@@ -151,6 +153,7 @@ function initialState(deck: Deck): EditorState {
     lockAspect: false,
     alignTo: 'selection',
     strokeUnit: 'pt',
+    showNotes: true,
     slideSizeDialog: false,
     macrosDialog: false,
     repeatDialog: false,
@@ -641,14 +644,15 @@ export function printableDeck(deck: Deck): string {
 
 /**
  * Export the visible slides to PDF; `handout` keeps only the last build step of each frame
- * (decision 0012). Asks for a file unless `path` is given.
+ * (decision 0012); `notes` prints each slide with its speaker notes below (decision 0022). Asks
+ * for a file unless `path` is given.
  */
-export async function exportPdf(path?: string, handout = false): Promise<string | null> {
+export async function exportPdf(path?: string, handout = false, notes = false): Promise<string | null> {
   const deck = session.deck;
   try {
     const slides = handout ? lastSteps(deck).map((s) => s.id) : undefined;
-    const name = `${deck.title || 'deck'}${handout ? ' (handout)' : ''}`;
-    const out = await bridge().exportPdf(printableDeck(deck), name, path, liveIdsOf(deck), JSON.stringify(get().theme), slides);
+    const name = `${deck.title || 'deck'}${handout ? ' (handout)' : notes ? ' (notes)' : ''}`;
+    const out = await bridge().exportPdf(printableDeck(deck), name, path, liveIdsOf(deck), JSON.stringify(get().theme), slides, notes);
     if (out) notify(`Exported ${out}`);
     return out;
   } catch (e) {
