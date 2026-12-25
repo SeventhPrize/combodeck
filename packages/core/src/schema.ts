@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ColorSchema } from './theme.ts';
 import { UNITS } from './units.ts';
 
 /** Format version of the deck bundle. Bump on breaking changes and add a migration. */
@@ -26,11 +27,6 @@ export const SLIDE_SIZE_PRESETS = {
   '4:3': { width: 720, height: 540 },
 } as const satisfies Record<string, SlideSize>;
 
-/** `#rrggbb` or `#rrggbbaa`. */
-export const ColorSchema = z
-  .string()
-  .regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/, 'colors are "#rrggbb" or "#rrggbbaa"');
-
 /** Dash presets scale with the stroke width (like PowerPoint); an array gives exact lengths in pt. */
 export const DASH_PRESETS = ['solid', 'dash', 'dot', 'dashDot', 'longDash'] as const;
 export type DashPreset = (typeof DASH_PRESETS)[number];
@@ -38,6 +34,7 @@ export const LINE_CAPS = ['butt', 'round', 'square'] as const;
 export const LINE_JOINS = ['miter', 'round', 'bevel'] as const;
 
 export const StrokeSchema = z.strictObject({
+  /** `#rrggbb`, or a theme colour name such as `accent1` (decision 0011). */
   color: ColorSchema,
   /** Width in points. */
   width: z.number().nonnegative(),
@@ -66,7 +63,8 @@ export function dashArray(stroke: Stroke): number[] | undefined {
   }
 }
 
-export const FillSchema = z.union([ColorSchema, z.literal('none')]);
+/** A colour (literal or theme name), or `none`. */
+export const FillSchema = z.union([z.literal('none'), ColorSchema]);
 export type Fill = z.infer<typeof FillSchema>;
 
 const common = {
@@ -89,28 +87,6 @@ const box = {
   rotation: z.number().default(0),
 };
 
-export const RectSchema = z.strictObject({
-  type: z.literal('rect'),
-  ...common,
-  ...box,
-  /** Corner radius in points (clamped to half the shorter side when drawn). */
-  cornerRadius: z.number().nonnegative().default(0),
-  /** Fill color, or `none`. */
-  fill: FillSchema.default('#d9e6e8'),
-  /** Outline, or `null` for none. Centered on the edge. */
-  stroke: StrokeSchema.nullable().default(null),
-});
-export type Rect = z.infer<typeof RectSchema>;
-
-export const EllipseSchema = z.strictObject({
-  type: z.literal('ellipse'),
-  ...common,
-  ...box,
-  fill: FillSchema.default('#d9e6e8'),
-  stroke: StrokeSchema.nullable().default(null),
-});
-export type Ellipse = z.infer<typeof EllipseSchema>;
-
 export const ARROWHEADS = ['none', 'triangle', 'open', 'circle'] as const;
 export type Arrowhead = (typeof ARROWHEADS)[number];
 
@@ -122,7 +98,7 @@ export const LineSchema = z.strictObject({
   y1: z.number(),
   x2: z.number(),
   y2: z.number(),
-  stroke: StrokeSchema.default({ color: '#1f2328', width: 1.5, dash: 'solid', cap: 'butt', join: 'miter' }),
+  stroke: StrokeSchema.default({ color: 'text', width: 1.5, dash: 'solid', cap: 'butt', join: 'miter' }),
   startArrow: z.enum(ARROWHEADS).default('none'),
   endArrow: z.enum(ARROWHEADS).default('none'),
 });
@@ -178,10 +154,11 @@ export const VERTICAL_ALIGNS = ['top', 'middle', 'bottom'] as const;
 
 /** Box-level text defaults; marks in the content override them per run. */
 export const TextStyleSchema = z.strictObject({
-  fontFamily: z.string().min(1).default('Source Sans 3'),
+  /** A family name, or a theme font role: `body`, `heading` or `mono`. */
+  fontFamily: z.string().min(1).default('body'),
   /** Points. */
   fontSize: z.number().positive().default(20),
-  color: ColorSchema.default('#1f2328'),
+  color: ColorSchema.default('text'),
   bold: z.boolean().default(false),
   italic: z.boolean().default(false),
   align: z.enum(TEXT_ALIGNS).default('left'),
@@ -213,6 +190,44 @@ export const TextSchema = z.strictObject({
   content: RichDocSchema,
 });
 export type TextBox = z.infer<typeof TextSchema>;
+
+/**
+ * Text inside a rectangle or oval, as in PowerPoint: centred both ways by default. In an oval the
+ * text area is the inscribed rectangle. The shape keeps its size (no auto-fit).
+ */
+export const ShapeTextSchema = z.strictObject({
+  content: RichDocSchema,
+  style: TextStyleSchema.default({ ...DEFAULT_TEXT_STYLE, align: 'center' }),
+  verticalAlign: z.enum(VERTICAL_ALIGNS).default('middle'),
+  padding: PaddingSchema.default({ top: 3.6, right: 7.2, bottom: 3.6, left: 7.2 }),
+});
+export type ShapeText = z.infer<typeof ShapeTextSchema>;
+
+export const RectSchema = z.strictObject({
+  type: z.literal('rect'),
+  ...common,
+  ...box,
+  /** Corner radius in points (clamped to half the shorter side when drawn). */
+  cornerRadius: z.number().nonnegative().default(0),
+  /** Fill colour (literal or theme name), or `none`. */
+  fill: FillSchema.default('light'),
+  /** Outline, or `null` for none. Centered on the edge. */
+  stroke: StrokeSchema.nullable().default(null),
+  /** Text inside the shape. */
+  text: ShapeTextSchema.optional(),
+});
+export type Rect = z.infer<typeof RectSchema>;
+
+export const EllipseSchema = z.strictObject({
+  type: z.literal('ellipse'),
+  ...common,
+  ...box,
+  fill: FillSchema.default('light'),
+  stroke: StrokeSchema.nullable().default(null),
+  /** Text inside the oval (laid out in its inscribed rectangle). */
+  text: ShapeTextSchema.optional(),
+});
+export type Ellipse = z.infer<typeof EllipseSchema>;
 
 /** How a picture fills its box. `contain`: as large as fits, aspect kept, centered (SCOPE §6.9). */
 export const IMAGE_FITS = ['contain'] as const;
@@ -324,6 +339,11 @@ const deckSettings = {
    * arguments, `{ "norm": ["\\left\\lVert #1 \\right\\rVert", 1] }`.
    */
   macros: MacrosSchema.default({}),
+  /**
+   * Theme file (decision 0011): relative to the deck folder (forward slashes), or absolute;
+   * usually shared by the project, e.g. `../theme.json`. Without one, the built-in theme applies.
+   */
+  theme: z.string().min(1).optional(),
 };
 
 /** The in-memory document: settings plus the slides themselves, in presentation order. */

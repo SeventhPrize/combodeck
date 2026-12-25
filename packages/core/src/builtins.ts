@@ -3,13 +3,12 @@ import { current, type Draft } from 'immer';
 import { z } from 'zod';
 import { CommandError, CommandRegistry, defineCommand } from './commands.ts';
 import { boxCenter, type Box } from './geometry.ts';
-import { clearParagraphAlign, docFromPlainText, setList, stripMarks } from './richtext.ts';
+import { clearParagraphAlign, setList, stripMarks } from './richtext.ts';
 import {
   IdSchema,
   MacrosSchema,
   SlideObjectSchema,
   TEXT_ALIGNS,
-  type TextBox,
   type ImageObject,
   SlideSizeSchema,
   newId,
@@ -28,6 +27,8 @@ import {
   translateObject,
   unionBounds,
 } from './transform.ts';
+import { canHoldText, emptyShapeText, expandShorthand, textFields, type TextHost } from './textHost.ts';
+import { ColorSchema } from './theme.ts';
 import { UNITS } from './units.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -108,6 +109,18 @@ export const deckSetMacros = defineCommand({
   args: z.object({ macros: MacrosSchema }),
   run(deck, { macros }) {
     deck.macros = macros;
+  },
+});
+
+export const deckSetTheme = defineCommand({
+  id: 'deck.setTheme',
+  title: 'Change theme',
+  description:
+    'Use a theme file (`path`: relative to the deck folder with forward slashes, or absolute; usually shared by a project, e.g. `../theme.json`), or `null` for the built-in theme. See decision 0011.',
+  args: z.object({ path: z.string().min(1).nullable() }),
+  run(deck, { path }) {
+    if (path === null) delete deck.theme;
+    else deck.theme = path;
   },
 });
 
@@ -224,7 +237,7 @@ export const objectAdd = defineCommand({
   id: 'object.add',
   title: 'Insert object',
   description:
-    'Add an object to a slide, on top unless `index` is given (0 = back). `object` is a slide object as in slide.schema.json; its `id` may be omitted (group children too), and a text object\'s `content` may be a string: one paragraph per line, `$…$` inline math, a line `$$…$$` display math. Returns `{ id }`.',
+    'Add an object to a slide, on top unless `index` is given (0 = back). `object` is a slide object as in slide.schema.json; its `id` may be omitted (group children too). Text may be given as a string — a text object\'s `content`, or a rectangle\'s or oval\'s `text` — with one paragraph per line, `$…$` inline math and a line `$$…$$` display math. Returns `{ id }`.',
   args: z.object({
     slide: IdSchema,
     object: z.record(z.string(), z.unknown()),
@@ -242,11 +255,10 @@ export const objectAdd = defineCommand({
       const children = Array.isArray(raw['children'])
         ? { children: (raw['children'] as unknown[]).map((c) => fill(c as Record<string, unknown>)) }
         : {};
-      // Convenience for scripts: text content as plain text with `$math$` (see docFromPlainText).
-      const content = raw['type'] === 'text' && typeof raw['content'] === 'string' ? { content: docFromPlainText(raw['content']) } : {};
-      return { ...raw, id, ...children, ...content };
+      return { ...raw, id, ...children };
     };
-    const parsed = SlideObjectSchema.safeParse(fill(object));
+    // Convenience for scripts: text as plain text with `$math$` (see expandShorthand).
+    const parsed = SlideObjectSchema.safeParse(fill(expandShorthand(object)));
     if (!parsed.success) throw new CommandError(`object.add: invalid object\n${z.prettifyError(parsed.error)}`);
     slide.objects.splice(index ?? slide.objects.length, 0, parsed.data);
     return { id: parsed.data.id };
@@ -514,22 +526,22 @@ export const objectDistribute = defineCommand({
 
 // --- text --------------------------------------------------------------------------------------
 
-/** Text boxes among the top-level ids (others are skipped). */
-function textBoxes(slide: Draft<Slide>, ids: readonly string[]): number[] {
-  return topLevel(slide, ids).filter((i) => slide.objects[i]!.type === 'text');
+/** Objects among the top-level ids that can hold text (others are skipped). */
+function textHosts(slide: Draft<Slide>, ids: readonly string[]): number[] {
+  return topLevel(slide, ids).filter((i) => canHoldText(slide.objects[i] as SlideObject));
 }
 
 export const textSetStyle = defineCommand({
   id: 'text.setStyle',
   title: 'Format text',
   description:
-    'Set box-level text style on text boxes (`fontFamily`, `fontSize` in pt, `color`, `bold`, `italic`, `align`, `lineHeight`). The whole box takes it: matching run-level formatting is removed. Non-text objects are skipped.',
+    'Set box-level text style on text boxes, rectangles and ovals (`fontFamily` — a family or a theme role `body`/`heading`/`mono` —, `fontSize` in pt, `color` — `#rrggbb` or a theme colour name —, `bold`, `italic`, `align`, `lineHeight`). The whole text takes it: matching run-level formatting is removed. A shape without text gets empty text with that style. Other objects are skipped.',
   args: z.object({
     slide: IdSchema,
     ids: IdsSchema,
     fontFamily: z.string().min(1).optional(),
     fontSize: z.number().positive().optional(),
-    color: z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/).optional(),
+    color: ColorSchema.optional(),
     bold: z.boolean().optional(),
     italic: z.boolean().optional(),
     align: z.enum(TEXT_ALIGNS).optional(),
@@ -540,12 +552,14 @@ export const textSetStyle = defineCommand({
     const set = Object.fromEntries(Object.entries(style).filter(([, v]) => v !== undefined));
     const markTypes = [...('bold' in set ? ['bold'] : []), ...('italic' in set ? ['italic'] : [])];
     const attrs = ['fontFamily', 'fontSize', 'color'].filter((k) => k in set);
-    for (const i of textBoxes(slide, ids)) {
+    for (const i of textHosts(slide, ids)) {
       updateAt(slide, i, (o) => {
-        const t = o as TextBox;
-        let content = stripMarks(t.content, markTypes, attrs);
+        const t = o as TextHost;
+        const fields = t.type === 'text' ? t : (t.text ?? emptyShapeText());
+        let content = stripMarks(fields.content, markTypes, attrs);
         if ('align' in set) content = clearParagraphAlign(content);
-        return { ...t, style: { ...t.style, ...set }, content };
+        const style = { ...fields.style, ...set };
+        return t.type === 'text' ? { ...t, style, content } : { ...t, text: { ...fields, style, content } };
       });
     }
   },
@@ -554,12 +568,17 @@ export const textSetStyle = defineCommand({
 export const textSetList = defineCommand({
   id: 'text.setList',
   title: 'Bullets',
-  description: 'Turn all paragraphs of text boxes into a bulleted (`bullet`) or numbered (`ordered`) list, or plain paragraphs (`none`).',
+  description: 'Turn all paragraphs of text boxes and shape text into a bulleted (`bullet`) or numbered (`ordered`) list, or plain paragraphs (`none`).',
   args: z.object({ slide: IdSchema, ids: IdsSchema, list: z.enum(['bullet', 'ordered', 'none']) }),
   run(deck, { slide: slideId, ids, list }) {
     const slide = findSlide(deck, slideId);
-    for (const i of textBoxes(slide, ids)) {
-      updateAt(slide, i, (o) => ({ ...(o as TextBox), content: setList((o as TextBox).content, list) }));
+    for (const i of textHosts(slide, ids)) {
+      updateAt(slide, i, (o) => {
+        const fields = textFields(o);
+        if (!fields) return o;
+        const content = setList(fields.content, list);
+        return o.type === 'text' ? { ...o, content } : { ...(o as TextHost), text: { ...(o as Exclude<TextHost, { type: 'text' }>).text!, content } };
+      });
     }
   },
 });
@@ -615,6 +634,7 @@ export const BUILTIN_COMMANDS = [
   deckSetUnits,
   deckSetSlideSize,
   deckSetMacros,
+  deckSetTheme,
   slideAdd,
   slideDuplicate,
   slideDelete,

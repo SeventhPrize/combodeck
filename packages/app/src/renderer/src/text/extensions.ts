@@ -9,6 +9,34 @@ import TextAlign from '@tiptap/extension-text-align';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { DisplayMath, InlineMath } from './mathNodes.tsx';
+import { FONT_ROLES, UNKNOWN_COLOR, isThemeColor } from '@combodeck/core';
+
+/**
+ * Text colour that may be a theme colour name (decision 0011). A name is drawn through the CSS
+ * variable the slide sets for it (`--cd-color-<name>`), so the editor follows the theme as the
+ * rendered slide does; `data-color` keeps the name on a round trip through HTML.
+ */
+const ThemeColor = Color.extend({
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['textStyle'],
+        attributes: {
+          color: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.dataset['color'] ?? (el.style.color.replace(/['"]+/g, '') || null),
+            renderHTML: (attrs: Record<string, unknown>) => {
+              const c = attrs['color'];
+              if (typeof c !== 'string' || !c) return {};
+              if (isThemeColor(c)) return { 'data-color': c, style: `color: var(--cd-color-${c}, ${UNKNOWN_COLOR})` };
+              return { style: `color: ${c}` };
+            },
+          },
+        },
+      },
+    ];
+  },
+});
 
 /** List layout attributes (`indent`, `hanging` in pt; `bullet` character), kept on round trip. */
 const ListLayout = Extension.create({
@@ -41,6 +69,29 @@ const ListLayout = Extension.create({
   },
 });
 
+/** Font family that may be a theme role (`body`, `heading`, `mono`), drawn through `--cd-font-<role>`. */
+const ThemeFontFamily = FontFamily.extend({
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['textStyle'],
+        attributes: {
+          fontFamily: {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.dataset['font'] ?? (el.style.fontFamily.replace(/['"]+/g, '') || null),
+            renderHTML: (attrs: Record<string, unknown>) => {
+              const f = attrs['fontFamily'];
+              if (typeof f !== 'string' || !f) return {};
+              if ((FONT_ROLES as readonly string[]).includes(f)) return { 'data-font': f, style: `font-family: var(--cd-font-${f})` };
+              return { style: `font-family: ${JSON.stringify(f)}, 'Source Sans 3', sans-serif` };
+            },
+          },
+        },
+      },
+    ];
+  },
+});
+
 export const TEXT_EXTENSIONS: Extensions = [
   StarterKit.configure({
     heading: { levels: [1, 2, 3] },
@@ -52,9 +103,9 @@ export const TEXT_EXTENSIONS: Extensions = [
     dropcursor: false,
   }),
   TextStyle,
-  Color,
+  ThemeColor,
   FontSize,
-  FontFamily,
+  ThemeFontFamily,
   TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
   Subscript,
   Superscript,

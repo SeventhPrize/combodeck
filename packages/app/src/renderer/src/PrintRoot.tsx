@@ -2,8 +2,8 @@
  * The page the hidden export window loads (`?print=1`): every slide, one per printed page, at
  * exact size. It renders the same components as the canvas, so the PDF matches the screen.
  */
-import { DeckSchema, collectMath, walkObjects, type Deck } from '@combodeck/core';
-import { MathContext, PictureContext, SlideContent, type PictureSource } from '@combodeck/render';
+import { DEFAULT_THEME, DeckSchema, collectMath, parseTheme, textFields, walkObjects, type Deck, type Theme } from '@combodeck/core';
+import { MathContext, PictureContext, SlideContent, ThemeContext, type PictureSource } from '@combodeck/render';
 import { bundleUrl } from './picture/pictures.ts';
 import { useEffect, useState, type ReactElement } from 'react';
 import { MathSvg } from './text/MathSvg.tsx';
@@ -14,7 +14,10 @@ async function prepare(deck: Deck): Promise<void> {
   setMacros(deck.macros);
   const math: { latex: string; display: boolean }[] = [];
   for (const slide of deck.slides) {
-    for (const o of walkObjects(slide.objects)) if (o.type === 'text') collectMath(o.content, math);
+    for (const o of walkObjects(slide.objects)) {
+      const fields = textFields(o);
+      if (fields) collectMath(fields.content, math);
+    }
   }
   await prerender(math);
 }
@@ -22,6 +25,7 @@ async function prepare(deck: Deck): Promise<void> {
 export function PrintRoot(): ReactElement | null {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [live, setLive] = useState<Record<string, string>>({});
+  const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
 
   useEffect(() => {
     void window.combodeck.print.deck().then(async (job) => {
@@ -29,6 +33,8 @@ export function PrintRoot(): ReactElement | null {
       const parsed = DeckSchema.parse(JSON.parse(job.deck));
       await prepare(parsed);
       setLive(job.live);
+      const t = job.theme ? parseTheme(job.theme) : null;
+      if (t?.ok) setTheme(t.theme);
       setDeck(parsed);
     });
   }, []);
@@ -45,6 +51,7 @@ export function PrintRoot(): ReactElement | null {
   if (!deck) return null;
   const { width, height } = deck.slideSize;
   return (
+    <ThemeContext value={theme}>
     <MathContext value={MathSvg}>
     <PictureContext value={(o): PictureSource => ({ url: o.src ? bundleUrl(o.src) : live[o.id] })}>
       <style>{`
@@ -60,5 +67,6 @@ export function PrintRoot(): ReactElement | null {
       ))}
     </PictureContext>
     </MathContext>
+    </ThemeContext>
   );
 }

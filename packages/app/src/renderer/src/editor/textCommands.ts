@@ -1,9 +1,21 @@
 /**
- * Text formatting from the ribbon. While a text box is being edited they format the editor's
- * selection (TipTap commands, which reach the document as `object.update`); otherwise they format
- * the selected text boxes as a whole (`text.setStyle`, `text.setList`, `object.update`).
+ * Text formatting from the ribbon. While a text box or shape is being edited they format the
+ * editor's selection (TipTap commands, which reach the document as `object.update`); otherwise they
+ * format the text of the selected text boxes and shapes as a whole (`text.setStyle`, `text.setList`,
+ * `object.update`).
  */
-import { hasMarkEverywhere, listKind, setMarkEverywhere, type TextBox, type TextStyle } from '@combodeck/core';
+import {
+  canHoldText,
+  emptyShapeText,
+  hasMarkEverywhere,
+  listKind,
+  setMarkEverywhere,
+  textFields,
+  textProps,
+  type TextFields,
+  type TextHost,
+  type TextStyle,
+} from '@combodeck/core';
 import { activeEditor } from '../text/active.ts';
 import { dispatch, startEditing, useEditor, type EditorState } from './store.ts';
 
@@ -15,25 +27,34 @@ export const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 60, 7
 
 const state = () => useEditor.getState();
 
-/** Selected text boxes on the current slide (the edited one while editing). */
-export function selectedTextBoxes(s: EditorState = state()): TextBox[] {
+/** Selected objects that hold text on the current slide: text boxes, rectangles and ovals. */
+export function selectedTextHosts(s: EditorState = state()): TextHost[] {
   const slide = s.deck.slides.find((x) => x.id === s.currentSlideId);
   if (!slide) return [];
-  return slide.objects.filter((o): o is TextBox => o.type === 'text' && s.selection.includes(o.id));
+  return slide.objects.filter((o): o is TextHost => canHoldText(o) && s.selection.includes(o.id));
 }
 
-export const hasText = (s: EditorState): boolean => s.editingId !== null || selectedTextBoxes(s).length > 0;
+/** A host's text fields; a shape without text yet reports the defaults it would get. */
+function fieldsOf(o: TextHost): TextFields {
+  return textFields(o) ?? { ...emptyShapeText(), autoHeight: false };
+}
+
+export const hasText = (s: EditorState): boolean => s.editingId !== null || selectedTextHosts(s).length > 0;
 
 let counter = 0;
-function eachBox(props: (o: TextBox) => Record<string, unknown>): void {
+/** Change the content of each selected host that has text. */
+function eachContent(change: (f: TextFields) => TextFields['content']): void {
   const { currentSlideId } = state();
   const key = `format-${++counter}`;
-  for (const o of selectedTextBoxes()) dispatch('object.update', { slide: currentSlideId, id: o.id, props: props(o) }, { coalesceKey: key });
+  for (const o of selectedTextHosts()) {
+    const f = textFields(o);
+    if (f) dispatch('object.update', { slide: currentSlideId, id: o.id, props: textProps(o, { content: change(f) }) }, { coalesceKey: key });
+  }
 }
 
 function setStyle(style: Partial<TextStyle>): void {
   const { currentSlideId } = state();
-  const ids = selectedTextBoxes().map((o) => o.id);
+  const ids = selectedTextHosts().map((o) => o.id);
   if (currentSlideId && ids.length) dispatch('text.setStyle', { slide: currentSlideId, ids, ...style });
 }
 
@@ -43,21 +64,44 @@ export function toggleMark(type: MarkType): void {
     editor.chain().focus().toggleMark(type).run();
     return;
   }
-  const boxes = selectedTextBoxes();
-  const first = boxes[0];
-  if (!first) return;
+  const host = selectedTextHosts()[0];
+  if (!host) return;
+  const first = fieldsOf(host);
   if (type === 'bold' || type === 'italic') {
     setStyle({ [type]: !(first.style[type] || hasMarkEverywhere(first.content, type)) });
     return;
   }
   const on = !hasMarkEverywhere(first.content, type);
-  eachBox((o) => ({ content: setMarkEverywhere(o.content, type, on) }));
+  eachContent((f) => setMarkEverywhere(f.content, type, on));
 }
 
 export function setFontSize(pt: number): void {
   const editor = activeEditor();
   if (editor) editor.chain().focus().setFontSize(`${pt}pt`).run();
   else setStyle({ fontSize: pt });
+}
+
+/** Ctrl+Shift+> and <: the next size up or down the size list (past its ends: 25% steps). */
+export function nextFontSize(pt: number, direction: 1 | -1): number {
+  if (direction > 0) return FONT_SIZES.find((n) => n > pt + 1e-6) ?? Math.round(pt * 1.25);
+  return [...FONT_SIZES].reverse().find((n) => n < pt - 1e-6) ?? Math.max(1, Math.round(pt * 0.8));
+}
+
+export function stepFontSize(direction: 1 | -1): void {
+  const editor = activeEditor();
+  if (editor) {
+    const size = textState()?.fontSize;
+    if (size) setFontSize(nextFontSize(size, direction));
+    return;
+  }
+  // Each selected box or shape steps from its own size.
+  const { currentSlideId } = state();
+  if (!currentSlideId) return;
+  const key = `font-step-${++counter}`;
+  for (const o of selectedTextHosts()) {
+    const size = nextFontSize(fieldsOf(o).style.fontSize, direction);
+    dispatch('text.setStyle', { slide: currentSlideId, ids: [o.id], fontSize: size }, { coalesceKey: key });
+  }
 }
 
 export function setFontFamily(family: string): void {
@@ -86,10 +130,10 @@ export function toggleList(kind: 'bullet' | 'ordered'): void {
     return;
   }
   const { currentSlideId } = state();
-  const boxes = selectedTextBoxes();
-  if (!currentSlideId || !boxes[0]) return;
-  const list = listKind(boxes[0].content) === kind ? 'none' : kind;
-  dispatch('text.setList', { slide: currentSlideId, ids: boxes.map((o) => o.id), list });
+  const hosts = selectedTextHosts();
+  if (!currentSlideId || !hosts[0]) return;
+  const list = listKind(fieldsOf(hosts[0]).content) === kind ? 'none' : kind;
+  dispatch('text.setList', { slide: currentSlideId, ids: hosts.map((o) => o.id), list });
 }
 
 export function indent(more: boolean): void {
@@ -116,7 +160,7 @@ export function insertEquation(display = false): void {
     y: H / 2 - 20,
     width,
     height: 40,
-    autoHeight: true,
+    autoHeight: false,
     style: { align: 'center' },
     content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'inlineMath', attrs: { latex: '' } }] }] },
   };
@@ -135,8 +179,9 @@ export interface TextState {
 }
 
 export function textState(): TextState | null {
-  const box = selectedTextBoxes()[0];
-  if (!box) return null;
+  const host = selectedTextHosts()[0];
+  if (!host) return null;
+  const box = fieldsOf(host);
   const editor = activeEditor();
   const marks = {} as Record<MarkType, boolean>;
   for (const m of ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'code'] as const) {

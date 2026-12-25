@@ -4,8 +4,24 @@
  * canvas, thumbnails and PDF. Math is drawn by whatever `MathContext` provides (the app plugs in
  * MathJax); the fallback shows the TeX source.
  */
-import { dashArray, type RichMark, type RichNode, type SlideSize, type TextBox } from '@combodeck/core';
+import {
+  DEFAULT_THEME,
+  dashArray,
+  resolveColor,
+  resolveFont,
+  textArea,
+  textFields,
+  type Ellipse,
+  type Rect,
+  type RichMark,
+  type RichNode,
+  type SlideSize,
+  type TextBox,
+  type TextFields,
+  type Theme,
+} from '@combodeck/core';
 import { Fragment, createContext, useContext, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useTheme } from './theme.tsx';
 
 export interface MathProps {
   latex: string;
@@ -64,7 +80,7 @@ function blockStyle(n: RichNode): CSSProperties | undefined {
   return typeof align === 'string' ? { textAlign: align as CSSProperties['textAlign'] } : undefined;
 }
 
-function withMark(mark: RichMark, child: ReactNode, key: number): ReactElement {
+function withMark(mark: RichMark, child: ReactNode, key: number, theme: Theme): ReactElement {
   switch (mark.type) {
     case 'bold':
       return <strong key={key}>{child}</strong>;
@@ -83,9 +99,9 @@ function withMark(mark: RichMark, child: ReactNode, key: number): ReactElement {
     case 'textStyle': {
       const a = mark.attrs ?? {};
       const style: CSSProperties = {};
-      if (typeof a['color'] === 'string') style.color = a['color'];
+      if (typeof a['color'] === 'string') style.color = resolveColor(theme, a['color']);
       if (typeof a['fontSize'] === 'string') style.fontSize = a['fontSize'];
-      if (typeof a['fontFamily'] === 'string') style.fontFamily = a['fontFamily'];
+      if (typeof a['fontFamily'] === 'string') style.fontFamily = fontStack(theme, a['fontFamily']);
       return (
         <span key={key} style={style}>
           {child}
@@ -97,11 +113,16 @@ function withMark(mark: RichMark, child: ReactNode, key: number): ReactElement {
   }
 }
 
-function renderNode(n: RichNode, key: number): ReactNode {
-  const children = () => n.content?.map(renderNode);
+/** CSS font-family for a family name or theme role, with the bundled sans as fallback. */
+export function fontStack(theme: Theme, family: string): string {
+  return `'${resolveFont(theme, family)}', 'Source Sans 3', sans-serif`;
+}
+
+function renderNode(n: RichNode, key: number, theme: Theme): ReactNode {
+  const children = () => n.content?.map((c, i) => renderNode(c, i, theme));
   switch (n.type) {
     case 'text':
-      return <Fragment key={key}>{(n.marks ?? []).reduceRight<ReactNode>((child, m, i) => withMark(m, child, i), n.text ?? '')}</Fragment>;
+      return <Fragment key={key}>{(n.marks ?? []).reduceRight<ReactNode>((child, m, i) => withMark(m, child, i, theme), n.text ?? '')}</Fragment>;
     case 'paragraph':
       return (
         <p key={key} style={blockStyle(n)}>
@@ -151,17 +172,18 @@ function renderNode(n: RichNode, key: number): ReactNode {
 
 /** The rich-text content alone (used inside a text box). */
 export function RichContent({ doc }: { doc: RichNode }): ReactElement {
-  return <div className="cd-flow">{doc.content?.map(renderNode)}</div>;
+  const theme = useTheme();
+  return <div className="cd-flow">{doc.content?.map((c, i) => renderNode(c, i, theme))}</div>;
 }
 
-/** CSS for the text area of a box: padding, box-level style, vertical alignment. */
-export function textAreaStyle(o: TextBox): CSSProperties {
+/** CSS for the text area of a box or shape: padding, box-level style, vertical alignment. */
+export function textAreaStyle(o: TextFields, theme: Theme = DEFAULT_THEME): CSSProperties {
   const s = o.style;
   return {
     padding: `${o.padding.top}pt ${o.padding.right}pt ${o.padding.bottom}pt ${o.padding.left}pt`,
-    fontFamily: `'${s.fontFamily}', 'Source Sans 3', sans-serif`,
+    fontFamily: fontStack(theme, s.fontFamily),
     fontSize: `${s.fontSize}pt`,
-    color: s.color,
+    color: resolveColor(theme, s.color),
     fontWeight: s.bold ? 700 : 400,
     fontStyle: s.italic ? 'italic' : 'normal',
     textAlign: s.align,
@@ -169,7 +191,7 @@ export function textAreaStyle(o: TextBox): CSSProperties {
   };
 }
 
-export function textAreaClass(o: TextBox): string {
+export function textAreaClass(o: TextFields): string {
   if (o.autoHeight) return 'cd-text auto';
   return o.verticalAlign === 'top' ? 'cd-text' : `cd-text v-${o.verticalAlign}`;
 }
@@ -181,6 +203,7 @@ export function textAreaClass(o: TextBox): string {
  * kept in step by the editor (it is what handles, alignment and the file report).
  */
 export function TextBoxFrame({ object: o, children }: { object: TextBox; children: ReactNode }): ReactElement {
+  const theme = useTheme();
   const stroke = o.stroke && o.stroke.width > 0 ? o.stroke : null;
   return (
     <div
@@ -205,9 +228,9 @@ export function TextBoxFrame({ object: o, children }: { object: TextBox; childre
             y={0}
             width="100%"
             height="100%"
-            fill={o.fill}
+            fill={resolveColor(theme, o.fill)}
             {...(stroke
-              ? { stroke: stroke.color, strokeWidth: `${stroke.width}pt`, strokeDasharray: dashArray(stroke)?.map((d) => `${d}pt`).join(' ') }
+              ? { stroke: resolveColor(theme, stroke.color), strokeWidth: `${stroke.width}pt`, strokeDasharray: dashArray(stroke)?.map((d) => `${d}pt`).join(' ') }
               : { stroke: 'none' })}
           />
         </svg>
@@ -218,11 +241,53 @@ export function TextBoxFrame({ object: o, children }: { object: TextBox; childre
 }
 
 export function TextBoxView({ object }: { object: TextBox; size?: SlideSize }): ReactElement {
+  const theme = useTheme();
   return (
     <TextBoxFrame object={object}>
-      <div className={textAreaClass(object)} style={textAreaStyle(object)}>
+      <div className={textAreaClass(object)} style={textAreaStyle(object, theme)}>
         <RichContent doc={object.content} />
       </div>
     </TextBoxFrame>
+  );
+}
+
+/**
+ * The text area of a rectangle or oval, positioned over the shape (an oval's inscribed rectangle).
+ * It carries `data-text-of` rather than the object id, so the shape stays one object for hit
+ * testing; `children` is the static content or the editor.
+ */
+export function ShapeTextFrame({ object: o, children }: { object: Rect | Ellipse; children: ReactNode }): ReactElement {
+  const a = textArea(o);
+  return (
+    <div
+      className="cd-shape-text"
+      data-text-of={o.id}
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: `${a.width}pt`,
+        height: `${a.height}pt`,
+        transform: `translate(${a.x}pt, ${a.y}pt)${o.rotation ? ` rotate(${o.rotation}deg)` : ''}`,
+        transformOrigin: 'center center',
+        ...(o.opacity !== 1 ? { opacity: o.opacity } : {}),
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A shape's text, drawn over the shape; nothing if it has none. */
+export function ShapeTextView({ object }: { object: Rect | Ellipse }): ReactElement | null {
+  const theme = useTheme();
+  const fields = textFields(object);
+  if (!fields) return null;
+  return (
+    <ShapeTextFrame object={object}>
+      <div className={textAreaClass(fields)} style={textAreaStyle(fields, theme)}>
+        <RichContent doc={fields.content} />
+      </div>
+    </ShapeTextFrame>
   );
 }

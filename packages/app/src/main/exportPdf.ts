@@ -6,8 +6,16 @@ import { BrowserWindow, ipcMain } from 'electron';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 
-/** Deck JSON (and live-picture URLs) for each print window, handed over when its page asks. */
-const pending = new Map<number, { deck: string; live: Record<string, string> }>();
+/** What each print window shows, handed over when its page asks. */
+export interface PrintJob {
+  /** A serialized in-memory `Deck`. */
+  deck: string;
+  /** What each live picture shows (object id → URL). */
+  live: Record<string, string>;
+  /** The resolved theme as JSON (`Theme`); the built-in theme when absent. */
+  theme?: string | undefined;
+}
+const pending = new Map<number, PrintJob>();
 ipcMain.handle('print:deck', (e) => pending.get(e.sender.id) ?? null);
 
 function loadPrintPage(win: BrowserWindow): Promise<void> {
@@ -16,10 +24,9 @@ function loadPrintPage(win: BrowserWindow): Promise<void> {
   return win.loadFile(join(__dirname, '../renderer/index.html'), { query: { print: '1' } });
 }
 
-/** Load the print page with `deckJson` in a hidden window, wait until it is ready, run `use`. */
+/** Load the print page with `job` in a hidden window, wait until it is ready, run `use`. */
 async function withPrintPage<T>(
-  deckJson: string,
-  live: Record<string, string>,
+  job: PrintJob,
   use: (win: BrowserWindow) => Promise<T>,
   offscreen = false,
 ): Promise<T> {
@@ -36,7 +43,7 @@ async function withPrintPage<T>(
       offscreen,
     },
   });
-  pending.set(win.webContents.id, { deck: deckJson, live });
+  pending.set(win.webContents.id, job);
   try {
     const ready = new Promise<void>((resolve, reject) => {
       const onReady = (e: Electron.IpcMainEvent) => {
@@ -59,10 +66,10 @@ async function withPrintPage<T>(
   }
 }
 
-/** Render `deckJson` (a serialized in-memory `Deck`) to PDF bytes. */
-export async function renderPdf(deckJson: string, live: Record<string, string> = {}): Promise<Uint8Array> {
-  const deck = JSON.parse(deckJson) as { slideSize: { width: number; height: number } };
-  return withPrintPage(deckJson, live, async (win) => {
+/** Render the job's deck to PDF bytes. */
+export async function renderPdf(job: PrintJob): Promise<Uint8Array> {
+  const deck = JSON.parse(job.deck) as { slideSize: { width: number; height: number } };
+  return withPrintPage(job, async (win) => {
     const raw = await win.webContents.printToPDF({
       preferCSSPageSize: true,
       printBackground: true,
@@ -76,8 +83,8 @@ export async function renderPdf(deckJson: string, live: Record<string, string> =
  * Render every slide to a PNG at `dpi` (96 = one pixel per CSS pixel). Uses the DevTools
  * screenshot with a clip and scale, so the resolution does not depend on the window or screen.
  */
-export async function renderPngs(deckJson: string, live: Record<string, string>, dpi: number): Promise<Uint8Array[]> {
-  return withPrintPage(deckJson, live, async (win) => {
+export async function renderPngs(job: PrintJob, dpi: number): Promise<Uint8Array[]> {
+  return withPrintPage(job, async (win) => {
     const rects = (await win.webContents.executeJavaScript(
       `[...document.querySelectorAll('.print-page')].map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })`,
     )) as { x: number; y: number; width: number; height: number }[];

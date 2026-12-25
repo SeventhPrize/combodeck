@@ -12,3 +12,7 @@ export * from './macros.ts';
 export * from './image.ts';
 export * from './jsonSchema.ts';
 export * from './script.ts';
+export * from './theme.ts';
+export * from './textHost.ts';
+export * from './clipboard.ts';
+export * from './colors.ts';

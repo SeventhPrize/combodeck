@@ -13,12 +13,14 @@ import {
   LineSchema,
   RectSchema,
   RichNodeSchema,
+  ShapeTextSchema,
   SlideObjectSchema,
   SlideSchema,
   StrokeSchema,
   TextSchema,
   TextStyleSchema,
 } from './schema.ts';
+import { ColorSchema, ThemeSchema } from './theme.ts';
 
 type JsonSchema = Record<string, unknown>;
 
@@ -37,6 +39,8 @@ function registry(): z.core.$ZodRegistry<{ id: string; description?: string }> {
   r.add(GroupSchema, { id: 'Group' });
   r.add(StrokeSchema, { id: 'Stroke' });
   r.add(TextStyleSchema, { id: 'TextStyle' });
+  r.add(ShapeTextSchema, { id: 'ShapeText', description: 'Text inside a rectangle or oval.' });
+  r.add(ColorSchema, { id: 'Color', description: 'A literal colour "#rrggbb"/"#rrggbbaa", or the name of a theme colour such as "accent1".' });
   r.add(RichNodeSchema, { id: 'RichNode', description: 'A ProseMirror/TipTap JSON node (see docs/format.md).' });
   return r;
 }
@@ -69,11 +73,21 @@ export function slideJsonSchema(): JsonSchema {
   );
 }
 
+/** Schema of a theme file (decision 0011). */
+export function themeJsonSchema(): JsonSchema {
+  return toJson(
+    ThemeSchema,
+    'ComboDeck theme',
+    'Named colours, fonts and new-object style, shared by decks (deck.json `theme`) and figure scripts. Every field is optional; omitted ones take the built-in values.',
+  );
+}
+
 /** The published schema files, by bundle-relative name. */
 export function publishedSchemas(): Map<string, string> {
   return new Map([
     ['deck.schema.json', `${JSON.stringify(deckFileJsonSchema(), null, 2)}\n`],
     ['slide.schema.json', `${JSON.stringify(slideJsonSchema(), null, 2)}\n`],
+    ['theme.schema.json', `${JSON.stringify(themeJsonSchema(), null, 2)}\n`],
   ]);
 }
 

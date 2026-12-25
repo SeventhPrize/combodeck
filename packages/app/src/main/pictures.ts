@@ -8,7 +8,7 @@
  */
 import { ASSETS_DIR, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, snapshotPath } from '@combodeck/core';
 import { writeFileAtomic } from '@combodeck/core/node';
-import { BrowserWindow, dialog, ipcMain, protocol, type WebContents } from 'electron';
+import { BrowserWindow, clipboard, dialog, ipcMain, protocol, type WebContents } from 'electron';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -203,6 +203,20 @@ export function registerPictureIpc(): void {
     return rel;
   });
 
+  /**
+   * Paste: the clipboard's image (a screenshot, a copied picture) stored in the bundle's assets
+   * folder. Returns its bundle-relative path and size, or null if the clipboard holds no image.
+   */
+  ipcMain.handle('picture:importClipboard', async () => {
+    const bytes = await clipboardPng();
+    if (!bytes) return null;
+    if (!deckDir) throw new Error('Save the deck first, so the picture can be stored with it.');
+    const rel = await freeName(ASSETS_DIR, `pasted-${createHash('sha256').update(bytes).digest('hex').slice(0, 8)}.png`, bytes);
+    await mkdir(join(deckDir, ASSETS_DIR), { recursive: true });
+    await writeFileAtomic(join(deckDir, rel), bytes);
+    return { src: rel, size: imageSize(bytes, 'image/png') ?? null };
+  });
+
   /** Copy a live picture's current image into assets (convert to static); returns the path. */
   ipcMain.handle('picture:snapshotToAsset', async (_e, id: string) => {
     if (!deckDir) throw new Error('Save the deck first, so the picture can be stored with it.');
@@ -243,4 +257,21 @@ export async function liveUrls(ids: readonly string[]): Promise<Record<string, s
     }
   }
   return out;
+}
+
+/** The clipboard's image as PNG bytes, if it holds one. */
+async function clipboardPng(): Promise<Uint8Array | null> {
+  for (const item of await clipboard.read()) {
+    if (!item.types.includes('image/png')) continue;
+    const blob = await item.getType('image/png');
+    if (blob instanceof Blob) return new Uint8Array(await blob.arrayBuffer());
+  }
+  return null;
+}
+
+/** Plain-text clipboard (copy and paste of objects as JSON, and of text). */
+export function registerClipboardIpc(): void {
+  ipcMain.handle('clipboard:readText', () => clipboard.readText());
+  ipcMain.handle('clipboard:writeText', (_e, text: string) => clipboard.writeText(text));
+  ipcMain.handle('clipboard:hasImage', () => clipboard.has('image/png'));
 }

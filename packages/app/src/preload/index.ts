@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
+import type { LoadedTheme } from '@combodeck/core/node';
 
 export interface LiveFileUpdateMessage {
   id: string;
@@ -71,19 +72,44 @@ const api = {
       ipcRenderer.invoke('deck:write', dir, write, remove),
     close: (): Promise<void> => ipcRenderer.invoke('deck:close'),
     /** Export to PDF; asks for a file unless `path` is given. Resolves to the path or null. */
-    exportPdf: (deckJson: string, suggestedName: string, path?: string, liveIds?: string[]): Promise<string | null> =>
-      ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path, liveIds),
-    exportPng: (deckJson: string, name: string, dpi: number, dir?: string, liveIds?: string[]): Promise<string[] | null> =>
-      ipcRenderer.invoke('deck:exportPng', deckJson, name, dpi, dir, liveIds),
+    exportPdf: (deckJson: string, suggestedName: string, path?: string, liveIds?: string[], themeJson?: string): Promise<string | null> =>
+      ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path, liveIds, themeJson),
+    exportPng: (deckJson: string, name: string, dpi: number, dir?: string, liveIds?: string[], themeJson?: string): Promise<string[] | null> =>
+      ipcRenderer.invoke('deck:exportPng', deckJson, name, dpi, dir, liveIds, themeJson),
     onExternal: (cb: (change: ExternalBundleChange) => void) => subscribe('deck:external', cb),
     onWatchError: (cb: (message: string) => void) => subscribe('deck:watchError', cb),
   },
   window: {
     setFullScreen: (on: boolean): Promise<void> => ipcRenderer.invoke('window:setFullScreen', on),
+    /** Tell main whether there are unsaved changes (it asks before closing). */
+    setDirty: (dirty: boolean): Promise<void> => ipcRenderer.invoke('window:setDirty', dirty),
+    /** Close the window without asking (after saving). */
+    close: (): Promise<void> => ipcRenderer.invoke('window:close'),
+    /** Main asks to save, then close (the user chose Save when closing). */
+    onSaveAndClose: (cb: () => void) => subscribe('app:saveAndClose', cb),
   },
+  /** Plain-text clipboard. */
+  clipboard: {
+    readText: (): Promise<string> => ipcRenderer.invoke('clipboard:readText'),
+    writeText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:writeText', text),
+    hasImage: (): Promise<boolean> => ipcRenderer.invoke('clipboard:hasImage'),
+  },
+  /** The deck's theme file (decision 0011). */
+  theme: {
+    load: (dir: string | null, path: string | null): Promise<LoadedTheme> => ipcRenderer.invoke('theme:load', dir, path),
+    write: (absPath: string, text: string): Promise<void> => ipcRenderer.invoke('theme:write', absPath, text),
+    chooseOpen: (): Promise<string | null> => ipcRenderer.invoke('theme:chooseOpen'),
+    chooseSave: (title: string, defaultPath: string, extension: 'json' | 'mplstyle'): Promise<string | null> =>
+      ipcRenderer.invoke('theme:chooseSave', title, defaultPath, extension),
+    deckPath: (dir: string | null, absPath: string): Promise<string> => ipcRenderer.invoke('theme:deckPath', dir, absPath),
+    absPath: (dir: string | null, path: string): Promise<string> => ipcRenderer.invoke('theme:absPath', dir, path),
+    onUpdate: (cb: (loaded: LoadedTheme) => void) => subscribe('theme:update', cb),
+  },
+  /** The file path of a file dropped on the window (drag and drop). */
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** Used by the hidden print page during export. */
   print: {
-    deck: (): Promise<{ deck: string; live: Record<string, string> } | null> => ipcRenderer.invoke('print:deck'),
+    deck: (): Promise<{ deck: string; live: Record<string, string>; theme?: string } | null> => ipcRenderer.invoke('print:deck'),
     ready: (): void => ipcRenderer.send('print:ready'),
   },
   /** Pictures (SCOPE §6.9); images load from `combodeck://` URLs. */
@@ -95,6 +121,9 @@ const api = {
     choose: (title: string): Promise<string | null> => ipcRenderer.invoke('picture:choose', title),
     inspect: (absPath: string): Promise<PictureInfo> => ipcRenderer.invoke('picture:inspect', absPath),
     import: (absPath: string): Promise<string> => ipcRenderer.invoke('picture:import', absPath),
+    /** Store the clipboard's image in the bundle: its path and size, or null without one. */
+    importClipboard: (): Promise<{ src: string; size: { width: number; height: number } | null } | null> =>
+      ipcRenderer.invoke('picture:importClipboard'),
     snapshotToAsset: (id: string): Promise<string> => ipcRenderer.invoke('picture:snapshotToAsset', id),
     rebase: (fromDir: string, toDir: string, path: string): Promise<string> => ipcRenderer.invoke('picture:rebase', fromDir, toDir, path),
     onUpdate: (cb: (u: PictureUpdateMessage) => void) => subscribe('picture:update', cb),

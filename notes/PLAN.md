@@ -134,6 +134,28 @@ all slides (done in M2); PNG export per slide.
 
 **Phase 0 exit:** a real group-meeting talk (≥10 slides, math, one live figure) made only in ComboDeck.
 
+**M6.5 · Feedback from first use (before M7).** *(done: decision 0011,
+`packages/app/e2e/m65-feedback.test.mjs`, `pnpm smoke:dev`.)* From the user's sandbox trial,
+2026-12-24.
+- *Bugs:* MathJax glyphs from dynamic font files (`\mathbb`, `\mathcal`, `\mathfrak`) never render
+  in dev mode (Vite pre-bundles a second copy of the font; exclude it from `optimizeDeps`) — add a
+  dev-mode test; leftover `$…$` text converts when leaving the text box; arrowing into an equation
+  opens its TeX (Enter on a selected equation too); dragging on the canvas selects nearby text.
+- *Editing:* undo/redo buttons (quick access, top left); object cut/copy/paste/duplicate, across
+  slides; pasting text with nothing in edit makes a text box (Markdown and `$…$` convert); drag in
+  or paste images (offer a live picture for files on disk).
+- *Saving:* autosave toggle and a Save button.
+- *Text and shapes:* font size up/down (Ctrl+Shift+> / <); new text boxes default to *not*
+  resizing to fit; one rectangle type with an on-canvas corner-radius handle (drop Rounded
+  Rectangle); text inside rectangles and ellipses, as in PowerPoint.
+- *Design:* deck palette (theme colours plus default fill, stroke and text colours for new
+  objects), **in a theme file shared by the project's decks and figure scripts** (fonts too;
+  `combodeck theme --mplstyle` for matplotlib); smart guides showing alignment with other objects
+  and the slide (snapping, from M10). The colour grid of theme, standard and in-deck colours came
+  along with the palette (from M10).
+- *Left for M10:* regular polygon (n-gon); open polyline with click-to-add vertices (new).
+  *Gradients* stay P2. *Ribbon layout* gets a pass once Phase 1 features land.
+
 ### Phase 1 — Usable for real talks (~2–3 months part-time)
 
 - **M7 · Slide inheritance.** Parent/child slides; hide-inherited-object; hidden parents as masters
@@ -145,8 +167,8 @@ all slides (done in M2); PNG export per slide.
   LaTeX box (async compile, cache, inline errors); per-equation full-LaTeX fallback; citations and
   references object; styled block presets.
 - **M10 · Drawing and images.** Polygon, block arrow, scribble, per-vertex corner rounding; straight
-  and elbow connectors snapping to anchors; image crop and shape masks; PDF figures; color picker
-  with swatches and eyedropper; snapping and guides; custom nudge increment; poster size presets.
+  and elbow connectors snapping to anchors; image crop and shape masks; PDF figures; eyedropper (the
+  swatch picker landed in M6.5); user guides and grid (object/slide smart guides landed in M6.5); custom nudge increment; poster size presets.
 - **M11 · Layers and locks.** Layers panel; object locks; human-owned vs agent-writable flag.
 - **M12 · Agent integration.** Local API; Python SDK (live + offline via CLI); Markdown-in for
   text; MCP server (`list_slides`, `get_slide` with rendered PNG, `apply_commands`,

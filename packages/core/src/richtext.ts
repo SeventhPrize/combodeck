@@ -54,6 +54,63 @@ export function docFromPlainText(text: string): RichDoc {
   return { type: 'doc', content: blocks };
 }
 
+/**
+ * Pandoc-style dollar math inside typed text: no space just inside either dollar, the opening one
+ * not escaped or doubled, the closing one not followed by a digit. "$5 and $10" stays text.
+ */
+const DOLLAR_MATH = /(^|[^\\$])\$([^\s$](?:[^$\n]*[^\s$\\])?)\$(?!\d)/g;
+/** A paragraph that is only `$$…$$`. */
+const DOLLAR_DISPLAY = /^\s*\$\$([^$]+)\$\$\s*$/;
+
+/** Split one text run at its `$…$` spans into text and inline-math nodes (marks stay on the text). */
+function splitDollarMath(n: RichNode): RichNode[] {
+  const text = n.text ?? '';
+  const out: RichNode[] = [];
+  let last = 0;
+  const run = (s: string) => {
+    if (s) out.push({ ...n, text: s });
+  };
+  for (const m of text.matchAll(DOLLAR_MATH)) {
+    const start = m.index + m[1]!.length;
+    run(text.slice(last, start));
+    out.push({ type: 'inlineMath', attrs: { latex: m[2]! } });
+    last = m.index + m[0].length;
+  }
+  if (last === 0) return [n];
+  run(text.slice(last));
+  return out;
+}
+
+/**
+ * Turn dollar math still typed out as text into equations: `$…$` runs become inline math and a
+ * paragraph that is only `$$…$$` becomes display math. The editor converts as you type the closing
+ * dollar; this catches the rest (text edited into shape, pasted text) when editing ends.
+ */
+export function convertDollarMath(doc: RichDoc): RichDoc {
+  let changed = false;
+  const next = mapDoc(doc, (n) => {
+    if (n.type === 'paragraph' && n.content?.length && n.content.every((c) => c.type === 'text')) {
+      const display = DOLLAR_DISPLAY.exec(n.content.map((c) => c.text ?? '').join(''));
+      if (display) {
+        changed = true;
+        return { type: 'displayMath', attrs: { latex: display[1]!.trim() } };
+      }
+    }
+    if (!n.content?.some((c) => c.type === 'text' && c.text?.includes('$'))) return n;
+    let split = false;
+    const content = n.content.flatMap((c) => {
+      if (c.type !== 'text') return [c];
+      const parts = splitDollarMath(c);
+      if (parts[0] !== c) split = true;
+      return parts;
+    });
+    if (!split) return n;
+    changed = true;
+    return { ...n, content };
+  });
+  return changed ? next : doc;
+}
+
 const BLOCKS = new Set(['paragraph', 'heading', 'listItem', 'displayMath']);
 
 /** The text a reader sees, with blocks on separate lines and math as `$…$`. */

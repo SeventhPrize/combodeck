@@ -7,8 +7,9 @@ import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
 import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
+import { ThemeDialog } from './ui/ThemeDialog.tsx';
 import { Presenter } from './ui/Presenter.tsx';
-import { MathContext, PictureContext, type PictureSource } from '@combodeck/render';
+import { MathContext, PictureContext, ThemeContext, type PictureSource } from '@combodeck/render';
 import type { ImageObject } from '@combodeck/core';
 import { canvasSource, syncPictures, usePictures } from './picture/pictures.ts';
 import { MathSvg } from './text/MathSvg.tsx';
@@ -28,6 +29,7 @@ export function App(): ReactElement {
   const macros = useEditor((s) => s.deck.macros);
   const deck = useEditor((s) => s.deck);
   const dir = useEditor((s) => s.dir);
+  const theme = useEditor((s) => s.theme);
   const pictures = usePictures();
   const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures), [pictures]);
   useEffect(() => syncPictures(deck, dir), [deck, dir]);
@@ -45,6 +47,7 @@ export function App(): ReactElement {
   }, []);
 
   return (
+    <ThemeContext value={theme}>
     <MathContext value={MathSvg}>
     <PictureContext value={pictureSource}>
     <div className="app">
@@ -57,8 +60,10 @@ export function App(): ReactElement {
       <MacrosDialog />
       <Presenter />
       <Dialog />
+      <ThemeDialog />
     </div>
     </PictureContext>
     </MathContext>
+    </ThemeContext>
   );
 }

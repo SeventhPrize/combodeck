@@ -13,6 +13,8 @@ import {
   boundsToBox,
   boxCenter,
   boxCorners,
+  canHoldText,
+  emptyShapeText,
   isBoxObject,
   normalizeAngle,
   objectBounds,
@@ -20,26 +22,40 @@ import {
   objectOutline,
   resizeAbout,
   rotatePoint,
+  textFields,
   unionBounds,
+  type Bounds,
   type Box,
   type BoxObject,
   type Line,
   type Point,
+  type Rect,
   type SlideObject,
+  type Theme,
 } from '@combodeck/core';
-import { ObjectView, SlideContent, TextBoxFrame, textAreaClass, textAreaStyle } from '@combodeck/render';
+import {
+  ObjectView,
+  ShapeLayer,
+  ShapeTextFrame,
+  SlideContent,
+  TextBoxFrame,
+  textAreaClass,
+  textAreaStyle,
+} from '@combodeck/render';
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type DragEvent as ReactDragEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from 'react';
 import { dispatch, select, setTool, setZoom, startEditing, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
 import { TextEditor } from '../text/TextEditor.tsx';
+import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
 
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
@@ -54,6 +70,12 @@ const ROTATE_OFFSET = 24;
 const MIN_SIZE = 0.5;
 
 const ACCENT = '#2b6f77';
+/** Smart-guide colour and snapping distance (px). */
+const GUIDE = '#e0249a';
+const SNAP_PX = 6;
+/** Corner-radius handle colour, and how far from the corner it sits when the radius is small (px). */
+const RADIUS_HANDLE = '#f2c200';
+const RADIUS_MIN_PX = 14;
 
 /** The 8 resize handles as (u, v) reference points of the frame. */
 const RESIZE_HANDLES = [
@@ -82,8 +104,20 @@ function describeSelection(objects: readonly SlideObject[], selection: readonly 
 }
 
 type Gesture =
-  | { kind: 'move'; start: Point; applied: Point; key: string; moved: boolean; press: string | null; edit: string | null; client: Point }
+  | {
+      kind: 'move';
+      start: Point;
+      applied: Point;
+      key: string;
+      moved: boolean;
+      press: string | null;
+      edit: string | null;
+      client: Point;
+      /** Bounds of what moves, taken when the drag starts (for smart guides). */
+      base: Bounds | null;
+    }
   | { kind: 'resize'; u: number; v: number; start: Box; single: boolean; applied: Box; key: string }
+  | { kind: 'radius'; object: Rect; key: string }
   | { kind: 'rotate'; center: Point; startAngle: number; single: BoxObject | null; applied: number; key: string }
   | { kind: 'endpoint'; line: Line; end: 1 | 2; key: string }
   | { kind: 'draw'; tool: DrawTool; start: Point; current: Point; moved: boolean }
@@ -93,8 +127,13 @@ type Gesture =
 let gestureCounter = 0;
 const nextKey = () => `gesture-${++gestureCounter}`;
 
-/** Outermost object under `target` on the canvas slide (clicking a group's child selects the group). */
+/**
+ * Outermost object under `target` on the canvas slide (clicking a group's child selects the group).
+ * A shape's text area belongs to its shape.
+ */
 function topLevelHit(target: Element): string | undefined {
+  const textOf = target.closest<HTMLElement>('[data-text-of]')?.dataset['textOf'];
+  if (textOf) return textOf;
   let el = target.closest<HTMLElement>('.cd-object');
   let id: string | undefined;
   while (el) {
@@ -115,23 +154,108 @@ function snap45(a: Point, b: Point): Point {
   return { x: a.x + len * Math.cos(ang), y: a.y + len * Math.sin(ang) };
 }
 
-const SHAPE_STYLE = { fill: '#d9e6e8', stroke: { color: ACCENT, width: 1 } };
+/** A smart guide: a line at `at` along one axis, spanning `from`–`to` on the other (points). */
+export interface Guide {
+  axis: 'x' | 'y';
+  at: number;
+  from: number;
+  to: number;
+}
+
+/** Lines things snap to: other objects' edges and centres, and the slide's. */
+interface SnapTargets {
+  x: { at: number; span: [number, number] }[];
+  y: { at: number; span: [number, number] }[];
+}
+
+function snapTargets(objects: readonly SlideObject[], exclude: readonly string[], size: { width: number; height: number }): SnapTargets {
+  const t: SnapTargets = {
+    x: [0, size.width / 2, size.width].map((at) => ({ at, span: [0, size.height] as [number, number] })),
+    y: [0, size.height / 2, size.height].map((at) => ({ at, span: [0, size.width] as [number, number] })),
+  };
+  for (const o of objects) {
+    if (exclude.includes(o.id)) continue;
+    const b = objectBounds(o);
+    for (const at of [b.minX, (b.minX + b.maxX) / 2, b.maxX]) t.x.push({ at, span: [b.minY, b.maxY] });
+    for (const at of [b.minY, (b.minY + b.maxY) / 2, b.maxY]) t.y.push({ at, span: [b.minX, b.maxX] });
+  }
+  return t;
+}
+
+/**
+ * Snap one axis: the candidate `features` (e.g. left, centre, right of the moving box) against the
+ * targets. Returns the shift to apply and the guides it lines up with (none if nothing is within
+ * `tol`). `other` is the moving box's extent on the other axis, for the guide's length.
+ */
+function snapAxis(
+  axis: 'x' | 'y',
+  features: readonly number[],
+  targets: SnapTargets['x'],
+  tol: number,
+  other: [number, number],
+): { shift: number; guides: Guide[] } {
+  let best: number | null = null;
+  for (const f of features) {
+    for (const t of targets) {
+      const d = t.at - f;
+      if (Math.abs(d) <= tol && (best === null || Math.abs(d) < Math.abs(best))) best = d;
+    }
+  }
+  if (best === null) return { shift: 0, guides: [] };
+  const shift = best;
+  const guides: Guide[] = [];
+  for (const f of features) {
+    for (const t of targets) {
+      if (Math.abs(t.at - (f + shift)) > 1e-6) continue;
+      guides.push({ axis, at: t.at, from: Math.min(t.span[0], other[0]), to: Math.max(t.span[1], other[1]) });
+    }
+  }
+  return { shift, guides };
+}
 
 /** Default width of a text box made by clicking with the Text Box tool, in points. */
 const TEXT_BOX_WIDTH = 288;
+/** Height of a one-line text box with PowerPoint's insets (3.6 pt above and below), in points. */
+export const oneLine = (fontSize: number): number => fontSize * 1.2 + 7.2;
+
+/** Fill and outline of a new rectangle or oval: the theme's defaults (decision 0011). */
+function shapeStyle(theme: Theme): Record<string, unknown> {
+  const d = theme.defaults.shape;
+  return { fill: d.fill, stroke: d.stroke ? { ...d.stroke } : null };
+}
 
 /** The object a drawing tool makes from a drag (or a click: default size at the point). */
-function drawnObject(tool: DrawTool, a: Point, b: Point, moved: boolean, constrain: boolean): Record<string, unknown> {
+function drawnObject(tool: DrawTool, a: Point, b: Point, moved: boolean, constrain: boolean, theme: Theme): Record<string, unknown> {
   if (tool === 'text') {
-    // Width from the drag; height follows the text.
+    // The box keeps the size drawn (at least one line); "Resize box to fit text" is off by default.
+    const t = theme.defaults.text;
+    const line = oneLine(t.fontSize);
     const width = moved ? Math.max(Math.abs(b.x - a.x), 18) : TEXT_BOX_WIDTH;
+    const height = moved ? Math.max(Math.abs(b.y - a.y), line) : line;
     const x = moved ? Math.min(a.x, b.x) : a.x;
     const y = moved ? Math.min(a.y, b.y) : a.y;
-    return { type: 'text', x, y, width, height: 31.2, autoHeight: true, content: { type: 'doc', content: [{ type: 'paragraph' }] } };
+    return {
+      type: 'text',
+      x,
+      y,
+      width,
+      height,
+      autoHeight: false,
+      style: { color: t.color, fontSize: t.fontSize, fontFamily: t.fontFamily },
+      content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    };
   }
   if (tool === 'line' || tool === 'arrow') {
     const end = moved ? (constrain ? snap45(a, b) : b) : { x: a.x + 144, y: a.y };
-    return { type: 'line', x1: a.x, y1: a.y, x2: end.x, y2: end.y, ...(tool === 'arrow' ? { endArrow: 'triangle' } : {}) };
+    return {
+      type: 'line',
+      x1: a.x,
+      y1: a.y,
+      x2: end.x,
+      y2: end.y,
+      stroke: { ...theme.defaults.line },
+      ...(tool === 'arrow' ? { endArrow: 'triangle' } : {}),
+    };
   }
   let box: Box;
   if (!moved) {
@@ -148,14 +272,14 @@ function drawnObject(tool: DrawTool, a: Point, b: Point, moved: boolean, constra
     }
     box = { x: Math.min(a.x, a.x + w), y: Math.min(a.y, a.y + h), width: Math.abs(w), height: Math.abs(h) };
   }
-  if (tool === 'ellipse') return { type: 'ellipse', ...box, ...SHAPE_STYLE };
-  const radius = tool === 'roundRect' ? Math.min(box.width, box.height) / 6 : 0;
-  return { type: 'rect', ...box, cornerRadius: radius, ...SHAPE_STYLE };
+  if (tool === 'ellipse') return { type: 'ellipse', ...box, ...shapeStyle(theme) };
+  return { type: 'rect', ...box, cornerRadius: 0, ...shapeStyle(theme) };
 }
 
 /** A drawable stand-in for the object being drawn (defaults filled in by hand, not validated). */
-function previewObject(raw: Record<string, unknown>): SlideObject {
+function previewObject(raw: Record<string, unknown>, theme: Theme): SlideObject {
   const common = { id: '__preview', opacity: 1 };
+  const solid = { dash: 'solid' as const, cap: 'butt' as const, join: 'miter' as const };
   if (raw['type'] === 'line') {
     return {
       ...common,
@@ -164,7 +288,7 @@ function previewObject(raw: Record<string, unknown>): SlideObject {
       y1: raw['y1'] as number,
       x2: raw['x2'] as number,
       y2: raw['y2'] as number,
-      stroke: { color: '#1f2328', width: 1.5, dash: 'solid', cap: 'butt', join: 'miter' },
+      stroke: { ...theme.defaults.line, ...solid },
       startArrow: 'none',
       endArrow: (raw['endArrow'] as Line['endArrow'] | undefined) ?? 'none',
     };
@@ -176,10 +300,13 @@ function previewObject(raw: Record<string, unknown>): SlideObject {
     height: raw['height'] as number,
     rotation: 0,
   };
-  const stroke = { color: ACCENT, width: 1, dash: 'solid' as const, cap: 'butt' as const, join: 'miter' as const };
-  if (raw['type'] === 'text') return { ...common, type: 'rect', ...box, cornerRadius: 0, fill: 'none', stroke: { ...stroke, dash: 'dash' } };
-  if (raw['type'] === 'ellipse') return { ...common, type: 'ellipse', ...box, fill: SHAPE_STYLE.fill, stroke };
-  return { ...common, type: 'rect', ...box, cornerRadius: (raw['cornerRadius'] as number) ?? 0, fill: SHAPE_STYLE.fill, stroke };
+  if (raw['type'] === 'text') {
+    return { ...common, type: 'rect', ...box, cornerRadius: 0, fill: 'none', stroke: { color: ACCENT, width: 1, ...solid, dash: 'dash' } };
+  }
+  const d = theme.defaults.shape;
+  const stroke = d.stroke ? { ...d.stroke, ...solid } : null;
+  if (raw['type'] === 'ellipse') return { ...common, type: 'ellipse', ...box, fill: d.fill, stroke };
+  return { ...common, type: 'rect', ...box, cornerRadius: (raw['cornerRadius'] as number) ?? 0, fill: d.fill, stroke };
 }
 
 /** Overlay in screen px: selection outlines, frame, handles and the marquee. */
@@ -188,6 +315,7 @@ function HandlesOverlay({
   selected,
   selection,
   marquee,
+  guides,
   zoom,
   width,
   height,
@@ -196,6 +324,7 @@ function HandlesOverlay({
   selected: Selected | null;
   selection: readonly string[];
   marquee: { a: Point; b: Point } | null;
+  guides: readonly Guide[];
   zoom: number;
   width: number;
   height: number;
@@ -217,6 +346,27 @@ function HandlesOverlay({
       style={{ pointerEvents: 'all', cursor }}
     />
   );
+  // The yellow diamond that sets a rectangle's corner radius: on the top edge, `radius` in from
+  // the left corner (but never on top of the corner handle).
+  const radiusHandle = (o: Rect) => {
+    const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
+    const d = Math.min(Math.max(r, RADIUS_MIN_PX / k), o.width / 2);
+    const c = boxCenter(o);
+    const p = px(rotatePoint({ x: o.x + d, y: o.y + Math.min(RADIUS_MIN_PX / k, o.height / 2) }, c, o.rotation));
+    const s = HANDLE / 2 + 1;
+    return (
+      <polygon
+        data-handle="radius"
+        points={`${p.x},${p.y - s} ${p.x + s},${p.y} ${p.x},${p.y + s} ${p.x - s},${p.y}`}
+        fill={RADIUS_HANDLE}
+        stroke="#6b5500"
+        strokeWidth={1}
+        style={{ pointerEvents: 'all', cursor: 'pointer' }}
+      >
+        <title>Corner radius</title>
+      </polygon>
+    );
+  };
   let frame: ReactElement | null = null;
   if (selected && selected.kind !== 'line') {
     const box = selected.kind === 'box' ? objectFrame(selected.object) : selected.box;
@@ -245,6 +395,7 @@ function HandlesOverlay({
         {RESIZE_HANDLES.map(([u, v]) =>
           handle(at(u, v), `${u},${v}`, u === 0.5 ? 'ns-resize' : v === 0.5 ? 'ew-resize' : u === v ? 'nwse-resize' : 'nesw-resize'),
         )}
+        {selected.kind === 'box' && selected.object.type === 'rect' && radiusHandle(selected.object)}
       </g>
     );
   }
@@ -275,6 +426,13 @@ function HandlesOverlay({
           ),
         )}
       {frame}
+      {guides.map((g, i) =>
+        g.axis === 'x' ? (
+          <line key={i} className="guide" x1={g.at * k} x2={g.at * k} y1={g.from * k} y2={g.to * k} stroke={GUIDE} strokeWidth={1} />
+        ) : (
+          <line key={i} className="guide" y1={g.at * k} y2={g.at * k} x1={g.from * k} x2={g.to * k} stroke={GUIDE} strokeWidth={1} />
+        ),
+      )}
       {marquee && (
         <rect
           className="marquee"
@@ -300,6 +458,8 @@ export function Canvas(): ReactElement {
   const fit = useEditor((s) => s.fit);
   const tool = useEditor((s) => s.tool);
   const editingId = useEditor((s) => s.editingId);
+  const theme = useEditor((s) => s.theme);
+  const [guides, setGuides] = useState<Guide[]>([]);
   const viewport = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -407,6 +567,9 @@ export function Canvas(): ReactElement {
     // Clicks inside the text being edited (or its equation popover) belong to the editor.
     if (editingId && target.closest('.ProseMirror, .math-popover')) return;
     if (editingId) stopEditing();
+    // A press on the canvas starts a gesture, never a text selection (in the slide or elsewhere).
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
     el.focus();
     const p = toSlide(e.clientX, e.clientY);
 
@@ -423,6 +586,8 @@ export function Canvas(): ReactElement {
         const center = boxCenter(box);
         const single = selected.kind === 'box' ? selected.object : null;
         begin({ kind: 'rotate', center, startAngle: angleDeg(center, p), single, applied: 0, key }, e);
+      } else if (handle === 'radius' && selected.kind === 'box' && selected.object.type === 'rect') {
+        begin({ kind: 'radius', object: selected.object, key }, e);
       } else if ((handle === 'end1' || handle === 'end2') && selected.kind === 'line') {
         begin({ kind: 'endpoint', line: selected.object, end: handle === 'end1' ? 1 : 2, key }, e);
       } else if (selected.kind !== 'line') {
@@ -443,9 +608,10 @@ export function Canvas(): ReactElement {
         if (selection.includes(hit)) return; // toggled off: nothing to drag
       } else if (!selection.includes(hit)) select([hit]);
       else if (selection.length === 1 && objects.find((o) => o.id === hit)?.type === 'text') edit = hit; // click again to type
+      else if (selection.length === 1 && target.closest('[data-text-of]')) edit = hit; // a shape's text: click again to type
       else press = hit; // clicking one of several selected objects selects just it, unless it drags
       const client = { x: e.clientX, y: e.clientY };
-      begin({ kind: 'move', start: p, applied: { x: 0, y: 0 }, key: nextKey(), moved: false, press, edit, client }, e);
+      begin({ kind: 'move', start: p, applied: { x: 0, y: 0 }, key: nextKey(), moved: false, press, edit, client, base: null }, e);
       return;
     }
     begin({ kind: 'marquee', start: p, additive, base: additive ? selection : [], moved: false }, e);
@@ -463,6 +629,8 @@ export function Canvas(): ReactElement {
     const sel = useEditor.getState().selection;
     const slideId = slide.id;
     const slop = (a: Point) => Math.hypot(p.x - a.x, p.y - a.y) * PX_PER_PT * zoom < CLICK_SLOP;
+    const tol = SNAP_PX / (PX_PER_PT * zoom);
+    const snapping = !e.altKey;
 
     switch (g.kind) {
       case 'move': {
@@ -474,6 +642,17 @@ export function Canvas(): ReactElement {
           if (Math.abs(dx) > Math.abs(dy)) dy = 0;
           else dx = 0;
         }
+        // Smart guides: line the moving bounds up with other objects and the slide (Alt: off).
+        g.base ??= unionBounds(objects.filter((o) => sel.includes(o.id)).map(objectBounds));
+        if (snapping && objects.some((o) => sel.includes(o.id))) {
+          const b = g.base;
+          const targets = snapTargets(objects, sel, size);
+          const sx = snapAxis('x', [b.minX + dx, (b.minX + b.maxX) / 2 + dx, b.maxX + dx], targets.x, e.shiftKey && dx === 0 ? -1 : tol, [b.minY + dy, b.maxY + dy]);
+          dx += sx.shift;
+          const sy = snapAxis('y', [b.minY + dy, (b.minY + b.maxY) / 2 + dy, b.maxY + dy], targets.y, e.shiftKey && dy === 0 ? -1 : tol, [b.minX + dx, b.maxX + dx]);
+          dy += sy.shift;
+          setGuides([...sx.guides, ...sy.guides]);
+        } else setGuides([]);
         const step = { x: dx - g.applied.x, y: dy - g.applied.y };
         if (step.x || step.y) {
           dispatch('object.move', { slide: slideId, ids: sel, dx: step.x, dy: step.y }, { coalesceKey: g.key });
@@ -486,6 +665,22 @@ export function Canvas(): ReactElement {
         const c0 = boxCenter(b0);
         const local = rotatePoint(p, c0, -(b0.rotation ?? 0));
         const fromCenter = e.altKey;
+        // Smart guides for the moving edges of an unrotated box (Alt resizes from the centre, unsnapped).
+        if (!fromCenter && !(b0.rotation ?? 0)) {
+          const targets = snapTargets(objects, sel, size);
+          const found: Guide[] = [];
+          if (g.u !== 0.5) {
+            const s = snapAxis('x', [local.x], targets.x, tol, [b0.y, b0.y + b0.height]);
+            local.x += s.shift;
+            found.push(...s.guides);
+          }
+          if (g.v !== 0.5 && !(e.shiftKey && g.u !== 0.5)) {
+            const s = snapAxis('y', [local.y], targets.y, tol, [b0.x, b0.x + b0.width]);
+            local.y += s.shift;
+            found.push(...s.guides);
+          }
+          setGuides(found);
+        } else setGuides([]);
         const extent = (h: number, lo: number, len: number, q: number, c: number): number => {
           if (h === 0.5) return len;
           if (fromCenter) return 2 * Math.abs(q - c);
@@ -532,6 +727,13 @@ export function Canvas(): ReactElement {
         }
         return;
       }
+      case 'radius': {
+        const o = g.object;
+        const local = rotatePoint(p, boxCenter(o), -o.rotation);
+        const r = Math.min(Math.max(local.x - o.x, 0), Math.min(o.width, o.height) / 2);
+        dispatch('object.update', { slide: slideId, id: o.id, props: { cornerRadius: Math.round(r * 100) / 100 } }, { coalesceKey: g.key });
+        return;
+      }
       case 'endpoint': {
         const other = g.end === 1 ? { x: g.line.x2, y: g.line.y2 } : { x: g.line.x1, y: g.line.y1 };
         const q = e.shiftKey ? snap45(other, p) : p;
@@ -543,7 +745,7 @@ export function Canvas(): ReactElement {
         if (!g.moved && slop(g.start)) return;
         g.moved = true;
         g.current = p;
-        setPreview(previewObject(drawnObject(g.tool, g.start, p, true, e.shiftKey)));
+        setPreview(previewObject(drawnObject(g.tool, g.start, p, true, e.shiftKey, theme), theme));
         return;
       }
       case 'marquee': {
@@ -564,12 +766,13 @@ export function Canvas(): ReactElement {
     viewport.current?.releasePointerCapture(e.pointerId);
     setMarquee(null);
     setPreview(null);
+    setGuides([]);
     if (!g || !slide) return;
     if (g.kind === 'marquee' && !g.moved && !g.additive) select([]);
     if (g.kind === 'move' && !g.moved && g.press) select([g.press]);
     if (g.kind === 'move' && !g.moved && g.edit) startEditing(g.edit, g.client);
     if (g.kind === 'draw') {
-      const object = drawnObject(g.tool, g.start, g.current, g.moved, e.shiftKey);
+      const object = drawnObject(g.tool, g.start, g.current, g.moved, e.shiftKey, theme);
       const r = dispatch<{ id: string }>('object.add', { slide: slide.id, object });
       setTool(null);
       if (r && g.tool === 'text') startEditing(r.id, null, true);
@@ -579,10 +782,14 @@ export function Canvas(): ReactElement {
 
   const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
     if (tool || !slide) return;
-    const target = e.target as Element;
+    // The canvas captures the pointer while pressed, so the event's target is the canvas itself:
+    // hit-test by position.
+    const target = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element);
     if (target.closest('.ProseMirror, .math-popover')) return;
     const hit = topLevelHit(target);
-    if (hit && objects.find((o) => o.id === hit)?.type === 'text') startEditing(hit, { x: e.clientX, y: e.clientY });
+    const o = hit ? objects.find((x) => x.id === hit) : undefined;
+    // Double-click a text box or a rectangle/oval to type in it.
+    if (o && canHoldText(o)) startEditing(o.id, { x: e.clientX, y: e.clientY });
   };
 
   // Auto-height text boxes take the height of their text; keep the stored height (used by the
@@ -613,14 +820,52 @@ export function Canvas(): ReactElement {
     return () => observer.disconnect();
   }, [slide, zoom]);
 
-  const renderObject = (o: SlideObject) =>
-    o.id === editingId && o.type === 'text' && slide ? (
-      <TextBoxFrame object={o}>
-        <div className={`${textAreaClass(o)} editing`} style={textAreaStyle(o)}>
-          <TextEditor slideId={slide.id} object={o} />
-        </div>
-      </TextBoxFrame>
-    ) : undefined;
+  const renderObject = (o: SlideObject) => {
+    if (o.id !== editingId || !slide) return undefined;
+    if (o.type === 'text') {
+      return (
+        <TextBoxFrame object={o}>
+          <div className={`${textAreaClass(o)} editing`} style={textAreaStyle(o, theme)}>
+            <TextEditor slideId={slide.id} object={o} />
+          </div>
+        </TextBoxFrame>
+      );
+    }
+    if (o.type === 'rect' || o.type === 'ellipse') {
+      // A shape without text yet is edited with an empty text area in the default style.
+      const fields = textFields(o) ?? { ...emptyShapeText(), autoHeight: false };
+      return (
+        <>
+          <ShapeLayer object={o} size={size} />
+          <ShapeTextFrame object={o}>
+            <div className={`${textAreaClass(fields)} editing`} style={textAreaStyle(fields, theme)}>
+              <TextEditor slideId={slide.id} object={o} />
+            </div>
+          </ShapeTextFrame>
+        </>
+      );
+    }
+    return undefined;
+  };
+
+  // Drop picture files (live; Shift: copied into the deck) or text (a new text box) on the slide.
+  const onDragOver = (e: ReactDragEvent<HTMLElement>) => {
+    if (!slide || !(e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/plain'))) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = e.shiftKey ? 'copy' : 'link';
+  };
+  const onDrop = (e: ReactDragEvent<HTMLElement>) => {
+    if (!slide || !page.current) return;
+    e.preventDefault();
+    const at = toSlide(e.clientX, e.clientY);
+    const files = [...e.dataTransfer.files].map((f) => window.combodeck.pathForFile(f)).filter(Boolean);
+    if (files.length) {
+      void dropFiles(files, at, e.shiftKey);
+      return;
+    }
+    const text = e.dataTransfer.getData('text/plain');
+    if (text) pasteTextBox(text, at);
+  };
 
   const className = ['canvas', spaceDown ? 'panning' : '', tool ? 'drawing' : ''].filter(Boolean).join(' ');
   return (
@@ -633,6 +878,8 @@ export function Canvas(): ReactElement {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onDoubleClick={onDoubleClick}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
     >
       <div className="canvas-sizer" style={{ width: widthPx + 2 * PAD, height: heightPx + 2 * PAD, padding: PAD }}>
         {slide ? (
@@ -657,6 +904,7 @@ export function Canvas(): ReactElement {
               selected={selected}
               selection={selection}
               marquee={marquee}
+              guides={guides}
               zoom={zoom}
               width={widthPx}
               height={heightPx}

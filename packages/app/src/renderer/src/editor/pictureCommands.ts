@@ -1,5 +1,5 @@
 /** Insert › Picture / Live Picture and the live-picture actions (refresh, freeze, make static). */
-import { defaultPictureBox, walkObjects, type ImageObject } from '@combodeck/core';
+import { defaultPictureBox, walkObjects, type ImageObject, type Point } from '@combodeck/core';
 import { refreshPicture } from '../picture/pictures.ts';
 import { dispatch, notify, select, session, useEditor, type EditorState } from './store.ts';
 
@@ -17,8 +17,11 @@ function message(e: unknown): string {
   return (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 }
 
-/** Insert a picture: copied into the deck (static) or followed where it is (live). */
-export async function insertPicture(live: boolean, absPath?: string): Promise<string | undefined> {
+/**
+ * Insert a picture: copied into the deck (static) or followed where it is (live). Centred on the
+ * slide, or with its top-left corner at `at` (slide points; a dropped file).
+ */
+export async function insertPicture(live: boolean, absPath?: string, at?: Point): Promise<string | undefined> {
   const s = state();
   if (!s.currentSlideId) return undefined;
   if (!s.dir) {
@@ -29,7 +32,8 @@ export async function insertPicture(live: boolean, absPath?: string): Promise<st
     const path = absPath ?? (await bridge().choose(live ? 'Insert live picture' : 'Insert picture'));
     if (!path) return undefined;
     const info = await bridge().inspect(path);
-    const box = defaultPictureBox(info.size ?? undefined, s.deck.slideSize);
+    const fitted = defaultPictureBox(info.size ?? undefined, s.deck.slideSize);
+    const box = at ? { ...fitted, x: at.x, y: at.y } : fitted;
     const source = live ? { live: { path: info.path } } : { src: await bridge().import(path) };
     const r = dispatch<{ id: string }>('object.add', { slide: s.currentSlideId, object: { type: 'image', ...box, ...source } });
     if (r) select([r.id]);

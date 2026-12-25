@@ -92,15 +92,14 @@
           "minimum": 0
         },
         "fill": {
-          "default": "#d9e6e8",
+          "default": "light",
           "anyOf": [
             {
               "type": "string",
-              "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+              "const": "none"
             },
             {
-              "type": "string",
-              "const": "none"
+              "$ref": "#/$defs/Color"
             }
           ]
         },
@@ -114,6 +113,9 @@
               "type": "null"
             }
           ]
+        },
+        "text": {
+          "$ref": "#/$defs/ShapeText"
         }
       },
       "required": [
@@ -126,12 +128,24 @@
       ],
       "additionalProperties": false
     },
+    "Color": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9]*$"
+        }
+      ],
+      "description": "A literal colour \"#rrggbb\"/\"#rrggbbaa\", or the name of a theme colour such as \"accent1\"."
+    },
     "Stroke": {
       "type": "object",
       "properties": {
         "color": {
-          "type": "string",
-          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+          "$ref": "#/$defs/Color"
         },
         "width": {
           "type": "number",
@@ -185,6 +199,193 @@
       ],
       "additionalProperties": false
     },
+    "ShapeText": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "default": {
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph"
+              }
+            ]
+          },
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "doc"
+            },
+            "content": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RichNode"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "style": {
+          "default": {
+            "fontFamily": "body",
+            "fontSize": 20,
+            "color": "text",
+            "bold": false,
+            "italic": false,
+            "align": "center",
+            "lineHeight": 1.2
+          },
+          "$ref": "#/$defs/TextStyle"
+        },
+        "verticalAlign": {
+          "default": "middle",
+          "type": "string",
+          "enum": [
+            "top",
+            "middle",
+            "bottom"
+          ]
+        },
+        "padding": {
+          "default": {
+            "top": 3.6,
+            "right": 7.2,
+            "bottom": 3.6,
+            "left": 7.2
+          },
+          "type": "object",
+          "properties": {
+            "top": {
+              "type": "number",
+              "minimum": 0
+            },
+            "right": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bottom": {
+              "type": "number",
+              "minimum": 0
+            },
+            "left": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "top",
+            "right",
+            "bottom",
+            "left"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "Text inside a rectangle or oval."
+    },
+    "RichNode": {
+      "description": "A ProseMirror/TipTap JSON node (see docs/format.md).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attrs": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RichNode"
+          }
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "attrs": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "TextStyle": {
+      "type": "object",
+      "properties": {
+        "fontFamily": {
+          "default": "body",
+          "type": "string",
+          "minLength": 1
+        },
+        "fontSize": {
+          "default": 20,
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "color": {
+          "default": "text",
+          "$ref": "#/$defs/Color"
+        },
+        "bold": {
+          "default": false,
+          "type": "boolean"
+        },
+        "italic": {
+          "default": false,
+          "type": "boolean"
+        },
+        "align": {
+          "default": "left",
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right",
+            "justify"
+          ]
+        },
+        "lineHeight": {
+          "default": 1.2,
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
     "Ellipse": {
       "type": "object",
       "properties": {
@@ -224,15 +425,14 @@
           "type": "number"
         },
         "fill": {
-          "default": "#d9e6e8",
+          "default": "light",
           "anyOf": [
             {
               "type": "string",
-              "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+              "const": "none"
             },
             {
-              "type": "string",
-              "const": "none"
+              "$ref": "#/$defs/Color"
             }
           ]
         },
@@ -246,6 +446,9 @@
               "type": "null"
             }
           ]
+        },
+        "text": {
+          "$ref": "#/$defs/ShapeText"
         }
       },
       "required": [
@@ -348,11 +551,10 @@
           "anyOf": [
             {
               "type": "string",
-              "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+              "const": "none"
             },
             {
-              "type": "string",
-              "const": "none"
+              "$ref": "#/$defs/Color"
             }
           ]
         },
@@ -369,9 +571,9 @@
         },
         "style": {
           "default": {
-            "fontFamily": "Source Sans 3",
+            "fontFamily": "body",
             "fontSize": 20,
-            "color": "#1f2328",
+            "color": "text",
             "bold": false,
             "italic": false,
             "align": "left",
@@ -416,103 +618,6 @@
         "y",
         "width",
         "height"
-      ],
-      "additionalProperties": false
-    },
-    "TextStyle": {
-      "type": "object",
-      "properties": {
-        "fontFamily": {
-          "default": "Source Sans 3",
-          "type": "string",
-          "minLength": 1
-        },
-        "fontSize": {
-          "default": 20,
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "color": {
-          "default": "#1f2328",
-          "type": "string",
-          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
-        },
-        "bold": {
-          "default": false,
-          "type": "boolean"
-        },
-        "italic": {
-          "default": false,
-          "type": "boolean"
-        },
-        "align": {
-          "default": "left",
-          "type": "string",
-          "enum": [
-            "left",
-            "center",
-            "right",
-            "justify"
-          ]
-        },
-        "lineHeight": {
-          "default": 1.2,
-          "type": "number",
-          "exclusiveMinimum": 0
-        }
-      },
-      "additionalProperties": false
-    },
-    "RichNode": {
-      "description": "A ProseMirror/TipTap JSON node (see docs/format.md).",
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "minLength": 1
-        },
-        "attrs": {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {}
-        },
-        "content": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/RichNode"
-          }
-        },
-        "marks": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "minLength": 1
-              },
-              "attrs": {
-                "type": "object",
-                "propertyNames": {
-                  "type": "string"
-                },
-                "additionalProperties": {}
-              }
-            },
-            "required": [
-              "type"
-            ],
-            "additionalProperties": false
-          }
-        },
-        "text": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "type"
       ],
       "additionalProperties": false
     },
@@ -628,7 +733,7 @@
         },
         "stroke": {
           "default": {
-            "color": "#1f2328",
+            "color": "text",
             "width": 1.5,
             "dash": "solid",
             "cap": "butt",

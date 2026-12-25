@@ -3,32 +3,36 @@
  * from core or changes view state; none touches the document directly. A future keyboard-shortcut
  * scheme maps keys onto these ids.
  */
-import { SLIDE_SIZE_PRESETS } from '@combodeck/core';
+import { SLIDE_SIZE_PRESETS, contentProps, type RichDoc } from '@combodeck/core';
 import {
   dispatch,
   exportPdf,
   exportPng,
-  flushSave,
   newDeck,
   openDeck,
   redo,
   saveDeckAs,
+  saveNow,
   select,
   session,
+  setAutosave,
   setCurrentSlide,
   setTool,
   setPngDpi,
   setZoom,
   startEditing,
   startPresenting,
+  stopEditing,
   undo,
   useEditor,
   type DrawTool,
   type EditorState,
 } from './store.ts';
 import { usePictures } from '../picture/pictures.ts';
+import { activeEditor } from '../text/active.ts';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
-import { hasText, indent, insertEquation, selectedTextBoxes, setAlign, toggleList, toggleMark } from './textCommands.ts';
+import { canCopy, copySelection, cutSelection, duplicateSelection, paste } from './clipboardCommands.ts';
+import { hasText, indent, insertEquation, selectedTextHosts, setAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
 
 export interface AppCommand {
   id: string;
@@ -85,8 +89,8 @@ function onSelection(id: string, args: Record<string, unknown> = {}): void {
 }
 
 function editText(): void {
-  const box = selectedTextBoxes()[0];
-  if (box) startEditing(box.id, 'all');
+  const host = selectedTextHosts()[0];
+  if (host) startEditing(host.id, 'all');
 }
 
 function toggleTool(tool: DrawTool): void {
@@ -135,6 +139,7 @@ function nudge(dx: number, dy: number): () => void {
 
 function escape(): void {
   if (state().tool) setTool(null);
+  else if (state().editingId) stopEditing(); // an Escape the editor did not get (typed as it opened)
   else select([]);
 }
 
@@ -149,10 +154,15 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.saveAs', title: 'Save As…', run: saveDeckAs },
   { id: 'file.exportPdf', title: 'Export PDF…', run: async () => void (await exportPdf()) },
   { id: 'file.exportPng', title: 'Export PNG…', run: async () => void (await exportPng()) },
-  { id: 'file.save', title: 'Save now', run: flushSave },
+  { id: 'file.save', title: 'Save', run: () => void saveNow() },
+  { id: 'file.toggleAutosave', title: 'AutoSave', run: () => setAutosave(!state().autosave) },
   { id: 'edit.undo', title: 'Undo', run: undo, enabled: (s) => s.undoLabel !== undefined },
   { id: 'edit.redo', title: 'Redo', run: redo, enabled: (s) => s.redoLabel !== undefined },
   { id: 'edit.delete', title: 'Delete', run: deleteSelection },
+  { id: 'edit.cut', title: 'Cut', run: cutSelection, enabled: canCopy },
+  { id: 'edit.copy', title: 'Copy', run: copySelection, enabled: canCopy },
+  { id: 'edit.paste', title: 'Paste', run: paste, enabled: (s) => s.editingId === null && hasSlide(s) },
+  { id: 'edit.duplicate', title: 'Duplicate', run: duplicateSelection, enabled: canCopy },
   { id: 'edit.selectAll', title: 'Select all', run: selectAll, enabled: hasSlide },
   { id: 'edit.deselect', title: 'Deselect', run: escape },
   { id: 'edit.nudgeLeft', title: 'Nudge left', run: nudge(-1, 0), enabled: hasSelection },
@@ -164,10 +174,9 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'edit.nudgeUpMore', title: 'Nudge up 10 pt', run: nudge(0, -10), enabled: hasSelection },
   { id: 'edit.nudgeDownMore', title: 'Nudge down 10 pt', run: nudge(0, 10), enabled: hasSelection },
   { id: 'slide.new', title: 'New Slide', run: newSlide },
-  { id: 'slide.duplicate', title: 'Duplicate', run: duplicateSlide, enabled: hasSlide },
+  { id: 'slide.duplicate', title: 'Duplicate Slide', run: duplicateSlide, enabled: hasSlide },
   { id: 'slide.delete', title: 'Delete Slide', run: deleteSlide, enabled: hasSlide },
   { id: 'insert.rect', title: 'Rectangle', run: () => toggleTool('rect'), enabled: hasSlide },
-  { id: 'insert.roundRect', title: 'Rounded Rectangle', run: () => toggleTool('roundRect'), enabled: hasSlide },
   { id: 'insert.ellipse', title: 'Oval', run: () => toggleTool('ellipse'), enabled: hasSlide },
   { id: 'insert.line', title: 'Line', run: () => toggleTool('line'), enabled: hasSlide },
   { id: 'insert.arrow', title: 'Arrow', run: () => toggleTool('arrow'), enabled: hasSlide },
@@ -181,7 +190,9 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'picture.changeSource', title: 'Change Source…', run: () => void changeSource(), enabled: (s) => selectedPictures(s).length === 1 },
   { id: 'insert.equation', title: 'Equation', run: () => insertEquation(false), enabled: hasSlide },
   { id: 'insert.displayEquation', title: 'Display Equation', run: () => insertEquation(true), enabled: hasSlide },
-  { id: 'edit.editText', title: 'Edit text', run: editText, enabled: (s) => s.editingId === null && selectedTextBoxes(s).length === 1 },
+  { id: 'edit.editText', title: 'Edit text', run: editText, enabled: (s) => s.editingId === null && selectedTextHosts(s).length === 1 },
+  { id: 'format.growFont', title: 'Increase Font Size', run: () => stepFontSize(1), enabled: hasText },
+  { id: 'format.shrinkFont', title: 'Decrease Font Size', run: () => stepFontSize(-1), enabled: hasText },
   { id: 'format.bold', title: 'Bold', run: () => toggleMark('bold'), enabled: hasText },
   { id: 'format.italic', title: 'Italic', run: () => toggleMark('italic'), enabled: hasText },
   { id: 'format.underline', title: 'Underline', run: () => toggleMark('underline'), enabled: hasText },
@@ -238,6 +249,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   },
   { id: 'design.customSize', title: 'Custom Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
   { id: 'design.macros', title: 'Math Macros…', run: () => useEditor.setState({ macrosDialog: true }) },
+  { id: 'design.theme', title: 'Theme…', run: () => useEditor.setState({ themeDialog: true }) },
 ];
 
 const byId = new Map(APP_COMMANDS.map((c) => [c.id, c]));
@@ -262,6 +274,12 @@ export const KEYMAP: Readonly<Record<string, string>> = {
   Delete: 'edit.delete',
   Backspace: 'edit.delete',
   'Ctrl+A': 'edit.selectAll',
+  'Ctrl+C': 'edit.copy',
+  'Ctrl+X': 'edit.cut',
+  'Ctrl+V': 'edit.paste',
+  'Ctrl+D': 'edit.duplicate',
+  'Ctrl+>': 'format.growFont',
+  'Ctrl+<': 'format.shrinkFont',
   Escape: 'edit.deselect',
   'Ctrl+S': 'file.save',
   'Ctrl+O': 'file.open',
@@ -300,14 +318,65 @@ export function keyName(e: KeyboardEvent): string {
   return parts.join('+');
 }
 
+/** Keys that keep their meaning while text is being edited. */
+const EDITOR_KEYS = new Set(['Ctrl+S', 'Ctrl+>', 'Ctrl+<', 'F5', 'Shift+F5']);
+
 /** Keyboard handling for the window; text fields keep their own keys. */
 export function handleKeyDown(e: KeyboardEvent): void {
+  if (e.defaultPrevented) return; // handled by the text editor, a popover or a dialog
   const target = e.target as HTMLElement | null;
-  if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+  if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+    // A few keys work while typing too (the editor has no binding of its own for them).
+    const name = keyName(e);
+    if (target.closest('.ProseMirror') && EDITOR_KEYS.has(name)) {
+      e.preventDefault();
+      runAppCommand(KEYMAP[name]!);
+    }
+    return;
+  }
   const id = KEYMAP[keyName(e)];
-  if (!id) return;
+  if (!id) {
+    typeToEdit(e);
+    return;
+  }
   e.preventDefault();
   runAppCommand(id);
+}
+
+/**
+ * Typing a character with one text box or shape selected starts editing it, replacing its text
+ * (as in PowerPoint). Space is left to panning.
+ */
+/** The text typed into an object that is just starting to edit (keys a moment apart). */
+let typing: { id: string; text: string; key: string; at: number } | null = null;
+let typingCounter = 0;
+
+function typeToEdit(e: KeyboardEvent): void {
+  if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const s = state();
+  const host = selectedTextHosts(s)[0];
+  if (!s.currentSlideId || !host) return;
+  if (s.editingId !== null) {
+    // Keys that arrive while the editor is still mounting reach the window, not the editor: they
+    // extend the text typed so far (the editor loads it, then takes the keys itself).
+    if (!typing || typing.id !== s.editingId || Date.now() - typing.at > 1000) return;
+    typing.at = Date.now();
+    const editor = activeEditor();
+    if (editor && !editor.isDestroyed) {
+      // The editor is there but does not have the focus yet: type into it and give it the focus.
+      e.preventDefault();
+      editor.chain().focus('end').insertContent(e.key).run();
+      return;
+    }
+    typing.text += e.key;
+  } else {
+    if (s.selection.length !== 1) return;
+    typing = { id: host.id, text: e.key, key: `type-${++typingCounter}`, at: Date.now() };
+  }
+  e.preventDefault();
+  const content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: typing.text }] }] } as RichDoc;
+  dispatch('object.update', { slide: s.currentSlideId, id: host.id, props: contentProps(host, content) }, { coalesceKey: typing.key, label: 'Edit text' });
+  if (s.editingId === null) startEditing(host.id, null);
 }
 
 /** Exposed for tests and the smoke run. */

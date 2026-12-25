@@ -147,7 +147,6 @@ const PATHS: Record<string, ReactElement> = {
     </>
   ),
   'insert.rect': <rect x="3" y="5" width="14" height="10" rx="0.5" />,
-  'insert.roundRect': <rect x="3" y="5" width="14" height="10" rx="3" />,
   'insert.ellipse': <ellipse cx="10" cy="10" rx="7" ry="5.5" />,
   'insert.line': <path d="M4 16L16 4" />,
   'insert.arrow': (
@@ -213,6 +212,53 @@ const PATHS: Record<string, ReactElement> = {
   'file.new': <path d="M5 2.5h6.5l3.5 3.5v11.5H5zM11.5 2.5V6H15" />,
   'file.open': <path d="M2.5 5.5v10h13l2-7h-13l-2 7M2.5 5.5h5l1.5 1.5h6v1.5" />,
   'file.saveAs': <path d="M4 3.5h10l2.5 2.5v10.5h-12.5zM7 3.5v4h6v-4M7 16.5v-5h6v5" />,
+  'file.save': <path d="M4 3.5h10l2.5 2.5v10.5h-12.5zM7 3.5v4h6v-4M7 16.5v-5h6v5" />,
+  'edit.copy': (
+    <>
+      <rect x="6.5" y="6.5" width="9" height="10" rx="1" />
+      <path d="M13.5 4.5v-1h-9v10h1" />
+    </>
+  ),
+  'edit.cut': (
+    <>
+      <circle cx="6" cy="14.5" r="2.2" />
+      <circle cx="14" cy="14.5" r="2.2" />
+      <path d="M7.5 12.8L14 3.5M12.5 12.8L6 3.5" />
+    </>
+  ),
+  'edit.paste': (
+    <>
+      <rect x="4" y="4.5" width="12" height="12.5" rx="1" />
+      <path d="M7.5 4.5v-1.5h5v1.5M7 9h6M7 12h4" />
+    </>
+  ),
+  'edit.duplicate': (
+    <>
+      <rect x="3" y="3" width="9" height="9" rx="1" />
+      <rect x="8" y="8" width="9" height="9" rx="1" />
+    </>
+  ),
+  'format.growFont': (
+    <>
+      {glyph('A', { x: 8 })}
+      <path d="M14 8l2.5-3 2.5 3" />
+    </>
+  ),
+  'format.shrinkFont': (
+    <>
+      {glyph('A', { x: 8 })}
+      <path d="M14 5l2.5 3 2.5-3" />
+    </>
+  ),
+  'design.theme': (
+    <>
+      <circle cx="10" cy="10" r="7" />
+      <circle cx="7.5" cy="8" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="11.5" cy="6.5" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="13.5" cy="10.5" r="1.3" fill="currentColor" stroke="none" />
+      <path d="M8 13.5a1.5 1.5 0 1 0 0 0.1" />
+    </>
+  ),
   'design.size16x9': <rect x="2" y="5.5" width="16" height="9" rx="0.5" />,
   'design.size4x3': <rect x="4" y="4" width="12" height="12" rx="0.5" transform="scale(1 0.75) translate(0 3.3)" />,
 };

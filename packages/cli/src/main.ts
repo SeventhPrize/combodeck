@@ -8,7 +8,13 @@ import {
   commandDocs,
   createDeck,
   createRegistry,
+  DEFAULT_THEME,
+  deckColors,
   defaultPictureBox,
+  isThemeColor,
+  parseTheme,
+  themeFileText,
+  themeToMplstyle,
   formatBundleErrors,
   imageMime,
   imageSize,
@@ -19,10 +25,12 @@ import {
   walkObjects,
   type Deck,
   type ScriptStep,
+  type Theme,
 } from '@combodeck/core';
 import {
   findSnapshot,
   loadBundle,
+  loadTheme,
   refreshSnapshots,
   resolveLiveSource,
   saveBundle,
@@ -66,6 +74,9 @@ Usage:
                                                    render slides to <slide id>.png
   combodeck commands [--json]                      list commands and their arguments
   combodeck schema [--write <dir>]                 print or write the JSON Schemas
+  combodeck theme <deck | theme.json> [--json] [--mplstyle out.mplstyle]
+                                                   show a theme; write a matplotlib style from it
+  combodeck theme --init <theme.json>              write a starter theme file to edit
 
 A script is [{ "command": "slide.add", "args": { "id": "intro" } }, …]; it applies all or
 nothing. See docs/format.md. Exit codes: 0 ok, 1 failed, 2 usage or invalid deck.`;
@@ -140,6 +151,14 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
           warnings.push(`${where}: source "${o.live.path}" not found; ${snapshot ? `showing ${snapshot}` : 'no snapshot either'}`);
         } else if (!snapshot) warnings.push(`${where}: no snapshot yet (run \`combodeck refresh\`)`);
       }
+    }
+  }
+  const theme = await loadTheme(dir, loaded.deck);
+  if (theme.status === 'missing') warnings.push(`deck.json: theme "${loaded.deck.theme}" not found; using the last copy in the bundle`);
+  if (theme.status === 'invalid') errors.push(`deck.json: theme "${loaded.deck.theme}" is not valid:\n${theme.error}`);
+  for (const { color, slides } of deckColors(loaded.deck)) {
+    if (isThemeColor(color) && !(color in theme.theme.colors)) {
+      warnings.push(`colour "${color}" (on ${slides.map((s) => `slides/${s}.json`).join(', ')}) is not in the theme; it shows as magenta`);
     }
   }
   return { errors, warnings, slides: loaded.deck.slides.length, objects };
@@ -321,6 +340,48 @@ async function cmdSchema(argv: string[], io: Io): Promise<number> {
   return 0;
 }
 
+// --- theme ---------------------------------------------------------------------------------------
+
+async function cmdTheme(argv: string[], io: Io): Promise<number> {
+  const { values, positionals } = parse(argv, { json: { type: 'boolean' }, mplstyle: { type: 'string' }, init: { type: 'string' } });
+  if (typeof values['init'] === 'string') {
+    const path = resolve(values['init']);
+    if (existsSync(path)) throw new UsageError(`${path} already exists`);
+    await writeFileAtomic(path, themeFileText(DEFAULT_THEME));
+    io.out(path);
+    return 0;
+  }
+  const target = positionals[0];
+  if (!target) throw new UsageError('theme needs a deck or a theme file (or --init <theme.json>)');
+  let theme: Theme;
+  if (target.toLowerCase().endsWith('.json')) {
+    const parsed = parseTheme(await readFile(resolve(target), 'utf8'));
+    if (!parsed.ok) {
+      io.err(`${resolve(target)}: ${parsed.error}`);
+      return 2;
+    }
+    theme = parsed.theme;
+  } else {
+    const dir = deckDir(target);
+    const { deck } = await readDeck(dir);
+    const loaded = await loadTheme(dir, deck);
+    if (loaded.status === 'missing') io.err(`warning: theme file ${loaded.path} not found; using the copy in the bundle`);
+    if (loaded.status === 'invalid') io.err(`warning: theme file ${loaded.path} is not valid; using the copy in the bundle:\n${loaded.error}`);
+    theme = loaded.theme;
+  }
+  if (typeof values['mplstyle'] === 'string') {
+    const path = resolve(values['mplstyle']);
+    await writeFileAtomic(path, themeToMplstyle(theme));
+    io.out(path);
+  } else if (values['json']) io.out(themeFileText(theme));
+  else {
+    io.out(`theme "${theme.name}"`);
+    for (const [name, hex] of Object.entries(theme.colors)) io.out(`  ${name.padEnd(12)} ${hex}`);
+    for (const [role, family] of Object.entries(theme.fonts)) io.out(`  font ${role.padEnd(7)} ${family}`);
+  }
+  return 0;
+}
+
 const COMMANDS: Record<string, (argv: string[], io: Io) => Promise<number>> = {
   new: cmdNew,
   check: cmdCheck,
@@ -330,6 +391,7 @@ const COMMANDS: Record<string, (argv: string[], io: Io) => Promise<number>> = {
   render: cmdRender,
   commands: cmdCommands,
   schema: cmdSchema,
+  theme: cmdTheme,
 };
 
 export async function main(argv: string[], io: Io = processIo): Promise<number> {

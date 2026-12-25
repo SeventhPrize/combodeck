@@ -80,6 +80,10 @@
         ]
       }
     },
+    "theme": {
+      "type": "string",
+      "minLength": 1
+    },
     "slides": {
       "type": "array",
       "items": {

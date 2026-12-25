@@ -201,6 +201,8 @@ body,
   min-width: 0;
   min-height: 0;
   outline: none;
+  /* Dragging shapes must not select text on the slide; the text being edited opts back in. */
+  user-select: none;
 }
 .canvas.panning {
   cursor: grab;
@@ -671,4 +673,174 @@ body,
 }
 .presenter-counter.visible {
   opacity: 1;
+}
+
+/* --- M6.5: quick access, colour picker, theme dialog, shape text, guides --------------------- */
+.quick-access {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-right: 14px;
+  padding-bottom: 4px;
+}
+.quick-access .rb {
+  padding: 2px 4px;
+}
+.autosave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  margin-right: 6px;
+  cursor: pointer;
+}
+.save-modified {
+  color: #8a5a00;
+}
+.color-picker {
+  display: inline-flex;
+  position: relative;
+}
+.color-picker.compact {
+  margin-left: 4px;
+}
+.color-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: #fff;
+  padding: 2px 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.color-chip {
+  width: 16px;
+  height: 14px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 2px;
+}
+.color-chip.none {
+  background: linear-gradient(to top right, #fff calc(50% - 1px), #c62828, #fff calc(50% + 1px));
+}
+.color-value {
+  font-size: 11px;
+}
+.color-caret {
+  font-size: 9px;
+  color: var(--muted);
+}
+.color-popover {
+  z-index: 200;
+  box-sizing: border-box;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+}
+.color-heading {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 4px 0 3px;
+}
+.color-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 18px);
+  gap: 3px;
+}
+.swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.swatch:hover {
+  outline: 2px solid var(--accent);
+}
+.swatch.selected {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.color-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.color-more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.color-more input {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: none;
+}
+.theme-dialog {
+  width: 560px;
+  max-height: 86vh;
+  overflow: auto;
+}
+.theme-dialog h3 {
+  font-size: 13px;
+  margin: 14px 0 4px;
+}
+.theme-source code {
+  word-break: break-all;
+}
+.theme-colors {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 12px;
+}
+.theme-color {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-color input[type='color'] {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+}
+.theme-color code {
+  flex: 1;
+}
+.theme-color .hex {
+  width: 72px;
+  font-family: 'Source Code Pro', ui-monospace, monospace;
+  font-size: 12px;
+}
+.icon-button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 15px;
+}
+.theme-dialog .field {
+  gap: 6px;
+}
+.theme-dialog input.narrow {
+  width: 56px;
+}
+.cd-shape-text .cd-text.editing {
+  outline: 1px dashed var(--accent);
+  cursor: text;
+}
+.cd-shape-text .cd-editor {
+  user-select: text;
+}
+.cd-shape-text .ProseMirror {
+  caret-color: currentColor;
 }

@@ -9,6 +9,7 @@ function SaveStatus(): ReactElement {
   const text = {
     untitled: 'Not saved: use File › Save As…',
     saved: 'Saved',
+    modified: 'Not saved (AutoSave off)',
     saving: 'Saving…',
     error: 'Save failed',
   }[save.state];
@@ -42,6 +43,24 @@ function ExternalError(): ReactElement | null {
       onClick={() => useEditor.setState({ dialog: { title: 'The deck files on disk have errors', message: error } })}
     >
       Files on disk have errors; showing the last good version
+    </button>
+  );
+}
+
+/** A badge when the theme file is missing or broken (the deck shows its kept copy meanwhile). */
+function ThemeBadge(): ReactElement | null {
+  const info = useEditor((s) => s.themeInfo);
+  if (info.status !== 'missing' && info.status !== 'invalid') return null;
+  const text = info.status === 'missing' ? 'Theme file missing' : 'Theme file has errors';
+  return (
+    <button
+      type="button"
+      className="badge-error"
+      data-testid="theme-badge"
+      title={`${info.path ?? ''}${info.error ? `\n${info.error}` : ''}`}
+      onClick={() => useEditor.setState({ themeDialog: true })}
+    >
+      {text}; showing the last good version
     </button>
   );
 }
@@ -89,6 +108,7 @@ export function StatusBar(): ReactElement {
         <span>{count ? `Slide ${index + 1} of ${count}` : 'No slides'}</span>
         <SaveStatus />
         <ExternalError />
+        <ThemeBadge />
         <Notice />
       </span>
       <Zoom />

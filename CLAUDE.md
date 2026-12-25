@@ -44,6 +44,7 @@ notes/            SCOPE.md, PLAN.md
 - Line endings are LF (`.gitattributes`); the target platform is Linux.
 - Open a deck in dev: `COMBODECK_DECK=examples/demo.combodeck pnpm dev` (or pass a `*.combodeck`
   path as an argument). Decks autosave; see `docs/decisions/0005`.
+- Colours are `#rrggbb` or theme names; themes are shared JSON files a deck names (`docs/decisions/0011`).
 - The deck format is documented in `docs/format.md`; the JSON Schemas in `schema/` are generated
   (`pnpm combodeck schema --write schema`) and a core test checks they are current.
 - Record any non-obvious design decision in `docs/decisions/NNNN-title.md` (context, options, choice).
@@ -70,9 +71,10 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm test` | Unit tests in every package |
 | `pnpm build` | Build every package (app → `packages/app/out/`) |
 | `pnpm smoke` | Build the app, launch it in smoke mode, exit 0 if the window and slide render |
+| `pnpm smoke:dev` | The same against the dev server (`electron-vite dev`) on a copy of the demo deck; fails if any equation does not render (catches dev-only bundling bugs) |
 | `pnpm e2e` | Build the app and run the end-to-end tests in `packages/app/e2e/` (Playwright drives Electron; `node --test`) |
 | `pnpm --filter @combodeck/app exec node scripts/smoke.mjs shot.png` | Smoke run that also saves a screenshot (build first) |
-| `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `commands`, `schema` (see `docs/format.md`) |
+| `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `theme`, `commands`, `schema` (see `docs/format.md`) |
 
 Smoke mode is driven by env vars `COMBODECK_SMOKE=1` and `COMBODECK_SMOKE_SCREENSHOT=<png>`; it also
 works with `pnpm dev`. Use a screenshot to check UI changes visually.

@@ -11,6 +11,8 @@ import {
   UNITS,
   anchorPoint,
   boundsToBox,
+  canHoldText,
+  emptyShapeText,
   fromPt,
   isBoxObject,
   listLayout,
@@ -20,6 +22,8 @@ import {
   resizeAbout,
   rotateAbout,
   setListLayout,
+  textFields,
+  textProps,
   toPt,
   unionBounds,
   type Box,
@@ -30,12 +34,15 @@ import {
   type Rect,
   type Stroke,
   type TextBox,
+  type TextFields,
+  type TextHost,
   type Unit,
 } from '@combodeck/core';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { usePictures, type PictureStatus } from '../picture/pictures.ts';
+import { ColorPicker } from './ColorPicker.tsx';
 
 function format(value: number): string {
   return String(Number(value.toFixed(4)));
@@ -114,17 +121,18 @@ function ColorField({
   label,
   value,
   onChange,
+  none,
 }: {
   label: string;
   value: string;
   onChange: (color: string) => void;
+  none?: string;
 }): ReactElement {
   return (
-    <label className="field">
+    <div className="field">
       <span className="field-label wide">{label}</span>
-      <input type="color" aria-label={label} value={value.slice(0, 7)} onChange={(e) => onChange(e.target.value)} />
-      <code className="field-suffix">{value}</code>
-    </label>
+      <ColorPicker label={label} value={value} onChange={onChange} {...(none ? { none } : {})} />
+    </div>
   );
 }
 
@@ -281,10 +289,10 @@ function LineTransform({ slideId, line, units }: { slideId: string; line: Line; 
 
 // --- style -------------------------------------------------------------------------------------
 
-const DEFAULT_STROKE: Stroke = { color: '#1f2328', width: 1, dash: 'solid', cap: 'butt', join: 'miter' };
-
 function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObject[] }): ReactElement | null {
   const strokeUnit = useEditor((s) => s.strokeUnit);
+  const theme = useEditor((s) => s.theme);
+  const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
   const filled = objects.filter((o): o is Rect | Ellipse | TextBox => o.type === 'rect' || o.type === 'ellipse' || o.type === 'text');
   const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image') as Exclude<SlideObject, { type: 'group' | 'image' }>[];
   const lines = objects.filter((o): o is Line => o.type === 'line');
@@ -309,15 +317,7 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
       {filled.length === objects.length && shownFill !== undefined && (
         <section>
           <h3>Fill</h3>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={shownFill === 'none'}
-              onChange={(e) => each(filled, () => ({ fill: e.target.checked ? 'none' : '#d9e6e8' }))}
-            />
-            No fill
-          </label>
-          {shownFill !== 'none' && <ColorField label="Color" value={shownFill} onChange={(c) => each(filled, () => ({ fill: c }))} />}
+          <ColorField label="Fill color" value={shownFill} none="No fill" onChange={(c) => each(filled, () => ({ fill: c }))} />
           {filled.every((o) => o.type === 'rect') && (
             <NumberField
               label="Corner radius"
@@ -344,7 +344,7 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
           )}
           {shownStroke && (
             <>
-              <ColorField label="Color" value={shownStroke.color} onChange={(color) => setStroke({ color })} />
+              <ColorField label={lines.length === objects.length ? 'Line color' : 'Outline color'} value={shownStroke.color} onChange={(color) => setStroke({ color })} />
               <div className="field-row">
                 <NumberField
                   label="Width"
@@ -406,14 +406,27 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   );
 }
 
-/** Box options of text boxes: auto height, vertical alignment, line spacing, insets. */
-function TextSection({ slideId, boxes }: { slideId: string; boxes: TextBox[] }): ReactElement | null {
+/** A host's text fields; a shape without text yet shows the defaults it would get. */
+const fieldsOf = (o: TextHost): TextFields => textFields(o) ?? { ...emptyShapeText(), autoHeight: false };
+
+/**
+ * Text layout of text boxes and shapes: auto height (text boxes), vertical alignment, line spacing,
+ * insets.
+ */
+function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] }): ReactElement | null {
   const strokeUnit = useEditor((s) => s.strokeUnit);
-  const first = boxes[0];
-  if (!first) return null;
-  const each = (props: (o: TextBox) => Record<string, unknown>) => {
+  const host = boxes[0];
+  if (!host) return null;
+  const first = fieldsOf(host);
+  const allBoxes = boxes.every((o) => o.type === 'text');
+  /** Change text fields of each host, as one undo step. */
+  const each = (patch: (f: TextFields) => Partial<TextFields>) => {
     const key = editKey();
-    for (const o of boxes) dispatch('object.update', { slide: slideId, id: o.id, props: props(o) }, { coalesceKey: key });
+    for (const o of boxes) {
+      const { autoHeight, ...rest } = patch(fieldsOf(o));
+      const props = o.type === 'text' ? { ...rest, ...(autoHeight !== undefined ? { autoHeight } : {}) } : textProps(o, rest);
+      dispatch('object.update', { slide: slideId, id: o.id, props }, { coalesceKey: key });
+    }
   };
   const lists = listLayout(first.content);
   const pad = (side: keyof TextBox['padding'], label: string) => (
@@ -422,16 +435,18 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextBox[] }):
       value={fromPt(first.padding[side], strokeUnit)}
       suffix={strokeUnit}
       min={0}
-      onCommit={(v) => each((o) => ({ padding: { ...o.padding, [side]: toPt(v, strokeUnit) } }))}
+      onCommit={(v) => each((f) => ({ padding: { ...f.padding, [side]: toPt(v, strokeUnit) } }))}
     />
   );
   return (
     <section>
-      <h3>Text box</h3>
-      <label className="check">
-        <input type="checkbox" checked={first.autoHeight} onChange={(e) => each(() => ({ autoHeight: e.target.checked }))} />
-        Resize box to fit text
-      </label>
+      <h3>{allBoxes ? 'Text box' : 'Text'}</h3>
+      {allBoxes && (
+        <label className="check">
+          <input type="checkbox" checked={first.autoHeight} onChange={(e) => each(() => ({ autoHeight: e.target.checked }))} />
+          Resize box to fit text
+        </label>
+      )}
       {!first.autoHeight && (
         <Select
           label="Vertical align"
@@ -453,14 +468,14 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextBox[] }):
             value={fromPt(lists.indent ?? first.style.fontSize * 1.1, strokeUnit)}
             suffix={strokeUnit}
             min={0}
-            onCommit={(v) => each((o) => ({ content: setListLayout(o.content, { indent: toPt(v, strokeUnit) }) }))}
+            onCommit={(v) => each((f) => ({ content: setListLayout(f.content, { indent: toPt(v, strokeUnit) }) }))}
           />
           <NumberField
             label="Hanging"
             value={fromPt(lists.hanging ?? first.style.fontSize * 0.8, strokeUnit)}
             suffix={strokeUnit}
             min={0}
-            onCommit={(v) => each((o) => ({ content: setListLayout(o.content, { hanging: toPt(v, strokeUnit) }) }))}
+            onCommit={(v) => each((f) => ({ content: setListLayout(f.content, { hanging: toPt(v, strokeUnit) }) }))}
           />
         </div>
       )}
@@ -560,11 +575,13 @@ export function PropertiesPanel(): ReactElement {
           ) : (
             <BoxTransform slideId={slide.id} objects={selected} units={units} />
           )}
-          {selected.every((o) => o.type === 'text') && (
-            <TextSection slideId={slide.id} boxes={selected.filter((o): o is TextBox => o.type === 'text')} />
-          )}
+          {selected.every((o) => o.type === 'text') && <TextSection slideId={slide.id} boxes={selected.filter(canHoldText)} />}
           {only?.type === 'image' && <PictureSection picture={only} />}
           <StyleSection slideId={slide.id} objects={selected} />
+          {/* A shape's text options come after its fill and outline. */}
+          {selected.every((o) => canHoldText(o)) && !selected.every((o) => o.type === 'text') && (
+            <TextSection slideId={slide.id} boxes={selected.filter(canHoldText)} />
+          )}
         </>
       ) : (
         <section>

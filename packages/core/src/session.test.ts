@@ -51,7 +51,10 @@ describe('commands', () => {
     const { id } = s.execute<{ id: string }>('object.add', { slide: 's1', object: rect });
     s.execute('object.update', { slide: 's1', id, props: { fill: '#112233', stroke: { color: '#000000', width: 2 } } });
     expect(s.deck.slides[0]!.objects[0]).toMatchObject({ fill: '#112233', stroke: { width: 2 } });
-    expect(() => s.execute('object.update', { slide: 's1', id, props: { fill: 'red' } })).toThrow(CommandError);
+    expect(() => s.execute('object.update', { slide: 's1', id, props: { fill: 'rgb(1, 2, 3)' } })).toThrow(CommandError);
+    expect(() => s.execute('object.update', { slide: 's1', id, props: { fill: 'none' } })).not.toThrow();
+    s.execute('object.update', { slide: 's1', id, props: { fill: 'accent2' } });
+    expect(s.deck.slides[0]!.objects[0]).toMatchObject({ fill: 'accent2' });
     expect(() => s.execute('object.update', { slide: 's1', id, props: { type: 'ellipse' } })).toThrow(CommandError);
   });
 

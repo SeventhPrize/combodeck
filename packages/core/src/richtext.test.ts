@@ -65,7 +65,7 @@ describe('text boxes', () => {
     const s = session();
     const { id } = s.execute<{ id: string }>('object.add', { slide: 's', object: { type: 'text', x: 10, y: 10, width: 200, height: 30, content: doc } });
     const t = s.deck.slides[0]!.objects[0] as TextBox;
-    expect(t).toMatchObject({ autoHeight: true, fill: 'none', style: { fontFamily: 'Source Sans 3', fontSize: 20 } });
+    expect(t).toMatchObject({ autoHeight: true, fill: 'none', style: { fontFamily: 'body', fontSize: 20, color: 'text' } });
     s.execute('text.setStyle', { slide: 's', ids: [id], bold: true, color: '#00ff00', align: 'right' });
     const f = s.deck.slides[0]!.objects[0] as TextBox;
     expect(f.style).toMatchObject({ bold: true, color: '#00ff00', align: 'right' });

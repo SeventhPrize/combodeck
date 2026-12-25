@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "echo \"no app unit tests yet\"",
     "smoke": "electron-vite build && node scripts/smoke.mjs",
+    "smoke:dev": "node scripts/smoke-dev.mjs",
     "e2e": "electron-vite build && node --test --test-concurrency=1 e2e/"
   },
   "dependencies": {

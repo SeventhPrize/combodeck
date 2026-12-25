@@ -131,7 +131,44 @@ describe('combodeck CLI', () => {
     const commands = JSON.parse((await run(['commands', '--json'])).out) as { id: string }[];
     expect(commands.map((c) => c.id)).toContain('object.add');
     const schemas = JSON.parse((await run(['schema'])).out) as Record<string, unknown>;
-    expect(Object.keys(schemas)).toEqual(['deck.schema.json', 'slide.schema.json']);
+    expect(Object.keys(schemas)).toEqual(['deck.schema.json', 'slide.schema.json', 'theme.schema.json']);
+  });
+
+  it('shares a theme file: init, link, check, mplstyle, snapshot fallback', async () => {
+    const themePath = join(tmp, 'theme.json');
+    expect((await run(['theme', '--init', themePath])).code).toBe(0);
+    const file = JSON.parse(await readFile(themePath, 'utf8')) as { colors: Record<string, string> };
+    file.colors['accent1'] = '#123456';
+    file.colors['brand'] = '#abcdef';
+    await writeFile(themePath, JSON.stringify(file));
+    const link = { command: 'deck.setTheme', args: { path: '../theme.json' } };
+    expect((await run(['apply', deck, '-'], JSON.stringify([link]))).code).toBe(0);
+    expect(JSON.parse(await readFile(join(deck, 'deck.json'), 'utf8'))).toMatchObject({ theme: '../theme.json' });
+
+    const shown = await run(['theme', deck, '--json']);
+    expect(JSON.parse(shown.out)).toMatchObject({ colors: { accent1: '#123456', brand: '#abcdef' } });
+    const mpl = join(tmp, 'theme.mplstyle');
+    expect((await run(['theme', deck, '--mplstyle', mpl])).code).toBe(0);
+    expect(await readFile(mpl, 'utf8')).toContain("axes.prop_cycle: cycler('color', ['123456'");
+
+    // A colour name the theme lacks is a warning; a theme name it has is fine.
+    const add = (fill: string, id: string) => ({ command: 'object.add', args: { slide: 'title', object: { type: 'rect', id, x: 0, y: 0, width: 10, height: 10, fill } } });
+    expect((await run(['apply', deck, '-'], JSON.stringify([add('brand', 'r1'), add('nosuch', 'r2')]))).code).toBe(0);
+    const checked = await run(['check', deck]);
+    expect(checked.code).toBe(0);
+    expect(checked.err).toContain('"nosuch"');
+    expect(checked.err).not.toContain('"brand"');
+
+    // The bundle keeps a copy: a missing theme file falls back to it, with a warning.
+    expect(existsSync(join(deck, 'snapshots', 'theme.json'))).toBe(true);
+    await rm(themePath);
+    const fallback = await run(['theme', deck, '--json']);
+    expect(fallback.err).toContain('not found');
+    expect(JSON.parse(fallback.out)).toMatchObject({ colors: { brand: '#abcdef' } });
+    expect((await run(['check', deck])).err).toContain('not found');
+
+    await writeFile(themePath, '{ "colors": { "Bad Name": "#000000" } }');
+    expect((await run(['check', deck])).code).toBe(1);
   });
 
   it('creates a new deck', async () => {

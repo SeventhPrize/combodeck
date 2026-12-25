@@ -39,13 +39,15 @@ whole deck and are how scripts address objects, so pick readable ones (`loss-fig
   "units": "in",
   "slideSize": { "width": 960, "height": 540 },
   "macros": { "R": "\\mathbb{R}", "norm": ["\\left\\lVert #1 \\right\\rVert", 1] },
+  "theme": "../theme.json",
   "slides": ["title", "results"]
 }
 ```
 
 `slides` is the presentation order. A slide file that is not listed is ignored, so write the slide
 file first and then add its id here. `macros` are TeX macros for every equation, MathJax style
-(name without backslash → body, or `[body, number of arguments]`).
+(name without backslash → body, or `[body, number of arguments]`). `theme` (optional) names the
+theme file the deck's colours and fonts come from (see [Themes](#themes)).
 
 ## Slide files
 
@@ -58,21 +60,25 @@ file first and then add its id here. `macros` are TeX macros for every equation,
 
 | `type` | Fields (default) |
 |---|---|
-| `rect` | `x y width height`, `rotation` (0), `cornerRadius` (0), `fill` (`"#d9e6e8"`, or `"none"`), `stroke` (null) |
-| `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null) |
-| `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt dark grey), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
+| `rect` | `x y width height`, `rotation` (0), `cornerRadius` (0), `fill` (`"light"`, or `"none"`), `stroke` (null), `text` (none) |
+| `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null), `text` (none) |
+| `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt, colour `text`), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
 | `text` | `x y width height`, `rotation`, `autoHeight` (true), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content` |
 | `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`) |
 | `group` | `children`: objects (in slide coordinates) that move together |
 
-A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus optional `dash` (`solid`, `dash`, `dot`,
-`dashDot`, `longDash`, or a list of lengths in pt), `cap` and `join`.
+A **colour** (`fill`, a stroke's `color`, text colours) is `#rrggbb` or the name of a theme colour
+such as `accent1` (see [Themes](#themes)). A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus
+optional `dash` (`solid`, `dash`, `dot`, `dashDot`, `longDash`, or a list of lengths in pt), `cap`
+and `join`.
 
 ### Text
 
-`style` holds the box's defaults: `fontFamily` ("Source Sans 3"), `fontSize` (20, in pt), `color`,
+`style` holds the box's defaults: `fontFamily` (`body`: a theme font role — `body`, `heading`,
+`mono` — or a family name such as "Source Serif 4"), `fontSize` (20, in pt), `color` (`text`),
 `bold`, `italic`, `align` (`left`, `center`, `right`, `justify`), `lineHeight` (1.2 × size). With
-`autoHeight` the box grows to fit its text and the app rewrites `height`.
+`autoHeight` the box grows to fit its text and the app rewrites `height`. The file default is
+`true`; boxes drawn in the app start with `false` ("Resize box to fit text" off, as asked for).
 
 `content` is a ProseMirror/TipTap JSON document:
 
@@ -96,7 +102,16 @@ A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus optional `dash` (`soli
   `textStyle` with attrs `color`, `fontSize` (like `"24pt"`), `fontFamily`.
 
 Through `combodeck apply` (below), `content` may instead be a **string**: one paragraph per line,
-`$…$` for inline math, a line `$$…$$` for display math, `\$` for a dollar sign.
+`$…$` for inline math, a line `$$…$$` for display math, `\$` for a dollar sign. Dollar signs follow
+Pandoc's rule: the opening `$` must be followed by a non-space and the closing one preceded by a
+non-space and not followed by a digit, so `$5 and $10` stays text.
+
+### Text in shapes
+
+A `rect` or `ellipse` may hold text: `"text": { "content": …, "style": …, "verticalAlign":
+"middle", "padding": … }`, the same fields as a text box (style defaults to centred). An oval's text
+is laid out in its inscribed rectangle. Through `apply`, `"text": "Label"` is shorthand for the
+content.
 
 ### Pictures
 
@@ -108,6 +123,60 @@ Through `combodeck apply` (below), `content` may instead be a **string**: one pa
 - PNG, JPEG and SVG. The image is fitted inside its box, aspect kept, centered.
 - The last good version of a live picture is kept in `snapshots/<object id>.<ext>`, so the deck
   shows its figures even where the source is missing. Export uses the snapshot.
+
+## Themes
+
+A theme is a JSON file (schema: `schema/theme.schema.json`) that any number of decks name in
+`deck.json` › `theme`, usually one `theme.json` per project beside the deck folders. Everything in
+it is optional and merges over the built-in theme:
+
+```json
+{
+  "name": "Lab",
+  "colors": { "accent1": "#0072b2", "accent2": "#d55e00", "brand": "#7a1f5c" },
+  "fonts": { "body": "Source Sans 3", "heading": "Source Sans 3", "mono": "Source Code Pro" },
+  "defaults": {
+    "shape": { "fill": "light", "stroke": { "color": "accent1", "width": 1 } },
+    "line": { "color": "text", "width": 1.5 },
+    "text": { "color": "text", "fontSize": 20, "fontFamily": "body" }
+  }
+}
+```
+
+- Built-in colours: `text`, `background` (the slide), `accent1`–`accent6` (the Okabe–Ito palette),
+  `light`, `muted`. Add any others; names start with a lower-case letter, letters and digits only.
+- Objects refer to colours by name, so editing the theme recolours every use, in every deck that
+  names the file. A name the theme lacks draws magenta, and `combodeck check` warns about it.
+- `defaults` are what new shapes, lines and text boxes get in the app.
+- The bundle keeps a copy at `snapshots/theme.json`; when the file is missing or invalid the deck
+  uses that copy (the app shows a badge, `check` warns).
+- Link a theme with the `deck.setTheme` command (`{ "path": "../theme.json" }`, `null` to unlink),
+  by editing `deck.json`, or with Design › Theme… in the app.
+
+**Figures in the same style.** `combodeck theme talk.combodeck --mplstyle theme.mplstyle` writes a
+matplotlib style sheet (accent colour cycle, body font, text, axes and background colours):
+
+```python
+import matplotlib.pyplot as plt
+plt.style.use("theme.mplstyle")
+```
+
+Other tools can read `theme.json` directly; `combodeck theme <deck> --json` prints the merged theme
+with every value filled in.
+
+## The clipboard
+
+Copying objects in the app puts plain JSON on the clipboard, so it can be pasted into an editor or
+a chat, changed, and pasted back:
+
+```json
+{ "format": "combodeck-objects", "version": 1, "deck": "/path/to/talk.combodeck", "objects": [ … ] }
+```
+
+Paste also accepts a single slide object, a list of them, or a whole slide file. Ids are replaced
+with new ones; string shorthand (`"content": "…"`) is expanded. Pictures copied from another deck
+are copied into this one (static) or keep following their file (live). Plain text pastes as a new
+text box (with `$…$` math), and an image on the clipboard as a picture.
 
 ## Validation
 
@@ -128,6 +197,8 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | `refresh <deck>` | Copy live-picture sources into their snapshots |
 | `export <deck> [-o out.pdf] [--slides a,b]` | PDF, one page per slide, exact slide size |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per slide |
+| `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |
+| `theme --init theme.json` | Write a starter theme file with every value |
 | `commands [--json]` | Every command with its arguments (JSON Schema with `--json`) |
 | `schema [--write dir]` | Print or write the JSON Schemas |
 

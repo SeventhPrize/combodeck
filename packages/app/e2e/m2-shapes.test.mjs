@@ -149,7 +149,8 @@ test('builds a 25.4 × 10 mm rectangle with a 0.1 mm stroke that measures exactl
   await set('Y', 40);
   await set('W', 25.4);
   await set('H', 10);
-  await ctx.page.getByLabel('No fill').check();
+  await ctx.page.getByRole('button', { name: 'Fill color', exact: true }).click();
+  await ctx.page.getByRole('button', { name: 'No fill' }).click();
   await ctx.page.getByLabel('Stroke unit').selectOption('mm');
   await set('Width', 0.1);
   const [rect] = await objectsOn(slide);

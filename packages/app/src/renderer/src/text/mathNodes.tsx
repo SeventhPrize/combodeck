@@ -1,11 +1,13 @@
 /**
  * TipTap math nodes: `inlineMath` (typed as `$…$`) and `displayMath` (a block, typed as `$$…$$` on
- * a line of its own). Both are atoms holding TeX source; clicking one opens a source popover with
- * a live preview. An equation inserted from the ribbon starts empty with the popover open.
+ * a line of its own). Both are atoms holding TeX source; clicking one, or moving the caret onto it
+ * with the arrow keys, opens a source popover with a live preview. Arrowing past either end of the
+ * source leaves it again. An equation inserted from the ribbon starts empty with the popover open.
  */
 import { InputRule, Node, NodeViewWrapper, ReactNodeViewRenderer, mergeAttributes, type NodeViewProps } from '@tiptap/react';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
+import { TextSelection } from '@tiptap/pm/state';
 import { useRenderedTeX } from './MathSvg.tsx';
 import { renderTeX } from './mathjax.ts';
 
@@ -17,17 +19,34 @@ export const INLINE_MATH = /(?:^|[^\\$])\$([^\s$](?:[^$\n]*[^\s$\\])?)\$$/;
 /** `$$…$$` as the whole paragraph. */
 export const DISPLAY_MATH = /^\$\$([^$]+)\$\$$/;
 
+/** Where the caret goes when an equation's source closes. */
+type Exit = 'before' | 'after' | 'stay';
+
+/**
+ * The arrow key that last moved the caret in the editor, so an equation selected by it opens with
+ * the caret at the near end of its source (entering from the right: at the end).
+ */
+let lastArrow: { key: string; at: number } | null = null;
+export function noteArrowKey(e: KeyboardEvent): void {
+  lastArrow = e.key.startsWith('Arrow') && !e.shiftKey ? { key: e.key, at: performance.now() } : null;
+}
+function arrowJustPressed(): string | null {
+  return lastArrow && performance.now() - lastArrow.at < 500 ? lastArrow.key : null;
+}
+
 function MathPopover({
   anchor,
   initial,
   display,
+  caretAtStart,
   onApply,
   onCancel,
 }: {
   anchor: HTMLElement;
   initial: string;
   display: boolean;
-  onApply: (latex: string) => void;
+  caretAtStart: boolean;
+  onApply: (latex: string, exit: Exit) => void;
   onCancel: () => void;
 }): ReactElement {
   const [value, setValue] = useState(initial);
@@ -38,9 +57,15 @@ function MathPopover({
   latest.current = value;
   // Take the focus after the editor has settled; a press outside applies the source.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => input.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      const el = input.current;
+      if (!el) return;
+      el.focus();
+      const at = caretAtStart ? 0 : el.value.length;
+      el.setSelectionRange(at, at);
+    });
     const outside = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as globalThis.Node)) onApply(latest.current);
+      if (!box.current?.contains(e.target as globalThis.Node)) onApply(latest.current, 'stay');
     };
     document.addEventListener('pointerdown', outside, true);
     return () => {
@@ -75,37 +100,81 @@ function MathPopover({
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation();
+          const el = e.currentTarget;
+          const collapsed = el.selectionStart === el.selectionEnd;
+          const atStart = collapsed && el.selectionStart === 0;
+          const atEnd = collapsed && el.selectionEnd === el.value.length;
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            onApply(value);
+            onApply(value, 'after');
           } else if (e.key === 'Escape') {
             e.preventDefault();
             onCancel();
+          } else if (!e.shiftKey && atStart && (e.key === 'ArrowLeft' || (e.key === 'ArrowUp' && !value.includes('\n')))) {
+            // Arrowing out of the source, as if the equation were text.
+            e.preventDefault();
+            onApply(value, 'before');
+          } else if (!e.shiftKey && atEnd && (e.key === 'ArrowRight' || (e.key === 'ArrowDown' && !value.includes('\n')))) {
+            e.preventDefault();
+            onApply(value, 'after');
           }
         }}
       />
       <div className="math-preview" dangerouslySetInnerHTML={{ __html: value ? preview : '' }} />
-      <div className="math-hint">Enter to apply · Shift+Enter for a new line · Esc to cancel</div>
+      <div className="math-hint">Enter to apply · Shift+Enter for a new line · Esc to cancel · arrow keys past either end leave</div>
     </div>,
     document.body,
   );
 }
 
 function makeView(display: boolean) {
-  return function MathNodeView({ node, updateAttributes, deleteNode, selected, editor }: NodeViewProps): ReactElement {
+  return function MathNodeView({ node, updateAttributes, deleteNode, selected, editor, getPos }: NodeViewProps): ReactElement {
     const latex = String(node.attrs['latex'] ?? '');
     const rendered = useRenderedTeX(latex, display);
     const [editing, setEditing] = useState(latex === '');
+    const [caretAtStart, setCaretAtStart] = useState(false);
     const ref = useRef<HTMLSpanElement>(null);
     const [, force] = useState(0);
     // The popover needs the anchor element: render once more after mount.
     useEffect(() => force(1), []);
-    const finish = (value: string | null) => {
+    // The caret arrived on the equation with an arrow key: open its source, caret at the near end.
+    useEffect(() => {
+      const key = arrowJustPressed();
+      if (!selected || editing || !key || !editor.isEditable) return;
+      setCaretAtStart(key === 'ArrowRight' || key === 'ArrowDown');
+      setEditing(true);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the selection arrives
+    }, [selected]);
+    const finish = (value: string | null, exit: Exit = 'after') => {
       setEditing(false);
-      if (value !== null && value.trim() === '') deleteNode();
-      else if (value !== null && value !== latex) updateAttributes({ latex: value });
-      else if (value === null && latex === '') deleteNode();
-      editor.commands.focus();
+      lastArrow = null;
+      const pos = getPos();
+      const size = node.nodeSize;
+      if (value !== null && value.trim() === '') {
+        deleteNode();
+        editor.commands.focus();
+        return;
+      }
+      if (value !== null && value !== latex) updateAttributes({ latex: value });
+      else if (value === null && latex === '') {
+        deleteNode();
+        editor.commands.focus();
+        return;
+      }
+      if (exit === 'stay' || typeof pos !== 'number') editor.commands.focus();
+      else {
+        // The nearest caret position before or after the equation (for display math: the paragraph
+        // above or below).
+        const at = exit === 'before' ? pos : pos + size;
+        editor
+          .chain()
+          .focus()
+          .command(({ tr }) => {
+            tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at, tr.doc.content.size)), exit === 'before' ? -1 : 1));
+            return true;
+          })
+          .run();
+      }
     };
     return (
       <NodeViewWrapper
@@ -120,12 +189,20 @@ function makeView(display: boolean) {
           className="cd-math"
           onMouseDown={(e) => {
             e.preventDefault();
+            setCaretAtStart(false);
             setEditing(true);
           }}
           dangerouslySetInnerHTML={{ __html: rendered?.html ?? (latex ? '' : '<span class="math-empty">□</span>') }}
         />
         {editing && ref.current && (
-          <MathPopover anchor={ref.current} initial={latex} display={display} onApply={finish} onCancel={() => finish(null)} />
+          <MathPopover
+            anchor={ref.current}
+            initial={latex}
+            display={display}
+            caretAtStart={caretAtStart}
+            onApply={finish}
+            onCancel={() => finish(null, 'after')}
+          />
         )}
       </NodeViewWrapper>
     );

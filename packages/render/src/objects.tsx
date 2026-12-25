@@ -1,5 +1,7 @@
 import {
   dashArray,
+  resolveColor,
+  type Theme,
   type Ellipse,
   type Group,
   type Line,
@@ -12,7 +14,8 @@ import {
 } from '@combodeck/core';
 import type { ReactElement, SVGProps } from 'react';
 import { ImageView } from './image.tsx';
-import { TextBoxView } from './text.tsx';
+import { ShapeTextView, TextBoxView } from './text.tsx';
+import { useTheme } from './theme.tsx';
 
 /**
  * Each top-level object is its own element, so objects of any kind (shapes now, HTML text boxes
@@ -30,11 +33,11 @@ const HIT_STROKE = 6;
 
 type StrokeAttrs = Pick<SVGProps<SVGElement>, 'stroke' | 'strokeWidth' | 'strokeLinecap' | 'strokeLinejoin' | 'strokeDasharray'>;
 
-function strokeProps(stroke: Stroke | null): StrokeAttrs {
+function strokeProps(stroke: Stroke | null, theme: Theme): StrokeAttrs {
   if (!stroke || stroke.width === 0) return { stroke: 'none' };
   const dash = dashArray(stroke);
   return {
-    stroke: stroke.color,
+    stroke: resolveColor(theme, stroke.color),
     strokeWidth: stroke.width,
     strokeLinecap: stroke.cap,
     strokeLinejoin: stroke.join,
@@ -56,21 +59,23 @@ function HitOutline({ children }: { children: ReactElement }): ReactElement {
 }
 
 function RectShape({ o }: { o: Rect }): ReactElement {
+  const theme = useTheme();
   const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
   const geometry = { x: o.x, y: o.y, width: o.width, height: o.height, ...(r > 0 ? { rx: r, ry: r } : {}) };
   return (
     <g transform={rotation(o)}>
-      <rect {...geometry} fill={o.fill} {...strokeProps(o.stroke)} style={{ pointerEvents: 'visiblePainted' }} />
+      <rect {...geometry} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
       {o.fill === 'none' && <HitOutline>{<rect {...geometry} />}</HitOutline>}
     </g>
   );
 }
 
 function EllipseShape({ o }: { o: Ellipse }): ReactElement {
+  const theme = useTheme();
   const geometry = { cx: o.x + o.width / 2, cy: o.y + o.height / 2, rx: o.width / 2, ry: o.height / 2 };
   return (
     <g transform={rotation(o)}>
-      <ellipse {...geometry} fill={o.fill} {...strokeProps(o.stroke)} style={{ pointerEvents: 'visiblePainted' }} />
+      <ellipse {...geometry} fill={resolveColor(theme, o.fill)} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
       {o.fill === 'none' && <HitOutline>{<ellipse {...geometry} />}</HitOutline>}
     </g>
   );
@@ -119,6 +124,8 @@ function inset(kind: Line['endArrow'], w: number): number {
 }
 
 function LineShape({ o }: { o: Line }): ReactElement {
+  const theme = useTheme();
+  const color = resolveColor(theme, o.stroke.color);
   const a = { x: o.x1, y: o.y1 };
   const b = { x: o.x2, y: o.y2 };
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -130,9 +137,9 @@ function LineShape({ o }: { o: Line }): ReactElement {
   return (
     <g>
       <g style={{ pointerEvents: 'visiblePainted' }}>
-        <line x1={a.x + ux * s0} y1={a.y + uy * s0} x2={b.x - ux * s1} y2={b.y - uy * s1} fill="none" {...strokeProps(o.stroke)} />
-        {arrowhead(o.startArrow, a, -ux, -uy, w, o.stroke.color)}
-        {arrowhead(o.endArrow, b, ux, uy, w, o.stroke.color)}
+        <line x1={a.x + ux * s0} y1={a.y + uy * s0} x2={b.x - ux * s1} y2={b.y - uy * s1} fill="none" {...strokeProps(o.stroke, theme)} />
+        {arrowhead(o.startArrow, a, -ux, -uy, w, color)}
+        {arrowhead(o.endArrow, b, ux, uy, w, color)}
       </g>
       <HitOutline>
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
@@ -141,8 +148,12 @@ function LineShape({ o }: { o: Line }): ReactElement {
   );
 }
 
-/** One object as SVG content (slide coordinates), tagged for hit testing. */
-export function ObjectShape({ object: o }: { object: SlideObject }): ReactElement {
+/**
+ * One object as SVG content (slide coordinates), tagged for hit testing. HTML parts (text, pictures,
+ * a shape's text) are drawn in a foreignObject, unless `html` is false (a top-level shape's text is
+ * its own element, see ObjectView).
+ */
+export function ObjectShape({ object: o, html = true }: { object: SlideObject; html?: boolean }): ReactElement {
   return (
     <g
       className="cd-object"
@@ -154,18 +165,18 @@ export function ObjectShape({ object: o }: { object: SlideObject }): ReactElemen
       {o.type === 'ellipse' && <EllipseShape o={o} />}
       {o.type === 'line' && <LineShape o={o} />}
       {o.type === 'group' && <GroupShape o={o} />}
-      {(o.type === 'text' || o.type === 'image') && <HtmlInGroup o={o} />}
+      {html && (o.type === 'text' || o.type === 'image' || ((o.type === 'rect' || o.type === 'ellipse') && o.text)) && <HtmlInGroup o={o} />}
     </g>
   );
 }
 
 /** A text box or picture inside a group: HTML in a foreignObject spanning the slide. */
-function HtmlInGroup({ o }: { o: TextBox | ImageObject }): ReactElement {
+function HtmlInGroup({ o }: { o: TextBox | ImageObject | Rect | Ellipse }): ReactElement {
   return (
     <foreignObject x={0} y={0} width="100%" height="100%" overflow="visible" style={{ overflow: 'visible' }}>
       {/* CSS px inside equal user units (pt here); scale so CSS pt come out right. */}
       <div style={{ position: 'relative', transform: 'scale(0.75)', transformOrigin: '0 0' }}>
-        {o.type === 'text' ? <TextBoxView object={o} /> : <ImageView object={o} />}
+        {o.type === 'text' ? <TextBoxView object={o} /> : o.type === 'image' ? <ImageView object={o} /> : <ShapeTextView object={o} />}
       </div>
     </foreignObject>
   );
@@ -185,6 +196,20 @@ function GroupShape({ o }: { o: Group }): ReactElement {
 export function ObjectView({ object, size }: { object: SlideObject; size: SlideSize }): ReactElement {
   if (object.type === 'text') return <TextBoxView object={object} />;
   if (object.type === 'image') return <ImageView object={object} />;
+  const layer = <ShapeLayer object={object} size={size} />;
+  if ((object.type === 'rect' || object.type === 'ellipse') && object.text) {
+    return (
+      <>
+        {layer}
+        <ShapeTextView object={object} />
+      </>
+    );
+  }
+  return layer;
+}
+
+/** A shape (or group) as its own slide-sized SVG layer. */
+export function ShapeLayer({ object, size }: { object: SlideObject; size: SlideSize }): ReactElement {
   return (
     <svg
       className="cd-layer"
@@ -194,7 +219,7 @@ export function ObjectView({ object, size }: { object: SlideObject; size: SlideS
       overflow="visible"
       style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}
     >
-      <ObjectShape object={object} />
+      <ObjectShape object={object} html={false} />
     </svg>
   );
 }

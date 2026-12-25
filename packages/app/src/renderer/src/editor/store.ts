@@ -3,12 +3,17 @@
  * and view state (current slide, selection, zoom). UI code reads this store and changes the
  * document only through `dispatch` (named commands), never directly.
  *
- * Saving is automatic: every change writes the files that changed, so the bundle on disk is always
- * the document (the file is the API). External edits to the bundle are merged back in per file.
+ * Saving is automatic by default (AutoSave): every change writes the files that changed, so the
+ * bundle on disk is always the document (the file is the API). With AutoSave off, changes wait for
+ * Save (Ctrl+S) and closing the window asks first. External edits to the bundle are merged back in
+ * per file.
  */
 import {
   CommandError,
+  DEFAULT_THEME,
   DocumentSession,
+  contentProps,
+  convertDollarMath,
   createDeck,
   createRegistry,
   diffBundle,
@@ -17,8 +22,10 @@ import {
   parseBundle,
   plainText,
   serializeDeck,
+  textFields,
   walkObjects,
   type Deck,
+  type Theme,
   type ExecuteOptions,
   type RefPoint,
   type Unit,
@@ -27,7 +34,16 @@ import { create } from 'zustand';
 import type { ExternalBundleChange } from '../../../preload/index.ts';
 import { rebaseLiveSources } from './pictureCommands.ts';
 
-export type SaveState = 'untitled' | 'saved' | 'saving' | 'error';
+export type SaveState = 'untitled' | 'saved' | 'modified' | 'saving' | 'error';
+
+/** The deck's theme as loaded (decision 0011). */
+export interface ThemeInfo {
+  /** `default`: the deck names no theme file. `missing`/`invalid`: showing the bundle's copy. */
+  status: 'default' | 'ok' | 'missing' | 'invalid' | 'loading';
+  /** Absolute path of the theme file. */
+  path?: string | undefined;
+  error?: string | undefined;
+}
 
 export interface EditorState {
   deck: Deck;
@@ -36,6 +52,13 @@ export interface EditorState {
   /** Folder of the open bundle; null for a deck never saved. */
   dir: string | null;
   save: { state: SaveState; message?: string };
+  /** Save every change at once (default), or only on Save. Remembered between sessions. */
+  autosave: boolean;
+  /** The deck's theme, resolved; the built-in one until the file is read. */
+  theme: Theme;
+  themeInfo: ThemeInfo;
+  /** Theme dialog is open. */
+  themeDialog: boolean;
   /** Set while the bundle on disk does not parse; the last good document stays open. */
   externalError: string | null;
   /** Short-lived message in the status bar (command errors, reload notices). */
@@ -66,6 +89,7 @@ export interface EditorState {
   /** The text box being edited in place (it is also the selection). */
   editingId: string | null;
   /** Where to put the caret when editing starts: a client point, the whole text, or the end. */
+  /** Where the caret goes when editing starts: at a point, select all, or (null) at the end. */
   editCaret: { x: number; y: number } | 'all' | null;
   /** Resolution for PNG export. */
   pngDpi: number;
@@ -73,7 +97,7 @@ export interface EditorState {
   presenting: { index: number } | null;
 }
 
-export type DrawTool = 'rect' | 'roundRect' | 'ellipse' | 'line' | 'arrow' | 'text';
+export type DrawTool = 'rect' | 'ellipse' | 'line' | 'arrow' | 'text';
 
 export const session = new DocumentSession(createDeck(), createRegistry());
 
@@ -84,6 +108,10 @@ function initialState(deck: Deck): EditorState {
     redoLabel: undefined,
     dir: null,
     save: { state: 'untitled' },
+    autosave: readAutosave(),
+    theme: DEFAULT_THEME,
+    themeInfo: { status: deck.theme ? 'loading' : 'default' },
+    themeDialog: false,
     externalError: null,
     notice: null,
     dialog: null,
@@ -110,6 +138,15 @@ function initialState(deck: Deck): EditorState {
 function viewPrefs(): Partial<EditorState> {
   const { refPoint, lockAspect, alignTo, strokeUnit } = get();
   return { refPoint, lockAspect, alignTo, strokeUnit };
+}
+
+const AUTOSAVE_KEY = 'combodeck.autosave';
+function readAutosave(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(AUTOSAVE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
 }
 
 export const useEditor = create<EditorState>(() => initialState(session.deck));
@@ -152,6 +189,7 @@ session.subscribe((change) => {
     ...(editingId && (current !== currentSlideId || !objects.has(editingId)) ? { editingId: null } : {}),
   });
   if (change.kind !== 'reset') scheduleSave();
+  if (deck.theme !== prev.theme) void syncTheme();
 });
 
 // --- commands ----------------------------------------------------------------------------------
@@ -208,18 +246,34 @@ export function startEditing(id: string, caret: EditorState['editCaret'] = null,
   set({ editingId: id, editCaret: caret, selection: [id], tool: null });
 }
 
-/** Leave text editing; the box stays selected. A new box left empty is removed, as in PowerPoint. */
+/**
+ * Leave text editing; the object stays selected. Dollar math still typed out as text becomes
+ * equations. A new text box left empty is removed, as in PowerPoint; a shape left with empty text
+ * loses its text.
+ */
 export function stopEditing(): void {
   const { editingId, currentSlideId } = get();
   if (!editingId) return;
   set({ editingId: null, editCaret: null });
   const created = freshTextBox;
   freshTextBox = null;
-  if (created !== editingId || !currentSlideId) return;
-  const box = session.deck.slides.find((s) => s.id === currentSlideId)?.objects.find((o) => o.id === created);
-  if (box?.type === 'text' && plainText(box.content).trim() === '') {
-    dispatch('object.delete', { slide: currentSlideId, ids: [created] }, { amend: true });
+  if (!currentSlideId) return;
+  const object = session.deck.slides.find((s) => s.id === currentSlideId)?.objects.find((o) => o.id === editingId);
+  const fields = object ? textFields(object) : null;
+  if (!object || !fields || (object.type !== 'text' && object.type !== 'rect' && object.type !== 'ellipse')) return;
+  const empty = plainText(fields.content).trim() === '' && !JSON.stringify(fields.content).includes('Math');
+  if (empty && object.type === 'text' && created === editingId) {
+    dispatch('object.delete', { slide: currentSlideId, ids: [editingId] }, { amend: true });
     set({ selection: [] });
+    return;
+  }
+  if (empty && object.type !== 'text') {
+    dispatch('object.update', { slide: currentSlideId, id: editingId, props: { text: undefined } }, { amend: true });
+    return;
+  }
+  const converted = convertDollarMath(fields.content);
+  if (converted !== fields.content) {
+    dispatch('object.update', { slide: currentSlideId, id: editingId, props: contentProps(object, converted) }, { amend: true });
   }
 }
 
@@ -242,8 +296,43 @@ function scheduleSave(delayMs = 200): void {
     set({ save: { state: 'untitled' } });
     return;
   }
+  if (!get().autosave) {
+    markModified();
+    return;
+  }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void flushSave(), delayMs);
+}
+
+/** With AutoSave off: note whether the document differs from the files (main asks before closing). */
+function markModified(): void {
+  const { write, remove } = diffBundle(savedFiles, serializeDeck(session.deck));
+  const modified = write.length > 0 || remove.length > 0;
+  set({ save: { state: modified ? 'modified' : 'saved' } });
+  void window.combodeck.window.setDirty(modified);
+}
+
+/** Turn AutoSave on (saving now) or off. */
+export function setAutosave(on: boolean): void {
+  set({ autosave: on });
+  try {
+    globalThis.localStorage?.setItem(AUTOSAVE_KEY, on ? 'on' : 'off');
+  } catch {
+    // Not remembered; it still applies to this session.
+  }
+  if (on) void flushSave();
+  // Changes made while AutoSave was on are saved (a save may be pending); later ones wait.
+  else if (get().dir !== null) void flushSave().then(markModified);
+}
+
+/** Save (Ctrl+S): write every change now; a deck never saved asks for a folder. */
+export async function saveNow(): Promise<boolean> {
+  if (get().dir === null) {
+    await saveDeckAs();
+    return get().dir !== null;
+  }
+  await flushSave();
+  return get().save.state === 'saved';
 }
 
 /** Write every changed file now. Resolves once the bundle matches the document. */
@@ -268,6 +357,7 @@ export async function flushSave(): Promise<void> {
     for (const [path, text] of write) savedFiles.set(path, text);
     for (const path of remove) savedFiles.delete(path);
     set({ save: { state: 'saved' } });
+    void window.combodeck.window.setDirty(false);
   } catch (e) {
     set({ save: { state: 'error', message: String(e) } });
   } finally {
@@ -302,6 +392,32 @@ function listen(): void {
   listening = true;
   bridge().onExternal(onExternal);
   bridge().onWatchError((message) => notify(message, 'error'));
+  window.combodeck.theme.onUpdate((loaded) => {
+    set({ theme: loaded.theme, themeInfo: { status: loaded.status, path: loaded.path, error: loaded.error } });
+    if (loaded.status === 'ok') notify('Theme updated');
+    else if (loaded.status === 'invalid') notify('The theme file has an error; showing the last good version', 'error');
+  });
+  window.combodeck.window.onSaveAndClose(() => {
+    void saveNow().then((ok) => {
+      if (ok) void window.combodeck.window.close();
+    });
+  });
+}
+
+// --- theme -------------------------------------------------------------------------------------
+
+let themeRequest = 0;
+/** Load the deck's theme file (and follow it). */
+export async function syncTheme(): Promise<void> {
+  const request = ++themeRequest;
+  const { dir, deck } = get();
+  try {
+    const loaded = await window.combodeck.theme.load(dir, deck.theme ?? null);
+    if (request !== themeRequest) return;
+    set({ theme: loaded.theme, themeInfo: { status: loaded.status, path: loaded.path, error: loaded.error } });
+  } catch (e) {
+    if (request === themeRequest) set({ themeInfo: { status: 'invalid', error: String(e) } });
+  }
 }
 
 // --- file commands -----------------------------------------------------------------------------
@@ -334,6 +450,8 @@ export async function openDeckAt(dir: string): Promise<boolean> {
     dir: opened.dir,
     save: { state: 'saved' },
   });
+  void window.combodeck.window.setDirty(false);
+  await syncTheme();
   return true;
 }
 
@@ -351,6 +469,8 @@ export async function newDeck(): Promise<void> {
   savedFiles = new Map();
   session.reset(deck);
   set({ ...initialState(deck), ...viewPrefs() });
+  void window.combodeck.window.setDirty(false);
+  await syncTheme();
 }
 
 export async function saveDeckAs(): Promise<void> {
@@ -368,7 +488,16 @@ export async function saveDeckTo(dir: string): Promise<void> {
     const opened = await bridge().create(dir, [...files], fromDir ?? undefined);
     savedFiles = files;
     set({ dir: opened.dir, save: { state: 'saved' } });
+    void window.combodeck.window.setDirty(false);
     if (fromDir) await rebaseLiveSources(fromDir, opened.dir);
+    // The theme file stays where it is; name it from the new folder.
+    const themePath = session.deck.theme;
+    if (themePath) {
+      const abs = fromDir ? await window.combodeck.theme.absPath(fromDir, themePath) : themePath;
+      const rel = await window.combodeck.theme.deckPath(opened.dir, abs);
+      if (rel !== themePath) dispatch('deck.setTheme', { path: rel }, { label: 'Save As' });
+    }
+    await syncTheme();
   } catch (e) {
     set({ dialog: { title: 'Could not save deck', message: `${dir}\n\n${String(e)}` } });
   }
@@ -378,7 +507,7 @@ export async function saveDeckTo(dir: string): Promise<void> {
 export async function exportPdf(path?: string): Promise<string | null> {
   const deck = session.deck;
   try {
-    const out = await bridge().exportPdf(JSON.stringify(deck), deck.title || 'deck', path, liveIdsOf(deck));
+    const out = await bridge().exportPdf(JSON.stringify(deck), deck.title || 'deck', path, liveIdsOf(deck), JSON.stringify(get().theme));
     if (out) notify(`Exported ${out}`);
     return out;
   } catch (e) {
@@ -395,7 +524,7 @@ function liveIdsOf(deck: Deck): string[] {
 export async function exportPng(dir?: string): Promise<string[] | null> {
   const deck = session.deck;
   try {
-    const files = await bridge().exportPng(JSON.stringify(deck), deck.title || 'slide', get().pngDpi, dir, liveIdsOf(deck));
+    const files = await bridge().exportPng(JSON.stringify(deck), deck.title || 'slide', get().pngDpi, dir, liveIdsOf(deck), JSON.stringify(get().theme));
     if (files) notify(`Exported ${files.length} PNG${files.length === 1 ? '' : 's'}`);
     return files;
   } catch (e) {

@@ -82,7 +82,10 @@ test('types bullets, inline math and bold with Markdown input rules', async () =
   const rendered = ctx.page.locator(`[data-testid=slide-canvas] [data-object-id="${box.id}"] .cd-math[data-rendered="true"]`);
   await eventually(async () => (await rendered.count()) === 2, { message: 'math rendered' });
   assert.equal(await ctx.page.locator(`[data-testid=slide-canvas] [data-object-id="${box.id}"] .cd-math.error`).count(), 0);
-  // Auto height: the stored height follows the text (three lines at 20pt × 1.2 + insets).
+  // New text boxes keep the size drawn; with "Resize box to fit text" the stored height follows
+  // the text (three lines at 20pt × 1.2 + insets).
+  assert.equal(box.autoHeight, false);
+  await ctx.page.getByLabel('Resize box to fit text').check();
   await eventually(async () => {
     const [b] = await objectsOn(slide);
     return b.height > 3 * 24 && b.height < 3 * 24 + 20;
@@ -100,7 +103,7 @@ test('formats whole boxes from the ribbon and the edited selection while editing
   assert.equal(box.style.bold, true);
   assert.equal(await ctx.page.locator('[data-command="format.bold"]').getAttribute('aria-pressed'), 'true');
   await cmd('format.bold');
-  const size = ctx.page.getByLabel('Font size');
+  const size = ctx.page.getByLabel('Font size', { exact: true });
   await size.fill('28');
   await size.press('Enter');
   [box] = await objectsOn(slide);

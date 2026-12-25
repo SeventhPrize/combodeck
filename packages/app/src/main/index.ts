@@ -7,10 +7,13 @@ import { OpenBundle, type FileList } from './deckFiles.ts';
 import { exportJobFromEnv, runExportJob } from './batch.ts';
 import { renderPdf, renderPngs } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
-import { copyBundleMedia, handleProtocol, liveUrls, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
+import { copyBundleMedia, handleProtocol, liveUrls, registerClipboardIpc, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
+import { registerThemeIpc } from './theme.ts';
 
 registerScheme();
 registerPictureIpc();
+registerClipboardIpc();
+registerThemeIpc();
 
 /** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
 const liveOwners = new Map<string, WebContents>();
@@ -78,6 +81,20 @@ async function isEmptyOrMissing(dir: string): Promise<boolean> {
 
 ipcMain.handle('deck:initialPath', () => initialDeckPath());
 
+/**
+ * Unsaved changes (AutoSave off): closing the window asks first. The renderer reports whether the
+ * document differs from the files; `window:close` closes without asking again (after a save).
+ */
+let dirty = false;
+let closeConfirmed = false;
+ipcMain.handle('window:setDirty', (_e, value: boolean) => {
+  dirty = value;
+});
+ipcMain.handle('window:close', (e) => {
+  closeConfirmed = true;
+  BrowserWindow.fromWebContents(e.sender)?.close();
+});
+
 ipcMain.handle('window:setFullScreen', (e, on: boolean) => {
   BrowserWindow.fromWebContents(e.sender)?.setFullScreen(on);
 });
@@ -141,7 +158,7 @@ ipcMain.handle('deck:write', async (_e, dir: string, write: FileList, remove: st
 });
 
 /** Export the deck to PDF. Without `path`, asks where to save. Returns the path, or null if cancelled. */
-ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: string, path?: string, liveIds: string[] = []) => {
+ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: string, path?: string, liveIds: string[] = [], themeJson?: string) => {
   let target = path ?? null;
   if (!target) {
     const win = BrowserWindow.fromWebContents(e.sender);
@@ -154,7 +171,7 @@ ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: stri
     if (result.canceled || !result.filePath) return null;
     target = result.filePath;
   }
-  await writeFile(target, await renderPdf(deckJson, await liveUrls(liveIds)));
+  await writeFile(target, await renderPdf({ deck: deckJson, live: await liveUrls(liveIds), theme: themeJson }));
   return target;
 });
 
@@ -164,7 +181,7 @@ ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: stri
  */
 ipcMain.handle(
   'deck:exportPng',
-  async (e, deckJson: string, name: string, dpi: number, dir?: string, liveIds: string[] = []) => {
+  async (e, deckJson: string, name: string, dpi: number, dir?: string, liveIds: string[] = [], themeJson?: string) => {
     let target = dir ?? null;
     if (!target) {
       const win = BrowserWindow.fromWebContents(e.sender);
@@ -176,7 +193,7 @@ ipcMain.handle(
       if (result.canceled || !result.filePaths[0]) return null;
       target = result.filePaths[0];
     }
-    const pngs = await renderPngs(deckJson, await liveUrls(liveIds), dpi);
+    const pngs = await renderPngs({ deck: deckJson, live: await liveUrls(liveIds), theme: themeJson }, dpi);
     const digits = Math.max(2, String(pngs.length).length);
     const safe = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'slide';
     const files: string[] = [];
@@ -223,6 +240,21 @@ function createWindow(): BrowserWindow {
     },
   });
 
+  win.on('close', (e) => {
+    if (!dirty || closeConfirmed || SMOKE) return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      buttons: ['Save', "Don't Save", 'Cancel'],
+      defaultId: 0,
+      cancelId: 2,
+      message: 'Save changes to this deck?',
+      detail: 'AutoSave is off, so your latest changes are not saved yet.',
+    });
+    if (choice === 1) return;
+    e.preventDefault();
+    if (choice === 0) win.webContents.send('app:saveAndClose');
+  });
+
   win.once('ready-to-show', () => {
     if (SMOKE) win.showInactive();
     else win.show();
@@ -260,17 +292,35 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
+/** Every equation on screen has rendered (none still shows its TeX source as a placeholder). */
+const MATH_STATE = `(() => {
+  const all = document.querySelectorAll('.cd-math, .math-node');
+  const pending = [...all].filter((el) => el.classList.contains('pending') || el.getAttribute('data-rendered') === 'false');
+  return { math: all.length, pending: pending.map((el) => el.getAttribute('data-latex')) };
+})()`;
+
 async function finishSmoke(win: BrowserWindow): Promise<void> {
   try {
     const title = await win.webContents.executeJavaScript('document.title');
     const slides = await win.webContents.executeJavaScript(
       'document.querySelectorAll("[data-testid=slide-canvas]").length',
     );
+    // Equations render asynchronously (font data loads on demand): give them a moment.
+    let math = (await win.webContents.executeJavaScript(MATH_STATE)) as { math: number; pending: string[] };
+    for (let i = 0; i < 50 && math.pending.length; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      math = (await win.webContents.executeJavaScript(MATH_STATE)) as typeof math;
+    }
     if (SMOKE_SCREENSHOT) {
       const image = await win.webContents.capturePage();
       await writeFile(SMOKE_SCREENSHOT, image.toPNG());
     }
-    console.log(`COMBODECK_SMOKE_OK title=${String(title)} slides=${String(slides)}`);
+    if (math.pending.length) {
+      console.error(`COMBODECK_SMOKE_FAIL math did not render: ${math.pending.join(' | ')}`);
+      app.exit(1);
+      return;
+    }
+    console.log(`COMBODECK_SMOKE_OK title=${String(title)} slides=${String(slides)} math=${math.math}`);
     app.exit(slides === 1 ? 0 : 1);
   } catch (error) {
     console.error('COMBODECK_SMOKE_FAIL', error);

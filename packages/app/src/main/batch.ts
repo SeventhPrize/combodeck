@@ -4,7 +4,7 @@
  * own export, write the files, print one `COMBODECK_EXPORT_OK <json>` line and exit.
  */
 import { formatBundleErrors, walkObjects, type Deck } from '@combodeck/core';
-import { loadBundle, writeFileAtomic } from '@combodeck/core/node';
+import { loadBundle, loadTheme, writeFileAtomic } from '@combodeck/core/node';
 import { join, resolve } from 'node:path';
 import { renderPdf, renderPngs } from './exportPdf.ts';
 import { liveUrls, setDeckDir } from './pictures.ts';
@@ -26,39 +26,44 @@ export function exportJobFromEnv(): ExportJob | null {
 }
 
 /** Run the job; returns the process exit code. */
-export async function runExportJob(job: ExportJob): Promise<number> {
+export async function runExportJob(exportJob: ExportJob): Promise<number> {
   try {
-    const dir = resolve(job.deck);
+    const dir = resolve(exportJob.deck);
     const loaded = await loadBundle(dir);
     if (!loaded.ok) {
       console.error(`COMBODECK_EXPORT_ERROR the deck is not valid:\n${formatBundleErrors(loaded.errors)}`);
       return 2;
     }
     let deck: Deck = loaded.deck;
-    if (job.slides) {
-      const missing = job.slides.filter((id) => !deck.slides.some((s) => s.id === id));
+    if (exportJob.slides) {
+      const missing = exportJob.slides.filter((id) => !deck.slides.some((s) => s.id === id));
       if (missing.length) {
         console.error(`COMBODECK_EXPORT_ERROR no such slide: ${missing.join(', ')}`);
         return 2;
       }
-      deck = { ...deck, slides: job.slides.map((id) => deck.slides.find((s) => s.id === id)!) };
+      deck = { ...deck, slides: exportJob.slides.map((id) => deck.slides.find((s) => s.id === id)!) };
     }
     setDeckDir(dir);
     const liveIds = deck.slides.flatMap((s) =>
       [...walkObjects(s.objects)].filter((o) => o.type === 'image' && o.live).map((o) => o.id),
     );
     const live = await liveUrls(liveIds);
-    const json = JSON.stringify(deck);
+    const theme = await loadTheme(dir, deck);
+    if (theme.status === 'missing' || theme.status === 'invalid') {
+      console.error(`warning: theme ${theme.path} is ${theme.status}; using the copy in the bundle`);
+    }
+    const job = { deck: JSON.stringify(deck), live, theme: JSON.stringify(theme.theme) };
     const files: string[] = [];
-    if (job.pdf) {
-      const out = resolve(job.pdf);
-      await writeFileAtomic(out, await renderPdf(json, live));
+    if (exportJob.pdf) {
+      const out = resolve(exportJob.pdf);
+      await writeFileAtomic(out, await renderPdf(job));
       files.push(out);
     }
-    if (job.png) {
-      const pngs = await renderPngs(json, live, job.png.dpi);
+    const jobPng = exportJob.png;
+    if (jobPng) {
+      const pngs = await renderPngs(job, jobPng.dpi);
       for (const [i, png] of pngs.entries()) {
-        const out = join(resolve(job.png.dir), `${deck.slides[i]!.id}.png`);
+        const out = join(resolve(jobPng.dir), `${deck.slides[i]!.id}.png`);
         await writeFileAtomic(out, png);
         files.push(out);
       }

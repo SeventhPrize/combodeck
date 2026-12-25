@@ -16,6 +16,7 @@ import {
 } from '../bundle.ts';
 import { extensionOf, imageMime, isCompleteImage, SNAPSHOTS_DIR, snapshotPath } from '../image.ts';
 import { walkObjects, type Deck } from '../schema.ts';
+import { DEFAULT_THEME, parseTheme, type Theme } from '../theme.ts';
 
 function isErrno(e: unknown, code: string): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === code;
@@ -153,4 +154,42 @@ export async function refreshSnapshots(dir: string, deck: Deck): Promise<Snapsho
     }
   }
   return reports;
+}
+
+/** Bundle-relative copy of the deck's theme file, so the deck opens the same without it. */
+export const THEME_SNAPSHOT = `${SNAPSHOTS_DIR}/theme.json`;
+
+export interface LoadedTheme {
+  theme: Theme;
+  /** `default`: the deck names no theme. `missing`/`invalid`: showing the last good copy (or the built-in theme). */
+  status: 'default' | 'ok' | 'missing' | 'invalid';
+  /** Absolute path of the theme file, when the deck names one. */
+  path?: string;
+  /** What is wrong with the file, when `invalid`. */
+  error?: string;
+}
+
+/**
+ * The deck's theme (decision 0011): read its file and keep a copy in the bundle
+ * (`snapshots/theme.json`); when the file is missing or invalid, use that copy.
+ */
+export async function loadTheme(dir: string, deck: Pick<Deck, 'theme'>): Promise<LoadedTheme> {
+  if (!deck.theme) return { theme: DEFAULT_THEME, status: 'default' };
+  const path = resolveLiveSource(dir, deck.theme);
+  const fallback = async (): Promise<Theme> => {
+    const copy = await readFile(join(dir, THEME_SNAPSHOT), 'utf8').catch(() => undefined);
+    const parsed = copy === undefined ? undefined : parseTheme(copy);
+    return parsed?.ok ? parsed.theme : DEFAULT_THEME;
+  };
+  let text: string;
+  try {
+    text = await readFile(path, 'utf8');
+  } catch {
+    return { theme: await fallback(), status: 'missing', path };
+  }
+  const parsed = parseTheme(text);
+  if (!parsed.ok) return { theme: await fallback(), status: 'invalid', path, error: parsed.error };
+  const snapshot = join(dir, THEME_SNAPSHOT);
+  if ((await readFile(snapshot, 'utf8').catch(() => undefined)) !== text) await writeFileAtomic(snapshot, text);
+  return { theme: parsed.theme, status: 'ok', path };
 }

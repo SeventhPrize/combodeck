@@ -1,7 +1,9 @@
 import { UNITS, type Unit } from '@combodeck/core';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
-import { dispatch, setPngDpi, useEditor } from '../editor/store.ts';
+import { dispatch, setAutosave, setPngDpi, useEditor } from '../editor/store.ts';
+import { FONT_ROLES } from '@combodeck/core';
+import { ColorPicker } from './ColorPicker.tsx';
 import {
   FONT_FAMILIES,
   FONT_SIZES,
@@ -15,7 +17,7 @@ import { useTextEditor } from '../text/active.ts';
 import { Icon } from './icons.tsx';
 
 const TABS = ['File', 'Home', 'Insert', 'Design', 'Slide Show'] as const;
-const TOOL_COMMANDS = new Set(['insert.rect', 'insert.roundRect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text']);
+const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text']);
 type Tab = (typeof TABS)[number];
 
 /** A ribbon button bound to an app command; disabled when the command is. */
@@ -103,13 +105,32 @@ function DpiSelect(): ReactElement {
   );
 }
 
+/** Quick access, beside the tabs: Save, Undo, Redo and the AutoSave switch. */
+function QuickAccess(): ReactElement {
+  const autosave = useEditor((s) => s.autosave);
+  const untitled = useEditor((s) => s.dir === null);
+  return (
+    <div className="quick-access" role="toolbar" aria-label="Quick access">
+      <label className="autosave" title={untitled ? 'AutoSave starts once the deck is saved (File › Save As…)' : 'Save every change as it is made'}>
+        <input type="checkbox" role="switch" checked={autosave} onChange={(e) => setAutosave(e.target.checked)} aria-label="AutoSave" />
+        <span>AutoSave</span>
+      </label>
+      <Cmd id="file.save" iconOnly />
+      <Cmd id="edit.undo" iconOnly />
+      <Cmd id="edit.redo" iconOnly />
+    </div>
+  );
+}
+
 function FileTab(): ReactElement {
   const dir = useEditor((s) => s.dir);
+  const autosave = useEditor((s) => s.autosave);
   return (
     <>
       <Group label="Deck">
         <Cmd id="file.new" large />
         <Cmd id="file.open" large />
+        <Cmd id="file.save" large />
         <Cmd id="file.saveAs" large />
       </Group>
       <Group label="Export">
@@ -120,10 +141,11 @@ function FileTab(): ReactElement {
       <div className="rb-path" title={dir ?? undefined}>
         {dir ? (
           <>
-            Saved automatically to <code>{dir}</code>
+            {autosave ? 'Every change is saved to ' : 'AutoSave is off: use Save (Ctrl+S) to write changes to '}
+            <code>{dir}</code>
           </>
         ) : (
-          'This deck has not been saved yet. Use Save As… to choose a folder; after that, every change is saved.'
+          'This deck has not been saved yet. Use Save As… to choose a folder; after that, AutoSave saves every change (switch it off at the top left).'
         )}
       </div>
     </>
@@ -133,6 +155,14 @@ function FileTab(): ReactElement {
 function HomeTab(): ReactElement {
   return (
     <>
+      <Group label="Clipboard">
+        <Cmd id="edit.paste" large />
+        <div className="rb-stack">
+          <Cmd id="edit.cut" />
+          <Cmd id="edit.copy" />
+          <Cmd id="edit.duplicate" />
+        </div>
+      </Group>
       <Group label="Undo">
         <div className="rb-stack">
           <Cmd id="edit.undo" />
@@ -177,8 +207,12 @@ function useTextState(): TextState | null {
   return textState();
 }
 
+const ROLE_NAMES: Record<(typeof FONT_ROLES)[number], string> = { body: 'Body', heading: 'Headings', mono: 'Code' };
+
 function FontGroup(): ReactElement {
   const t = useTextState();
+  const fonts = useEditor((s) => s.theme.fonts);
+  const known = [...FONT_ROLES, ...FONT_FAMILIES] as readonly string[];
   const [size, setSize] = useState('');
   const shownSize = t ? String(Number(t.fontSize.toFixed(1))) : '';
   useEffect(() => setSize(shownSize), [shownSize]);
@@ -198,12 +232,21 @@ function FontGroup(): ReactElement {
             value={t?.fontFamily ?? ''}
             onChange={(e) => setFontFamily(e.target.value)}
           >
-            {t && !FONT_FAMILIES.includes(t.fontFamily as (typeof FONT_FAMILIES)[number]) && <option value={t.fontFamily}>{t.fontFamily}</option>}
+            {t && !known.includes(t.fontFamily) && <option value={t.fontFamily}>{t.fontFamily}</option>}
+            <optgroup label="Theme fonts">
+              {FONT_ROLES.map((r) => (
+                <option key={r} value={r} style={{ fontFamily: fonts[r] }}>
+                  {`${fonts[r]} (${ROLE_NAMES[r]})`}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="All fonts">
             {FONT_FAMILIES.map((f) => (
               <option key={f} value={f} style={{ fontFamily: f }}>
                 {f}
               </option>
             ))}
+            </optgroup>
           </select>
           <input
             aria-label="Font size"
@@ -223,6 +266,8 @@ function FontGroup(): ReactElement {
               <option key={n} value={n} />
             ))}
           </datalist>
+          <Cmd id="format.growFont" iconOnly />
+          <Cmd id="format.shrinkFont" iconOnly />
         </div>
         <div className="rb-row">
           <Cmd id="format.bold" iconOnly pressed={t?.marks.bold ?? false} />
@@ -231,15 +276,7 @@ function FontGroup(): ReactElement {
           <Cmd id="format.strike" iconOnly pressed={t?.marks.strike ?? false} />
           <Cmd id="format.subscript" iconOnly pressed={t?.marks.subscript ?? false} />
           <Cmd id="format.superscript" iconOnly pressed={t?.marks.superscript ?? false} />
-          <label className="rb-color" title="Font color">
-            <input
-              type="color"
-              aria-label="Font color"
-              disabled={!t}
-              value={t?.color.slice(0, 7) ?? '#000000'}
-              onChange={(e) => setColor(e.target.value)}
-            />
-          </label>
+          <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
         </div>
       </div>
     </Group>
@@ -311,7 +348,6 @@ function InsertTab(): ReactElement {
       </Group>
       <Group label="Shapes">
         <Cmd id="insert.rect" large />
-        <Cmd id="insert.roundRect" large />
         <Cmd id="insert.ellipse" large />
         <Cmd id="insert.line" large />
         <Cmd id="insert.arrow" large />
@@ -327,6 +363,9 @@ function DesignTab(): ReactElement {
         <Cmd id="design.size16x9" label="16:9" large />
         <Cmd id="design.size4x3" label="4:3" large />
         <Cmd id="design.customSize" label="Custom…" large />
+      </Group>
+      <Group label="Theme">
+        <Cmd id="design.theme" label="Theme…" large />
       </Group>
       <Group label="Math">
         <Cmd id="design.macros" label="Macros…" large />
@@ -344,6 +383,7 @@ export function Ribbon(): ReactElement {
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
         <span className="brand">ComboDeck</span>
+        <QuickAccess />
         {TABS.map((name) => (
           <button
             key={name}

@@ -12,5 +12,10 @@ export default defineConfig({
   preload: {},
   renderer: {
     plugins: [react()],
+    // MathJax loads font data files on demand (src/renderer/src/text/mathjax.ts maps them onto
+    // import.meta.glob). Those files register on the font module they import; if Vite pre-bundles
+    // MathJax into node_modules/.vite, the app holds a second copy of the font, the data lands on
+    // the other copy, and symbols such as \mathbb never render in `pnpm dev`. Serve both as-is.
+    optimizeDeps: { exclude: ['@mathjax/src', '@mathjax/mathjax-newcm-font'] },
   },
 });
