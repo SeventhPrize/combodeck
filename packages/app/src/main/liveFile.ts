@@ -1,6 +1,6 @@
 // Watches files behind live objects (SCOPE §6.9). Debounces change events, refuses files that
 // are still being written (truncated PNG/JPEG/SVG), retries, and only emits complete files.
-import { isCompleteImage as isComplete, PDF_MIME } from '@combodeck/core';
+import { IMAGE_MIME, isCompleteImage as isComplete, PDF_MIME } from '@combodeck/core';
 import { pdfPageToSvg } from '@combodeck/core/node';
 import { watch, type FSWatcher } from 'chokidar';
 import { createHash } from 'node:crypto';
@@ -21,10 +21,7 @@ export interface LiveFileUpdate {
 export type LiveFileStatus = { id: string; path: string; state: 'missing' | 'unreadable' | 'unsupported'; message?: string };
 
 const MIME: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
+  ...Object.fromEntries(Object.entries(IMAGE_MIME).map(([ext, mime]) => [`.${ext}`, mime])),
   '.pdf': PDF_MIME,
   '.csv': 'text/csv',
   '.tsv': 'text/tab-separated-values',
@@ -45,6 +42,8 @@ function complete(bytes: Uint8Array, mime: string, lastTry: boolean): boolean {
     }
   }
   if (mime.startsWith('text/')) return lastTry || bytes.length === 0 || bytes[bytes.length - 1] === 0x0a;
+  // Some recorders write videos without an index: once the file stops changing, take it.
+  if (mime.startsWith('video/')) return lastTry || isComplete(bytes, mime);
   return isComplete(bytes, mime);
 }
 

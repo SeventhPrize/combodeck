@@ -191,7 +191,9 @@ class Deck:
     ) -> str:
         """A picture. `live=True`: follows the file (`path` relative to the deck's folder or
         absolute); `live=False`: `path` is a file inside the bundle. The size defaults to the
-        image's own (fitted to the slide), keeping its aspect ratio."""
+        image's own (fitted to the slide), keeping its aspect ratio. A video or GIF (`.mp4`,
+        `.webm`, `.gif`, ...) plays in the slide show and exports the frame at `media["frame"]`
+        seconds: `add_picture(s, "../anim.mp4", media={"frame": 2.0, "loop": True})`."""
         obj: dict[str, Any] = {"type": "image", **props}
         if live:
             obj["live"] = {"path": path}

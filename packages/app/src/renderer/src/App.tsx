@@ -17,6 +17,7 @@ import { Presenter } from './ui/Presenter.tsx';
 import { CitationContext, LatexContext, MathContext, PictureContext, ThemeContext, deckCitationInfo, type PictureSource } from '@combodeck/render';
 import { effectiveMacros, type ImageObject, type LatexObject } from '@combodeck/core';
 import { canvasSource, syncPictures, usePictures } from './picture/pictures.ts';
+import { useFrames } from './picture/media.ts';
 import { syncLiveTables } from './table/liveTables.ts';
 import { syncLiveScripts } from './picture/liveScripts.ts';
 import { latexSource, syncLatexBoxes, useLatexBoxes } from './latex/latexBoxes.ts';
@@ -41,7 +42,8 @@ export function App(): ReactElement {
   const dir = useEditor((s) => s.dir);
   const theme = useEditor((s) => s.theme);
   const pictures = usePictures();
-  const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures), [pictures]);
+  const frames = useFrames();
+  const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures, frames), [pictures, frames]);
   useEffect(() => syncPictures(deck, dir), [deck, dir]);
   useEffect(() => syncLiveTables(deck, dir), [deck, dir]);
   useEffect(() => syncLiveScripts(deck, dir), [deck, dir]);

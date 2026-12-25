@@ -74,11 +74,12 @@ import {
 } from '@combodeck/core';
 import { CODE_LANGUAGES } from '@combodeck/render';
 import { mergeWatchId, refreshLiveTable, useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
 import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
-import { usePictures, type PictureStatus } from '../picture/pictures.ts';
+import { pictureFileUrl, usePictures, type PictureStatus } from '../picture/pictures.ts';
+import { mediaInfo, pictureMediaKind, type MediaInfo, type MediaKind } from '../picture/media.ts';
 import { runScript, trustDeck, useLiveScripts } from '../picture/liveScripts.ts';
 import { ColorPicker } from './ColorPicker.tsx';
 import { useTextEditor } from '../text/active.ts';
@@ -1406,9 +1407,11 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
   const state = usePictures((s) => s[picture.id]);
   const live = picture.live;
   const status = live ? (live.frozen ? 'Frozen (showing the snapshot)' : STATUS_TEXT[state?.status ?? 'loading']) : 'Stored in the deck';
+  const mediaKind = pictureMediaKind(picture);
+  const noun = mediaKind === 'video' ? 'video' : 'picture';
   return (
     <section>
-      <h3>{live ? 'Live picture' : 'Picture'}</h3>
+      <h3>{live ? `Live ${noun}` : mediaKind === 'video' ? 'Video' : 'Picture'}</h3>
       <dl className="picture-info">
         <dt>Source</dt>
         <dd>
@@ -1448,6 +1451,7 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
         <PanelButton command="picture.changeSource" />
         <PanelButton command="picture.crop" />
       </div>
+      {mediaKind && <MediaFields slideId={slideId} picture={picture} kind={mediaKind} />}
       {live && <ScriptFields slideId={slideId} picture={picture as ImageObject & { live: LiveSource }} />}
       {live && /\.pdf$/i.test(live.path) && (
         <div className="field-grid">
@@ -1505,6 +1509,107 @@ function ScriptFields({ slideId, picture }: { slideId: string; picture: ImageObj
               Run this deck's scripts by themselves when a box is resized or an input file changes
             </label>
           )}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * A video or animated GIF (decision 0026): how it plays in the show, and the frame that stands for
+ * it in the editor, thumbnails and exports.
+ */
+function MediaFields({ slideId, picture, kind }: { slideId: string; picture: ImageObject; kind: MediaKind }): ReactElement {
+  const pictures = usePictures();
+  const url = pictureFileUrl(picture, pictures);
+  const preview = useRef<HTMLVideoElement>(null);
+  const [info, setInfo] = useState<MediaInfo | null>(null);
+  useEffect(() => {
+    setInfo(null);
+    if (!url) return;
+    let live = true;
+    void mediaInfo(url, kind).then(
+      (i) => live && setInfo(i),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [url, kind]);
+  const m = picture.media;
+  const set = (media: Record<string, number | boolean | null>, label: string) => dispatch('image.setMedia', { slide: slideId, id: picture.id, media }, { label });
+  const seconds = (v: string | undefined): number | null | undefined => {
+    if (v === undefined || v.trim() === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
+  };
+  const video = kind === 'video';
+  const frame = m?.frame ?? 0;
+  return (
+    <>
+      <h4 className="subhead">{video ? 'Video' : 'Animated GIF'}</h4>
+      {url &&
+        (video ? (
+          <video ref={preview} className="media-preview" src={url} controls muted preload="metadata" data-testid="media-preview" onLoadedMetadata={(e) => (e.currentTarget.currentTime = frame)} />
+        ) : (
+          <img className="media-preview" src={url} alt="" data-testid="media-preview" />
+        ))}
+      <p className="muted" data-testid="media-info">
+        {info ? `${video ? 'The video' : 'The GIF'} is ${info.duration > 0 ? `${format(info.duration)} s long` : 'of unknown length'} at ${info.width} × ${info.height} pixels.` : ' '}
+        {' '}It plays in the slide show. The editor, the slide thumbnails and exports show the frame at {format(frame)} s.
+      </p>
+      <div className="field-grid">
+        <NumberField label="Frame shown when not playing" value={frame} min={0} suffix="s" onCommit={(v) => set({ frame: v }, 'Video frame')} />
+      </div>
+      {video && (
+        <div className="button-row">
+          <button
+            type="button"
+            onClick={() => {
+              const t = preview.current?.currentTime;
+              if (t !== undefined) set({ frame: Math.round(t * 1000) / 1000 }, 'Video frame');
+            }}
+          >
+            Show the preview's current frame when not playing
+          </button>
+        </div>
+      )}
+      {video && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={m?.autoplay ?? true} onChange={(e) => set({ autoplay: e.target.checked }, 'Video settings')} />
+            Start the video when its slide appears in the show
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={m?.loop ?? false} onChange={(e) => set({ loop: e.target.checked }, 'Video settings')} />
+            Play the video again from the start when it ends
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={m?.muted ?? false} onChange={(e) => set({ muted: e.target.checked }, 'Video settings')} />
+            Play the video without sound
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={m?.controls ?? false} onChange={(e) => set({ controls: e.target.checked }, 'Video settings')} />
+            Show the play bar on the video in the show
+          </label>
+          <TextField
+            label="Start at (s)"
+            value={m?.start === undefined ? undefined : format(m.start)}
+            placeholder="(the beginning)"
+            onCommit={(v) => {
+              const s = seconds(v);
+              if (s !== undefined) set({ start: s }, 'Video start');
+            }}
+          />
+          <TextField
+            label="Stop at (s)"
+            value={m?.end === undefined ? undefined : format(m.end)}
+            placeholder="(the end)"
+            onCommit={(v) => {
+              const s = seconds(v);
+              if (s !== undefined && s !== 0) set({ end: s }, 'Video end');
+            }}
+          />
         </>
       )}
     </>

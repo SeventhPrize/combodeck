@@ -461,6 +461,30 @@ export type Crop = z.infer<typeof CropSchema>;
  * A picture. Static: `src` is a file inside the bundle (`assets/…`). Live: `live.path` is the file
  * it follows; its last good render is kept at `snapshots/<id>.<ext>` so the deck opens anywhere.
  */
+/**
+ * How a video or animated GIF plays (decision 0026). It plays in the slide show; the editor,
+ * thumbnails and exports show the frame at `frame` seconds.
+ */
+export const MediaSchema = z
+  .strictObject({
+    /** Seconds into the video (or GIF) of the frame shown when it is not playing. */
+    frame: z.number().min(0).default(0),
+    /** Start playing when the slide appears in the show (else on a click on the video). */
+    autoplay: z.boolean().default(true),
+    /** Play again from the start when it ends. GIFs loop as their file says. */
+    loop: z.boolean().default(false),
+    /** Play without sound. */
+    muted: z.boolean().default(false),
+    /** Show the play bar in the show. */
+    controls: z.boolean().default(false),
+    /** Video only: play from this second. */
+    start: z.number().min(0).optional(),
+    /** Video only: stop at this second. */
+    end: z.number().positive().optional(),
+  })
+  .refine((m) => m.start === undefined || m.end === undefined || m.end > m.start, '`end` must come after `start`');
+export type Media = z.infer<typeof MediaSchema>;
+
 export const ImageSchema = z
   .strictObject({
     type: z.literal('image'),
@@ -477,6 +501,8 @@ export const ImageSchema = z
     crop: CropSchema.optional(),
     /** Where a picture dropped from a web page came from, kept for citing it. */
     sourceUrl: z.string().min(1).optional(),
+    /** For a video or GIF source: how it plays and which frame stands for it. */
+    media: MediaSchema.optional(),
   })
   .refine((o) => (o.src === undefined) !== (o.live === undefined), 'a picture has either `src` (static) or `live` (live), not both');
 export type ImageObject = z.infer<typeof ImageSchema>;

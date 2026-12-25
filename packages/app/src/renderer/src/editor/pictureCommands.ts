@@ -21,7 +21,7 @@ function message(e: unknown): string {
  * Insert a picture: copied into the deck (static) or followed where it is (live). Centred on the
  * slide, or with its top-left corner at `at` (slide points; a dropped file).
  */
-export async function insertPicture(live: boolean, absPath?: string, at?: Point): Promise<string | undefined> {
+export async function insertPicture(live: boolean, absPath?: string, at?: Point, video = false): Promise<string | undefined> {
   const s = state();
   if (!s.currentSlideId) return undefined;
   if (!s.dir) {
@@ -29,7 +29,7 @@ export async function insertPicture(live: boolean, absPath?: string, at?: Point)
     return undefined;
   }
   try {
-    const path = absPath ?? (await bridge().choose(live ? 'Insert live picture' : 'Insert picture'));
+    const path = absPath ?? (await bridge().choose(video ? 'Insert video' : live ? 'Insert live picture' : 'Insert picture', video));
     if (!path) return undefined;
     const info = await bridge().inspect(path);
     const fitted = defaultPictureBox(info.size ?? undefined, s.deck.slideSize);
@@ -97,8 +97,8 @@ export async function rebaseLiveSources(fromDir: string, toDir: string): Promise
 
 // --- web images (decision 0018) ------------------------------------------------------------------
 
-/** Types stored as they are; anything else a browser can decode (WebP, GIF, AVIF, BMP) becomes PNG. */
-const STORED_TYPES = new Set(['image/png', 'image/jpeg', 'image/svg+xml']);
+/** Types stored as they are (a GIF stays animated); anything else a browser can decode (WebP, AVIF, BMP) becomes PNG. */
+const STORED_TYPES = new Set(['image/png', 'image/jpeg', 'image/svg+xml', 'image/gif']);
 
 /**
  * The image address in something dragged from a web page: the `<img>` in its HTML (an image inside
@@ -134,7 +134,7 @@ function decodeDataUrl(url: string): { bytes: Uint8Array; mime: string } {
   return { bytes: new TextEncoder().encode(decodeURIComponent(payload)), mime };
 }
 
-/** Re-encode an image the browser can decode as PNG (an animated GIF keeps its first frame). */
+/** Re-encode an image the browser can decode as PNG (an animated WebP keeps its first frame). */
 async function toPng(bytes: Uint8Array, mime: string): Promise<Uint8Array> {
   const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: mime }));
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);

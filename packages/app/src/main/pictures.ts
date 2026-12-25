@@ -6,12 +6,12 @@
  * URLs: `combodeck://bundle/<bundle-relative path>` (a file of the open deck, e.g. `assets/a.png`);
  * `combodeck://live/<object id>/<hash>` (the last complete version of a live picture's source).
  */
-import { ASSETS_DIR, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, sniffImageMime, snapshotPath } from '@combodeck/core';
+import { ASSETS_DIR, PICTURE_EXTENSIONS, VIDEO_EXTENSIONS, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, sniffImageMime, snapshotPath } from '@combodeck/core';
 import { pdfPageToSvg, writeFileAtomic } from '@combodeck/core/node';
 import { latexCacheFile } from './latex.ts';
 import { BrowserWindow, clipboard, dialog, ipcMain, protocol, type WebContents } from 'electron';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { cp, mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { LiveFileWatcher, type LiveFileUpdate } from './liveFile.ts';
 
@@ -61,6 +61,37 @@ export function bundleUrl(rel: string, version?: string): string {
   return `${SCHEME}://bundle/${rel.split('/').map(encodeURIComponent).join('/')}${version ? `?v=${version}` : ''}`;
 }
 
+/**
+ * Bytes as a response, honouring a `Range` request (a video seeks by asking for parts of its
+ * file). Media pages capture frames into canvases, so the bytes are open to any origin.
+ */
+async function bytesResponse(request: Request, source: Uint8Array | string, mime: string, cache?: string): Promise<Response> {
+  const headers: Record<string, string> = { 'content-type': mime, 'accept-ranges': 'bytes', 'access-control-allow-origin': '*' };
+  if (cache) headers['cache-control'] = cache;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '');
+  const n = typeof source === 'string' ? (await stat(source)).size : source.length;
+  const read = async (start: number, end: number): Promise<Uint8Array> => {
+    if (typeof source !== 'string') return source.slice(start, end + 1);
+    const fh = await open(source, 'r');
+    try {
+      const buf = new Uint8Array(end - start + 1);
+      await fh.read(buf, 0, buf.length, start);
+      return buf;
+    } finally {
+      await fh.close();
+    }
+  };
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, n - Number(m[2]));
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), n - 1) : n - 1;
+    if (start >= n || start > end) return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${n}` } });
+    start = Math.max(0, start);
+    end = Math.max(start, end);
+    return new Response((await read(start, end)).buffer as ArrayBuffer, { status: 206, headers: { ...headers, 'content-range': `bytes ${start}-${end}/${n}`, 'content-length': String(end - start + 1) } });
+  }
+  return new Response((await read(0, n - 1)).buffer as ArrayBuffer, { headers: { ...headers, 'content-length': String(n) } });
+}
+
 export function handleProtocol(): void {
   protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
@@ -68,7 +99,7 @@ export function handleProtocol(): void {
     if (url.host === 'live') {
       const entry = latest.get(parts[0] ?? '');
       if (!entry || entry.hash !== parts[1]) return new Response(null, { status: 404 });
-      return new Response(entry.bytes.slice().buffer, { headers: { 'content-type': entry.mime, 'cache-control': 'no-store' } });
+      return bytesResponse(request, entry.bytes, entry.mime, 'no-store');
     }
     if (url.host === 'latex') {
       const bytes = await latexCacheFile(parts[0] ?? '');
@@ -78,8 +109,7 @@ export function handleProtocol(): void {
       const abs = inBundle(parts.join('/'));
       if (!abs) return new Response(null, { status: 403 });
       try {
-        const bytes = await readFile(abs);
-        return new Response(bytes, { headers: { 'content-type': imageMime(abs) ?? 'application/octet-stream' } });
+        return await bytesResponse(request, abs, imageMime(abs) ?? 'application/octet-stream');
       } catch {
         return new Response(null, { status: 404 });
       }
@@ -167,7 +197,7 @@ async function freeName(dirRel: string, name: string, bytes: Uint8Array): Promis
 /** A picture file's bytes as shown: images as they are, a PDF as the SVG of page 1. */
 async function pictureBytes(absPath: string, page = 1): Promise<{ bytes: Uint8Array; mime: string }> {
   const mime = pictureSourceMime(absPath);
-  if (!mime) throw new Error(`${basename(absPath)}: not a PNG, JPEG, SVG or PDF file`);
+  if (!mime) throw new Error(`${basename(absPath)} is not a picture (PNG, JPEG, SVG, GIF or PDF) or a video (MP4, WebM, MOV or OGV).`);
   const bytes = new Uint8Array(await readFile(absPath));
   if (mime !== PDF_MIME) return { bytes, mime };
   const r = await pdfPageToSvg(bytes, page);
@@ -200,12 +230,20 @@ export function registerPictureIpc(): void {
   });
   ipcMain.handle('picture:refresh', (_e, id: string) => watcher.refresh(id));
 
-  ipcMain.handle('picture:choose', async (e, title: string) => {
+  ipcMain.handle('picture:choose', async (e, title: string, video?: boolean) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const options = {
       title,
       properties: ['openFile' as const],
-      filters: [{ name: 'Pictures and PDF figures', extensions: ['png', 'jpg', 'jpeg', 'svg', 'pdf'] }],
+      filters: video
+        ? [
+            { name: 'Videos and animated GIFs', extensions: [...VIDEO_EXTENSIONS, 'gif'] },
+            { name: 'Pictures, PDF figures and videos', extensions: [...PICTURE_EXTENSIONS, ...VIDEO_EXTENSIONS] },
+          ]
+        : [
+            { name: 'Pictures, PDF figures and videos', extensions: [...PICTURE_EXTENSIONS, ...VIDEO_EXTENSIONS] },
+            { name: 'Videos and animated GIFs', extensions: [...VIDEO_EXTENSIONS, 'gif'] },
+          ],
     };
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return result.canceled ? null : (result.filePaths[0] ?? null);
@@ -247,12 +285,12 @@ export function registerPictureIpc(): void {
   /** A web image dropped on a slide: download it (decision 0018). The renderer converts and stores it. */
   ipcMain.handle('picture:fetch', (_e, url: string) => fetchWebImage(url));
 
-  /** Store a dropped web image (PNG, JPEG or SVG bytes) in the bundle's assets folder. */
+  /** Store a dropped web image (PNG, JPEG, SVG or GIF bytes) in the bundle's assets folder. */
   ipcMain.handle('picture:importBytes', async (_e, name: string, data: Uint8Array) => {
     if (!deckDir) throw new Error('Save the deck first, so the picture can be stored with it.');
     const bytes = new Uint8Array(data);
     const mime = sniffImageMime(bytes);
-    if (!mime) throw new Error('The downloaded file is not a PNG, JPEG or SVG image.');
+    if (!mime) throw new Error('The downloaded file is not a PNG, JPEG, SVG or GIF image.');
     const rel = await freeName(ASSETS_DIR, basename(name), bytes);
     await mkdir(join(deckDir, ASSETS_DIR), { recursive: true });
     await writeFileAtomic(join(deckDir, rel), bytes);

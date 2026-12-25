@@ -204,7 +204,7 @@ through MCP that needed no manual fixing.
   counters; empty fields can hide objects); print-sheet export (N-up, gap, bleed, crop marks).
 - **M20 · Live data depth.** *(done: decision 0025, `packages/app/e2e/m20-live.test.mjs`.)* Live value fields; live script with size-aware env vars; live LaTeX
   float; TSV/JSON live tables.
-- **M21 · Media.** Video and animated GIF on slides (play in the show; export uses a chosen frame).
+- **M21 · Media.** *(done: decision 0026, `packages/app/e2e/m21-media.test.mjs`.)* Video and animated GIF on slides (play in the show; export uses a chosen frame).
 - **M22 · Illustrator depth.** Gradients; pathfinder; outline stroke; text to outlines; recolor;
   advanced masks.
 - **M23 · SVG/DXF laser-cut export.**

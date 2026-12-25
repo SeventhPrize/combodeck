@@ -23,6 +23,7 @@ import {
   LatexFloatSchema,
   PathPointSchema,
   CropSchema,
+  MediaSchema,
   type Crop,
   type TableObject,
   type ImageObject,
@@ -68,6 +69,7 @@ import { UNITS } from './units.ts';
 import { applyNamedStyle, deviatesFrom, keepNamedStyles } from './styles.ts';
 import { mergePlan, mergeRecords } from './merge.ts';
 import { readValues, valueRefs } from './values.ts';
+import { mediaKind } from './image.ts';
 import { detachedObjects, findSymbol, symbolFrame, symbolTextIds, symbolUse } from './symbols.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -1126,6 +1128,47 @@ export const imageCrop = defineCommand({
   },
 });
 
+export const imageSetMedia = defineCommand({
+  id: 'image.setMedia',
+  title: 'Video settings',
+  description:
+    'Set how a video or animated GIF plays (decision 0026): `frame` (seconds; the frame shown in the editor, thumbnails and exports), `autoplay`, `loop`, `muted`, `controls`, `start` and `end` (seconds, video only). Fields not given keep their value; `start` or `end` null removes it; `media: null` restores the defaults.',
+  args: z.object({
+    slide: IdSchema,
+    id: IdSchema,
+    media: z
+      .object({
+        frame: z.number().min(0).optional(),
+        autoplay: z.boolean().optional(),
+        loop: z.boolean().optional(),
+        muted: z.boolean().optional(),
+        controls: z.boolean().optional(),
+        start: z.number().min(0).nullable().optional(),
+        end: z.number().positive().nullable().optional(),
+      })
+      .nullable(),
+  }),
+  run(deck, { slide: slideId, id, media }) {
+    const { object, replace } = locate(findSlide(deck, slideId), id);
+    if (object.type !== 'image') throw new CommandError(`"${id}" is not a picture`);
+    if (!mediaKind(object.live?.path ?? object.src ?? '')) throw new CommandError(`"${id}" is not a video or GIF`);
+    const { media: old, ...rest } = object;
+    if (media === null) {
+      if (old) replace(rest);
+      return;
+    }
+    const merged: Record<string, unknown> = { ...old };
+    for (const [k, v] of Object.entries(media)) {
+      if (v === undefined) continue;
+      if (v === null) delete merged[k];
+      else merged[k] = v;
+    }
+    const parsed = MediaSchema.safeParse(merged);
+    if (!parsed.success) throw new CommandError(`image.setMedia: ${z.prettifyError(parsed.error)}`);
+    if (JSON.stringify(parsed.data) !== JSON.stringify(old)) replace({ ...rest, media: parsed.data });
+  },
+});
+
 export const imageMakeStatic = defineCommand({
   id: 'image.makeStatic',
   title: 'Convert to static picture',
@@ -1856,6 +1899,7 @@ export const BUILTIN_COMMANDS = [
   imageFreeze,
   imageSetSource,
   imageMakeStatic,
+  imageSetMedia,
   imageCrop,
   groupSetClip,
   objectReorder,

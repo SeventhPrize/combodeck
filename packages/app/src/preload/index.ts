@@ -144,7 +144,7 @@ const api = {
     open: (id: string, path: string, follow: boolean, page?: number): Promise<PictureOpened> => ipcRenderer.invoke('picture:open', id, path, follow, page),
     close: (id: string): Promise<void> => ipcRenderer.invoke('picture:close', id),
     refresh: (id: string): Promise<void> => ipcRenderer.invoke('picture:refresh', id),
-    choose: (title: string): Promise<string | null> => ipcRenderer.invoke('picture:choose', title),
+    choose: (title: string, video = false): Promise<string | null> => ipcRenderer.invoke('picture:choose', title, video),
     inspect: (absPath: string): Promise<PictureInfo> => ipcRenderer.invoke('picture:inspect', absPath),
     import: (absPath: string): Promise<string> => ipcRenderer.invoke('picture:import', absPath),
     /** Store the clipboard's image in the bundle: its path and size, or null without one. */
@@ -153,7 +153,7 @@ const api = {
     snapshotToAsset: (id: string): Promise<string> => ipcRenderer.invoke('picture:snapshotToAsset', id),
     /** Download a web image dropped on a slide (http/https only). */
     fetch: (url: string): Promise<{ bytes: Uint8Array; mime: string }> => ipcRenderer.invoke('picture:fetch', url),
-    /** Store PNG, JPEG or SVG bytes in the bundle's assets folder: their path and size. */
+    /** Store PNG, JPEG, SVG or GIF bytes in the bundle's assets folder: their path and size. */
     importBytes: (name: string, bytes: Uint8Array): Promise<{ src: string; size: { width: number; height: number } | null }> =>
       ipcRenderer.invoke('picture:importBytes', name, bytes),
     rebase: (fromDir: string, toDir: string, path: string): Promise<string> => ipcRenderer.invoke('picture:rebase', fromDir, toDir, path),

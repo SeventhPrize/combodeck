@@ -2361,6 +2361,41 @@
         "sourceUrl": {
           "type": "string",
           "minLength": 1
+        },
+        "media": {
+          "type": "object",
+          "properties": {
+            "frame": {
+              "default": 0,
+              "type": "number",
+              "minimum": 0
+            },
+            "autoplay": {
+              "default": true,
+              "type": "boolean"
+            },
+            "loop": {
+              "default": false,
+              "type": "boolean"
+            },
+            "muted": {
+              "default": false,
+              "type": "boolean"
+            },
+            "controls": {
+              "default": false,
+              "type": "boolean"
+            },
+            "start": {
+              "type": "number",
+              "minimum": 0
+            },
+            "end": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [

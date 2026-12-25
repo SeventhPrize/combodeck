@@ -3,7 +3,8 @@
  * what each picture shows. A new version of a source is decoded off screen and swapped in only
  * once it decodes, so the last good image stays up meanwhile (never a blank or broken box).
  */
-import { walkObjects, type Deck, type ImageObject } from '@combodeck/core';
+import { mediaKind, walkObjects, type Deck, type ImageObject } from '@combodeck/core';
+import { frameUrl, pictureMediaKind, type useFrames } from './media.ts';
 import type { PictureSource } from '@combodeck/render';
 import { create } from 'zustand';
 import type { LiveFileStatusMessage, PictureUpdateMessage } from '../../../preload/index.ts';
@@ -38,16 +39,19 @@ const opened = new Map<string, string>();
 /** Latest swap per picture, so a slow decode never replaces a newer image. */
 const swaps = new Map<string, number>();
 
-async function swapIn(id: string, url: string, p: Partial<PictureState>): Promise<void> {
+async function swapIn(id: string, url: string, p: Partial<PictureState>, video = false): Promise<void> {
   const n = (swaps.get(id) ?? 0) + 1;
   swaps.set(id, n);
-  const img = new Image();
-  img.src = url;
-  try {
-    await img.decode();
-  } catch {
-    if (swaps.get(id) === n) patch(id, { status: 'unreadable' });
-    return;
+  // A video is checked when its frame is taken (media.ts); images decode first.
+  if (!video) {
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+    } catch {
+      if (swaps.get(id) === n) patch(id, { status: 'unreadable' });
+      return;
+    }
   }
   if (swaps.get(id) === n && opened.has(id)) patch(id, { ...p, url });
 }
@@ -57,7 +61,7 @@ function listen(): void {
   if (listening) return;
   listening = true;
   bridge().onUpdate((u: PictureUpdateMessage) => {
-    void swapIn(u.id, u.url, { status: 'ok', hash: u.hash, mtimeMs: u.mtimeMs, path: u.path, size: u.size, message: undefined });
+    void swapIn(u.id, u.url, { status: 'ok', hash: u.hash, mtimeMs: u.mtimeMs, path: u.path, size: u.size, message: undefined }, mediaKind(u.path) === 'video');
   });
   bridge().onStatus((s: LiveFileStatusMessage) => patch(s.id, { status: s.state, path: s.path, message: s.message }));
 }
@@ -86,7 +90,7 @@ export function syncPictures(deck: Deck, dir: string | null): void {
       .then((r) => {
         const current = usePictures.getState()[id];
         const first = r.liveUrl ?? r.snapshotUrl;
-        if (first && !current?.url) void swapIn(id, first, {});
+        if (first && !current?.url) void swapIn(id, first, {}, mediaKind(w.path) === 'video');
         if (r.absPath) patch(id, { path: r.absPath });
       });
   }
@@ -102,8 +106,25 @@ const STATUS_BADGE: Partial<Record<PictureStatus, string>> = {
   unsupported: 'Unsupported',
 };
 
-/** What the canvas shows for a picture (with badges and provenance). */
-export function canvasSource(o: ImageObject, all: Record<string, PictureState>): PictureSource {
+/** What the canvas shows for a picture (with badges and provenance); a video or GIF shows its chosen frame. */
+export function canvasSource(o: ImageObject, all: Record<string, PictureState>, frames: ReturnType<typeof useFrames.getState>): PictureSource {
+  const source = stillSource(o, all);
+  const kind = pictureMediaKind(o);
+  if (!kind) return source;
+  const frame = frameUrl(o, source.url, kind, frames);
+  return {
+    ...source,
+    url: frame.url,
+    media: source.url ? { url: source.url, kind } : undefined,
+    badge: source.badge ?? (frame.error ? 'Unreadable' : undefined),
+    ...(frame.error ? { title: `${source.title ?? ''}\n${frame.error}`.trim() } : {}),
+  };
+}
+
+/** The URL of a picture's file as loaded now (for a video or GIF: the file itself, not its frame). */
+export const pictureFileUrl = (o: ImageObject, all: Record<string, PictureState>): string | undefined => stillSource(o, all).url;
+
+function stillSource(o: ImageObject, all: Record<string, PictureState>): PictureSource {
   if (o.src) return { url: bundleUrl(o.src), title: o.src };
   const st = all[o.id];
   const lines = [o.live?.path ?? ''];

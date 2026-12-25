@@ -23,6 +23,7 @@ import {
   themeToMplstyle,
   formatBundleErrors,
   imageMime,
+  mediaKind,
   pictureSourceMime,
   lintDeck,
   outlineDeck,
@@ -185,9 +186,11 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
       if (o.type !== 'image') continue;
       const where = `slides/${slide.id}.json: picture "${o.id}"`;
       if (o.src !== undefined && !existsSync(join(dir, o.src))) errors.push(`${where}: src "${o.src}" not found in the bundle`);
+      if (o.src !== undefined && !imageMime(o.src)) errors.push(`${where}: src "${o.src}" is not a picture (PNG, JPEG, SVG, GIF) or a video (MP4, WebM, MOV, OGV)`);
+      if (o.media && !mediaKind(o.live?.path ?? o.src ?? '')) warnings.push(`${where}: has video settings (media) but shows a still picture`);
       if (o.live) {
         const snapshot = await findSnapshot(dir, o.id);
-        if (!pictureSourceMime(o.live.path)) errors.push(`${where}: "${o.live.path}" is not a PNG, JPEG, SVG or PDF file`);
+        if (!pictureSourceMime(o.live.path)) errors.push(`${where}: "${o.live.path}" is not a picture (PNG, JPEG, SVG, GIF, PDF) or a video (MP4, WebM, MOV, OGV)`);
         else if (!existsSync(resolveLiveSource(dir, o.live.path))) {
           warnings.push(`${where}: source "${o.live.path}" not found; ${snapshot ? `showing ${snapshot}` : 'no snapshot either'}`);
         } else if (!snapshot) warnings.push(`${where}: no snapshot yet (run \`combodeck refresh\`)`);
@@ -337,7 +340,7 @@ function formatReport(r: SnapshotReport): string {
     unchanged: 'unchanged',
     frozen: 'frozen (kept)',
     missing: `source not found${r.snapshot ? `; keeping ${r.snapshot}` : ''}`,
-    unsupported: 'not a PNG, JPEG, SVG or PDF file',
+    unsupported: 'not a picture (PNG, JPEG, SVG, GIF, PDF) or a video (MP4, WebM, MOV, OGV)',
     incomplete: 'source is still being written (or damaged); try again',
     failed: `${r.error ?? 'could not be converted'}${r.snapshot ? `; keeping ${r.snapshot}` : ''}`,
   };

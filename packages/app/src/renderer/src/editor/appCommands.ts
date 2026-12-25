@@ -30,6 +30,7 @@ import {
   type EditorState,
 } from './store.ts';
 import { usePictures } from '../picture/pictures.ts';
+import { useFrames } from '../picture/media.ts';
 import { useLiveTables } from '../table/liveTables.ts';
 import { insertLatex, insertPaperFloat, insertReferences } from '../latex/latexCommands.ts';
 import { insertBlock, insertCode, insertLatexAlgorithm } from '../blocks/blockCommands.ts';
@@ -399,6 +400,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'insert.elbow', title: 'Elbow Connector', run: () => toggleTool('elbow'), enabled: hasSlide },
   { id: 'insert.picture', title: 'Picture', run: () => void insertPicture(false), enabled: hasSlide },
   { id: 'insert.livePicture', title: 'Live Picture', run: () => void insertPicture(true), enabled: hasSlide },
+  { id: 'insert.video', title: 'Video', run: () => void insertPicture(false, undefined, undefined, true), enabled: hasSlide },
   { id: 'picture.refresh', title: 'Refresh', run: refreshSelected, enabled: hasLivePicture },
   { id: 'picture.freeze', title: 'Freeze', run: () => freezeSelected(true), enabled: hasLivePicture },
   { id: 'picture.unfreeze', title: 'Follow file', run: () => freezeSelected(false), enabled: hasLivePicture },
@@ -661,6 +663,7 @@ export function debugHandle() {
     insertPicture,
     changeSource,
     pictures: () => usePictures.getState(),
+    frames: () => useFrames.getState(),
     insertLiveTable,
     openValueDialog,
     liveTables: () => useLiveTables.getState(),

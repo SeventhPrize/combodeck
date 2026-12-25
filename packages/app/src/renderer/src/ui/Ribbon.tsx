@@ -513,6 +513,7 @@ function InsertTab(): ReactElement {
       <Group label="Pictures">
         <Cmd id="insert.picture" large />
         <Cmd id="insert.livePicture" large />
+        <Cmd id="insert.video" large />
       </Group>
       <Group label="Text">
         <Cmd id="insert.text" large />

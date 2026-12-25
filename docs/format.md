@@ -209,10 +209,17 @@ content. In the app, double-click a shape to type in it; a closed path's points 
   path is relative to the `*.combodeck` folder; absolute paths work too. When the file changes, the
   open app shows the new version (never a half-written one). `"frozen": true` stops following and
   keeps the snapshot.
-- PNG, JPEG and SVG. The image is fitted inside its box, aspect kept, centered.
+- PNG, JPEG, SVG and GIF. The image is fitted inside its box, aspect kept, centered.
+- **Videos and animated GIFs** (decision 0026): a picture whose source is `.mp4`, `.m4v`, `.mov`,
+  `.webm`, `.ogv` or `.gif` plays in the slide show. The editor, thumbnails and exports show the
+  frame at `media.frame` seconds. `"media": { "frame": 2.5, "autoplay": true, "loop": false,
+  "muted": false, "controls": false, "start": 1, "end": 8 }` (all optional) says how it plays:
+  `autoplay` starts it when the slide appears (otherwise a click on it does), `controls` shows the
+  play bar, `start` and `end` play part of a video. Set it with `image.setMedia`. Insert › Video
+  adds one; the panel's preview picks the frame.
 - **From the web:** an image dragged from a web page onto a slide is downloaded into `assets/`
-  (http or https, no cookies, at most 25 MB). WebP, GIF, AVIF and BMP images are stored as PNG; an
-  animated GIF keeps its first frame. The picture records the address in `"sourceUrl"`, shown in its
+  (http or https, no cookies, at most 25 MB). A GIF stays a GIF (and plays in the show); WebP, AVIF
+  and BMP images are stored as PNG. The picture records the address in `"sourceUrl"`, shown in its
   panel, so it can be cited. If the download fails, the address is inserted as text.
 - The last good version of a live picture is kept in `snapshots/<object id>.<ext>`, so the deck
   shows its figures even where the source is missing. Export uses the snapshot.

@@ -1,10 +1,11 @@
 /**
  * Presentation mode (SCOPE §6.1): the deck full screen, one slide at a time, scaled to fit on
  * black. Next: →, ↓, Space, Enter, Page Down, N, click. Previous: ←, ↑, Backspace, Page Up, P.
- * Home / End jump; Esc leaves. Live pictures keep refreshing while presenting.
+ * Home / End jump; Esc leaves. Live pictures keep refreshing while presenting. Videos and GIFs
+ * play (decision 0026).
  */
 import { visibleSlides } from '@combodeck/core';
-import { SlideContent } from '@combodeck/render';
+import { PlayMediaContext, SlideContent } from '@combodeck/render';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { stopPresenting, useEditor } from '../editor/store.ts';
 
@@ -104,7 +105,9 @@ function Show({ start }: { start: number }): ReactElement {
           style={{ width: size.width * PX_PER_PT * scale, height: size.height * PX_PER_PT * scale }}
         >
           <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0' }}>
-            <SlideContent slide={slide} size={size} deck={deck} />
+            <PlayMediaContext value={true}>
+              <SlideContent slide={slide} size={size} deck={deck} />
+            </PlayMediaContext>
           </div>
         </div>
       )}

@@ -219,6 +219,13 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="15.5" cy="5.5" r="2.2" fill="currentColor" stroke="none" />
     </>
   ),
+  'insert.video': (
+    <>
+      <rect x="2.5" y="4.5" width="11" height="11" rx="1" />
+      <path d="M13.5 8.5l4-2.5v8l-4-2.5" />
+      <path d="M6.5 7.5v5l4-2.5z" fill="currentColor" />
+    </>
+  ),
   'insert.rect': <rect x="3" y="5" width="14" height="10" rx="0.5" />,
   'insert.ellipse': <ellipse cx="10" cy="10" rx="7" ry="5.5" />,
   'insert.line': <path d="M4 16L16 4" />,

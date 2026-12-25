@@ -5,6 +5,7 @@
 import { DEFAULT_THEME, DeckSchema, SheetSchema, collectMath, equationLabels, equationTeX, objectMath, parseTheme, resolveColor, sheetLayout, slideObjects, visibleSlides, walkObjects, type Bibliography, type Deck, type Sheet, type Slide, type Theme } from '@combodeck/core';
 import { CitationContext, LatexContext, MathContext, PictureContext, RichContent, SlideContent, ThemeContext, deckCitationInfo, type Citations, type PictureSource } from '@combodeck/render';
 import { bundleUrl } from './picture/pictures.ts';
+import { captureFrame, pictureMediaKind } from './picture/media.ts';
 import { useEffect, useState, type ReactElement } from 'react';
 import { MathSvg } from './text/MathSvg.tsx';
 import { prerender, setMacros } from './text/mathjax.ts';
@@ -28,10 +29,35 @@ async function prepare(deck: Deck, slides: readonly Slide[]): Promise<void> {
   await Promise.all([prerender(math), ...math.filter((m) => m.full && m.latex).map((m) => ensureFullMath(m.latex, m.display))]);
 }
 
+/**
+ * Videos and GIFs print the frame they chose (decision 0026): each frame is taken here, keyed by
+ * `frameKey`. A frame that cannot be taken leaves the file's URL (a GIF then prints its first frame).
+ */
+async function mediaFrames(deck: Deck, slides: readonly Slide[], live: Record<string, string>): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const slide of slides) {
+    for (const o of walkObjects(slideObjects(deck, slide))) {
+      if (o.type !== 'image') continue;
+      const kind = pictureMediaKind(o);
+      const url = o.src ? bundleUrl(o.src) : live[o.id];
+      if (!kind || !url || frameKey(url, o.media?.frame) in out) continue;
+      try {
+        out[frameKey(url, o.media?.frame)] = URL.createObjectURL(await captureFrame(url, kind, o.media?.frame ?? 0));
+      } catch (e) {
+        console.error(`frame of ${o.id}:`, e);
+      }
+    }
+  }
+  return out;
+}
+
+const frameKey = (url: string, frame: number | undefined) => `${url}|${frame ?? 0}`;
+
 export function PrintRoot(): ReactElement | null {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [pages, setPages] = useState<Slide[]>([]);
   const [live, setLive] = useState<Record<string, string>>({});
+  const [frames, setFrames] = useState<Record<string, string>>({});
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
   const [citations, setCitations] = useState<Citations | null>(null);
   const [notes, setNotes] = useState(false);
@@ -47,6 +73,7 @@ export function PrintRoot(): ReactElement | null {
       await prepare(parsed, wanted);
       setPages(wanted);
       setLive(job.live);
+      setFrames(await mediaFrames(parsed, wanted, job.live));
       const t = job.theme ? parseTheme(job.theme) : null;
       if (t?.ok) setTheme(t.theme);
       const c = job.citations ? (JSON.parse(job.citations) as { references: Bibliography; citeStyle: string }) : null;
@@ -99,7 +126,12 @@ export function PrintRoot(): ReactElement | null {
     return (
     <ThemeContext value={theme}>
     <MathContext value={MathSvg}>
-    <PictureContext value={(o): PictureSource => ({ url: o.src ? bundleUrl(o.src) : live[o.id] })}>
+    <PictureContext
+      value={(o): PictureSource => {
+        const url = o.src ? bundleUrl(o.src) : live[o.id];
+        return { url: (url && frames[frameKey(url, o.media?.frame)]) ?? url };
+      }}
+    >
     <LatexContext value={(o): PictureSource => ({ url: live[o.id] })}>
     <CitationContext value={citations}>{content}</CitationContext>
     </LatexContext>
