@@ -36,6 +36,35 @@ export function rotatePoint(p: Point, c: Point, deg: number): Point {
   return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
 }
 
+/** A box's mirror settings (decision 0038). */
+export interface Flips {
+  flipH?: boolean | undefined;
+  flipV?: boolean | undefined;
+}
+
+/** `p` mirrored in box `b`'s own, unrotated frame by its flips (its own inverse). */
+export function flipInBox(b: Box & Flips, p: Point): Point {
+  if (!b.flipH && !b.flipV) return p;
+  const c = boxCenter(b);
+  return { x: b.flipH ? 2 * c.x - p.x : p.x, y: b.flipV ? 2 * c.y - p.y : p.y };
+}
+
+/** A direction in the box's own frame, mirrored by its flips. */
+export function flipDirection(b: Flips, d: Point): Point {
+  return { x: b.flipH ? -d.x : d.x, y: b.flipV ? -d.y : d.y };
+}
+
+/** From a box's own frame (unflipped, unrotated) to the slide: mirrored by its flips, then rotated. */
+export function boxToSlide(b: Box & Flips, p: Point): Point {
+  const q = flipInBox(b, p);
+  return b.rotation ? rotatePoint(q, boxCenter(b), b.rotation) : q;
+}
+
+/** From the slide to a box's own frame: the inverse of `boxToSlide`. */
+export function slideToBox(b: Box & Flips, p: Point): Point {
+  return flipInBox(b, b.rotation ? rotatePoint(p, boxCenter(b), -b.rotation) : p);
+}
+
 /** The four corners after rotation: top-left, top-right, bottom-right, bottom-left. */
 export function boxCorners(b: Box): [Point, Point, Point, Point] {
   const c = boxCenter(b);

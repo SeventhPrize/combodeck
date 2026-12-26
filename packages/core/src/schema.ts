@@ -147,6 +147,19 @@ const box = {
   rotation: z.number().default(0),
 };
 
+/**
+ * A mirror image (decision 0038): the object is flipped in its own box before it is rotated, across
+ * the box's vertical center line (`flipH`) or its horizontal one (`flipV`). Text inside is not
+ * mirrored. Absent means not flipped.
+ */
+const flips = {
+  flipH: z.boolean().optional(),
+  flipV: z.boolean().optional(),
+};
+
+/** The object kinds that keep a flip as a setting (others are mirrored by moving their points). */
+export const FLIPPABLE_TYPES = ['rect', 'ellipse', 'shape', 'image', 'symbol'] as const;
+
 export const ARROWHEADS = ['none', 'triangle', 'open', 'circle'] as const;
 export type Arrowhead = (typeof ARROWHEADS)[number];
 
@@ -396,6 +409,7 @@ export const RectSchema = z.strictObject({
   type: z.literal('rect'),
   ...common,
   ...box,
+  ...flips,
   /** Corner radius in points (clamped to half the shorter side when drawn). */
   cornerRadius: z.number().nonnegative().default(0),
   /** Fill colour (literal or theme name), or `none`. */
@@ -425,6 +439,7 @@ export const ShapeSchema = z.strictObject({
   type: z.literal('shape'),
   ...common,
   ...box,
+  ...flips,
   kind: z.enum(SHAPE_KINDS),
   /** Block arrow: the way the head points (default `right`). */
   direction: z.enum(ARROW_DIRECTIONS).optional(),
@@ -460,6 +475,7 @@ export const EllipseSchema = z.strictObject({
   type: z.literal('ellipse'),
   ...common,
   ...box,
+  ...flips,
   fill: FillSchema.default('light'),
   /** A gradient drawn instead of `fill` (decision 0027). */
   gradient: GradientSchema.optional(),
@@ -567,6 +583,7 @@ export const ImageSchema = z
     type: z.literal('image'),
     ...common,
     ...box,
+    ...flips,
     src: z.string().min(1).optional(),
     live: LiveSourceSchema.optional(),
     fit: z.enum(IMAGE_FITS).default('contain'),
@@ -815,6 +832,7 @@ export const SymbolInstanceSchema = z.strictObject({
   type: z.literal('symbol'),
   ...common,
   ...box,
+  ...flips,
   symbol: IdSchema,
   text: z.record(IdSchema, RichDocValueSchema).optional(),
 });

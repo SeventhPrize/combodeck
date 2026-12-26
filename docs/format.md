@@ -112,6 +112,10 @@ theme's named styles (see [Themes](#themes), decision 0023).
 | `group` | `children`: objects (in slide coordinates) that move together; `clip` (false): a clipping mask |
 | `symbol` | `x y width height`, `rotation` (0), `symbol`: a symbol's id, `text` (none): replaced text by object id (see [Symbols](#symbols)) |
 
+`rect`, `ellipse`, `shape`, `image` and `symbol` may also have `flipH` / `flipV` (absent: not
+flipped): a mirror image in the object's own box, before its rotation. Text inside is not mirrored.
+`object.flip` toggles them (and mirrors the points of lines, paths and connectors; decision 0038).
+
 A **colour** (`fill`, a stroke's `color`, text colours) is `#rrggbb` or the name of a theme colour
 such as `accent1` (see [Themes](#themes)). A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus
 optional `dash` (`solid`, `dash`, `dot`, `dashDot`, `longDash`, or a list of lengths in pt), `cap`

@@ -3,7 +3,7 @@
  * and smooth freehand strokes, presets (regular polygons, block arrows), stroke simplification, and
  * connector routing. Pure: no DOM.
  */
-import { boxCenter, rotatePoint, type Box, type Point } from './geometry.ts';
+import { boxCenter, boxToSlide, flipDirection, rotatePoint, slideToBox, type Box, type Point } from './geometry.ts';
 import { objectFrame } from './transform.ts';
 import { walkObjects, type Anchor, type ArrowDirection, type ConnectorObject, type Deck, type Ellipse, type PathObject, type PathPoint, type Rect, type ShapeObject, type SlideObject } from './schema.ts';
 
@@ -494,10 +494,9 @@ export function starPoints(points: number, inner: number, box: Box): PathPoint[]
  */
 export function shapePoints(s: ShapeObject): PathPoint[] {
   const box: Box = { x: s.x, y: s.y, width: s.width, height: s.height, rotation: 0 };
-  const c = boxCenter(s);
   const r = s.cornerRadius;
   const rounds = (i: number) => r > 0 && (s.kind !== 'blockArrow' || i === 0 || i === 6);
-  return unrotatedShapePoints(s, box).map((p, i) => ({ ...(s.rotation ? rotatePoint(p, c, s.rotation) : { x: p.x, y: p.y }), ...(rounds(i) ? { r } : {}) }));
+  return unrotatedShapePoints(s, box).map((p, i) => ({ ...boxToSlide(s, p), ...(rounds(i) ? { r } : {}) }));
 }
 
 function unrotatedShapePoints(s: ShapeObject, box: Box): Point[] {
@@ -541,8 +540,8 @@ export type ShapeHandleId = 'shaft' | 'head' | 'inner' | 'radius';
  */
 export function shapeHandles(s: ShapeObject): { id: ShapeHandleId; point: Point; along?: Point; from?: Point }[] {
   const box: Box = { x: s.x, y: s.y, width: s.width, height: s.height, rotation: 0 };
-  const c = boxCenter(s);
-  const turn = (p: Point) => (s.rotation ? rotatePoint(p, c, s.rotation) : p);
+  // Flipped, then rotated, as the shape is drawn (decision 0038).
+  const turn = (p: Point) => boxToSlide(s, p);
   const out: { id: ShapeHandleId; point: Point; along?: Point; from?: Point }[] = [];
   const pts = unrotatedShapePoints(s, box);
   if (s.kind === 'blockArrow') {
@@ -560,7 +559,8 @@ export function shapeHandles(s: ShapeObject): { id: ShapeHandleId; point: Point;
   const len = Math.hypot(q.x - at.x, q.y - at.y) || 1;
   const dir = { x: (q.x - at.x) / len, y: (q.y - at.y) / len };
   const t = cornerReach(p, at, q, s.cornerRadius)?.t ?? 0;
-  const rotDir = s.rotation ? rotatePoint(dir, { x: 0, y: 0 }, s.rotation) : dir;
+  const flipped = flipDirection(s, dir);
+  const rotDir = s.rotation ? rotatePoint(flipped, { x: 0, y: 0 }, s.rotation) : flipped;
   out.push({ id: 'radius', point: turn({ x: at.x + dir.x * t, y: at.y + dir.y * t }), along: rotDir, from: turn(at) });
   return out;
 }
@@ -579,7 +579,7 @@ function radiusEdge(s: ShapeObject, n: number): [number, number] {
 /** The settings that put handle `id` of shape `s` at (or nearest to) slide point `p`. */
 export function adjustShape(s: ShapeObject, id: ShapeHandleId, p: Point): Partial<Pick<ShapeObject, 'shaft' | 'head' | 'inner' | 'cornerRadius'>> {
   const box: Box = { x: s.x, y: s.y, width: s.width, height: s.height, rotation: 0 };
-  const q = s.rotation ? rotatePoint(p, boxCenter(s), -s.rotation) : p;
+  const q = slideToBox(s, p);
   const round = (v: number, k = 1000) => Math.round(v * k) / k;
   if ((id === 'shaft' || id === 'head') && s.kind === 'blockArrow') {
     const f = arrowFrame(box, s.direction ?? SHAPE_DEFAULTS.direction);
@@ -707,8 +707,7 @@ export function ellipseHandles(o: Ellipse): { id: EllipseHandleId; point: Point 
   const b = o.height / 2;
   const rad = Math.PI / 180;
   const on = (deg: number, s: number): Point => {
-    const p = { x: c.x + a * s * Math.cos(deg * rad), y: c.y + b * s * Math.sin(deg * rad) };
-    return o.rotation ? rotatePoint(p, c, o.rotation) : p;
+    return boxToSlide(o, { x: c.x + a * s * Math.cos(deg * rad), y: c.y + b * s * Math.sin(deg * rad) });
   };
   const slice = ellipseSweep(o);
   const h = o.hole && o.hole > 0 ? o.hole : 0;
@@ -734,7 +733,7 @@ export function dragEllipseHandle(
   closeWithin = 0,
 ): Partial<Pick<Ellipse, 'hole' | 'startAngle' | 'endAngle'>> {
   const c = boxCenter(o);
-  const local = o.rotation ? rotatePoint(p, c, -o.rotation) : p;
+  const local = slideToBox(o, p);
   const qx = (local.x - c.x) / (o.width / 2 || 1);
   const qy = (local.y - c.y) / (o.height / 2 || 1);
   if (id === 'hole') {
@@ -772,7 +771,8 @@ export function dragEllipseHandle(
  */
 export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
   const c = boxCenter(o);
-  const turn = (p: Point) => (o.rotation ? rotatePoint(p, c, o.rotation) : p);
+  // Flipped, then rotated, as the object is drawn (decision 0038).
+  const turn = (p: Point) => boxToSlide(o, p);
   let points: PathPoint[];
   let contours: PathPoint[][] | undefined;
   if (o.type === 'shape') points = shapePoints(o);

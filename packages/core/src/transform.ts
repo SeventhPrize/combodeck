@@ -14,7 +14,7 @@ import {
   type Box,
   type Point,
 } from './geometry.ts';
-import { isBoxObject, type SlideObject, type TableObject } from './schema.ts';
+import { FLIPPABLE_TYPES, isBoxObject, type Anchor, type SlideObject, type TableObject } from './schema.ts';
 
 /**
  * A table given a new `width` / `height` scales its columns and rows to match (rows are minimum
@@ -178,6 +178,56 @@ export function rotateObject<T extends SlideObject>(o: T, c: Point, deg: number)
       return withContours({ ...o, points: mapPoints(o.points, (p) => rotatePoint(p, c, deg)) }, (p) => rotatePoint(p, c, deg));
     case 'group':
       return { ...o, children: o.children.map((ch) => rotateObject(ch, c, deg)) };
+  }
+  return o;
+}
+
+export type FlipAxis = 'horizontal' | 'vertical';
+
+const FLIPPABLE: ReadonlySet<string> = new Set(FLIPPABLE_TYPES);
+const MIRRORED_ANCHOR: Record<FlipAxis, Partial<Record<Anchor, Anchor>>> = {
+  horizontal: { left: 'right', right: 'left' },
+  vertical: { top: 'bottom', bottom: 'top' },
+};
+
+/**
+ * Mirror the object across the vertical line through `c` (`horizontal`: left and right swap) or
+ * the horizontal one (`vertical`), as a mirror image (decision 0038). A rectangle, oval, shape,
+ * picture or symbol keeps the flip as a setting (`flipH` / `flipV`, toggled) with its rotation
+ * reversed, so it can be flipped back; other boxes (text, tables, equations) move to their mirrored
+ * place and reverse their rotation, their text unmirrored. Lines, paths and connectors have their
+ * points mirrored, and a connector's attached ends swap sides with the objects they hold.
+ */
+export function flipObject<T extends SlideObject>(o: T, c: Point, axis: FlipAxis): T {
+  const h = axis === 'horizontal';
+  const m = (p: Point): Point => (h ? { x: 2 * c.x - p.x, y: p.y } : { x: p.x, y: 2 * c.y - p.y });
+  if (isBoxObject(o)) {
+    const center = m(boxCenter(o));
+    const moved = { ...o, x: center.x - o.width / 2, y: center.y - o.height / 2, rotation: normalizeAngle(-o.rotation) };
+    if (!FLIPPABLE.has(o.type)) return moved;
+    const key = h ? 'flipH' : 'flipV';
+    const on = !(o as { flipH?: boolean; flipV?: boolean })[key];
+    const out: Record<string, unknown> = { ...moved };
+    if (on) out[key] = true;
+    else delete out[key];
+    return out as T;
+  }
+  switch (o.type) {
+    case 'line': {
+      const a = m({ x: o.x1, y: o.y1 });
+      const b = m({ x: o.x2, y: o.y2 });
+      return { ...o, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+    }
+    case 'path':
+      return withContours({ ...o, points: mapPoints(o.points, m) }, m);
+    case 'connector': {
+      const swap = <E extends { anchor: Anchor }>(end: E | undefined): E | undefined => (end ? { ...end, anchor: MIRRORED_ANCHOR[axis][end.anchor] ?? end.anchor } : end);
+      const from = swap(o.from);
+      const to = swap(o.to);
+      return { ...o, points: mapPoints(o.points, m), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+    }
+    case 'group':
+      return { ...o, children: o.children.map((ch) => flipObject(ch, c, axis)) };
   }
   return o;
 }

@@ -43,6 +43,12 @@ export const canOutlineStroke = (s: EditorState) => {
   return objects.length > 0 && objects.every((o) => STROKED_TYPES.has(o.type) && 'stroke' in o && o.stroke !== null && o.stroke.width > 0);
 };
 
+/** Every selected object is a rectangle, oval or preset shape, whose outline can become a path. */
+export const canConvertToPath = (s: EditorState) => {
+  const objects = selectedObjects(s);
+  return objects.length > 0 && objects.every((o) => o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape');
+};
+
 export function outlineStroke(): void {
   const { currentSlideId, selection } = useEditor.getState();
   if (!currentSlideId || !selection.length) return;

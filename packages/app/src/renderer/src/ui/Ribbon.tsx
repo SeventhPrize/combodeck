@@ -11,6 +11,7 @@ import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
 import { BORDER_NAMES, ParagraphFields } from './PropertiesPanel.tsx';
+import { RibbonRotation, RibbonSizeFields } from './PositionSize.tsx';
 import { SizeCombo } from './Stepper.tsx';
 import { loadSystemFonts, useSystemFonts } from './systemFonts.ts';
 import {
@@ -429,13 +430,18 @@ function HomeTab(): ReactElement {
 function ArrangeGroup(): ReactElement {
   return (
     <Group label="Arrange">
-      <div className="rb-stack">
-        <Cmd id="arrange.front" short="Front" />
-        <Cmd id="arrange.back" short="Back" />
-      </div>
-      <div className="rb-stack">
-        <Cmd id="arrange.forward" short="Forward" />
-        <Cmd id="arrange.backward" short="Backward" />
+      {/* All the way (the stacked squares) or one step (the arrow), towards the word at the end. */}
+      <div className="rb-stack rb-order">
+        <div className="rb-row">
+          <Cmd id="arrange.front" iconOnly />
+          <Cmd id="arrange.forward" iconOnly />
+          <span className="rb-order-label">Front</span>
+        </div>
+        <div className="rb-row">
+          <Cmd id="arrange.back" iconOnly />
+          <Cmd id="arrange.backward" iconOnly />
+          <span className="rb-order-label">Back</span>
+        </div>
       </div>
       <div className="rb-stack">
         <Cmd id="arrange.group" />
@@ -679,7 +685,9 @@ function StyleGroup(): ReactElement {
     <Group label="Style">
       <div className="rb-stack rb-style">
         <div className="rb-row">
-          <span className="rb-style-label">Fill</span>
+          <span className="rb-style-label rb-style-icon" title="Fill">
+            <Icon name="style.fill" />
+          </span>
           <ColorPicker
             label="Fill"
             compact
@@ -688,9 +696,13 @@ function StyleGroup(): ReactElement {
             value={fill ?? 'none'}
             onChange={setFill}
           />
+          {/* Recolor works on colors, so it sits with them (decision 0034, seventh round). */}
+          <Cmd id="shape.recolor" className="rb-style-recolor" />
         </div>
         <div className="rb-row">
-          <span className="rb-style-label">Outline</span>
+          <span className="rb-style-label rb-style-icon" title="Outline">
+            <Icon name="style.outline" />
+          </span>
           <ColorPicker
             label="Outline"
             compact
@@ -710,7 +722,9 @@ function StyleGroup(): ReactElement {
           <span className="muted rb-unit">pt</span>
         </div>
         <div className="rb-row">
-          <span className="rb-style-label">Text</span>
+          <span className="rb-style-label rb-style-icon" title="Text">
+            <Icon name="style.text" />
+          </span>
           <ColorPicker label="Text color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
           <SizeCombo value={t?.fontSize ?? null} sizes={FONT_SIZES} label="Font size" disabled={!t} onCommit={setFontSize} />
           <span className="muted rb-unit">pt</span>
@@ -721,6 +735,36 @@ function StyleGroup(): ReactElement {
 }
 
 /** Align ▾ on Home: the eight align and distribute buttons and what they align to. */
+/** Draw › Transform › Flip ▾: Flip Horizontal and Flip Vertical (decision 0038). */
+function FlipMenu(): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const enabled = useEditor((s) => s.selection.length > 0);
+  const close = () => setOpen(false);
+  return (
+    <div className="flip-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb"
+        disabled={!enabled}
+        title="Flip the selected objects: a mirror image"
+        aria-label="Flip"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <span>Flip ▾</span>
+      </button>
+      {open && enabled && (
+        <div className="block-menu-pop" role="menu" aria-label="Flip" style={popStyle}>
+          <CmdItem id="arrange.flipH" close={close} />
+          <CmdItem id="arrange.flipV" close={close} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AlignMenu(): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();
   const alignTo = useEditor((s) => s.alignTo);
@@ -1097,24 +1141,31 @@ function DrawTab(): ReactElement {
           </div>
         </div>
       </Group>
+      <Group label="Path">
+        <div className="rb-stack">
+          <Cmd id="shape.outlineStroke" />
+          <Cmd id="shape.convertToPath" />
+        </div>
+      </Group>
       <Group label="Clip and Mask">
         <div className="rb-stack">
           <Cmd id="arrange.clip" short="Clip" />
-          <Cmd id="arrange.mask" short="Opacity Mask" />
+          <Cmd id="arrange.mask" short="Mask" />
           <Cmd id="arrange.release" short="Release" />
         </div>
       </Group>
-      <Group label="Convert">
-        <div className="rb-stack">
-          <Cmd id="shape.outlineStroke" />
-          <Cmd id="shape.recolor" />
-        </div>
-      </Group>
-      <Group label="Repeat">
-        <div className="rb-stack">
+      <Group label="Transform">
+        <div className="rb-stack rb-transform">
           <Cmd id="arrange.repeat" />
           <Cmd id="arrange.repeatTransform" short="Again" />
+          <div className="rb-row">
+            <RibbonRotation />
+            <FlipMenu />
+          </div>
         </div>
+      </Group>
+      <Group label="Size">
+        <RibbonSizeFields />
       </Group>
     </>
   );

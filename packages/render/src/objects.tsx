@@ -105,9 +105,20 @@ function useFill(o: { fill: string; gradient?: Gradient | undefined }, box: Grad
 
 const filled = (o: { fill: string; gradient?: Gradient | undefined }) => o.fill !== 'none' || o.gradient !== undefined;
 
-function rotation(o: Rect | Ellipse): string | undefined {
-  return o.rotation ? `rotate(${o.rotation} ${o.x + o.width / 2} ${o.y + o.height / 2})` : undefined;
+/**
+ * A box object's SVG transform: its flips (decision 0038), mirrored about the box center, then its
+ * rotation. Undefined when it has neither.
+ */
+function boxTransform(o: { x: number; y: number; width: number; height: number; rotation: number; flipH?: boolean | undefined; flipV?: boolean | undefined }): string | undefined {
+  const cx = o.x + o.width / 2;
+  const cy = o.y + o.height / 2;
+  const parts: string[] = [];
+  if (o.rotation) parts.push(`rotate(${o.rotation} ${cx} ${cy})`);
+  if (o.flipH || o.flipV) parts.push(`translate(${cx} ${cy}) scale(${o.flipH ? -1 : 1} ${o.flipV ? -1 : 1}) translate(${-cx} ${-cy})`);
+  return parts.length ? parts.join(' ') : undefined;
 }
+
+const rotation = (o: Rect | Ellipse): string | undefined => boxTransform(o);
 
 /** An invisible wide stroke so thin outlines are easy to click. */
 function HitOutline({ children }: { children: ReactElement }): ReactElement {
@@ -439,7 +450,7 @@ function MaskContent({ o }: { o: SlideObject }): ReactElement {
     const url = resolve(o).url;
     if (!url) return <g />;
     const fit = o.fit === 'fill' ? 'none' : o.fit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet';
-    const rot = o.rotation ? `rotate(${o.rotation} ${o.x + o.width / 2} ${o.y + o.height / 2})` : undefined;
+    const rot = boxTransform(o);
     return <image href={url} x={o.x} y={o.y} width={o.width} height={o.height} preserveAspectRatio={fit} transform={rot} {...(o.opacity !== 1 ? { opacity: o.opacity } : {})} />;
   }
   return <ObjectShape object={o} html={false} />;
@@ -455,12 +466,12 @@ const SymbolDepth = createContext(0);
 function SymbolShape({ o }: { o: SymbolInstance }): ReactElement {
   const def = useSlideInfo()?.symbols?.get(o.symbol);
   const depth = useContext(SymbolDepth);
-  const rot = o.rotation ? `rotate(${o.rotation} ${o.x + o.width / 2} ${o.y + o.height / 2})` : undefined;
+  const rot = boxTransform(o);
   if (!def || depth > 8) {
     return (
       <g data-symbol-missing={o.symbol}>
         <rect x={o.x} y={o.y} width={o.width} height={o.height} fill="#f6f7f8" stroke="#b3261e" strokeWidth={1} strokeDasharray="4 3" transform={rot} />
-        <text x={o.x + 6} y={o.y + 14} fontSize={10} fill="#b3261e" fontFamily="'Source Sans 3', sans-serif" transform={rot}>
+        <text x={o.x + 6} y={o.y + 14} fontSize={10} fill="#b3261e" fontFamily="'Source Sans 3', sans-serif" transform={o.rotation ? `rotate(${o.rotation} ${o.x + o.width / 2} ${o.y + o.height / 2})` : undefined}>
           {def ? 'Symbols nest too deeply' : `Missing symbol "${o.symbol}"`}
         </text>
       </g>

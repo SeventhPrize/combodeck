@@ -51,6 +51,7 @@ import {
   objectBounds,
   objectFrame,
   rotateObject,
+  flipObject,
   setObjectFrame,
   translateObject,
   unionBounds,
@@ -888,6 +889,21 @@ export const objectRotate = defineCommand({
     const objects = s.indices.map((i) => current(s.list[i]!) as SlideObject);
     const c = about ?? boxCenter(boundsToBox(unionBounds(objects.map(objectBounds))));
     for (const i of s.indices) updateIn(s.list, i, (o) => rotateObject(o, c, angle));
+  },
+});
+
+export const objectFlip = defineCommand({
+  id: 'object.flip',
+  title: 'Flip',
+  description:
+    'Mirror objects: `horizontal` swaps left and right, `vertical` swaps top and bottom, across the center of their combined bounds (or `about`). Rectangles, ovals, shapes, pictures and symbols toggle `flipH` / `flipV`; text stays readable (decision 0038).',
+  args: z.object({ slide: IdSchema, ids: IdsSchema, axis: z.enum(['horizontal', 'vertical']), about: PointSchema.optional() }),
+  run(deck, { slide: slideId, ids, axis, about }) {
+    const slide = findSlide(deck, slideId);
+    const s = siblings(slide, ids);
+    const objects = s.indices.map((i) => current(s.list[i]!) as SlideObject);
+    const c = about ?? boxCenter(boundsToBox(unionBounds(objects.map(objectBounds))));
+    for (const i of s.indices) updateIn(s.list, i, (o) => flipObject(o, c, axis));
   },
 });
 
@@ -2194,6 +2210,7 @@ export const BUILTIN_COMMANDS = [
   objectSetFrame,
   objectScale,
   objectRotate,
+  objectFlip,
   objectOrder,
   objectGroup,
   objectUngroup,

@@ -60,6 +60,9 @@ export function ImageView({ object: o }: { object: ImageObject }): ReactElement 
   const play = useContext(PlayMediaContext);
   const mode = useRenderMode();
   const { url, badge, title, media } = resolve(o);
+  // A flipped picture (decision 0038): the picture is mirrored inside its box; badges are not.
+  const mirror = o.flipH || o.flipV ? `scale(${o.flipH ? -1 : 1}, ${o.flipV ? -1 : 1})` : undefined;
+  const mirrored = (node: ReactElement): ReactElement => (mirror ? <div style={{ position: 'absolute', inset: 0, transform: mirror }}>{node}</div> : node);
   return (
     <div
       className="cd-object cd-picture"
@@ -79,19 +82,15 @@ export function ImageView({ object: o }: { object: ImageObject }): ReactElement 
       }}
     >
       {play && media ? (
-        media.kind === 'video' ? (
-          <VideoPlayer object={o} url={media.url} poster={url} />
-        ) : (
-          <img src={media.url} alt="" draggable={false} data-src={media.url} data-media="gif" style={pictureStyle(o)} />
+        mirrored(
+          media.kind === 'video' ? (
+            <VideoPlayer object={o} url={media.url} poster={url} />
+          ) : (
+            <img src={media.url} alt="" draggable={false} data-src={media.url} data-media="gif" style={pictureStyle(o)} />
+          ),
         )
       ) : url ? (
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          data-src={url}
-          style={pictureStyle(o)}
-        />
+        mirrored(<img src={url} alt="" draggable={false} data-src={url} style={pictureStyle(o)} />)
       ) : (
         <div className="cd-picture-empty">{fileName(o)}</div>
       )}

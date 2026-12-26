@@ -45,7 +45,7 @@ import { openValueDialog } from '../ui/ValueDialog.tsx';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { canCopy, copySelection, cutSelection, paste } from './clipboardCommands.ts';
 import { canRepeatTransform, duplicateSelection, repeatTransform } from './repeat.ts';
-import { canCombine, canOutlineStroke, combineShapes, makeOpacityMask, outlineStroke, releaseOpacityMask, selectedMaskGroup } from './drawCommands.ts';
+import { canCombine, canConvertToPath, canOutlineStroke, combineShapes, makeOpacityMask, outlineStroke, releaseOpacityMask, selectedMaskGroup } from './drawCommands.ts';
 import { convertTextToOutlines, selectedTextBoxes } from '../text/outlines.ts';
 import {
   alignColumns,
@@ -543,6 +543,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'format.alignCenter', title: 'Center Text', run: () => setAlign('center'), enabled: hasText },
   { id: 'format.alignRight', title: 'Align Text Right', run: () => setAlign('right'), enabled: hasText },
   { id: 'format.justify', title: 'Justify', run: () => setAlign('justify'), enabled: hasText },
+  { id: 'arrange.flipH', title: 'Flip Horizontal', run: () => onSelection('object.flip', { axis: 'horizontal' }), enabled: hasSelection },
+  { id: 'arrange.flipV', title: 'Flip Vertical', run: () => onSelection('object.flip', { axis: 'vertical' }), enabled: hasSelection },
   { id: 'arrange.front', title: 'Bring to Front', run: () => onSelection('object.order', { to: 'front' }), enabled: hasSelection },
   { id: 'arrange.forward', title: 'Bring Forward', run: () => onSelection('object.order', { to: 'forward' }), enabled: hasSelection },
   { id: 'arrange.backward', title: 'Send Backward', run: () => onSelection('object.order', { to: 'backward' }), enabled: hasSelection },
@@ -565,6 +567,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'shape.subtract', title: 'Subtract Front Shapes', run: () => combineShapes('subtract'), enabled: canCombine },
   { id: 'shape.exclude', title: 'Exclude Overlap', run: () => combineShapes('exclude'), enabled: canCombine },
   { id: 'shape.outlineStroke', title: 'Outline Stroke', run: outlineStroke, enabled: canOutlineStroke },
+  { id: 'shape.convertToPath', title: 'Convert to Path', run: () => onSelection('object.convertToPath'), enabled: canConvertToPath },
   { id: 'shape.textToOutlines', title: 'Convert Text to Outlines', run: () => void convertTextToOutlines(), enabled: (s) => selectedTextBoxes(s).length > 0 },
   { id: 'shape.recolor', title: 'Recolor', run: () => useEditor.setState({ recolorDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
   { id: 'arrange.repeat', title: 'Repeat', run: () => useEditor.setState({ repeatDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },

@@ -1067,6 +1067,12 @@
               "default": 0,
               "type": "number"
             },
+            "flipH": {
+              "type": "boolean"
+            },
+            "flipV": {
+              "type": "boolean"
+            },
             "symbol": {
               "type": "string",
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
@@ -1628,6 +1634,12 @@
           "default": 0,
           "type": "number"
         },
+        "flipH": {
+          "type": "boolean"
+        },
+        "flipV": {
+          "type": "boolean"
+        },
         "cornerRadius": {
           "default": 0,
           "type": "number",
@@ -2018,6 +2030,12 @@
           "default": 0,
           "type": "number"
         },
+        "flipH": {
+          "type": "boolean"
+        },
+        "flipV": {
+          "type": "boolean"
+        },
         "fill": {
           "default": "light",
           "anyOf": [
@@ -2188,6 +2206,12 @@
         "rotation": {
           "default": 0,
           "type": "number"
+        },
+        "flipH": {
+          "type": "boolean"
+        },
+        "flipV": {
+          "type": "boolean"
         },
         "kind": {
           "type": "string",
@@ -2693,6 +2717,12 @@
         "rotation": {
           "default": 0,
           "type": "number"
+        },
+        "flipH": {
+          "type": "boolean"
+        },
+        "flipV": {
+          "type": "boolean"
         },
         "src": {
           "type": "string",

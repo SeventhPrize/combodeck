@@ -322,18 +322,9 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M3 15l4.5-4.5 3 3 2.5-2.5 4.5 4.5" />
     </>
   ),
-  'arrange.front': (
-    <>
-      <rect x="3" y="3" width="9" height="9" />
-      <rect x="8" y="8" width="9" height="9" fill="currentColor" fillOpacity="0.35" />
-    </>
-  ),
-  'arrange.back': (
-    <>
-      <rect x="8" y="8" width="9" height="9" />
-      <rect x="3" y="3" width="9" height="9" fill="currentColor" fillOpacity="0.35" />
-    </>
-  ),
+  // All the way: an arrow that runs into a stop bar (one step is the plain arrow beside it).
+  'arrange.front': <path d="M4 3.5h12M10 17V6.5M6 10.5l4-4 4 4" />,
+  'arrange.back': <path d="M4 16.5h12M10 3v10.5M6 9.5l4 4 4-4" />,
   'arrange.forward': <path d="M10 15V5M6 9l4-4 4 4" />,
   'arrange.backward': <path d="M10 5v10M6 11l4 4 4-4" />,
   'arrange.group': (
@@ -752,6 +743,60 @@ const PATHS: Record<string, ReactElement> = {
   ),
   'design.size16x9': <rect x="2" y="5.5" width="16" height="9" rx="0.5" />,
   'design.size4x3': <rect x="4" y="4" width="12" height="12" rx="0.5" transform="scale(1 0.75) translate(0 3.3)" />,
+  // An angle with its arc, for rotation (a circular arrow would read as undo or refresh).
+  'transform.angle': (
+    <>
+      <path d="M3.5 15.5h13M3.5 15.5L13 5" />
+      <path d="M9.5 15.5a6 6 0 0 0-1.8-4.3" />
+    </>
+  ),
+  'arrange.flipH': (
+    <>
+      <path d="M10 2.5v15" strokeDasharray="1.5 1.5" />
+      <path d="M7.5 5.5v9l-5-4.5z" fill="currentColor" fillOpacity="0.45" />
+      <path d="M12.5 5.5v9l5-4.5z" />
+    </>
+  ),
+  'arrange.flipV': (
+    <>
+      <path d="M2.5 10h15" strokeDasharray="1.5 1.5" />
+      <path d="M5.5 7.5h9l-4.5-5z" fill="currentColor" fillOpacity="0.45" />
+      <path d="M5.5 12.5h9l-4.5 5z" />
+    </>
+  ),
+  // The chain beside W and H: closed links when the aspect ratio is locked, apart when not.
+  'aspect.locked': (
+    <>
+      <rect x="7" y="2.5" width="6" height="8" rx="3" />
+      <rect x="7" y="9.5" width="6" height="8" rx="3" />
+    </>
+  ),
+  'aspect.unlocked': (
+    <>
+      <path d="M7 7V5.5a3 3 0 0 1 6 0V7" />
+      <path d="M7 13v1.5a3 3 0 0 0 6 0V13" />
+      <path d="M10 8.6v2.8" strokeOpacity="0.5" />
+    </>
+  ),
+  'shape.convertToPath': (
+    <>
+      <path d="M3.5 15.5C5 8 8 4.5 16.5 4.5" />
+      <rect x="2" y="14" width="3" height="3" fill="var(--rb-bg, #fff)" />
+      <rect x="15" y="3" width="3" height="3" fill="var(--rb-bg, #fff)" />
+      <path d="M3.5 15.5L7 9.5" strokeOpacity="0.5" />
+      <circle cx="7" cy="9.5" r="1" fill="currentColor" />
+    </>
+  ),
+  // Style's row labels: a paint bucket (fill), a scribbled line (outline) and a letter (text).
+  'style.fill': (
+    <>
+      <path d="M4 9.5l5.5-5.5 6 6-5.5 5.5a1 1 0 0 1-1.4 0L4 10.9a1 1 0 0 1 0-1.4z" />
+      <path d="M4.5 10h11" />
+      <path d="M17 12.5c.8 1.2 1.2 2 1.2 2.6a1.2 1.2 0 0 1-2.4 0c0-.6.4-1.4 1.2-2.6z" fill="currentColor" />
+    </>
+  ),
+  'style.outline': <path d="M2.5 13.5c2-5 4-6 5-2.5s3 4.5 4.5 0 3.5-6 5.5-2.5" strokeWidth="1.6" />,
+  'style.text': glyph('A', { fontWeight: 600 }),
 };
 
 export function Icon({ name }: { name: string }): ReactElement | null {

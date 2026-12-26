@@ -202,3 +202,27 @@ export will need to (Markdown has no justify and will fall back to left).
 Ctrl+Tab and Ctrl+Shift+Tab step through the ribbon's tabs and wrap around, as in a browser
 (`view.nextTab`, `view.previousTab`, keys that work everywhere). They step through only the tabs
 shown, so Table is included only while a table is selected.
+
+### Seventh round: a denser Draw tab
+
+Draw has to fit at about 1250 px wide with no horizontal scrolling. The tab is now:
+
+```
+Shapes │ Style │ Arrange │ Combine │ Path │ Clip and Mask │ Transform │ Size
+```
+
+- **Style:** icons replace the words Fill, Outline and Text (a paint bucket, a scribbled line and an
+  A). Recolor sits beside the fill, since it works on colors.
+- **Arrange:** each row reads [all the way] [one step] Front, and the same for Back. An arrow
+  running into a stop bar goes all the way, and the plain arrow goes one step. Group, Ungroup and Align ▾ follow.
+- **Path** (new): Outline Stroke and Convert to Path. Both turn a shape into an editable path, and
+  both usually come right before Combine.
+- **Clip and Mask** stays its own group, so Release clearly undoes a clip or a mask. Its middle
+  button now reads "Mask" (the tooltip still says Opacity Mask).
+- **Transform** (was Repeat): Repeat, Again, a rotation field with an angle icon and preset angles,
+  and Flip ▾ (Flip Horizontal, Flip Vertical; decision 0038).
+- **Size** (new): X over Y and W over H, a smaller 9-point picker, and a chain on a bracket beside W
+  and H for the aspect lock. The unit appears in each tooltip.
+- The Format panel's Position and size uses the same layout, with the unit after each box. Below
+  it is the rotation field, then the two flip toggles.
+- Positions and sizes show 3 decimals. Ribbon groups have slightly less side padding.

@@ -7,10 +7,7 @@ import {
   DASH_PRESETS,
   LINE_CAPS,
   LINE_JOINS,
-  REF_POINTS,
   UNITS,
-  anchorPoint,
-  boundsToBox,
   canHoldText,
   childSlides,
   emptyShapeText,
@@ -18,22 +15,14 @@ import {
   plainText,
   slideObjects,
   fromPt,
-  isBoxObject,
   walkObjects,
   listLayout,
-  moveAnchorTo,
-  normalizeAngle,
-  objectBounds,
-  resizeAbout,
-  rotateAbout,
   setListLayout,
   textFields,
   textScale,
   citeStyleTitle,
   textProps,
   toPt,
-  unionBounds,
-  type Box,
   type Deck,
   type Line,
   type Slide,
@@ -79,7 +68,6 @@ import { mergeWatchId, refreshLiveTable, useLiveTables, type LiveTableStatus } f
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
 import { Section } from './Section.tsx';
-import { PresetMenu, StepArrows, stepped } from './Stepper.tsx';
 import { useDropdownStyle } from './dropdown.ts';
 import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
@@ -90,10 +78,9 @@ import { ColorPicker } from './ColorPicker.tsx';
 import { rememberFill, rememberStroke, restoredFill, restoredStroke } from './lastPaint.ts';
 import { useTextEditor } from '../text/active.ts';
 import { LatexSection } from './LatexSection.tsx';
+import { format, NumberField } from './NumberField.tsx';
+import { PositionSizePanel } from './PositionSize.tsx';
 
-function format(value: number): string {
-  return String(Number(value.toFixed(4)));
-}
 
 let editCounter = 0;
 /** One undo step for an edit that touches several objects. */
@@ -101,72 +88,6 @@ const editKey = () => `panel-${++editCounter}`;
 
 /** How far one click of a stroke-width arrow moves, per unit. */
 const STROKE_STEP: Record<Unit, number> = { pt: 0.25, px: 0.5, in: 0.005, mm: 0.1, cm: 0.01 };
-
-/** A number field that commits on Enter or blur and reverts on Escape or bad input. */
-function NumberField({
-  label,
-  value,
-  suffix,
-  min,
-  step,
-  presets,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  suffix?: ReactNode;
-  min?: number;
-  /** When given, up/down arrows (and the arrow keys) move the value by this much (M24). */
-  step?: number;
-  /** When given, a ▾ list of common values beside the box. */
-  presets?: { label: string; values: readonly number[] };
-  onCommit: (value: number) => void;
-}): ReactElement {
-  const [text, setText] = useState(format(value));
-  useEffect(() => setText(format(value)), [value]);
-  const commit = () => {
-    const v = Number(text);
-    if (text.trim() !== '' && Number.isFinite(v) && (min === undefined || v >= min) && format(v) !== format(value)) onCommit(v);
-    else setText(format(value));
-  };
-  const stepBy = (d: 1 | -1) => {
-    if (step === undefined) return;
-    const v = stepped(value, step, d, min ?? -Infinity);
-    if (format(v) !== format(value)) onCommit(v);
-  };
-  const input = (
-    <input
-      value={text}
-      inputMode="decimal"
-      aria-label={label}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
-        if (e.key === 'Escape') setText(format(value));
-        if (step !== undefined && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-          e.preventDefault();
-          stepBy(e.key === 'ArrowUp' ? 1 : -1);
-        }
-      }}
-    />
-  );
-  return (
-    <label className="field">
-      <span className={label.length > 2 ? 'field-label wide' : 'field-label'}>{label}</span>
-      {step === undefined && presets === undefined ? (
-        input
-      ) : (
-        <span className="field-spin">
-          {input}
-          {step !== undefined && <StepArrows label={label.toLowerCase()} onStep={stepBy} />}
-          {presets && <PresetMenu label={presets.label} values={presets.values} current={value} suffix={typeof suffix === 'string' ? suffix : ''} onPick={(v) => v !== value && onCommit(v)} />}
-        </span>
-      )}
-      {suffix !== undefined && <span className="field-suffix">{suffix}</span>}
-    </label>
-  );
-}
 
 function Select<T extends string>({
   label,
@@ -302,116 +223,13 @@ function GradientFields({ slideId, objects }: { slideId: string; objects: Gradie
   );
 }
 
-/** The 9-point reference picker: which point of the frame X/Y refer to and resizing keeps fixed. */
-function RefPicker(): ReactElement {
-  const ref = useEditor((s) => s.refPoint);
-  return (
-    <div className="ref-picker" role="radiogroup" aria-label="Reference point">
-      {REF_POINTS.map((p) => {
-        const active = p.u === ref.u && p.v === ref.v;
-        return (
-          <button
-            key={`${p.u},${p.v}`}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            aria-label={`Reference ${p.u},${p.v}`}
-            className={active ? 'ref-dot active' : 'ref-dot'}
-            onClick={() => useEditor.setState({ refPoint: p })}
-          />
-        );
-      })}
-    </div>
-  );
-}
-
 // --- transform ---------------------------------------------------------------------------------
 
-/** Rotation presets at 45° steps: absolute angles for one object, turns for a selection. */
-const ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
-const TURNS = [-90, -45, 45, 90, 180] as const;
-
 /** Transform of one box object, or of the bounds of a group or multi-selection. */
-function BoxTransform({
-  slideId,
-  objects,
-  units,
-}: {
-  slideId: string;
-  objects: SlideObject[];
-  units: Unit;
-}): ReactElement {
-  const ref = useEditor((s) => s.refPoint);
-  const lockAspect = useEditor((s) => s.lockAspect);
-  const only = objects.length === 1 && isBoxObject(objects[0]!) ? objects[0] : undefined;
-  const box: Box = only
-    ? { x: only.x, y: only.y, width: only.width, height: only.height, rotation: only.rotation }
-    : boundsToBox(unionBounds(objects.map(objectBounds)));
-  const anchor = anchorPoint(box, ref);
-  const ids = objects.map((o) => o.id);
-
-  const apply = (next: Box) => {
-    if (only) {
-      dispatch('object.setFrame', { slide: slideId, id: only.id, ...next });
-    } else {
-      const strip = (b: Box) => ({ x: b.x, y: b.y, width: b.width, height: b.height });
-      dispatch('object.scale', { slide: slideId, ids, from: strip(box), to: strip(next) });
-    }
-  };
-  const resize = (w: number, h: number) => apply(resizeAbout(box, ref, w, h));
-  /** A regular polygon or star keeps its natural proportions (M24). */
-  const aspect = only ? keptAspect(only) : null;
-  const len = (pt: number) => fromPt(pt, units);
-  const pt = (v: number) => toPt(v, units);
-
+function BoxTransform({ slideId, objects, units }: { slideId: string; objects: SlideObject[]; units: Unit }): ReactElement {
   return (
     <Section title="Position and size">
-      <div className="transform">
-        <div className="transform-side">
-          <RefPicker />
-          <label className="check lock-aspect" title="Lock the aspect ratio: changing the width or the height changes the other to match.">
-            <input type="checkbox" aria-label="Lock aspect ratio" checked={lockAspect} onChange={(e) => useEditor.setState({ lockAspect: e.target.checked })} />
-            Lock
-          </label>
-        </div>
-        <div className="field-grid">
-          <NumberField label="X" value={len(anchor.x)} suffix={units} onCommit={(v) => apply(moveAnchorTo(box, ref, { x: pt(v), y: anchor.y }))} />
-          <NumberField label="Y" value={len(anchor.y)} suffix={units} onCommit={(v) => apply(moveAnchorTo(box, ref, { x: anchor.x, y: pt(v) }))} />
-          <NumberField
-            label="W"
-            value={len(box.width)}
-            suffix={units}
-            min={0}
-            onCommit={(v) => resize(pt(v), aspect ? pt(v) / aspect : lockAspect && box.width > 0 ? (box.height * pt(v)) / box.width : box.height)}
-          />
-          <NumberField
-            label="H"
-            value={len(box.height)}
-            suffix={units}
-            min={0}
-            onCommit={(v) => resize(aspect ? pt(v) * aspect : lockAspect && box.height > 0 ? (box.width * pt(v)) / box.height : box.width, pt(v))}
-          />
-        </div>
-      </div>
-      <div>
-        {only ? (
-          <NumberField
-            label="Rotation"
-            value={box.rotation ?? 0}
-            suffix="°"
-            presets={{ label: 'Common angles', values: ANGLES }}
-            onCommit={(v) => apply(rotateAbout(box, ref, normalizeAngle(v)))}
-          />
-        ) : (
-          <NumberField
-            label="Rotate by"
-            value={0}
-            suffix="°"
-            presets={{ label: 'Common angles', values: TURNS }}
-            onCommit={(v) => v !== 0 && dispatch('object.rotate', { slide: slideId, ids, angle: v, about: anchor })}
-          />
-        )}
-      </div>
+      <PositionSizePanel slideId={slideId} objects={objects} units={units} />
     </Section>
   );
 }

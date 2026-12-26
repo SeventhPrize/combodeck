@@ -261,7 +261,12 @@ The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
   Illustrator-like, View with Units), the Table tab only while a table is selected, paragraph
   space before and after, justified table cells. Sixth round: one up/down/▾ style in Spacing ▾,
   Table between Pictures and Math in Insert, the shapes on a five-column grid, and yellow handles
-  on ovals for rings, pie slices and thick arcs (decision 0037).
+  on ovals for rings, pie slices and thick arcs (decision 0037). Seventh round: a denser Draw tab
+  (Path, Transform with rotation and flips, Size; decision 0034) and flips as a setting (decision
+  0038).
+- **Adaptive ribbon** (safeguard, later): when the window is too narrow for a tab, fold its
+  rightmost groups one at a time into a single dropdown button each, as PowerPoint does, so the
+  ribbon never needs a horizontal scrollbar. Draw fits at about 1250 px today.
   Tests wait until the look is agreed, then run in one go.
 - **M31 · Panel redesign** (the Format and Layers panels), after the ribbon.
 - The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes). *(Ellipse
