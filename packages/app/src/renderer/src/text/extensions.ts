@@ -15,6 +15,26 @@ import { Ref } from './refNode.tsx';
 import { Alert } from './alertMark.ts';
 import { Agenda } from './agendaNode.tsx';
 import { FONT_ROLES, UNKNOWN_COLOR, isThemeColor } from '@combodeck/core';
+import { SHORTCUTS, proseMirrorKey } from '../editor/shortcuts.ts';
+import { runCommand } from '../editor/commandRunner.ts';
+
+/**
+ * The text-editing shortcuts of the keyboard scheme (M25): each key in the shortcut table that
+ * works in text runs its app command, ahead of TipTap's own bindings.
+ */
+const ComboKeys = Extension.create({
+  name: 'comboKeys',
+  priority: 1000,
+  addKeyboardShortcuts() {
+    const bindings: Record<string, () => boolean> = {};
+    for (const sc of SHORTCUTS) {
+      if (!sc.command || !sc.scope.includes('text')) continue;
+      const command = sc.command;
+      for (const k of sc.keys) bindings[proseMirrorKey(k)] = () => runCommand(command);
+    }
+    return bindings;
+  },
+});
 
 /**
  * Text colour that may be a theme colour name (decision 0011). A name is drawn through the CSS
@@ -122,6 +142,7 @@ export const TEXT_EXTENSIONS: Extensions = [
   Alert,
   Agenda,
   ListLayout,
+  ComboKeys,
 ];
 
 /** Table cells: an equation alone in its paragraph stays inline (decision 0020). */

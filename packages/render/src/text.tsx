@@ -156,6 +156,7 @@ export const TEXT_CSS = `
 .cd-agenda.empty { color: #8a8a8a; font-style: italic; }
 .cd-math-source { color: #b3261e; }
 .cd-placeholder { color: #8a8a8a; pointer-events: none; }
+.cd-placeholder-edge { position: absolute; inset: 0; border: 1px dashed #a8a8a8; pointer-events: none; }
 .cd-math { display: inline; }
 .cd-text mjx-container[display="true"] { margin: 0.25em 0 !important; }
 `;
@@ -448,6 +449,7 @@ export function TextBoxView({ object }: { object: TextBox; size?: SlideSize }): 
   const prompt = object.placeholder !== undefined && mode === 'edit' && isEmptyDoc(object.content);
   return (
     <TextBoxFrame object={object}>
+      {prompt && <div className="cd-placeholder-edge" />}
       <div className={textAreaClass(object)} style={textAreaStyle(object, theme, object.alert)}>
         {prompt ? (
           <div className="cd-flow cd-placeholder">

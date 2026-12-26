@@ -468,6 +468,24 @@ const PATHS: Record<string, ReactElement> = {
     </>
   ),
   'view.guideV': <path d="M10 2v16" strokeDasharray="2.5 1.5" />,
+  'view.guides': (
+    <>
+      <path d="M7 2v16M2 12h16" strokeDasharray="2.5 1.5" />
+      <circle cx="13" cy="6" r="2" />
+    </>
+  ),
+  'help.shortcuts': (
+    <>
+      <rect x="2" y="5" width="16" height="10" rx="1.5" />
+      <path d="M5 8h1M8 8h1M11 8h1M14 8h1M5 11h1M14 11h1M8 11h4" />
+    </>
+  ),
+  'app.palette': (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" />
+      <path d="M5.5 7.5l2 1.5-2 1.5M9.5 12h4" />
+    </>
+  ),
   'view.guideH': <path d="M2 10h16" strokeDasharray="2.5 1.5" />,
   'view.clearGuides': <path d="M10 2v16M2 10h16M5 5l10 10" strokeDasharray="2.5 1.5" />,
   'align.left': <path d="M3 2.5v15M5 6h10M5 12h6" />,

@@ -43,15 +43,19 @@ test('F5 presents from the first slide, full screen, and the keys navigate', asy
   assert.equal(await index(), 1);
   await show().click();
   assert.equal(await index(), 2);
-  await page.keyboard.press('End');
+  await page.keyboard.press('End'); // not a show key any more (M25)
+  assert.equal(await index(), 2);
+  await page.keyboard.press('N');
   assert.equal(await index(), 3);
   await page.keyboard.press('ArrowRight');
   assert.equal(await index(), 4);
   await assert.doesNotReject(show().getByText('End of slide show').waitFor());
   await page.keyboard.press('ArrowRight'); // stays on the end screen
   assert.equal(await index(), 4);
-  await page.keyboard.press('Home');
-  assert.equal(await index(), 0);
+  await page.keyboard.press('Home'); // nor this
+  assert.equal(await index(), 4);
+  await page.keyboard.press('P');
+  assert.equal(await index(), 3);
 
   // Editing keys do nothing while presenting.
   const before = await objectCount();

@@ -14,7 +14,7 @@ import { useRenderedTeX } from './MathSvg.tsx';
 import { renderTeX } from './mathjax.ts';
 import { FullMath } from '../latex/fullMath.tsx';
 import { useSlideInfo } from '@combodeck/render';
-import { equationTeX } from '@combodeck/core';
+import { equationTeX, stripMathDelimiters } from '@combodeck/core';
 
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
@@ -128,17 +128,17 @@ function MathPopover({
           const atEnd = collapsed && el.selectionEnd === el.value.length;
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            onApply(value, 'after');
+            onApply(stripMathDelimiters(value), 'after');
           } else if (e.key === 'Escape') {
             e.preventDefault();
             onCancel();
           } else if (!e.shiftKey && atStart && (e.key === 'ArrowLeft' || (e.key === 'ArrowUp' && !value.includes('\n')))) {
             // Arrowing out of the source, as if the equation were text.
             e.preventDefault();
-            onApply(value, 'before');
+            onApply(stripMathDelimiters(value), 'before');
           } else if (!e.shiftKey && atEnd && (e.key === 'ArrowRight' || (e.key === 'ArrowDown' && !value.includes('\n')))) {
             e.preventDefault();
-            onApply(value, 'after');
+            onApply(stripMathDelimiters(value), 'after');
           }
         }}
       />

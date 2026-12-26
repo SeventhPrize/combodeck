@@ -99,6 +99,13 @@ export interface EditorState {
   strokeUnit: Unit;
   /** The speaker-notes pane under the slide is shown (decision 0022). */
   showNotes: boolean;
+  /** Ruler guides are drawn and snapped to (View › Guides, Ctrl+;). */
+  showGuides: boolean;
+  /** The shortcut reference card (F1) and the command palette (Ctrl+Shift+P) are open (M25). */
+  shortcutsDialog: boolean;
+  palette: boolean;
+  /** A look has been copied (Ctrl+Alt+C), so Paste Look is enabled. */
+  lookCopied: boolean;
   /** Custom slide size dialog is open. */
   slideSizeDialog: boolean;
   /** Deck macros dialog is open. */
@@ -134,7 +141,8 @@ export interface EditorState {
   /** Resolution for PNG export. */
   pngDpi: number;
   /** Slide show running, from this slide index. */
-  presenting: { index: number } | null;
+  /** A slide show is running; `presenterView` shows notes, timer and next slide to the presenter (M26). */
+  presenting: { index: number; presenterView: boolean } | null;
 }
 
 export type DrawTool = 'rect' | 'ellipse' | 'line' | 'arrow' | 'text' | 'polygon' | 'star' | 'blockArrow' | 'scribble' | 'freeform' | 'pen' | 'connector' | 'elbow' | 'measure';
@@ -168,6 +176,10 @@ function initialState(deck: Deck): EditorState {
     strokeUnit: 'pt',
     // Notes start hidden (M24); View › Notes shows them.
     showNotes: false,
+    showGuides: true,
+    shortcutsDialog: false,
+    palette: false,
+    lookCopied: false,
     slideSizeDialog: false,
     macrosDialog: false,
     repeatDialog: false,
@@ -763,7 +775,7 @@ export function setPngDpi(dpi: number): void {
 }
 
 /** Start the slide show at the first slide, or at the current one. */
-export function startPresenting(fromCurrent: boolean): void {
+export function startPresenting(fromCurrent: boolean, presenterView = false): void {
   const { deck, currentSlideId } = get();
   const shown = deck.slides.filter((s) => !s.hidden);
   if (shown.length === 0) {
@@ -775,7 +787,7 @@ export function startPresenting(fromCurrent: boolean): void {
   const from = deck.slides.findIndex((s) => s.id === currentSlideId);
   const next = deck.slides.slice(Math.max(0, from)).find((s) => !s.hidden);
   const index = fromCurrent && next ? shown.indexOf(next) : 0;
-  set({ presenting: { index }, tool: null });
+  set({ presenting: { index, presenterView }, tool: null });
 }
 
 export function stopPresenting(): void {

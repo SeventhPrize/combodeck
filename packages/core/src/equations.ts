@@ -111,3 +111,20 @@ export function equationTeX(latex: string, display: boolean, labels: ReadonlyMap
   }
   return out.replace(/\\(eqref|ref)\{([^{}]+)\}/g, (_m, kind: string, key: string) => `\\text{${refText(key, labels, kind === 'eqref')}}`);
 }
+
+/**
+ * TeX typed into an equation's field without the math delimiters around it (M28): `$x$`, `$$x$$`,
+ * `\(x\)` and `\[x\]` become `x`. Anything else is left as typed.
+ */
+export function stripMathDelimiters(tex: string): string {
+  const t = tex.trim();
+  for (const [open, close] of [['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)'], ['$', '$']] as const) {
+    if (t.length > open.length + close.length && t.startsWith(open) && t.endsWith(close)) {
+      const inner = t.slice(open.length, t.length - close.length);
+      // `$a$ and $b$` is two pieces of math, not one wrapped in dollars.
+      if (open === '$' && inner.includes('$')) return tex;
+      return inner.trim();
+    }
+  }
+  return tex;
+}

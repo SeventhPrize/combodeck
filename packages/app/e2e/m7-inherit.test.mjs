@@ -120,7 +120,7 @@ test('clicking an inherited placeholder fills it in on the slide', async () => {
 
 test('a child slide is a build step: same number, indented, its own objects on top', async () => {
   await canvas().focus();
-  await kb().press('Control+Shift+M');
+  await kb().press('Control+Shift+T');
   await eventually(async () => (await current()) !== first);
   step = await current();
   assert.equal((await slideById(step)).parent, first);

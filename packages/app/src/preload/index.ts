@@ -100,6 +100,8 @@ const api = {
   },
   window: {
     setFullScreen: (on: boolean): Promise<void> => ipcRenderer.invoke('window:setFullScreen', on),
+    /** Whether a second screen can take the audience window of presenter view (M26). */
+    audienceScreen: (): Promise<boolean> => ipcRenderer.invoke('window:audienceScreen'),
     /** Tell main whether there are unsaved changes (it asks before closing). */
     setDirty: (dirty: boolean): Promise<void> => ipcRenderer.invoke('window:setDirty', dirty),
     /** Close the window without asking (after saving). */

@@ -54,6 +54,7 @@ import {
 import { canHoldText, emptyShapeText, expandShorthand, expandUpdateShorthand, isShapeTextHost, textFields, type TextHost } from './textHost.ts';
 import { isKnownCiteStyle } from './bib.ts';
 import { inheritableIds, inheritedObjects, mergeRestyle, parentProblem, slideFamily } from './inherit.ts';
+import { SLIDE_LAYOUTS, layoutObjects } from './layouts.ts';
 import {
   deleteColumns,
   deleteRows,
@@ -279,15 +280,17 @@ export const slideAdd = defineCommand({
   id: 'slide.add',
   title: 'New slide',
   description:
-    'Add an empty slide after slide `after` (default: right after `parent` if given, else at the end). Returns `{ id }`. Pass `id` to choose the new slide id, `parent` to make it inherit that slide\'s objects (a build step, or a slide on a master), `hidden: true` for a master that is not presented.',
-  args: z.object({ after: IdSchema.optional(), id: IdSchema.optional(), parent: IdSchema.optional(), hidden: z.boolean().optional() }),
-  run(deck, { after, id, parent, hidden }) {
+    'Add an empty slide after slide `after` (default: right after `parent` if given, else at the end). Returns `{ id }`. Pass `id` to choose the new slide id, `parent` to make it inherit that slide\'s objects (a build step, or a slide on a master), `hidden: true` for a master that is not presented, `layout` for a starter layout (`title`, `titleBody`, `twoColumns`, `threeColumns`: empty text boxes with prompts, sized for the slide; `blank`, the default, has none).',
+  args: z.object({ after: IdSchema.optional(), id: IdSchema.optional(), parent: IdSchema.optional(), hidden: z.boolean().optional(), layout: z.enum(SLIDE_LAYOUTS).optional() }),
+  run(deck, { after, id, parent, hidden, layout }) {
     if (id !== undefined) requireUnused(deck, id);
     if (parent !== undefined) findSlide(deck, parent);
     const slideId = id ?? freshId(deck, 'slide');
     const anchor = after ?? parent;
     const index = anchor === undefined ? deck.slides.length : deck.slides.indexOf(findSlide(deck, anchor)) + 1;
-    const slide: Draft<Slide> = { id: slideId, objects: [] };
+    const taken = allIds(deck);
+    const objects = layoutObjects(layout ?? 'blank', deck.slideSize).map((o) => SlideObjectSchema.parse({ ...o, id: freshId(deck, 'text', taken) }));
+    const slide: Draft<Slide> = { id: slideId, objects };
     if (parent !== undefined) slide.parent = parent;
     if (hidden) slide.hidden = true;
     deck.slides.splice(index, 0, slide);

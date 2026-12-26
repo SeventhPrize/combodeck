@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, shell, type WebContents } from 'electron';
 import { BUNDLE_EXTENSION, DECK_FILE, parseBundle, type Deck } from '@combodeck/core';
 import { pruneSnapshots, readBundleFiles } from '@combodeck/core/node';
 import { readdir, stat, writeFile } from 'node:fs/promises';
@@ -134,6 +134,19 @@ ipcMain.handle('window:close', (e) => {
 ipcMain.handle('window:setFullScreen', (e, on: boolean) => {
   BrowserWindow.fromWebContents(e.sender)?.setFullScreen(on);
 });
+
+/**
+ * Presenter view (M26): the audience sees the slides on a screen other than the window's.
+ * COMBODECK_AUDIENCE=window puts the audience window on the same screen, unmaximised (tests).
+ */
+const AUDIENCE_SAME_SCREEN = process.env['COMBODECK_AUDIENCE'] === 'window';
+
+function audienceDisplay(win: BrowserWindow | null): Electron.Display | null {
+  const here = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+  return screen.getAllDisplays().find((d) => d.id !== here.id) ?? null;
+}
+
+ipcMain.handle('window:audienceScreen', (e) => AUDIENCE_SAME_SCREEN || audienceDisplay(BrowserWindow.fromWebContents(e.sender)) !== null);
 
 ipcMain.handle('deck:chooseOpen', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
@@ -361,7 +374,16 @@ function createWindow(): BrowserWindow {
   });
 
   // Open external links in the user's browser, never inside the app.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (frameName === 'combodeck-audience' && (url === '' || url === 'about:blank')) {
+      // Presenter view's audience window (M26): drawn by this window's renderer, on the other screen.
+      const d = audienceDisplay(win);
+      const bounds = d && !AUDIENCE_SAME_SCREEN ? d.bounds : { x: 40, y: 40, width: 960, height: 540 };
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: { ...bounds, title: 'ComboDeck audience', backgroundColor: '#000000', autoHideMenuBar: true, frame: AUDIENCE_SAME_SCREEN, fullscreen: !AUDIENCE_SAME_SCREEN && d !== null },
+      };
+    }
     if (url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
   });

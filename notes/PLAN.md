@@ -223,13 +223,28 @@ through MCP that needed no manual fixing.
 
 ### Phase 3 — Aesthetic and polish (the project is complete after Phases 3 and 3.5)
 
-Presenting tools: presenter view (notes with math, timer, next slide), go to slide by number, blackout,
-pen, laser pointer, and a rectangle highlight dragged with the mouse. Keyboard-shortcut scheme on the
-command registry, with a reference card and shortcuts in tooltips. Visual pass over the whole app
-(ribbon layout, icons, spacing, dialogs, every UI string in complete sentences that name their
-object, error messages, empty states). Performance on a 100-slide deck. User guide and starter
-templates (talk, poster). pptx export tier 1 (one picture per slide, notes kept). Optional: the TeX
-field strips stray `$…$` delimiters.
+Order agreed with the user (2026-12-25): the features first, then a review deck, then the user's own
+aesthetic review. pptx export and the user guide wait until after that review.
+
+- **M25 · Keyboard scheme.** *(done: decision 0030.)* One shortcut table drives the key handling,
+  the text editor, the slide list, ribbon tooltips, a reference card (F1) and a command palette
+  (Ctrl+Shift+P). New: Ctrl+T / Ctrl+Shift+T for new and child slides, Alt+←/→ and Page Up/Down
+  between slides, Tab through objects, copy and paste look, Ctrl+drag copies, rotation on Alt+</>,
+  z-order on Ctrl+[ and ], tool letters with nothing selected, text keys (align, strike, sub- and
+  superscript, lists, equation, citation, clear formatting), show or hide guides. The slide show
+  keeps only next, previous and Escape.
+- **M26 · Presenting tools.** *(done: decision 0031.)* Presenter view (notes with math, timer, next slide), pen, laser
+  pointer, normal arrow, a rectangle highlight dragged with the mouse, erase all ink. No blackout or
+  go-to-number keys (the user keeps the show's controls minimal).
+- **M27 · Performance** on a 100-slide deck.
+- **M28 · Starter layouts.** *(done: decision 0032.)* Blank; title at the top; title and body; title and two columns; title and
+  three columns. The TeX field strips stray `$…$` delimiters.
+- **M29 · Review deck.** A hands-on deck that walks through every ribbon tab, menu, picker and dialog,
+  one area per slide, for the user's aesthetic review.
+
+After Phase 3: the user's aesthetic review (the visual pass: ribbon layout, icons, spacing, dialogs,
+UI strings, error messages, empty states), then the user guide and pptx export tier 1 (one picture
+per slide, notes kept).
 
 ### Phase 3.5 — Installers
 

@@ -551,8 +551,13 @@ One mechanism covers build steps and masters (decision 0012):
 - `hidden` slides are not presented or exported: use them as masters and layouts.
 - A visible child of a visible slide is a **build step**: it shares its parent's slide number, and a
   handout export (`export --handout`) keeps only the last step of each frame.
-- A text box with `placeholder` shows that prompt in the editor while empty. Clicking an inherited
-  placeholder copies it onto the slide (new id, no `placeholder`) and hides the inherited one.
+- A text box with `placeholder` shows that prompt, and a dashed edge, in the editor while empty.
+  Clicking an inherited placeholder copies it onto the slide (new id, no `placeholder`) and hides
+  the inherited one.
+- Starter layouts (decision 0032): `slide.add` with `layout` (`title`, `titleBody`, `twoColumns`,
+  `threeColumns`; `blank` is the default) puts empty text boxes with prompts on the new slide, as
+  the slide's own objects, sized for the slide: a bold heading-font title at the top and body-font
+  columns under it. Home › New Slide ▾ offers them.
 - A `parent` that is missing or loops back is an error; a `hide` id the parent does not show is a
   `check` warning.
 
@@ -564,7 +569,7 @@ One mechanism covers build steps and masters (decision 0012):
   Same look, Dimmed, Alerted and Bolded. An `alert` mark with `from: 2` in the parent's text lights a
   term up on the second step of the frame without restyling anything.
 
-Commands: `slide.add` (`parent`, `hidden`), `slide.setParent` (`flatten: true` copies the
+Commands: `slide.add` (`parent`, `hidden`, `layout`), `slide.setParent` (`flatten: true` copies the
 inherited objects in when detaching), `slide.promote` (a build step becomes its parent's sibling,
 after the parent's family; Shift+Tab in the slide list), `slide.demote` (a slide becomes the last
 child of its previous sibling; Tab in the slide list), `slide.setHidden`, `slide.hideInherited`, `slide.restyle`,

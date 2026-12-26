@@ -54,7 +54,11 @@ describe('SlideContent with inheritance', () => {
   it('shows placeholder prompts only in edit mode while empty', () => {
     expect(renderToStaticMarkup(<SlideContent slide={a} size={size} deck={deck} mode="edit" />)).toContain('Click to add title');
     expect(renderToStaticMarkup(<SlideContent slide={a} size={size} deck={deck} />)).not.toContain('Click to add title');
+    // An empty placeholder's box is outlined (dashed) in the editor only.
+    expect(renderToStaticMarkup(<SlideContent slide={a} size={size} deck={deck} mode="edit" />)).toContain('cd-placeholder-edge');
+    expect(renderToStaticMarkup(<SlideContent slide={a} size={size} deck={deck} />)).not.toContain('cd-placeholder-edge');
     const filled = { ...a, objects: [box('t2', docFromText('Real title'), { placeholder: 'Click to add title' })] };
     expect(renderToStaticMarkup(<SlideContent slide={filled} size={size} mode="edit" />)).not.toContain('Click to add title');
+    expect(renderToStaticMarkup(<SlideContent slide={filled} size={size} mode="edit" />)).not.toContain('cd-placeholder-edge');
   });
 });

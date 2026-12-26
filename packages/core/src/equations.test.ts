@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { equationNumbers, equationTeX, objectRefs } from './equations.ts';
+import { equationNumbers, equationTeX, objectRefs, stripMathDelimiters } from './equations.ts';
+import { layoutObjects } from './layouts.ts';
 import { markdownToDoc } from './markdown.ts';
 import { plainText } from './richtext.ts';
 import type { Deck, SlideObject } from './schema.ts';
@@ -40,5 +41,32 @@ describe('equation numbers', () => {
     expect(objectRefs(o)).toEqual(['eq:a', 'eq_b', 'eq:c']);
     const doc = markdownToDoc('By \\eqref{eq:a} and \\ref{eq_b}.');
     expect(plainText(doc)).toBe('By \\eqref{eq:a} and \\ref{eq_b}.');
+  });
+});
+
+describe('stripMathDelimiters (M28)', () => {
+  it('drops the delimiters around typed TeX', () => {
+    expect(stripMathDelimiters('$x^2$')).toBe('x^2');
+    expect(stripMathDelimiters(' $$ \\int f $$ ')).toBe('\\int f');
+    expect(stripMathDelimiters('\\(a+b\\)')).toBe('a+b');
+    expect(stripMathDelimiters('\\[a+b\\]')).toBe('a+b');
+  });
+  it('leaves other TeX alone', () => {
+    expect(stripMathDelimiters('x^2')).toBe('x^2');
+    expect(stripMathDelimiters('$a$ and $b$')).toBe('$a$ and $b$');
+    expect(stripMathDelimiters('$')).toBe('$');
+  });
+});
+
+describe('starter layouts (M28)', () => {
+  it('lays out title and columns inside the margins', () => {
+    const size = { width: 960, height: 540 };
+    expect(layoutObjects('blank', size)).toEqual([]);
+    expect(layoutObjects('title', size)).toHaveLength(1);
+    const three = layoutObjects('threeColumns', size) as { x: number; width: number; placeholder: string }[];
+    expect(three.map((o) => o.placeholder)).toEqual(['Click to add title', 'Click to add text', 'Click to add text', 'Click to add text']);
+    const right = three.at(-1)!;
+    expect(right.x + right.width).toBeCloseTo(960 - three[0]!.x, 6);
+    expect(three[1]!.x).toBe(three[0]!.x);
   });
 });

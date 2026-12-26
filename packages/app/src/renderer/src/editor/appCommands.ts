@@ -3,7 +3,7 @@
  * from core or changes view state; none touches the document directly. A future keyboard-shortcut
  * scheme maps keys onto these ids.
  */
-import { SLIDE_SIZE_PRESETS, ancestors, childInsertPoint, contentProps, walkObjects, type RichDoc, type Slide, type SlideObject, type TableObject } from '@combodeck/core';
+import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, SLIDE_SIZE_PRESETS, type SlideLayout, ancestors, childInsertPoint, contentProps, walkObjects, type RichDoc, type Slide, type SlideObject, type TableObject } from '@combodeck/core';
 import {
   dispatch,
   exportPdf,
@@ -38,6 +38,9 @@ import { insertBlock, insertCode, insertLatexAlgorithm } from '../blocks/blockCo
 import { BLOCK_KINDS, BLOCK_NAMES } from '@combodeck/core';
 import { useLatexBoxes } from '../latex/latexBoxes.ts';
 import { activeEditor } from '../text/active.ts';
+import { keyName, keymap } from './shortcuts.ts';
+import { setCommandRunner } from './commandRunner.ts';
+import { canCopyLook, canCycle, canPasteLook, canStep, clearFormatting, copyLook, insertCitation, isEditing, moveSlide, pasteLook, rotateSelection, selectNext, stepSlide } from './keyCommands.ts';
 import { openValueDialog } from '../ui/ValueDialog.tsx';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { canCopy, copySelection, cutSelection, paste } from './clipboardCommands.ts';
@@ -95,11 +98,15 @@ const currentSlide = (s: EditorState = state()): Slide | undefined => s.deck.sli
  * A new slide after the current one, on the same master (PowerPoint keeps the layout): its parent is
  * the nearest hidden slide among the current slide and its ancestors (decision 0012).
  */
-function newSlide(): void {
+function newSlide(layout?: SlideLayout): void {
   const s = state();
   const cur = currentSlide(s);
   const master = cur ? [cur, ...ancestors(s.deck, cur)].find((x) => x.hidden) : undefined;
-  const r = dispatch<{ id: string }>('slide.add', { ...(cur ? { after: cur.id } : {}), ...(master ? { parent: master.id } : {}) });
+  const r = dispatch<{ id: string }>(
+    'slide.add',
+    { ...(cur ? { after: cur.id } : {}), ...(master ? { parent: master.id } : {}), ...(layout ? { layout } : {}) },
+    layout ? { label: `New Slide (${SLIDE_LAYOUT_NAMES[layout]})` } : {},
+  );
   if (r) setCurrentSlide(r.id);
 }
 
@@ -377,7 +384,30 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'edit.nudgeRightMore', title: 'Nudge right 10 pt', run: nudge(10, 0), enabled: hasSelection },
   { id: 'edit.nudgeUpMore', title: 'Nudge up 10 pt', run: nudge(0, -10), enabled: hasSelection },
   { id: 'edit.nudgeDownMore', title: 'Nudge down 10 pt', run: nudge(0, 10), enabled: hasSelection },
-  { id: 'slide.new', title: 'New Slide', run: newSlide },
+  { id: 'edit.nudgeLeftLess', title: 'Nudge left a little', run: nudge(-0.1, 0), enabled: hasSelection },
+  { id: 'edit.nudgeRightLess', title: 'Nudge right a little', run: nudge(0.1, 0), enabled: hasSelection },
+  { id: 'edit.nudgeUpLess', title: 'Nudge up a little', run: nudge(0, -0.1), enabled: hasSelection },
+  { id: 'edit.nudgeDownLess', title: 'Nudge down a little', run: nudge(0, 0.1), enabled: hasSelection },
+  { id: 'edit.selectNext', title: 'Select Next Object', run: () => selectNext(1), enabled: canCycle },
+  { id: 'edit.selectPrevious', title: 'Select Previous Object', run: () => selectNext(-1), enabled: canCycle },
+  { id: 'edit.copyLook', title: 'Copy Look', run: copyLook, enabled: canCopyLook },
+  { id: 'edit.pasteLook', title: 'Paste Look', run: pasteLook, enabled: canPasteLook },
+  { id: 'arrange.rotateLeft', title: 'Rotate Left 15°', run: () => rotateSelection(-15), enabled: hasSelection },
+  { id: 'arrange.rotateRight', title: 'Rotate Right 15°', run: () => rotateSelection(15), enabled: hasSelection },
+  { id: 'slide.next', title: 'Next Slide', run: () => stepSlide(1), enabled: canStep(1) },
+  { id: 'slide.previous', title: 'Previous Slide', run: () => stepSlide(-1), enabled: canStep(-1) },
+  { id: 'slide.moveUp', title: 'Move Slide Up', run: () => moveSlide(-1), enabled: canStep(-1) },
+  { id: 'slide.moveDown', title: 'Move Slide Down', run: () => moveSlide(1), enabled: canStep(1) },
+  { id: 'view.guides', title: 'Show Guides', run: () => useEditor.setState((s) => ({ showGuides: !s.showGuides })) },
+  { id: 'tool.select', title: 'Select', run: () => setTool(null) },
+  { id: 'format.clear', title: 'Clear Formatting', run: clearFormatting, enabled: isEditing },
+  { id: 'insert.citation', title: 'Citation', run: insertCitation, enabled: isEditing },
+  { id: 'file.close', title: 'Close Window', run: () => window.close() },
+  { id: 'file.quit', title: 'Quit', run: () => window.close() },
+  { id: 'help.shortcuts', title: 'Keyboard Shortcuts', run: () => useEditor.setState({ shortcutsDialog: true, palette: false }) },
+  { id: 'app.palette', title: 'Command Palette', run: () => useEditor.setState({ palette: true, shortcutsDialog: false }) },
+  { id: 'slide.new', title: 'New Slide', run: () => newSlide() },
+  ...SLIDE_LAYOUTS.map((layout) => ({ id: `slide.layout.${layout}`, title: `New Slide: ${SLIDE_LAYOUT_NAMES[layout]}`, run: () => newSlide(layout) })),
   { id: 'slide.duplicate', title: 'Duplicate Slide', run: duplicateSlide, enabled: hasSlide },
   { id: 'slide.delete', title: 'Delete Slide', run: deleteSlide, enabled: hasSlide },
   { id: 'slide.newChild', title: 'New Child Slide', run: newChildSlide, enabled: hasSlide },
@@ -521,6 +551,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   },
   { id: 'show.fromStart', title: 'From Beginning', run: () => startPresenting(false), enabled: (s) => s.deck.slides.length > 0 },
   { id: 'show.fromCurrent', title: 'From Current Slide', run: () => startPresenting(true), enabled: hasSlide },
+  { id: 'show.presenterView', title: 'Presenter View', run: () => startPresenting(true, true), enabled: hasSlide },
   { id: 'view.zoomIn', title: 'Zoom in', run: () => setZoom(nextZoom(state().zoom, 1)) },
   { id: 'view.zoomOut', title: 'Zoom out', run: () => setZoom(nextZoom(state().zoom, -1)) },
   { id: 'view.zoomFit', title: 'Fit slide to window', run: () => setZoom(state().zoom, true) },
@@ -554,89 +585,58 @@ export function runAppCommand(id: string): void {
   void c.run();
 }
 
-/** The few conventional keys every editor has. A designed shortcut scheme comes later (P3). */
-export const KEYMAP: Readonly<Record<string, string>> = {
-  'Ctrl+Z': 'edit.undo',
-  'Ctrl+Y': 'edit.redo',
-  'Ctrl+Shift+Z': 'edit.redo',
-  Delete: 'edit.delete',
-  Backspace: 'edit.delete',
-  'Ctrl+A': 'edit.selectAll',
-  'Ctrl+C': 'edit.copy',
-  'Ctrl+X': 'edit.cut',
-  'Ctrl+V': 'edit.paste',
-  'Ctrl+D': 'edit.duplicate',
-  F4: 'arrange.repeatTransform',
-  'Ctrl+>': 'format.growFont',
-  'Ctrl+<': 'format.shrinkFont',
-  Escape: 'edit.deselect',
-  'Ctrl+S': 'file.save',
-  'Ctrl+O': 'file.open',
-  'Ctrl+N': 'file.new',
-  'Ctrl+M': 'slide.new',
-  'Ctrl+Shift+M': 'slide.newChild',
-  'Ctrl+=': 'view.zoomIn',
-  'Ctrl+-': 'view.zoomOut',
-  'Ctrl+0': 'view.zoomFit',
-  ArrowLeft: 'edit.nudgeLeft',
-  ArrowRight: 'edit.nudgeRight',
-  ArrowUp: 'edit.nudgeUp',
-  ArrowDown: 'edit.nudgeDown',
-  'Shift+ArrowLeft': 'edit.nudgeLeftMore',
-  'Shift+ArrowRight': 'edit.nudgeRightMore',
-  'Shift+ArrowUp': 'edit.nudgeUpMore',
-  'Shift+ArrowDown': 'edit.nudgeDownMore',
-  Enter: 'edit.editText',
-  F2: 'edit.editText',
-  'Ctrl+B': 'format.bold',
-  'Ctrl+I': 'format.italic',
-  'Ctrl+U': 'format.underline',
-  F5: 'show.fromStart',
-  'Shift+F5': 'show.fromCurrent',
-  'Ctrl+G': 'arrange.group',
-  'Ctrl+Shift+G': 'arrange.ungroup',
-};
+setCommandRunner((id) => {
+  const c = byId.get(id);
+  if (!c || (c.enabled && !c.enabled(state()))) return false;
+  void c.run();
+  return true;
+});
 
-export function keyName(e: KeyboardEvent): string {
-  const parts: string[] = [];
-  if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
-  if (e.altKey) parts.push('Alt');
-  if (e.shiftKey && e.key.length > 1) parts.push('Shift');
-  else if (e.shiftKey && /^[a-z]$/i.test(e.key)) parts.push('Shift');
-  const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-  parts.push(key === '+' ? '=' : key);
-  return parts.join('+');
+const CANVAS_KEYS = keymap('canvas');
+const APP_KEYS = keymap('app');
+const SLIDE_LIST_KEYS = keymap('slides');
+const TOOL_KEYS = keymap('tools');
+
+/** Keys of the slide list (Tab nests, Ctrl+↑ moves, Delete deletes): the command for a key event, if any. */
+export function slideListCommand(e: KeyboardEvent): string | undefined {
+  return SLIDE_LIST_KEYS.get(keyName(e));
 }
-
-/** Keys that keep their meaning while text is being edited. */
-const EDITOR_KEYS = new Set(['Ctrl+S', 'Ctrl+>', 'Ctrl+<', 'F5', 'Shift+F5']);
 
 /** Keyboard handling for the window; text fields keep their own keys. */
 export function handleKeyDown(e: KeyboardEvent): void {
   if (e.defaultPrevented) return; // handled by the text editor, a popover or a dialog
   const target = e.target as HTMLElement | null;
-  if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
-    // A few keys work while typing too (the editor has no binding of its own for them).
-    const name = keyName(e);
-    if (target.closest('.ProseMirror') && EDITOR_KEYS.has(name)) {
-      e.preventDefault();
-      runAppCommand(KEYMAP[name]!);
-    }
+  const name = keyName(e);
+  // Keys that work everywhere, also while typing (M25): Ctrl+S, F5, Ctrl+T, F1 and so on.
+  const anywhere = APP_KEYS.get(name);
+  if (anywhere) {
+    e.preventDefault();
+    runAppCommand(anywhere);
     return;
   }
+  if (target?.closest('input, textarea, select, [contenteditable="true"]')) return; // fields keep their keys
   if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && state().editingId !== null && selectedTable()) {
     // A Tab typed while the next cell's editor is mounting.
     e.preventDefault();
     moveCell(e.shiftKey ? -1 : 1);
     return;
   }
-  const id = KEYMAP[keyName(e)];
-  if (!id) {
-    typeToEdit(e);
+  // Tab moves the keyboard focus through buttons and panels as usual; on the slide it steps objects.
+  if (e.key === 'Tab' && target && target !== document.body && !target.closest('.canvas')) return;
+  const id = CANVAS_KEYS.get(name);
+  if (id) {
+    e.preventDefault();
+    runAppCommand(id);
     return;
   }
-  e.preventDefault();
-  runAppCommand(id);
+  // A tool letter (M25) picks a tool when nothing is selected; with a selection, typing goes to its text.
+  const tool = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey ? TOOL_KEYS.get(name) : undefined;
+  if (tool && state().selection.length === 0 && state().editingId === null) {
+    e.preventDefault();
+    runAppCommand(tool);
+    return;
+  }
+  typeToEdit(e);
 }
 
 /**

@@ -314,6 +314,9 @@ type Gesture =
       client: Point;
       /** Bounds of what moves, taken when the drag starts (for smart guides). */
       base: Bounds | null;
+      /** Ctrl was held: the drag moves a copy, and a click without a drag deselects `toggleOff` (M25). */
+      copy?: boolean;
+      toggleOff?: string | null;
     }
   | { kind: 'resize'; u: number; v: number; start: Box; single: boolean; applied: Box; key: string }
   | { kind: 'radius'; object: Rect; key: string }
@@ -470,9 +473,10 @@ function snapTargets(
     x: [0, size.width / 2, size.width].map((at) => ({ at, span: [0, size.height] as [number, number] })),
     y: [0, size.height / 2, size.height].map((at) => ({ at, span: [0, size.width] as [number, number] })),
   };
-  // Ruler guides, and the grid when snapping to it is on.
-  for (const at of aids.guides?.x ?? []) t.x.push({ at, span: [0, size.height] });
-  for (const at of aids.guides?.y ?? []) t.y.push({ at, span: [0, size.width] });
+  // Ruler guides (unless hidden), and the grid when snapping to it is on.
+  const guides = useEditor.getState().showGuides ? aids.guides : undefined;
+  for (const at of guides?.x ?? []) t.x.push({ at, span: [0, size.height] });
+  for (const at of guides?.y ?? []) t.y.push({ at, span: [0, size.width] });
   if (aids.grid?.snap && aids.grid.spacing > 0) {
     for (let at = aids.grid.spacing; at < size.width; at += aids.grid.spacing) t.x.push({ at, span: [0, size.height] });
     for (let at = aids.grid.spacing; at < size.height; at += aids.grid.spacing) t.y.push({ at, span: [0, size.width] });
@@ -617,7 +621,9 @@ function previewObject(raw: Record<string, unknown>, theme: Theme): SlideObject 
 /** The grid (when shown) and the ruler guides, which can be dragged (off the slide to remove). */
 function AidsOverlay({ deck, zoom, width, height }: { deck: Deck; zoom: number; width: number; height: number }): ReactElement | null {
   const k = PX_PER_PT * zoom;
-  const { grid, guides } = deck;
+  const showGuides = useEditor((s) => s.showGuides);
+  const { grid } = deck;
+  const guides = showGuides ? deck.guides : undefined;
   if (!grid?.show && !guides) return null;
   const lines: ReactElement[] = [];
   if (grid?.show && grid.spacing * k >= 4) {
@@ -1296,6 +1302,13 @@ export function Canvas(): ReactElement {
     if (hit) {
       let press: string | null = null;
       let edit: string | null = null;
+      if (e.ctrlKey && !e.shiftKey) {
+        // Ctrl (M25): a click toggles the object; a drag moves a copy of the selection (PowerPoint).
+        if (!selection.includes(hit)) select([...selection, hit]);
+        const client = { x: e.clientX, y: e.clientY };
+        begin({ kind: 'move', start: p, applied: { x: 0, y: 0 }, key: nextKey(), moved: false, press: null, edit: null, client, base: null, copy: true, toggleOff: selection.includes(hit) ? hit : null }, e);
+        return;
+      }
       if (additive) {
         select(selection.includes(hit) ? selection.filter((id) => id !== hit) : [...selection, hit]);
         if (selection.includes(hit)) return; // toggled off: nothing to drag
@@ -1342,6 +1355,15 @@ export function Canvas(): ReactElement {
       }
       case 'move': {
         if (!g.moved && slop(g.start)) return;
+        if (!g.moved && g.copy && sel.length) {
+          // Ctrl+drag: copy the selection in place and drag the copies (one undo step with the move).
+          g.base = unionBounds(objects.filter((o) => sel.includes(o.id)).map(objectBounds));
+          const r = dispatch<{ ids: string[] }>('object.duplicate', { slide: slideId, ids: sel }, { coalesceKey: g.key, label: 'Copy by dragging' });
+          if (r) {
+            select(r.ids);
+            sel.splice(0, sel.length, ...r.ids);
+          }
+        }
         g.moved = true;
         let dx = p.x - g.start.x;
         let dy = p.y - g.start.y;
@@ -1371,7 +1393,7 @@ export function Canvas(): ReactElement {
         const b0 = g.start;
         const c0 = boxCenter(b0);
         const local = rotatePoint(p, c0, -(b0.rotation ?? 0));
-        const fromCenter = e.altKey;
+        const fromCenter = e.ctrlKey || e.altKey; // Ctrl (M25); Alt, which Linux desktops often take, still works
         // Smart guides for the moving edges of an unrotated box (Alt resizes from the centre, unsnapped).
         if (!fromCenter && !(b0.rotation ?? 0)) {
           const targets = snapTargets([...inherited, ...objects], sel, size, deck);
@@ -1578,6 +1600,10 @@ export function Canvas(): ReactElement {
     }
     if (g.kind === 'marquee' && !g.moved && !g.additive) select([]);
     if (g.kind === 'move' && !g.moved && g.press) select([g.press]);
+    if (g.kind === 'move' && !g.moved && g.toggleOff) {
+      const off = g.toggleOff;
+      select(useEditor.getState().selection.filter((id) => id !== off));
+    }
     if (g.kind === 'move' && !g.moved && g.edit) startEditing(g.edit, g.client);
     if (g.kind === 'guide') {
       // Dropped off the slide: the guide goes.

@@ -1,4 +1,4 @@
-import { CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
+import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
 import { appCommand, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
@@ -19,6 +19,7 @@ import {
 import { useTextEditor } from '../text/active.ts';
 import { hasTable, insertTable, selectedTable, setBorders, setColumnRule, setVerticals } from '../editor/tableCommands.ts';
 import { Icon } from './icons.tsx';
+import { shortcutLabel } from '../editor/shortcuts.ts';
 
 const TABS = ['File', 'Home', 'Insert', 'Design', 'View', 'Slide Show', 'Shape Format', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
@@ -46,7 +47,8 @@ function Cmd({
   const toolPressed = useEditor((s) => (TOOL_COMMANDS.has(id) ? s.tool === id.slice('insert.'.length) : undefined));
   const pressed = pressedProp ?? toolPressed;
   const undoLabel = useEditor((s) => (id === 'edit.undo' ? s.undoLabel : id === 'edit.redo' ? s.redoLabel : undefined));
-  const title = undoLabel ? `${command.title} ${undoLabel}` : command.title;
+  const keys = shortcutLabel(id);
+  const title = (undoLabel ? `${command.title} ${undoLabel}` : command.title) + (keys ? ` (${keys})` : '');
   return (
     <button
       type="button"
@@ -170,6 +172,10 @@ function FileTab(): ReactElement {
         <Cmd id="file.exportCut" label="Cut File" large />
         <DpiSelect />
       </Group>
+      <Group label="Help">
+        <Cmd id="help.shortcuts" short="Shortcuts" large />
+        <Cmd id="app.palette" short="Commands" large />
+      </Group>
       <div className="rb-path" title={dir ?? undefined}>
         {dir ? (
           <>
@@ -208,7 +214,10 @@ function HomeTab(): ReactElement {
         </div>
       </Group>
       <Group label="Slides">
-        <Cmd id="slide.new" large />
+        <div className="rb-split">
+          <Cmd id="slide.new" large />
+          <LayoutMenu />
+        </div>
         <Cmd id="slide.newChild" short="Child Slide" large />
         <div className="rb-stack">
           <Cmd id="slide.duplicate" />
@@ -395,6 +404,77 @@ function PolygonSides(): ReactElement {
 }
 
 /** Insert › Block: a menu of styled blocks (decision 0014). */
+/** A sketch of a starter layout for the New Slide menu (M28): the title bar and the body columns. */
+function LayoutThumb({ layout }: { layout: SlideLayout }): ReactElement {
+  const cols = layout === 'titleBody' ? 1 : layout === 'twoColumns' ? 2 : layout === 'threeColumns' ? 3 : 0;
+  const w = (40 - 2 * (cols - 1)) / Math.max(cols, 1);
+  return (
+    <svg className="layout-thumb" width="48" height="27" viewBox="0 0 48 27" aria-hidden>
+      <rect x="0.5" y="0.5" width="47" height="26" fill="#fff" stroke="currentColor" strokeOpacity="0.5" />
+      {layout !== 'blank' && <rect x="4" y="3" width="40" height="5" fill="currentColor" opacity="0.7" />}
+      {Array.from({ length: cols }, (_, i) => (
+        <rect key={i} x={4 + i * (w + 2)} y="11" width={w} height="13" fill="currentColor" opacity="0.25" />
+      ))}
+    </svg>
+  );
+}
+
+/** The ▾ beside New Slide: a new slide with one of the starter layouts (M28). */
+function LayoutMenu(): ReactElement {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const popStyle = useDropdownStyle(anchor, open);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('.layout-menu')) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  return (
+    <div className="layout-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb rb-split-open"
+        title="Choose a layout for the new slide"
+        aria-label="New slide layouts"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        ▾
+      </button>
+      {open && (
+        <div className="block-menu-pop layout-menu-pop" role="menu" aria-label="Slide layouts" style={popStyle}>
+          {SLIDE_LAYOUTS.map((layout) => (
+            <button
+              key={layout}
+              type="button"
+              role="menuitem"
+              data-command={`slide.layout.${layout}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setOpen(false);
+                runAppCommand(`slide.layout.${layout}`);
+              }}
+            >
+              <LayoutThumb layout={layout} />
+              {SLIDE_LAYOUT_NAMES[layout]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BlockMenu(): ReactElement {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
@@ -837,6 +917,7 @@ function ViewTab(): ReactElement {
   const nudge = useEditor((s) => s.deck.nudge ?? 1);
   const measuring = useEditor((s) => s.tool === 'measure');
   const notes = useEditor((s) => s.showNotes);
+  const guides = useEditor((s) => s.showGuides);
   return (
     <>
       <Group label="Grid">
@@ -845,6 +926,7 @@ function ViewTab(): ReactElement {
         <LengthField label="Spacing" value={grid?.spacing ?? 36} onCommit={(spacing) => dispatch('deck.setGrid', { spacing }, { label: 'Grid spacing' })} />
       </Group>
       <Group label="Guides">
+        <Cmd id="view.guides" short="Show" pressed={guides} large />
         <Cmd id="view.guideV" short="Vertical" large />
         <Cmd id="view.guideH" short="Horizontal" large />
         <Cmd id="view.clearGuides" short="Clear" large />

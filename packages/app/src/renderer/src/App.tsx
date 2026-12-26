@@ -10,6 +10,7 @@ import { Ribbon } from './ui/Ribbon.tsx';
 import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
 import { RepeatDialog } from './ui/RepeatDialog.tsx';
+import { CommandPalette, ShortcutsDialog } from './ui/ShortcutsDialog.tsx';
 import { RecolorDialog } from './ui/RecolorDialog.tsx';
 import { CutDialog } from './ui/CutDialog.tsx';
 import { SheetDialog } from './ui/SheetDialog.tsx';
@@ -94,6 +95,8 @@ export function App(): ReactElement {
       <SlideSizeDialog />
       <MacrosDialog />
       <RepeatDialog />
+      <ShortcutsDialog />
+      <CommandPalette />
       <RecolorDialog />
       <CutDialog />
       <SheetDialog />

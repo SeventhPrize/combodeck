@@ -1,7 +1,7 @@
 import { ancestors, buildDepth, type Deck, type Slide, type SlideSize } from '@combodeck/core';
 import { SlideContent, slideInfo } from '@combodeck/render';
 import { memo, useMemo, useState, type DragEvent, type ReactElement } from 'react';
-import { runAppCommand } from '../editor/appCommands.ts';
+import { runAppCommand, slideListCommand } from '../editor/appCommands.ts';
 import { dispatch, setCurrentSlide, useEditor } from '../editor/store.ts';
 import { useLayout } from './layoutPrefs.ts';
 
@@ -88,10 +88,12 @@ export function SlideSorter(): ReactElement {
       onDrop={onDrop}
       onDragOver={(e) => dragging && e.preventDefault()}
       onKeyDown={(e) => {
-        // Tab nests the current slide under the slide before it; Shift+Tab lifts it a level (M24).
-        if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+        // The slide list's keys (M24, M25): Tab nests the current slide under the slide before it,
+        // Shift+Tab lifts it a level, Ctrl+↑/↓ moves it, Delete deletes it.
+        const id = slideListCommand(e.nativeEvent);
+        if (!id) return;
         e.preventDefault();
-        runAppCommand(e.shiftKey ? 'slide.promote' : 'slide.demote');
+        runAppCommand(id);
       }}
     >
       {slides.map((slide, index) => (
