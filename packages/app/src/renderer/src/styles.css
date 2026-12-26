@@ -1901,3 +1901,31 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Print sheet margins and gaps: a 2 × 2 table (rows margins and gaps, columns across and down). */
+.sheet-spacing {
+  border-collapse: collapse;
+  margin: 0 0 10px;
+}
+.sheet-spacing th {
+  font-weight: normal;
+  color: var(--muted);
+  text-align: left;
+  padding: 3px 16px 3px 0;
+}
+/* The row names take the width of the labels above and below (Paper, Bleed), so the inputs line up. */
+.sheet-spacing th[scope='row'] {
+  width: 118px;
+  padding-right: 6px;
+}
+.sheet-spacing td {
+  padding: 3px 16px 3px 0;
+}
+.sheet-spacing td .field {
+  display: flex;
+  gap: 4px;
+}
+.sheet-spacing td .field input {
+  width: 120px;
+  box-sizing: border-box;
+}

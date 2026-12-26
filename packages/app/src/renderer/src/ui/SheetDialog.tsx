@@ -88,21 +88,47 @@ function SheetForm(): ReactElement {
             <input type="checkbox" checked={landscape} onChange={(e) => setLandscape(e.target.checked)} />
             Landscape
           </label>
-          {(
-            [
-              ['Left and right margins', marginX, setMarginX],
-              ['Top and bottom margins', marginY, setMarginY],
-              ['Gap between columns', gapX, setGapX],
-              ['Gap between rows', gapY, setGapY],
-              ['Bleed', bleed, setBleed],
-            ] as const
-          ).map(([label, value, set]) => (
-            <label key={label} className="field">
-              <span className="field-label wide">{label}</span>
-              <input aria-label={label} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} />
-              <span className="field-suffix">{units}</span>
-            </label>
-          ))}
+        </div>
+        <table className="sheet-spacing">
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">Left and right</th>
+              <th scope="col">Up and down</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(
+              [
+                ['Margins', 'Left and right margins', marginX, setMarginX, 'Top and bottom margins', marginY, setMarginY],
+                ['Gaps', 'Gap between columns', gapX, setGapX, 'Gap between rows', gapY, setGapY],
+              ] as const
+            ).map(([row, labelX, x, setX, labelY, y, setY]) => (
+              <tr key={row}>
+                <th scope="row">{row}</th>
+                {(
+                  [
+                    [labelX, x, setX],
+                    [labelY, y, setY],
+                  ] as const
+                ).map(([label, value, set]) => (
+                  <td key={label}>
+                    <span className="field">
+                      <input aria-label={label} inputMode="decimal" value={value} onChange={(e) => set(e.target.value)} />
+                      <span className="field-suffix">{units}</span>
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="field-grid">
+          <label className="field">
+            <span className="field-label wide">Bleed</span>
+            <input aria-label="Bleed" inputMode="decimal" value={bleed} onChange={(e) => setBleed(e.target.value)} />
+            <span className="field-suffix">{units}</span>
+          </label>
           <label className="check">
             <input type="checkbox" checked={marks} onChange={(e) => setMarks(e.target.checked)} />
             Crop marks
