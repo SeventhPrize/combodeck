@@ -84,7 +84,7 @@ body,
 .rb-group {
   display: flex;
   flex-direction: column;
-  padding: 0 8px;
+  padding: 0 6px;
   border-right: 1px solid var(--border);
 }
 .rb-group-body {
@@ -1695,4 +1695,117 @@ kbd {
 .layout-thumb {
   flex: none;
   color: var(--accent);
+}
+
+/* Ribbon redesign (decision 0034): the header row and the new dropdowns */
+.ribbon-spacer {
+  flex: 1;
+}
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 4px;
+}
+.header-tools .rb {
+  padding: 2px 4px;
+}
+.qa-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
+.quick-access .rb-split .rb-split-open,
+.header-tools .rb-split .rb-split-open {
+  min-width: 14px;
+}
+.present-menu {
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  margin-left: 6px;
+}
+.present-menu .rb {
+  color: var(--accent);
+  font-weight: 600;
+}
+.present-menu .rb-split-open {
+  border-left: 1px solid #b9d6d9;
+  border-radius: 0 3px 3px 0;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-item .icon {
+  flex: none;
+}
+.menu-item .menu-label {
+  flex: 1;
+  text-align: left;
+}
+.menu-item .menu-keys {
+  color: var(--muted);
+  font-size: 11px;
+  margin-left: 16px;
+}
+.menu-note {
+  max-width: 320px;
+  padding: 4px 8px 6px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.menu-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 8px 4px 36px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.align-pop {
+  padding: 6px;
+}
+.align-pop .align-pop-row {
+  display: flex;
+  gap: 2px;
+}
+.align-pop .menu-field {
+  padding: 6px 2px 0;
+}
+.rb-style .rb-row {
+  align-items: center;
+  gap: 4px;
+}
+.rb-style-label {
+  width: 44px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rb-unit {
+  font-size: 12px;
+}
+.rb-count {
+  font-size: 12px;
+  margin-right: 4px;
+}
+.align-pop .rb {
+  padding: 4px;
+}
+.block-menu-pop button:disabled {
+  color: #a8adb5;
+  cursor: default;
+  background: none;
+}
+.rb-split > .rb-split-open {
+  height: auto;
+}
+.rb-large > span {
+  white-space: nowrap;
+}
+.split-open-wrap {
+  display: flex;
 }

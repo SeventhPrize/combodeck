@@ -94,7 +94,7 @@ test('an equation alone in its paragraph shows as display math', async () => {
 
   // While editing: typed as $…$ on a line of its own.
   const p = await screen(300, 300);
-  await tab('Insert');
+  await tab('Draw');
   await cmd('insert.text');
   await ctx.page.mouse.click(p.x, p.y);
   await ctx.page.locator('.ProseMirror.ProseMirror-focused').waitFor();

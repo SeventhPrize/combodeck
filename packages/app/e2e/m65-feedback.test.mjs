@@ -251,7 +251,7 @@ test('a shared theme file colours objects by name and is followed', async () => 
   await eventually(async () => (await shape.getAttribute('fill')) === '#445566', { message: 'theme followed' });
 
   // New shapes take the theme's defaults (named colours, so they follow the theme too).
-  await ctx.page.getByRole('tab', { name: 'Insert' }).click();
+  await ctx.page.getByRole('tab', { name: 'Draw' }).click();
   await ctx.page.locator('[data-command="insert.rect"]').click();
   await clickAt(500, 460);
   const added = (await objects()).at(-1);

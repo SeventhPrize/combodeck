@@ -89,6 +89,8 @@ export interface ToolExtras {
   trail?: readonly Point[];
   /** Sides of a regular polygon. */
   sides?: number;
+  /** Points of a star. */
+  points?: number;
   /** Attachments of a connector's ends. */
   from?: Attachment | null;
   to?: Attachment | null;
@@ -102,7 +104,7 @@ export function pathToolObject(tool: PathTool, a: Point, b: Point, moved: boolea
     case 'polygon':
       return { type: 'shape', kind: 'polygon', sides: x.sides ?? 6, ...regularBox(a, b, moved, regularAspect(x.sides ?? 6)), ...shapeStyle(theme) };
     case 'star':
-      return { type: 'shape', kind: 'star', sides: 5, ...regularBox(a, b, moved, regularAspect(5)), ...shapeStyle(theme) };
+      return { type: 'shape', kind: 'star', sides: x.points ?? 5, ...regularBox(a, b, moved, regularAspect(x.points ?? 5)), ...shapeStyle(theme) };
     case 'blockArrow': {
       const box = dragBox(a, b, moved, constrain);
       const dx = b.x - a.x;

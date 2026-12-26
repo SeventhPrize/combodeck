@@ -9,7 +9,6 @@ import {
   exportPdf,
   exportPng,
   exportCut,
-  newDeck,
   openDeck,
   redo,
   saveDeckAs,
@@ -349,7 +348,8 @@ function selectAll(): void {
 }
 
 export const APP_COMMANDS: readonly AppCommand[] = [
-  { id: 'file.new', title: 'New', run: newDeck },
+  { id: 'file.new', title: 'New Window', run: () => void window.combodeck.window.newWindow() },
+  { id: 'file.showFolder', title: 'Show Deck Folder', run: () => void window.combodeck.deck.showFolder(), enabled: (s) => s.dir !== null },
   { id: 'file.open', title: 'Open…', run: openDeck },
   { id: 'file.saveAs', title: 'Save As…', run: saveDeckAs },
   { id: 'file.exportPdf', title: 'Export PDF…', run: async () => void (await exportPdf()) },
@@ -521,6 +521,12 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'arrange.releaseClip', title: 'Release Clipping Mask', run: releaseClip, enabled: (s) => selectedClipGroup(s) !== undefined },
   { id: 'arrange.mask', title: 'Make Opacity Mask', run: makeOpacityMask, enabled: hasMany(2) },
   { id: 'arrange.releaseMask', title: 'Release Opacity Mask', run: releaseOpacityMask, enabled: (s) => selectedMaskGroup(s) !== undefined },
+  {
+    id: 'arrange.release',
+    title: 'Release Clipping or Opacity Mask',
+    run: () => (selectedClipGroup(state()) !== undefined ? releaseClip() : releaseOpacityMask()),
+    enabled: (s) => selectedClipGroup(s) !== undefined || selectedMaskGroup(s) !== undefined,
+  },
   { id: 'shape.unite', title: 'Unite Shapes', run: () => combineShapes('unite'), enabled: canCombine },
   { id: 'shape.intersect', title: 'Intersect Shapes', run: () => combineShapes('intersect'), enabled: canCombine },
   { id: 'shape.subtract', title: 'Subtract Front Shapes', run: () => combineShapes('subtract'), enabled: canCombine },
@@ -566,6 +572,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     title: 'Standard (4:3)',
     run: () => void dispatch('deck.setSlideSize', SLIDE_SIZE_PRESETS['4:3']),
   },
+  { id: 'design.slideSize', title: 'Slide Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
   { id: 'design.customSize', title: 'Custom Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
   { id: 'design.macros', title: 'Math Macros…', run: () => useEditor.setState({ macrosDialog: true }) },
   { id: 'design.theme', title: 'Theme…', run: () => useEditor.setState({ themeDialog: true }) },

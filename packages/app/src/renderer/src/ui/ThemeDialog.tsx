@@ -1,5 +1,5 @@
 /**
- * Design › Theme…: the deck's palette, fonts and defaults for new objects (decision 0011).
+ * Deck › Theme…: the deck's palette, fonts and defaults for new objects (decision 0011).
  *
  * A theme lives in a JSON file that the deck names (`deck.json` › `theme`), typically one
  * `theme.json` shared by every deck and figure script of a project, or in the deck itself

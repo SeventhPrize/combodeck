@@ -51,7 +51,7 @@ test('types bullets, inline math and bold with Markdown input rules', async () =
   await tab('Home');
   await cmd('slide.new');
   slide = await currentSlide();
-  await tab('Insert');
+  await tab('Draw');
   await cmd('insert.text');
   const at = await screen(72, 72);
   await ctx.page.mouse.click(at.x, at.y);
@@ -140,7 +140,7 @@ test('formats whole boxes from the ribbon and the edited selection while editing
 });
 
 test('inserts an equation from the ribbon and edits macros', async () => {
-  await tab('Insert');
+  await tab('Draw');
   await cmd('insert.equation');
   const source = ctx.page.getByLabel('TeX source');
   await source.waitFor();
@@ -164,7 +164,7 @@ test('inserts an equation from the ribbon and edits macros', async () => {
   assert.equal((await objectsOn(slide)).length, 2);
 
   // Redefine \E; equations re-render with it.
-  await tab('Design');
+  await tab('Deck');
   await cmd('design.macros');
   const macros = ctx.page.getByRole('textbox', { name: 'Macros' });
   const text = await macros.inputValue();

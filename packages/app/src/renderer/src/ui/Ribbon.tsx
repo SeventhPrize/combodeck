@@ -1,5 +1,9 @@
-import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+/**
+ * The ribbon (decision 0034): a header row with quick access, the tabs and the Present button, and
+ * the tabs Home, Insert, Draw, Deck and View, plus Table while a table is selected.
+ */
+import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type SlideObject, type Stroke, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
 import { appCommand, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, setPngDpi, useEditor } from '../editor/store.ts';
@@ -18,10 +22,12 @@ import {
 } from '../editor/textCommands.ts';
 import { useTextEditor } from '../text/active.ts';
 import { hasTable, insertTable, selectedTable, setBorders, setColumnRule, setVerticals } from '../editor/tableCommands.ts';
+import { selectedObjects } from '../editor/drawCommands.ts';
+import { rememberFill, rememberStroke, restoredStroke } from './lastPaint.ts';
 import { Icon } from './icons.tsx';
 import { shortcutLabel } from '../editor/shortcuts.ts';
 
-const TABS = ['File', 'Home', 'Insert', 'Design', 'View', 'Slide Show', 'Shape Format', 'Table'] as const;
+const TABS = ['Home', 'Insert', 'Draw', 'Deck', 'View', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
 
@@ -33,6 +39,7 @@ function Cmd({
   iconOnly = false,
   pressed: pressedProp,
   short,
+  className,
 }: {
   id: string;
   label?: string;
@@ -41,6 +48,7 @@ function Cmd({
   large?: boolean;
   iconOnly?: boolean;
   pressed?: boolean;
+  className?: string;
 }): ReactElement {
   const command = appCommand(id);
   const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
@@ -52,7 +60,7 @@ function Cmd({
   return (
     <button
       type="button"
-      className={[large ? 'rb rb-large' : 'rb', pressed ? 'pressed' : '', iconOnly ? 'rb-icon' : ''].join(' ').trim()}
+      className={[large ? 'rb rb-large' : 'rb', pressed ? 'pressed' : '', iconOnly ? 'rb-icon' : '', className ?? ''].join(' ').trim()}
       disabled={!enabled}
       title={title}
       aria-label={label ?? command.title}
@@ -73,6 +81,106 @@ function Group({ label, children }: { label: string; children: ReactNode }): Rea
     <div className="rb-group" role="group" aria-label={label}>
       <div className="rb-group-body">{children}</div>
       <div className="rb-group-label">{label}</div>
+    </div>
+  );
+}
+
+/** A dropdown's open state: it closes on a click outside its anchor or on Escape. */
+function useMenu(): { open: boolean; setOpen: (open: boolean) => void; anchor: RefObject<HTMLDivElement | null>; popStyle: CSSProperties } {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const popStyle = useDropdownStyle(anchor, open);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!(e.target instanceof Node) || !anchor.current?.contains(e.target)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      window.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  return { open, setOpen, anchor, popStyle };
+}
+
+/** A menu item that runs an app command, with its keys on the right. */
+function CmdItem({ id, label, close }: { id: string; label?: string; close: () => void }): ReactElement {
+  const command = appCommand(id);
+  const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
+  const keys = shortcutLabel(id);
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className="menu-item"
+      disabled={!enabled}
+      data-command={id}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        close();
+        runAppCommand(id);
+      }}
+    >
+      <Icon name={id} />
+      <span className="menu-label">{label ?? command.title}</span>
+      {keys && <span className="menu-keys">{keys}</span>}
+    </button>
+  );
+}
+
+/**
+ * A command button with a ▾ beside it that opens a menu: clicking the button runs the command,
+ * clicking ▾ shows the related ones.
+ */
+function SplitMenu({
+  id,
+  label,
+  short,
+  large = false,
+  iconOnly = false,
+  className,
+  menuLabel,
+  children,
+}: {
+  id: string;
+  label?: string;
+  short?: string;
+  large?: boolean;
+  iconOnly?: boolean;
+  className?: string;
+  menuLabel: string;
+  children: (close: () => void) => ReactNode;
+}): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  return (
+    <div className={['rb-split', className ?? ''].join(' ').trim()} ref={anchor}>
+      <Cmd id={id} large={large} iconOnly={iconOnly} {...(label ? { label } : {})} {...(short ? { short } : {})} />
+      <div className="split-open-wrap">
+        <button
+          type="button"
+          className="rb rb-split-open"
+          title={`More: ${menuLabel}`}
+          aria-label={menuLabel}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setOpen(!open)}
+        >
+          ▾
+        </button>
+      </div>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label={menuLabel} style={popStyle}>
+          {children(() => setOpen(false))}
+        </div>
+      )}
     </div>
   );
 }
@@ -122,7 +230,7 @@ const DPI_CHOICES = [96, 150, 192, 300];
 function DpiSelect(): ReactElement {
   const dpi = useEditor((s) => s.pngDpi);
   return (
-    <label className="rb-field">
+    <label className="menu-field">
       <span>PNG resolution</span>
       <select value={dpi} onChange={(e) => setPngDpi(Number(e.target.value))}>
         {DPI_CHOICES.map((d) => (
@@ -135,58 +243,76 @@ function DpiSelect(): ReactElement {
   );
 }
 
-/** Quick access, beside the tabs: Save, Undo, Redo and the AutoSave switch. */
+/** Save with a ▾ for the rest of what the File tab held: Save As, New, Open, the folder, exports. */
+function SaveMenu(): ReactElement {
+  const dir = useEditor((s) => s.dir);
+  const autosave = useEditor((s) => s.autosave);
+  return (
+    <SplitMenu id="file.save" iconOnly className="save-menu" menuLabel="Save and file">
+      {(close) => (
+        <>
+          <div className="menu-note" title={dir ?? undefined}>
+            {dir ? (autosave ? 'Every change is saved to ' : 'AutoSave is off. Save (Ctrl+S) writes your changes to ') : 'This deck has not been saved yet. Save As… chooses a folder for it.'}
+            {dir && <code>{dir}</code>}
+          </div>
+          <CmdItem id="file.save" close={close} />
+          <CmdItem id="file.saveAs" close={close} />
+          <hr />
+          <CmdItem id="file.new" close={close} />
+          <CmdItem id="file.open" close={close} />
+          <CmdItem id="file.showFolder" close={close} />
+          <hr />
+          <CmdItem id="file.exportPdf" close={close} />
+          <CmdItem id="file.exportHandout" label="Export Handout PDF…" close={close} />
+          <CmdItem id="file.exportNotes" label="Export Notes PDF…" close={close} />
+          <CmdItem id="file.exportSheet" label="Export Print Sheet PDF…" close={close} />
+          <CmdItem id="file.exportPng" close={close} />
+          <DpiSelect />
+          <CmdItem id="file.exportCut" label="Export Cut File…" close={close} />
+        </>
+      )}
+    </SplitMenu>
+  );
+}
+
+/** The header's left end: AutoSave, Save ▾, Undo, Redo and the clipboard. */
 function QuickAccess(): ReactElement {
   const autosave = useEditor((s) => s.autosave);
   const untitled = useEditor((s) => s.dir === null);
   return (
     <div className="quick-access" role="toolbar" aria-label="Quick access">
-      <label className="autosave" title={untitled ? 'AutoSave starts once the deck is saved (File › Save As…)' : 'Save every change as it is made'}>
+      <label className="autosave" title={untitled ? 'AutoSave starts once the deck is saved (Save ▾ › Save As…)' : 'Save every change as it is made'}>
         <input type="checkbox" role="switch" checked={autosave} onChange={(e) => setAutosave(e.target.checked)} aria-label="AutoSave" />
         <span>AutoSave</span>
       </label>
-      <Cmd id="file.save" iconOnly />
+      <SaveMenu />
       <Cmd id="edit.undo" iconOnly />
       <Cmd id="edit.redo" iconOnly />
+      <span className="qa-sep" aria-hidden />
+      <Cmd id="edit.cut" iconOnly />
+      <Cmd id="edit.copy" iconOnly />
+      <Cmd id="edit.paste" iconOnly />
+      <Cmd id="edit.duplicate" iconOnly />
     </div>
   );
 }
 
-function FileTab(): ReactElement {
-  const dir = useEditor((s) => s.dir);
-  const autosave = useEditor((s) => s.autosave);
+/** The header's right end: the command palette, the shortcuts card and Present ▾. */
+function HeaderTools(): ReactElement {
   return (
-    <>
-      <Group label="Deck">
-        <Cmd id="file.new" large />
-        <Cmd id="file.open" large />
-        <Cmd id="file.save" large />
-        <Cmd id="file.saveAs" large />
-      </Group>
-      <Group label="Export">
-        <Cmd id="file.exportPdf" label="PDF" large />
-        <Cmd id="file.exportHandout" label="Handout" large />
-        <Cmd id="file.exportNotes" label="Notes" large />
-        <Cmd id="file.exportSheet" label="Sheet" large />
-        <Cmd id="file.exportPng" label="PNG" large />
-        <Cmd id="file.exportCut" label="Cut File" large />
-        <DpiSelect />
-      </Group>
-      <Group label="Help">
-        <Cmd id="help.shortcuts" short="Shortcuts" large />
-        <Cmd id="app.palette" short="Commands" large />
-      </Group>
-      <div className="rb-path" title={dir ?? undefined}>
-        {dir ? (
+    <div className="header-tools" role="toolbar" aria-label="Help and presenting">
+      <Cmd id="app.palette" iconOnly />
+      <Cmd id="help.shortcuts" iconOnly />
+      <SplitMenu id="show.fromCurrent" label="Present" short="Present" className="present-menu" menuLabel="Slide show">
+        {(close) => (
           <>
-            {autosave ? 'Every change is saved to ' : 'AutoSave is off: use Save (Ctrl+S) to write changes to '}
-            <code>{dir}</code>
+            <CmdItem id="show.fromCurrent" close={close} />
+            <CmdItem id="show.fromStart" close={close} />
+            <CmdItem id="show.presenterView" close={close} />
           </>
-        ) : (
-          'This deck has not been saved yet. Use Save As… to choose a folder; after that, AutoSave saves every change (switch it off at the top left).'
         )}
-      </div>
-    </>
+      </SplitMenu>
+    </div>
   );
 }
 
@@ -199,20 +325,6 @@ function HideSlideCmd(): ReactElement {
 function HomeTab(): ReactElement {
   return (
     <>
-      <Group label="Clipboard">
-        <Cmd id="edit.paste" large />
-        <div className="rb-stack">
-          <Cmd id="edit.cut" />
-          <Cmd id="edit.copy" />
-          <Cmd id="edit.duplicate" />
-        </div>
-      </Group>
-      <Group label="Undo">
-        <div className="rb-stack">
-          <Cmd id="edit.undo" />
-          <Cmd id="edit.redo" />
-        </div>
-      </Group>
       <Group label="Slides">
         <div className="rb-split">
           <Cmd id="slide.new" large />
@@ -225,10 +337,13 @@ function HomeTab(): ReactElement {
           <HideSlideCmd />
         </div>
         <div className="rb-stack">
-          <Cmd id="slide.promote" short="Promote" />
-          <Cmd id="slide.demote" short="Demote" />
+          <Cmd id="slide.promote" iconOnly />
+          <Cmd id="slide.demote" iconOnly />
         </div>
       </Group>
+      <FontGroup />
+      <ParagraphGroup />
+      <StyleGroup />
       <Group label="Arrange">
         <div className="rb-stack">
           <Cmd id="arrange.front" short="Front" />
@@ -242,20 +357,7 @@ function HomeTab(): ReactElement {
           <Cmd id="arrange.group" />
           <Cmd id="arrange.ungroup" />
         </div>
-        <div className="rb-stack">
-          <Cmd id="arrange.clip" short="Clip" />
-          <Cmd id="arrange.releaseClip" short="Release" />
-        </div>
-        <div className="rb-stack">
-          <Cmd id="arrange.repeat" />
-          <Cmd id="arrange.repeatTransform" short="Again" />
-        </div>
-      </Group>
-      <FontGroup />
-      <ParagraphGroup />
-      <AlignGroup />
-      <Group label="Editing">
-        <Cmd id="edit.delete" />
+        <AlignMenu />
       </Group>
     </>
   );
@@ -298,7 +400,7 @@ function FontGroup(): ReactElement {
                 </option>
               ))}
             </optgroup>
-            <optgroup label="Fonts that travel with the deck">
+            <optgroup label="Fonts saved with this deck">
               {FONT_FAMILIES.map((f) => (
                 <option key={f} value={f} style={{ fontFamily: f }}>
                   {f}
@@ -316,8 +418,6 @@ function FontGroup(): ReactElement {
             )}
           </select>
           <SizeCombo value={t?.fontSize ?? null} sizes={FONT_SIZES} disabled={!t} onCommit={setFontSize} />
-          <Cmd id="format.growFont" iconOnly />
-          <Cmd id="format.shrinkFont" iconOnly />
         </div>
         <div className="rb-row">
           <Cmd id="format.bold" iconOnly pressed={t?.marks.bold ?? false} />
@@ -356,54 +456,174 @@ function ParagraphGroup(): ReactElement {
   );
 }
 
-function AlignGroup(): ReactElement {
-  const alignTo = useEditor((s) => s.alignTo);
+type Filled = Extract<SlideObject, { type: 'rect' | 'ellipse' | 'shape' | 'text' | 'path' | 'code' }>;
+type Stroked = Exclude<SlideObject, { type: 'group' | 'image' | 'table' | 'latex' | 'references' | 'symbol' }>;
+const STROKE_WEIGHTS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4.5, 6] as const;
+let styleEdit = 0;
+
+/**
+ * Fill, outline color and outline weight of the selected objects, as in the Format panel's Style
+ * section (shown on Home and Draw).
+ */
+function StyleGroup(): ReactElement {
+  const deck = useEditor((s) => s.deck);
+  const selection = useEditor((s) => s.selection);
+  const slideId = useEditor((s) => s.currentSlideId);
+  const theme = useEditor((s) => s.theme);
+  const objects = useMemo(() => selectedObjects(useEditor.getState()), [deck, selection, slideId]);
+  const filled = objects.filter((o): o is Filled => ['rect', 'ellipse', 'shape', 'text', 'path', 'code'].includes(o.type));
+  const stroked = objects.filter((o): o is Stroked => !['group', 'image', 'table', 'latex', 'references', 'symbol'].includes(o.type));
+  const fill = filled.length > 0 && filled.length === objects.length ? filled[0]!.fill : null;
+  const stroke = stroked.length > 0 && stroked.length === objects.length ? stroked[0]!.stroke : undefined;
+  const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
+  const update = (targets: SlideObject[], label: string, props: (o: SlideObject) => Record<string, unknown> | null) => {
+    if (!slideId) return;
+    const key = `ribbon-style-${++styleEdit}`;
+    for (const o of targets) {
+      const p = props(o);
+      if (p) dispatch('object.update', { slide: slideId, id: o.id, props: p }, { label, coalesceKey: key });
+    }
+    return key;
+  };
+  const setFill = (c: string) => {
+    if (!slideId) return;
+    const key = `ribbon-style-${++styleEdit}`;
+    const label = c === 'none' ? 'No fill' : 'Fill color';
+    const graded = filled.filter((o) => 'gradient' in o && o.gradient);
+    // A plain color replaces a gradient, in the same undo step.
+    if (graded.length) dispatch('shape.setGradient', { slide: slideId, ids: graded.map((o) => o.id), gradient: null }, { label, coalesceKey: key });
+    for (const o of filled) {
+      if (c === 'none') rememberFill(slideId, o.id, o.fill);
+      dispatch('object.update', { slide: slideId, id: o.id, props: { fill: c } }, { label, coalesceKey: key });
+    }
+  };
+  const setStroke = (patch: Partial<Stroke> | null, label: string) =>
+    update(stroked, label, (o) => {
+      const s = (o as Stroked).stroke;
+      if (patch === null) {
+        rememberStroke(slideId!, o.id, s);
+        return { stroke: null };
+      }
+      return { stroke: { ...(s ?? restoredStroke(slideId!, o.id, DEFAULT_STROKE)), ...patch } };
+    });
+  // Lines must keep a stroke; shapes may drop theirs ("No outline").
+  const mayDropStroke = stroked.length > 0 && stroked.every((o) => filled.includes(o as Filled));
   return (
-    <Group label="Align">
-      <div className="rb-grid">
-        <Cmd id="align.left" iconOnly />
-        <Cmd id="align.center" iconOnly />
-        <Cmd id="align.right" iconOnly />
-        <Cmd id="align.distributeH" iconOnly />
-        <Cmd id="align.top" iconOnly />
-        <Cmd id="align.middle" iconOnly />
-        <Cmd id="align.bottom" iconOnly />
-        <Cmd id="align.distributeV" iconOnly />
+    <Group label="Style">
+      <div className="rb-stack rb-style">
+        <div className="rb-row">
+          <span className="rb-style-label">Fill</span>
+          <ColorPicker
+            label="Fill"
+            compact
+            none="No fill"
+            disabled={fill === null}
+            value={fill ?? 'none'}
+            onChange={setFill}
+          />
+        </div>
+        <div className="rb-row">
+          <span className="rb-style-label">Outline</span>
+          <ColorPicker
+            label="Outline"
+            compact
+            {...(mayDropStroke ? { none: 'No outline' } : {})}
+            disabled={stroke === undefined}
+            value={stroke ? stroke.color : 'none'}
+            onChange={(c) => setStroke(c === 'none' ? null : { color: c }, c === 'none' ? 'No outline' : 'Outline color')}
+          />
+          <SizeCombo
+            value={stroke ? Number(stroke.width.toFixed(2)) : null}
+            sizes={STROKE_WEIGHTS}
+            label="Outline weight"
+            fromEmpty
+            disabled={stroke === undefined}
+            onCommit={(w) => setStroke({ width: Math.max(0, w) }, 'Outline weight')}
+          />
+          <span className="muted rb-unit">pt</span>
+        </div>
       </div>
-      <label className="rb-field">
-        <span>Relative to</span>
-        <select
-          aria-label="Align relative to"
-          value={alignTo}
-          onChange={(e) => useEditor.setState({ alignTo: e.target.value as 'selection' | 'slide' })}
-        >
-          <option value="selection">Selection</option>
-          <option value="slide">Slide</option>
-        </select>
-      </label>
     </Group>
+  );
+}
+
+/** Align ▾ on Home: the eight align and distribute buttons and what they align to. */
+function AlignMenu(): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const alignTo = useEditor((s) => s.alignTo);
+  const enabled = useEditor((s) => s.selection.length > 0);
+  return (
+    <div className="align-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb rb-large"
+        disabled={!enabled}
+        title="Align or distribute the selected objects"
+        aria-label="Align"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-command="align.menu"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="align.menu" />
+        <span>Align ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop align-pop" role="dialog" aria-label="Align and distribute" style={popStyle}>
+          <div className="align-pop-row">
+            <Cmd id="align.left" iconOnly />
+            <Cmd id="align.center" iconOnly />
+            <Cmd id="align.right" iconOnly />
+            <Cmd id="align.distributeH" iconOnly />
+          </div>
+          <div className="align-pop-row">
+            <Cmd id="align.top" iconOnly />
+            <Cmd id="align.middle" iconOnly />
+            <Cmd id="align.bottom" iconOnly />
+            <Cmd id="align.distributeV" iconOnly />
+          </div>
+          <label className="menu-field">
+            <span>Relative to</span>
+            <select
+              aria-label="Align relative to"
+              value={alignTo}
+              onChange={(e) => useEditor.setState({ alignTo: e.target.value as 'selection' | 'slide' })}
+            >
+              <option value="selection">Selection</option>
+              <option value="slide">Slide</option>
+            </select>
+          </label>
+        </div>
+      )}
+    </div>
   );
 }
 
 const BLOCK_MENU = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'remark', 'proof', 'algorithm'].map((k) => `insert.block.${k}`);
 
-/** Sides of the next regular polygon. */
-function PolygonSides(): ReactElement {
-  const sides = useEditor((s) => s.polygonSides);
+/** Sides of the next regular polygon, or points of the next star. */
+function CountSelect({ kind }: { kind: 'sides' | 'points' }): ReactElement {
+  const key = kind === 'sides' ? 'polygonSides' : 'starPoints';
+  const value = useEditor((s) => s[key]);
+  const choices = kind === 'sides' ? [3, 4, 5, 6, 7, 8, 10, 12] : [4, 5, 6, 7, 8, 10, 12, 16, 24];
   return (
-    <label className="rb-field" title="Sides of the next polygon">
-      <select aria-label="Polygon sides" value={sides} onChange={(e) => useEditor.setState({ polygonSides: Number(e.target.value) })}>
-        {[3, 4, 5, 6, 7, 8, 10, 12].map((n) => (
-          <option key={n} value={n}>
-            {n} sides
-          </option>
-        ))}
-      </select>
-    </label>
+    <select
+      className="rb-count"
+      aria-label={kind === 'sides' ? 'Polygon sides' : 'Star points'}
+      title={kind === 'sides' ? 'Sides of the next polygon' : 'Points of the next star'}
+      value={value}
+      onChange={(e) => useEditor.setState({ [key]: Number(e.target.value) })}
+    >
+      {choices.map((n) => (
+        <option key={n} value={n}>
+          {n} {kind}
+        </option>
+      ))}
+    </select>
   );
 }
 
-/** Insert › Block: a menu of styled blocks (decision 0014). */
 /** A sketch of a starter layout for the New Slide menu (M28): the title bar and the body columns. */
 function LayoutThumb({ layout }: { layout: SlideLayout }): ReactElement {
   const cols = layout === 'titleBody' ? 1 : layout === 'twoColumns' ? 2 : layout === 'threeColumns' ? 3 : 0;
@@ -421,22 +641,7 @@ function LayoutThumb({ layout }: { layout: SlideLayout }): ReactElement {
 
 /** The ▾ beside New Slide: a new slide with one of the starter layouts (M28). */
 function LayoutMenu(): ReactElement {
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLDivElement>(null);
-  const popStyle = useDropdownStyle(anchor, open);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest('.layout-menu')) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    window.addEventListener('pointerdown', close, true);
-    window.addEventListener('keydown', esc, true);
-    return () => {
-      window.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('keydown', esc, true);
-    };
-  }, [open]);
+  const { open, setOpen, anchor, popStyle } = useMenu();
   return (
     <div className="layout-menu" ref={anchor}>
       <button
@@ -475,24 +680,10 @@ function LayoutMenu(): ReactElement {
   );
 }
 
+/** Insert › Block: a menu of styled blocks (decision 0014). */
 function BlockMenu(): ReactElement {
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLDivElement>(null);
-  const popStyle = useDropdownStyle(anchor, open);
+  const { open, setOpen, anchor, popStyle } = useMenu();
   const enabled = useEditor((s) => s.currentSlideId !== null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest('.block-menu')) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    window.addEventListener('pointerdown', close, true);
-    window.addEventListener('keydown', esc, true);
-    return () => {
-      window.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('keydown', esc, true);
-    };
-  }, [open]);
   const item = (id: string) => (
     <button
       key={id}
@@ -601,6 +792,7 @@ function SymbolMenu({ kind }: { kind: 'insert' | 'redefine' }): ReactElement {
   );
 }
 
+/** Insert: content made elsewhere or with a structure of its own. */
 function InsertTab(): ReactElement {
   return (
     <>
@@ -613,55 +805,131 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.livePicture" large />
         <Cmd id="insert.video" large />
       </Group>
-      <Group label="Text">
-        <Cmd id="insert.text" large />
-        <Cmd id="insert.equation" large />
-        <Cmd id="insert.displayEquation" large />
+      <Group label="Academic">
         <Cmd id="insert.latex" large />
-        <Cmd id="insert.paperFloat" label="Paper Float" large />
-        <BlockMenu />
         <Cmd id="insert.code" large />
+        <BlockMenu />
+        <Cmd id="insert.paperFloat" label="Paper Float" large />
+        <Cmd id="insert.value" label="Value" large />
+      </Group>
+    </>
+  );
+}
+
+/** Draw: text boxes, equations, shapes and what Illustrator does to them (decision 0027). */
+function DrawTab(): ReactElement {
+  return (
+    <>
+      <Group label="Text">
+        <div className="rb-stack">
+        <Cmd id="insert.text" />
+        <SplitMenu id="insert.equation" menuLabel="Equation kinds">
+          {(close) => (
+            <>
+              <CmdItem id="insert.equation" label="Equation (in the text, or a new box)" close={close} />
+              <CmdItem id="insert.displayEquation" label="Display equation (on its own line)" close={close} />
+            </>
+          )}
+        </SplitMenu>
+        </div>
+      </Group>
+      <Group label="Shapes">
+        <div className="rb-stack">
+          <div className="rb-row">
+            <Cmd id="insert.rect" iconOnly />
+            <Cmd id="insert.ellipse" iconOnly />
+            <Cmd id="insert.line" iconOnly />
+            <Cmd id="insert.arrow" iconOnly />
+            <Cmd id="insert.blockArrow" iconOnly />
+            <Cmd id="insert.connector" iconOnly />
+            <Cmd id="insert.elbow" iconOnly />
+          </div>
+          <div className="rb-row">
+            <Cmd id="insert.polygon" iconOnly />
+            <CountSelect kind="sides" />
+            <Cmd id="insert.star" iconOnly />
+            <CountSelect kind="points" />
+          </div>
+        </div>
+        <div className="rb-stack">
+          <Cmd id="insert.pen" />
+          <Cmd id="insert.freeform" />
+          <Cmd id="insert.scribble" />
+        </div>
+      </Group>
+      <StyleGroup />
+      <Group label="Combine">
+        <div className="rb-stack">
+          <div className="rb-row">
+            <Cmd id="shape.unite" iconOnly />
+            <Cmd id="shape.intersect" iconOnly />
+          </div>
+          <div className="rb-row">
+            <Cmd id="shape.subtract" iconOnly />
+            <Cmd id="shape.exclude" iconOnly />
+          </div>
+        </div>
+      </Group>
+      <Group label="Clip and Mask">
+        <div className="rb-stack">
+          <Cmd id="arrange.clip" short="Clip" />
+          <Cmd id="arrange.mask" short="Opacity Mask" />
+          <Cmd id="arrange.release" short="Release" />
+        </div>
+      </Group>
+      <Group label="Convert">
+        <div className="rb-stack">
+          <Cmd id="shape.outlineStroke" />
+          <Cmd id="shape.textToOutlines" short="Text to Outlines" />
+          <Cmd id="shape.recolor" />
+        </div>
+      </Group>
+      <Group label="Repeat">
+        <div className="rb-stack">
+          <Cmd id="arrange.repeat" />
+          <Cmd id="arrange.repeatTransform" short="Again" />
+        </div>
+      </Group>
+      <Group label="Symbols">
+        <div className="rb-stack">
+          <Cmd id="symbol.make" short="Make" />
+          <SymbolMenu kind="insert" />
+        </div>
+        <div className="rb-stack">
+          <SymbolMenu kind="redefine" />
+          <Cmd id="symbol.detach" short="Detach" />
+        </div>
+      </Group>
+    </>
+  );
+}
+
+/** Deck: settings that change every slide, the fields that count slides, and citations. */
+function DeckTab(): ReactElement {
+  return (
+    <>
+      <Group label="Setup">
+        <Cmd id="design.slideSize" label="Slide Size…" large />
+        <UnitsSelect />
+      </Group>
+      <Group label="Look">
+        <Cmd id="design.theme" label="Theme…" large />
+        <Cmd id="slide.newMaster" short="New Master" large />
+        <Cmd id="slide.detach" large />
+      </Group>
+      <Group label="Math">
+        <Cmd id="design.macros" label="Macros…" large />
+      </Group>
+      <Group label="Fields">
         <Cmd id="insert.slideNumber" large />
         <div className="rb-stack">
           <Cmd id="insert.agenda" />
           <Cmd id="insert.sectionField" />
-          <Cmd id="insert.value" label="Value" />
         </div>
       </Group>
       <Group label="Citations">
         <Cmd id="insert.references" large />
         <CiteStyleSelect />
-      </Group>
-      <Group label="Shapes">
-        <Cmd id="insert.rect" large />
-        <Cmd id="insert.ellipse" large />
-        <Cmd id="insert.line" large />
-        <Cmd id="insert.arrow" large />
-        <div className="rb-stack">
-          <Cmd id="insert.polygon" />
-          <PolygonSides />
-          <Cmd id="insert.star" />
-        </div>
-        <div className="rb-stack">
-          <Cmd id="insert.blockArrow" />
-          <Cmd id="insert.pen" />
-        </div>
-        <div className="rb-stack">
-          <Cmd id="insert.freeform" />
-          <Cmd id="insert.scribble" />
-        </div>
-      </Group>
-      <Group label="Connectors">
-        <Cmd id="insert.connector" large />
-        <Cmd id="insert.elbow" large />
-      </Group>
-      <Group label="Symbols">
-        <Cmd id="symbol.make" large />
-        <div className="rb-stack">
-          <SymbolMenu kind="insert" />
-          <SymbolMenu kind="redefine" />
-          <Cmd id="symbol.detach" short="Detach" />
-        </div>
       </Group>
     </>
   );
@@ -855,31 +1123,6 @@ function TableTab(): ReactElement {
   );
 }
 
-function DesignTab(): ReactElement {
-  return (
-    <>
-      <Group label="Slide size">
-        <Cmd id="design.size16x9" label="16:9" large />
-        <Cmd id="design.size4x3" label="4:3" large />
-        <Cmd id="design.customSize" label="Custom…" large />
-      </Group>
-      <Group label="Theme">
-        <Cmd id="design.theme" label="Theme…" large />
-      </Group>
-      <Group label="Masters">
-        <Cmd id="slide.newMaster" short="New Master" large />
-        <Cmd id="slide.detach" large />
-      </Group>
-      <Group label="Math">
-        <Cmd id="design.macros" label="Macros…" large />
-      </Group>
-      <Group label="Document">
-        <UnitsSelect />
-      </Group>
-    </>
-  );
-}
-
 /** A length setting of the deck, shown in its units; commits on Enter or leaving the field. */
 function LengthField({ label, value, onCommit }: { label: string; value: number; onCommit: (pt: number) => void }): ReactElement {
   const units = useEditor((s) => s.deck.units);
@@ -944,44 +1187,12 @@ function ViewTab(): ReactElement {
   );
 }
 
-/** Illustrator-style drawing (decision 0027): merge shapes, convert to outlines, recolor, masks. */
-function ShapeFormatTab(): ReactElement {
-  return (
-    <>
-      <Group label="Merge Shapes">
-        <Cmd id="shape.unite" short="Unite" large />
-        <div className="rb-stack">
-          <Cmd id="shape.intersect" short="Intersect" />
-          <Cmd id="shape.subtract" short="Subtract" />
-          <Cmd id="shape.exclude" short="Exclude" />
-        </div>
-      </Group>
-      <Group label="Convert">
-        <Cmd id="shape.outlineStroke" large />
-        <Cmd id="shape.textToOutlines" short="Text to Outlines" large />
-      </Group>
-      <Group label="Color">
-        <Cmd id="shape.recolor" large />
-      </Group>
-      <Group label="Mask">
-        <div className="rb-stack">
-          <Cmd id="arrange.clip" short="Clipping Mask" />
-          <Cmd id="arrange.mask" short="Opacity Mask" />
-          <Cmd id="arrange.releaseMask" short="Release Opacity Mask" />
-        </div>
-      </Group>
-    </>
-  );
-}
-
 export function Ribbon(): ReactElement {
   const [chosen, setTab] = useState<Tab>('Home');
   const tableSelected = useEditor(hasTable);
-  const somethingSelected = useEditor((s) => s.selection.length > 0);
-  // The Table and Shape Format tabs are contextual: they show while a table or other objects are selected.
-  const shapesSelected = somethingSelected && !tableSelected;
-  const tab: Tab = (chosen === 'Table' && !tableSelected) || (chosen === 'Shape Format' && !shapesSelected) ? 'Home' : chosen;
-  const tabs = TABS.filter((name) => (name !== 'Table' || tableSelected) && (name !== 'Shape Format' || shapesSelected));
+  // Table is contextual: it shows while a table is selected.
+  const tab: Tab = chosen === 'Table' && !tableSelected ? 'Home' : chosen;
+  const tabs = TABS.filter((name) => name !== 'Table' || tableSelected);
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
@@ -993,28 +1204,22 @@ export function Ribbon(): ReactElement {
             type="button"
             role="tab"
             aria-selected={tab === name}
-            className={[tab === name ? 'tab active' : 'tab', name === 'Table' || name === 'Shape Format' ? 'contextual' : ''].join(' ').trim()}
+            className={[tab === name ? 'tab active' : 'tab', name === 'Table' ? 'contextual' : ''].join(' ').trim()}
             onClick={() => setTab(name)}
           >
             {name}
           </button>
         ))}
+        <span className="ribbon-spacer" />
+        <HeaderTools />
       </div>
       <div className="ribbon-body" role="tabpanel" aria-label={tab}>
-        {tab === 'File' && <FileTab />}
         {tab === 'Home' && <HomeTab />}
         {tab === 'Insert' && <InsertTab />}
-        {tab === 'Design' && <DesignTab />}
+        {tab === 'Draw' && <DrawTab />}
+        {tab === 'Deck' && <DeckTab />}
         {tab === 'View' && <ViewTab />}
         {tab === 'Table' && <TableTab />}
-        {tab === 'Shape Format' && <ShapeFormatTab />}
-        {tab === 'Slide Show' && (
-          <Group label="Start Slide Show">
-            <Cmd id="show.fromStart" large />
-            <Cmd id="show.fromCurrent" large />
-            <Cmd id="show.presenterView" large />
-          </Group>
-        )}
       </div>
     </header>
   );

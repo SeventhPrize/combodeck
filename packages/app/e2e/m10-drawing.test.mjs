@@ -95,7 +95,7 @@ async function newSlide() {
 
 test('draws a regular polygon, a freeform path and a scribble', async () => {
   await newSlide();
-  await tab('Insert');
+  await tab('Draw');
   await ctx.page.getByLabel('Polygon sides').selectOption('5');
   await cmd('insert.polygon');
   await drag(await screen(100, 100), await screen(250, 250));
@@ -168,7 +168,7 @@ test('a connector attaches to two shapes and follows when one moves', async () =
   await newSlide();
   const a = await addObject({ type: 'rect', x: 100, y: 100, width: 120, height: 80 });
   const b = await addObject({ type: 'rect', x: 500, y: 300, width: 120, height: 80 });
-  await tab('Insert');
+  await tab('Draw');
   await cmd('insert.elbow');
   await drag(await screen(210, 140), await screen(510, 340));
   const c = (await objects()).at(-1);
@@ -220,7 +220,7 @@ test('makes and releases a clipping mask', async () => {
   const m = await addObject({ type: 'ellipse', x: 200, y: 100, width: 200, height: 200, fill: '#33cc33' });
   await ctx.page.evaluate(() => window.__combodeckDebug.runAppCommand('edit.selectAll'));
   assert.deepEqual((await state()).selection.sort(), [a, m].sort());
-  await tab('Home');
+  await tab('Draw');
   await cmd('arrange.clip');
   const g = (await objects()).at(-1);
   assert.equal(g.type, 'group');
@@ -228,7 +228,7 @@ test('makes and releases a clipping mask', async () => {
   assert.equal(await canvas().locator(`[data-clip="${m}"]`).count(), 1);
   // The group's frame is the mask's.
   await eventually(async () => (await ctx.page.locator(`[data-selected-id="${g.id}"]`).count()) === 1, { message: 'group selected' });
-  await cmd('arrange.releaseClip');
+  await cmd('arrange.release');
   assert.equal((await object(g.id)).clip, undefined);
   assert.equal(await canvas().locator('[data-clip]').count(), 0);
 });
@@ -291,8 +291,8 @@ test('ruler guides and the grid snap moves; arrow keys nudge by the set distance
 });
 
 test('poster presets set the slide size', async () => {
-  await tab('Design');
-  await cmd('design.customSize');
+  await tab('Deck');
+  await cmd('design.slideSize');
   await ctx.page.getByLabel('Size preset').selectOption('A0');
   await ctx.page.getByRole('button', { name: 'OK' }).click();
   const size = (await doc()).slideSize;

@@ -2,7 +2,7 @@ import { SLIDE_SIZE_LABELS, SLIDE_SIZE_PRESETS, fromPt, toPt } from '@combodeck/
 import { useState, type ReactElement } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
 
-/** Custom slide size in document units. Objects keep their positions. */
+/** Slide Size…: a preset or a custom size in document units. Objects keep their positions. */
 export function SlideSizeDialog(): ReactElement | null {
   const open = useEditor((s) => s.slideSizeDialog);
   if (!open) return null;
@@ -18,6 +18,10 @@ function SizeForm(): ReactElement {
   const width = Number(w);
   const height = Number(h);
   const valid = Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.005 * Math.max(1, Math.abs(b));
+  const preset = valid
+    ? (Object.entries(SLIDE_SIZE_PRESETS).find(([, p]) => near(width, fromPt(p.width, units)) && near(height, fromPt(p.height, units)))?.[0] ?? 'custom')
+    : 'custom';
   const apply = () => {
     if (!valid) return;
     dispatch('deck.setSlideSize', { width: toPt(width, units), height: toPt(height, units) });
@@ -30,6 +34,12 @@ function SizeForm(): ReactElement {
         role="dialog"
         aria-label="Slide size"
         onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            close();
+          }
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           apply();
@@ -37,10 +47,10 @@ function SizeForm(): ReactElement {
       >
         <h2>Slide size</h2>
         <label className="field">
-          <span className="field-label wide">Preset</span>
+          <span className="field-label wide">Size</span>
           <select
             aria-label="Size preset"
-            value=""
+            value={preset}
             onChange={(e) => {
               const p = SLIDE_SIZE_PRESETS[e.target.value as keyof typeof SLIDE_SIZE_PRESETS];
               if (!p) return;
@@ -48,12 +58,12 @@ function SizeForm(): ReactElement {
               setH(String(Number(fromPt(p.height, units).toFixed(4))));
             }}
           >
-            <option value="">Choose…</option>
             {Object.entries(SLIDE_SIZE_LABELS).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
               </option>
             ))}
+            <option value="custom">Custom (type the width and height below)</option>
           </select>
         </label>
         <div className="field-grid">

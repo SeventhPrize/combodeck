@@ -85,7 +85,7 @@ test('pathfinder unites shapes from the Shape Format tab, and undo brings them b
   await exec('object.add', { slide: 'd1', object: { type: 'rect', id: 'a', x: 100, y: 100, width: 100, height: 100, fill: '#ff0000' } });
   await exec('object.add', { slide: 'd1', object: { type: 'ellipse', id: 'b', x: 150, y: 120, width: 100, height: 100, fill: '#00ff00' } });
   await select(['a', 'b']);
-  await tab('Shape Format');
+  await tab('Draw');
   await ribbon('Unite Shapes').click();
   await eventually(async () => (await objects()).length === 1, { message: 'one path' });
   const p = await objectOf('b');
@@ -146,7 +146,7 @@ test('text converted to outlines looks the same: letters, an equation, a bullet 
   assert.ok(before.mask.reduce((a, b) => a + b, 0) > 500, 'the text has ink');
 
   await select(['t']);
-  await tab('Shape Format');
+  await tab('Draw');
   await ribbon('Convert Text to Outlines').click();
   await eventually(async () => (await objectOf('t'))?.type === 'path', { message: 'converted', timeout: 10000 });
   const p = await objectOf('t');
@@ -182,7 +182,7 @@ test('outline stroke, opacity mask and recolor', async () => {
   await clear();
   await exec('object.add', { slide: 'd1', object: { type: 'line', id: 'l', x1: 100, y1: 100, x2: 300, y2: 100, stroke: { color: '#0000ff', width: 6 }, endArrow: 'triangle' } });
   await select(['l']);
-  await tab('Shape Format');
+  await tab('Draw');
   await ribbon('Outline Stroke').click();
   await eventually(async () => (await objectOf('l')).type === 'path', { message: 'outlined' });
   assert.deepEqual([(await objectOf('l')).fill, (await objectOf('l')).stroke], ['#0000ff', null]);
@@ -204,6 +204,6 @@ test('outline stroke, opacity mask and recolor', async () => {
   await ctx.page.locator('.swatch[data-color="#ff0000"]').first().click();
   await dialog.getByRole('button', { name: 'Change 1 color' }).click();
   await eventually(async () => (await objects())[0].children.find((c) => c.id === 'l').fill === '#ff0000', { message: 'recolored' });
-  await ribbon('Release Opacity Mask').click();
+  await ribbon('Release Clipping or Opacity Mask').click();
   await eventually(async () => (await objects())[0].mask === undefined, { message: 'released' });
 });

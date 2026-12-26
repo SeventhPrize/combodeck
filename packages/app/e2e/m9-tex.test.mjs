@@ -99,8 +99,8 @@ test('\\cite becomes a citation with an author-year label and a slide footer', a
   );
 });
 
-test('Insert › References lists the cited entries', async () => {
-  await insertTab();
+test('Deck › References lists the cited entries', async () => {
+  await ctx.page.locator('.ribbon [role=tab]', { hasText: 'Deck' }).click();
   await ctx.page.locator('button[data-command="insert.references"]').click();
   const id = (await state()).selection[0];
   assert.equal((await objectById(id)).type, 'references');

@@ -1504,7 +1504,7 @@ export function Canvas(): ReactElement {
         g.current = p;
         if (PATH_TOOLS.includes(g.tool)) {
           if (g.tool === 'connector' || g.tool === 'elbow') g.to = attachUnder(e.clientX, e.clientY, p, g.from?.object);
-          const raw = pathToolObject(g.tool as PathTool, g.start, p, true, e.shiftKey, theme, { trail: g.trail, sides: useEditor.getState().polygonSides, from: g.from, to: g.to });
+          const raw = pathToolObject(g.tool as PathTool, g.start, p, true, e.shiftKey, theme, { trail: g.trail, sides: useEditor.getState().polygonSides, points: useEditor.getState().starPoints, from: g.from, to: g.to });
           const o = raw ? previewPath(raw) : null;
           setPreview(o?.type === 'connector' ? { ...o, points: connectorRoute(o, objects) } : o);
           return;
@@ -1618,7 +1618,7 @@ export function Canvas(): ReactElement {
       dispatch('object.update', { slide: slide.id, id: g.connector.id, props }, { coalesceKey: g.key, label: 'Move connector' });
     }
     if (g.kind === 'draw' && PATH_TOOLS.includes(g.tool)) {
-      const object = pathToolObject(g.tool as PathTool, g.start, g.current, g.moved, e.shiftKey, theme, { trail: g.trail, sides: useEditor.getState().polygonSides, from: g.from, to: g.to });
+      const object = pathToolObject(g.tool as PathTool, g.start, g.current, g.moved, e.shiftKey, theme, { trail: g.trail, sides: useEditor.getState().polygonSides, points: useEditor.getState().starPoints, from: g.from, to: g.to });
       setTool(null);
       const r = object ? dispatch<{ id: string }>('object.add', { slide: slide.id, object }) : undefined;
       if (r) select([r.id]);

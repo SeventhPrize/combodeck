@@ -7,7 +7,7 @@ const NOTICE_MS = 5000;
 function SaveStatus(): ReactElement {
   const save = useEditor((s) => s.save);
   const text = {
-    untitled: 'Not saved: use File › Save As…',
+    untitled: 'Not saved: use Save ▾ › Save As…',
     saved: 'Saved',
     modified: 'Not saved (AutoSave off)',
     saving: 'Saving…',

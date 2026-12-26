@@ -28,6 +28,11 @@ export type SlideSize = z.infer<typeof SlideSizeSchema>;
 export const SLIDE_SIZE_PRESETS = {
   '16:9': { width: 960, height: 540 },
   '4:3': { width: 720, height: 540 },
+  '16:10': { width: 960, height: 600 },
+  A4: { width: (297 * 72) / 25.4, height: (210 * 72) / 25.4 },
+  letter: { width: 11 * 72, height: 8.5 * 72 },
+  // A poker-size playing card, portrait.
+  card: { width: 2.5 * 72, height: 3.5 * 72 },
   // Posters (SCOPE §6.6): ISO A0/A1 portrait, US 48×36 in and 36×24 in landscape.
   A0: { width: (841 * 72) / 25.4, height: (1189 * 72) / 25.4 },
   A1: { width: (594 * 72) / 25.4, height: (841 * 72) / 25.4 },
@@ -39,6 +44,10 @@ export const SLIDE_SIZE_PRESETS = {
 export const SLIDE_SIZE_LABELS: Record<keyof typeof SLIDE_SIZE_PRESETS, string> = {
   '16:9': 'Widescreen (16:9)',
   '4:3': 'Standard (4:3)',
+  '16:10': 'Widescreen (16:10)',
+  A4: 'A4 paper, landscape (297 × 210 mm)',
+  letter: 'US Letter paper, landscape (11 × 8.5 in)',
+  card: 'Playing card, portrait (2.5 × 3.5 in)',
   A0: 'Poster A0 (841 × 1189 mm)',
   A1: 'Poster A1 (594 × 841 mm)',
   '48x36in': 'Poster 48 × 36 in',

@@ -79,7 +79,7 @@ const PT_PER_UNIT = { pt: 1, in: 72, mm: 72 / 25.4, cm: 720 / 25.4, px: 0.75 };
 
 test('a star is a preset shape whose handle sets its inner radius', async () => {
   await newSlide();
-  await tab('Insert');
+  await tab('Draw');
   await cmd('insert.star');
   await drag(await screen(100, 100), await screen(300, 300));
   const star = (await objects()).at(-1);
@@ -97,7 +97,7 @@ test('a star is a preset shape whose handle sets its inner radius', async () => 
 
 test('the pen draws corner and curved points', async () => {
   await newSlide();
-  await tab('Insert');
+  await tab('Draw');
   await cmd('insert.pen');
   assert.match(await ctx.page.getByTestId('tool-hint').innerText(), /Drag to add a curved point/);
   await click(100, 300);

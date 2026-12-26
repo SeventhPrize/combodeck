@@ -48,7 +48,7 @@ let step;
 
 test('a master slide is hidden, badged, and holds a slide number and a placeholder', async () => {
   await ctx.page.locator('.sidebar .thumb').first().click(); // "title"
-  await ctx.page.locator('.ribbon [role=tab]', { hasText: 'Design' }).click();
+  await ctx.page.locator('.ribbon [role=tab]', { hasText: 'Deck' }).click();
   await ctx.page.locator('button[data-command="slide.newMaster"]').click();
   master = await current();
   assert.notEqual(master, 'title');

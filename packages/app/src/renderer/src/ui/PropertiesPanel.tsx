@@ -825,7 +825,7 @@ function SymbolSection({ slideId, instance }: { slideId: string; instance: Symbo
       <button type="button" className="wide-button" onClick={() => runAppCommand('symbol.detach')}>
         Detach from the symbol
       </button>
-      <p className="muted">Every instance of the symbol "{def.name}" updates when the symbol is redefined (Insert › Symbols › Redefine). Text typed here belongs to this instance only.</p>
+      <p className="muted">Every instance of the symbol "{def.name}" updates when the symbol is redefined (Draw › Symbols › Redefine). Text typed here belongs to this instance only.</p>
     </Section>
   );
 }

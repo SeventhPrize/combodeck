@@ -246,6 +246,15 @@ After Phase 3: the user's aesthetic review (the visual pass: ribbon layout, icon
 UI strings, error messages, empty states), then the user guide and pptx export tier 1 (one picture
 per slide, notes kept).
 
+The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
+
+- **M30 · Ribbon redesign.** *(first round: decision 0034.)* No File tab or menu bar: Save ▾, the
+  clipboard and Present ▾ live in the header. Tabs Home, Insert, Draw, Deck, View, plus Table.
+  Still to come: the export dialogs (PDF…, Images…, Vector…, Sheet…), Find & Replace, Keep spacing
+  for Align.
+- **M31 · Panel redesign** (the Format and Layers panels), after the ribbon.
+- The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes).
+
 ### Phase 3.5 — Installers
 
 AppImage and `.deb` builds (CI on tagged releases), desktop entry, application icon, opening

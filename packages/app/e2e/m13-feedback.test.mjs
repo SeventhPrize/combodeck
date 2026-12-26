@@ -84,7 +84,7 @@ async function newSlide() {
 
 test('path tools show a preview while dragging', async () => {
   await newSlide();
-  await tab('Insert');
+  await tab('Draw');
   for (const tool of ['insert.polygon', 'insert.blockArrow', 'insert.elbow']) {
     await cmd(tool);
     const m = ctx.page.mouse;
@@ -147,7 +147,7 @@ test('the table-size menu shows above the panels', async () => {
 
 test('a block arrow and a closed path hold text', async () => {
   await newSlide();
-  await tab('Insert');
+  await tab('Draw');
   await cmd('insert.blockArrow');
   await drag(await screen(100, 100), await screen(400, 220));
   const arrow = (await objects()).at(-1);

@@ -130,6 +130,8 @@ export interface EditorState {
   editPoints: boolean;
   /** Sides of the next regular polygon drawn. */
   polygonSides: number;
+  /** Points of the next star drawn. */
+  starPoints: number;
   /** Where to put the caret when editing starts: a client point, the whole text, or the end. */
   /** Where the caret goes when editing starts: at a point, select all, or (null) at the end. */
   editCaret: { x: number; y: number } | 'all' | null;
@@ -192,6 +194,7 @@ function initialState(deck: Deck): EditorState {
     pathVertex: null,
     editPoints: false,
     polygonSides: 6,
+    starPoints: 5,
     editCaret: null,
     cell: null,
     presenting: null,

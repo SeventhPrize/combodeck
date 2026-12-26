@@ -84,6 +84,8 @@ const api = {
     write: (dir: string, write: BundleFileList, remove: string[]): Promise<void> =>
       ipcRenderer.invoke('deck:write', dir, write, remove),
     close: (): Promise<void> => ipcRenderer.invoke('deck:close'),
+    /** Open the deck's folder in the file manager; false when there is none. */
+    showFolder: (): Promise<boolean> => ipcRenderer.invoke('deck:showFolder'),
     /** Export to PDF; asks for a file unless `path` is given. Resolves to the path or null. */
     exportPdf: (deckJson: string, suggestedName: string, path?: string, liveIds?: string[], themeJson?: string, slides?: string[], notes?: boolean, sheet?: string): Promise<string | null> =>
       ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path, liveIds, themeJson, slides, notes, sheet),
@@ -99,6 +101,8 @@ const api = {
     onWatchError: (cb: (message: string) => void) => subscribe('deck:watchError', cb),
   },
   window: {
+    /** A new window with an untitled deck. */
+    newWindow: (): Promise<void> => ipcRenderer.invoke('app:newWindow'),
     setFullScreen: (on: boolean): Promise<void> => ipcRenderer.invoke('window:setFullScreen', on),
     /** Whether a second screen can take the audience window of presenter view (M26). */
     audienceScreen: (): Promise<boolean> => ipcRenderer.invoke('window:audienceScreen'),

@@ -381,6 +381,12 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="12" cy="10" r="5.5" />
     </>
   ),
+  'arrange.release': (
+    <>
+      <rect x="2.5" y="5" width="11" height="10" />
+      <circle cx="12" cy="10" r="5.5" />
+    </>
+  ),
   'file.exportCut': (
     <>
       <path d="M3.5 16.5l4-9h5l4 9z" strokeDasharray="1.6 1.4" />
@@ -503,6 +509,20 @@ const PATHS: Record<string, ReactElement> = {
   'align.bottom': <path d="M2.5 17h15M6 5v10M12 9v6" />,
   'align.distributeH': <path d="M3 3v14M17 3v14M8 6v8M12 6v8" />,
   'align.distributeV': <path d="M3 3h14M3 17h14M6 8h8M6 12h8" />,
+  'align.menu': (
+    <>
+      <path d="M3 2.5v15" />
+      <rect x="5" y="4.5" width="11" height="4" rx="0.5" />
+      <rect x="5" y="11.5" width="7" height="4" rx="0.5" />
+    </>
+  ),
+  'design.slideSize': (
+    <>
+      <rect x="2.5" y="5" width="15" height="10" rx="0.5" />
+      <path d="M5 8v-1h2M15 12v1h-2" />
+    </>
+  ),
+  'file.showFolder': <path d="M2.5 5.5v10h15v-8h-8l-1.5-2zM10 13.5v-4M8 11.5l2-2 2 2" />,
   'design.customSize': (
     <>
       <rect x="3" y="5" width="14" height="10" rx="0.5" strokeDasharray="2 2" />

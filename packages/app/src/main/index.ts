@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type WebContents } from 'electron';
+import { spawn } from 'node:child_process';
 import { BUNDLE_EXTENSION, DECK_FILE, parseBundle, type Deck } from '@combodeck/core';
 import { pruneSnapshots, readBundleFiles } from '@combodeck/core/node';
 import { readdir, stat, writeFile } from 'node:fs/promises';
@@ -61,11 +62,34 @@ ipcMain.handle('live:refresh', (_e, id: string) => liveFiles.refresh(id));
  */
 let bundle: OpenBundle | undefined;
 
+/** Marks a process started by New: it opens an untitled deck, whatever the environment names. */
+const BLANK_ARG = '--combodeck-blank';
+
+/**
+ * New (decision 0034) opens a second window with an untitled deck. The main process holds one deck
+ * (its files, watchers and local API), so the new window is a second copy of the app.
+ */
+ipcMain.handle('app:newWindow', () => {
+  const args = process.argv
+    .slice(1)
+    .filter((a) => !/\.combodeck[\\/]?$/.test(a) && !a.startsWith('--inspect') && !a.startsWith('--remote-debugging') && a !== BLANK_ARG);
+  const env = { ...process.env };
+  delete env['COMBODECK_DECK'];
+  spawn(process.execPath, [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' }).unref();
+});
+
+/** Open the deck's folder in the file manager. */
+ipcMain.handle('deck:showFolder', async () => {
+  if (!bundle) return false;
+  return (await shell.openPath(bundle.dir)) === '';
+});
+
 /**
  * A deck to open at startup: `COMBODECK_DECK`, or the first `*.combodeck` argument. Relative paths
  * resolve against the folder the command was typed in (pnpm's INIT_CWD), not packages/app.
  */
 function initialDeckPath(): string | null {
+  if (process.argv.includes(BLANK_ARG)) return null;
   const base = process.env['INIT_CWD'] ?? process.cwd();
   const fromEnv = process.env['COMBODECK_DECK'];
   if (fromEnv) return resolve(base, fromEnv);
@@ -368,6 +392,14 @@ function createWindow(): BrowserWindow {
     if (choice === 0) win.webContents.send('app:saveAndClose');
   });
 
+  // No menu bar (decision 0034): every command is on the ribbon, in the header or on a key.
+  win.setMenuBarVisibility(false);
+  if (!app.isPackaged) {
+    win.webContents.on('before-input-event', (_e, input) => {
+      if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
+    });
+  }
+
   win.once('ready-to-show', () => {
     if (SMOKE) win.showInactive();
     else win.show();
@@ -459,6 +491,7 @@ void app.whenReady().then(async () => {
     app.exit(await runExportJob(EXPORT_JOB));
     return;
   }
+  Menu.setApplicationMenu(null);
   editor = createWindow();
   await startLocalApi();
   app.on('activate', () => {

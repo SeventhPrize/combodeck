@@ -78,9 +78,9 @@ test('Shift+F5 presents from the current slide', async () => {
   await show().waitFor({ state: 'detached' });
 });
 
-test('the Slide Show tab starts the show', async () => {
-  await page.getByRole('tab', { name: 'Slide Show' }).click();
-  await page.locator('[data-command="show.fromStart"]').click();
+test('Present ▾ starts the show from the beginning', async () => {
+  await page.getByRole('button', { name: 'Slide show', exact: true }).click();
+  await page.getByRole('menuitem', { name: /From Beginning/ }).click();
   await show().waitFor();
   assert.equal(await index(), 0);
   await page.keyboard.press('Escape');

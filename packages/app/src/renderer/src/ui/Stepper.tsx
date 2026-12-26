@@ -59,12 +59,18 @@ export function SizeCombo({
   sizes,
   disabled,
   onCommit,
+  label = 'Font size',
+  fromEmpty = false,
 }: {
   /** The current size, or null when nothing is selected. */
   value: number | null;
   sizes: readonly number[];
   disabled?: boolean | undefined;
   onCommit: (size: number) => void;
+  /** What the size is of, for screen readers and tooltips. */
+  label?: string;
+  /** A size may be typed while there is none yet (an outline weight on shapes without outlines). */
+  fromEmpty?: boolean;
 }): ReactElement {
   const shown = value === null ? '' : String(Number(value.toFixed(1)));
   const [text, setText] = useState(shown);
@@ -82,7 +88,7 @@ export function SizeCombo({
   }, [open]);
   const commit = (raw: string) => {
     const v = Number(raw);
-    if (value !== null && raw.trim() !== '' && Number.isFinite(v) && v > 0 && v <= 1000) {
+    if ((value !== null || fromEmpty) && raw.trim() !== '' && Number.isFinite(v) && v > 0 && v <= 1000) {
       if (String(v) !== shown) onCommit(v);
       else setText(shown);
     } else setText(shown);
@@ -91,7 +97,7 @@ export function SizeCombo({
   return (
     <div className="size-combo" ref={root}>
       <input
-        aria-label="Font size"
+        aria-label={label}
         className="rb-size"
         disabled={disabled}
         value={text}
@@ -109,21 +115,21 @@ export function SizeCombo({
           }
         }}
       />
-      <StepArrows label="font size" disabled={disabled} onStep={step} />
+      <StepArrows label={label.toLowerCase()} disabled={disabled} onStep={step} />
       <button
         type="button"
         className="size-combo-open"
         disabled={disabled}
-        aria-label="Font sizes"
+        aria-label={`${label} list`}
         aria-expanded={open}
-        title="Choose a font size from the list."
+        title={`Choose a ${label.toLowerCase()} from the list.`}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((o) => !o)}
       >
         ▾
       </button>
       {open && (
-        <ul className="size-combo-list" role="listbox" aria-label="Font sizes" style={popStyle}>
+        <ul className="size-combo-list" role="listbox" aria-label={`${label} list`} style={popStyle}>
           {sizes.map((n) => (
             <li
               key={n}

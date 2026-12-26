@@ -151,7 +151,7 @@ test('sections show in the slide list, agendas and section fields', async () => 
 
   await go('eqs2');
   await blank();
-  await tab('Insert');
+  await tab('Deck');
   await cmd('insert.agenda');
   await cmd('insert.sectionField');
   await eventually(async () => (await canvas().locator('.cd-agenda li').count()) === 2, { message: 'agenda drawn' });

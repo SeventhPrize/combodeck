@@ -316,7 +316,7 @@ most 0.05 pt from the curve.
 - `path.outlineStroke` turns outlines (lines, connectors, paths, shapes) into filled paths, dashes
   and arrowheads included. A shape with a fill becomes a group of its fill and its outline.
 - `text.toOutlines` replaces a text box by the outlines of its letters. The app measures them from
-  the drawn text, so use it from the app (Shape Format › Text to Outlines): equations, bullets and
+  the drawn text, so use it from the app (Draw › Text to Outlines): equations, bullets and
   underlines are converted too.
 - `object.recolor` replaces colours (`colors` maps old to new, as written) in the objects and
   everything inside them.
@@ -601,7 +601,7 @@ A template slide with `{{column}}` placeholders and a CSV/TSV file make one slid
   and the app or `combodeck refresh` reads `source`), `slide.unmerge` (deletes the merged slides
   and shows the template again). The app follows the file and refreshes when it changes.
 
-**Print sheets.** `combodeck export --sheet a4` (or File › Export › Sheet) prints the slides
+**Print sheets.** `combodeck export --sheet a4` (or Save ▾ › Export Print Sheet PDF…) prints the slides
 side by side on paper at their exact size: `--landscape`, `--margin 10mm` (default 36 pt),
 `--gap`, `--bleed 3mm` (the slide's drawing extends past its edges) and `--no-marks` (no crop
 marks). Paper is `a4`, `a3`, `letter`, `legal`, `tabloid` or a size such as `100x150mm`. Lengths
@@ -665,7 +665,7 @@ it is optional and merges over the built-in theme:
 - The bundle keeps a copy at `snapshots/theme.json`; when the file is missing or invalid the deck
   uses that copy (the app shows a badge, `check` warns).
 - Link a theme with the `deck.setTheme` command (`{ "path": "../theme.json" }`, `null` to unlink),
-  by editing `deck.json`, or with Design › Theme… in the app.
+  by editing `deck.json`, or with Deck › Theme… in the app.
 - **Named styles** (decision 0023): `styles` names sets of settings objects can follow:
 
   ```json
@@ -688,7 +688,7 @@ it is optional and merges over the built-in theme:
   kinds default to `accent1`).
 - **A theme inside the deck** (decision 0020): `deck.json` › `theme` may hold the theme itself (the
   same fields as a theme file) instead of a path, for a talk that shares its theme with nothing
-  else. `deck.setTheme` with `{ "theme": { … } }` embeds one. Design › Theme… moves a theme
+  else. `deck.setTheme` with `{ "theme": { … } }` embeds one. Deck › Theme… moves a theme
   between a file and the deck.
 
 **Figures in the same style.** `combodeck theme talk.combodeck --mplstyle theme.mplstyle` writes a
@@ -704,15 +704,15 @@ with every value filled in.
 
 ## Laser cutting
 
-A slide the size of the material (Design › Slide size, in mm) exports as a cut file for a laser
-cutter (decision 0028): File › Export › Cut File in the app, or `combodeck export deck --cut svg`
+A slide the size of the material (Deck › Slide Size…, in mm) exports as a cut file for a laser
+cutter (decision 0028): Save ▾ › Export Cut File… in the app, or `combodeck export deck --cut svg`
 (or `dxf`).
 
 - The file has the slide's exact size in millimetres. SVG keeps the coordinates in points and maps
   them with its view box; DXF (R12) is in millimetres with y up from the slide's bottom-left corner.
 - Shapes, paths and lines are outlines. Curves become short straight segments within 0.01 mm. Dashed
   lines are cut into their dashes, and arrowheads are outlined.
-- Text becomes the outlines of its letters (as Shape Format › Text to Outlines does), equations,
+- Text becomes the outlines of its letters (as Draw › Text to Outlines does), equations,
   bullets and underlines included.
 - Each colour is its own SVG group (`color-ff0000`) or DXF layer (`FF0000`): give each colour its cut,
   score or engrave setting in the laser program.
