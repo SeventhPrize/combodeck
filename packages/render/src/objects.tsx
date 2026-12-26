@@ -436,6 +436,11 @@ function MaskedGroup({ o, id }: { o: Group; id: string }): ReactElement {
   const b = objectBounds(m);
   const pad = 1e5;
   const content = <MaskContent o={m} />;
+  // Where the masked objects take clicks. Only a shape's outline is exact enough to cut a hole: a
+  // group or picture as the mask is known only by its box, and an inverted box would leave nothing.
+  const outline = maskAreaData(m);
+  const exact = m.type === 'rect' || m.type === 'ellipse' || m.type === 'shape' || m.type === 'path';
+  const hitArea = !outline ? null : invert ? (exact ? `M${-pad} ${-pad}H${pad}V${pad}H${-pad}Z${outline}` : null) : outline;
   return (
     <>
       <defs>
@@ -471,12 +476,14 @@ function MaskedGroup({ o, id }: { o: Group; id: string }): ReactElement {
         where the mask can show them: inside the mask's shape, or outside it when inverted. A
         click in a spotlight's hole reaches what is under it.
       */}
-      <defs>
-        <clipPath id={`${id}-hit`} clipPathUnits="userSpaceOnUse">
-          <path d={invert ? `M${-pad} ${-pad}H${pad}V${pad}H${-pad}Z${maskAreaData(m)}` : maskAreaData(m)} clipRule="evenodd" />
-        </clipPath>
-      </defs>
-      <g className="cd-clip-hit" fill="none" stroke="none" pointerEvents="fill" clipPath={`url(#${id}-hit)`}>
+      {hitArea && (
+        <defs>
+          <clipPath id={`${id}-hit`} clipPathUnits="userSpaceOnUse">
+            <path d={hitArea} clipRule="evenodd" />
+          </clipPath>
+        </defs>
+      )}
+      <g className="cd-clip-hit" fill="none" stroke="none" pointerEvents="fill" {...(hitArea ? { clipPath: `url(#${id}-hit)` } : {})}>
         {o.children.slice(0, -1).filter((c) => !c.hidden).map((c) => (
           <MaskGeometry key={c.id} o={c} />
         ))}

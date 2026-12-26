@@ -122,6 +122,34 @@ test('a click in the hole of an inverted mask reaches the picture under it', asy
   await eventually(async () => (await state()).selection.join() === 'spot', { message: 'the overlay is selected outside the hole' });
 });
 
+test('a picture masked by a group, inverted, can still be clicked', async () => {
+  // As on the mask tutorial's spotlight slide, once its picture and overlay were masked together.
+  await exec('object.add', {
+    slide: 'p2',
+    object: {
+      type: 'group',
+      id: 'nested',
+      mask: { mode: 'luminance', invert: true },
+      children: [
+        { type: 'image', id: 'nested-picture', x: 500, y: 100, width: 300, height: 200, src: 'assets/square.svg' },
+        {
+          type: 'group',
+          id: 'nested-mask',
+          mask: { mode: 'luminance', invert: true },
+          children: [
+            { type: 'rect', id: 'nested-dark', x: 500, y: 100, width: 300, height: 200, fill: '#000000', fillOpacity: 0.7 },
+            { type: 'ellipse', id: 'nested-hole', x: 575, y: 140, width: 150, height: 120, fill: '#ffffff' },
+          ],
+        },
+      ],
+    },
+  });
+  await clickAt(40, 500);
+  await eventually(async () => (await state()).selection.length === 0, { message: 'nothing selected' });
+  await clickAt(650, 200); // the middle: where the inner mask has its hole
+  await eventually(async () => (await state()).selection.join() === 'nested', { message: 'the masked group is selected' });
+});
+
 test('Ctrl+C with text selected in the Format panel copies that text', async () => {
   const probe = `combodeck-probe-${Date.now()}`;
   await ctx.app.evaluate(({ clipboard }, p) => clipboard.writeText(p), probe);
