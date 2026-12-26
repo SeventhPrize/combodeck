@@ -226,3 +226,18 @@ Shapes │ Style │ Arrange │ Combine │ Path │ Clip and Mask │ Transfor
 - The Format panel's Position and size uses the same layout, with the unit after each box. Below
   it is the rotation field, then the two flip toggles.
 - Positions and sizes show 3 decimals. Ribbon groups have slightly less side padding.
+
+### Eighth round
+
+- Group names use "&" instead of "and" (Header & Footer, Math & Code, Clip & Mask,
+  Rows & Columns). The names are shorter, and screen readers still say "and".
+- Draw's new order is:
+
+  ```
+  Position │ Transform │ Style │ Arrange │ Shapes │ Combine │ Clip & Mask │ Path
+  ```
+
+  "Size" is renamed **Position**. Its boxes are 64 px wide, so 10.153 fits.
+- Transform is now two rows: icons for Repeat, Again and Flip ▾ above the rotation field. Flip ▾
+  is the flip icon with a small caret, and it opens Flip Horizontal and Flip Vertical.
+- The 9-point picker is a little larger: 9 px cells, up from 7 px.

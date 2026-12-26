@@ -415,7 +415,7 @@ function HomeTab(): ReactElement {
         <Cmd id="design.slideSize" label="Slide Size" large />
         <Cmd id="design.theme" label="Theme" large />
       </Group>
-      <Group label="Header and Footer">
+      <Group label="Header & Footer">
         <Cmd id="design.footer" short="Header & Footer" large />
         <div className="rb-stack">
           <Cmd id="insert.agenda" />
@@ -744,7 +744,7 @@ function FlipMenu(): ReactElement {
     <div className="flip-menu" ref={anchor}>
       <button
         type="button"
-        className="rb"
+        className="rb rb-icon rb-icon-menu"
         disabled={!enabled}
         title="Flip the selected objects: a mirror image"
         aria-label="Flip"
@@ -753,7 +753,10 @@ function FlipMenu(): ReactElement {
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen(!open)}
       >
-        <span>Flip ▾</span>
+        <Icon name="arrange.flipH" />
+        <span className="rb-caret" aria-hidden="true">
+          ▾
+        </span>
       </button>
       {open && enabled && (
         <div className="block-menu-pop" role="menu" aria-label="Flip" style={popStyle}>
@@ -1064,7 +1067,7 @@ function InsertTab(): ReactElement {
         <TablePicker />
         <Cmd id="insert.liveTable" large />
       </Group>
-      <Group label="Math and Code">
+      <Group label="Math & Code">
         <Cmd id="insert.equation" short="Equation" large />
         <Cmd id="insert.latex" large />
         <div className="rb-stack">
@@ -1098,6 +1101,22 @@ function InsertTab(): ReactElement {
 function DrawTab(): ReactElement {
   return (
     <>
+      <Group label="Position">
+        <RibbonSizeFields />
+      </Group>
+      <Group label="Transform">
+        {/* Icons for Repeat, Again and Flip ▾ above the rotation field (decision 0034, eighth round). */}
+        <div className="rb-stack rb-transform">
+          <div className="rb-row">
+            <Cmd id="arrange.repeat" iconOnly />
+            <Cmd id="arrange.repeatTransform" iconOnly />
+            <FlipMenu />
+          </div>
+          <RibbonRotation />
+        </div>
+      </Group>
+      <StyleGroup />
+      <ArrangeGroup />
       <Group label="Shapes">
         <div className="rb-stack rb-shapes">
           <div className="rb-row">
@@ -1127,8 +1146,6 @@ function DrawTab(): ReactElement {
           </div>
         </div>
       </Group>
-      <StyleGroup />
-      <ArrangeGroup />
       <Group label="Combine">
         <div className="rb-stack">
           <div className="rb-row">
@@ -1141,31 +1158,18 @@ function DrawTab(): ReactElement {
           </div>
         </div>
       </Group>
-      <Group label="Path">
-        <div className="rb-stack">
-          <Cmd id="shape.outlineStroke" />
-          <Cmd id="shape.convertToPath" />
-        </div>
-      </Group>
-      <Group label="Clip and Mask">
+      <Group label="Clip & Mask">
         <div className="rb-stack">
           <Cmd id="arrange.clip" short="Clip" />
           <Cmd id="arrange.mask" short="Mask" />
           <Cmd id="arrange.release" short="Release" />
         </div>
       </Group>
-      <Group label="Transform">
-        <div className="rb-stack rb-transform">
-          <Cmd id="arrange.repeat" />
-          <Cmd id="arrange.repeatTransform" short="Again" />
-          <div className="rb-row">
-            <RibbonRotation />
-            <FlipMenu />
-          </div>
+      <Group label="Path">
+        <div className="rb-stack">
+          <Cmd id="shape.outlineStroke" />
+          <Cmd id="shape.convertToPath" />
         </div>
-      </Group>
-      <Group label="Size">
-        <RibbonSizeFields />
       </Group>
     </>
   );
@@ -1354,7 +1358,7 @@ function TableTab(): ReactElement {
   });
   return (
     <>
-      <Group label="Rows and Columns">
+      <Group label="Rows & Columns">
         <div className="rb-stack">
           <Cmd id="table.insertRowAbove" short="Above" />
           <Cmd id="table.insertRowBelow" short="Below" />
