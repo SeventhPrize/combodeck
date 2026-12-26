@@ -1,10 +1,10 @@
-import { blockNumbers, equationLabels, fillObject, inheritedObjects, valueLookup, slideSections, type Sections, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize, type SymbolDef } from '@combodeck/core';
+import { blockNumbers, equationLabels, fillObject, inheritedObjects, mergeRowOf, rowTheme, valueLookup, slideSections, type Sections, slideNumbers, type Deck, type Slide, type SlideObject, type SlideSize, type SymbolDef } from '@combodeck/core';
 import { Fragment, useMemo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { RenderModeContext, SlideInfoContext, useSlideInfo, type RenderMode, type SlideInfo } from './context.tsx';
 import { ObjectView } from './objects.tsx';
 import { CitationFooter } from './cite.tsx';
 import { FOOTER_CLEARANCE, SlideFooter, showsFooter } from './footer.tsx';
-import { resolveColor, themeCssVars, useTheme } from './theme.tsx';
+import { ThemeContext, resolveColor, themeCssVars, useTheme } from './theme.tsx';
 
 export interface SlideContentProps {
   slide: Slide;
@@ -79,7 +79,10 @@ export function slideInfo(deck: Pick<Deck, 'slides' | 'title' | 'symbols'> & { f
  * ones first). Callers zoom it with a single CSS `transform: scale()` on a wrapper (decision 0001).
  */
 export function SlideContent({ slide, size, deck, mode, children, className, style, renderObject }: SlideContentProps): ReactElement {
-  const theme = useTheme();
+  const deckTheme = useTheme();
+  // A merged slide is drawn in the theme colours its row sets (decision 0040).
+  const row = deck ? mergeRowOf(deck, slide) : undefined;
+  const theme = useMemo(() => (row ? rowTheme(deckTheme, row) : deckTheme), [deckTheme, row]);
   const outerInfo = useSlideInfo();
   const values = deck?.values;
   // Live values (decision 0025) are filled in for display; the editor gets the objects as written.
@@ -128,6 +131,7 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
       {children}
     </div>
   );
-  const withInfo = info === outerInfo ? page : <SlideInfoContext value={info}>{page}</SlideInfoContext>;
+  const themed = theme === deckTheme ? page : <ThemeContext value={theme}>{page}</ThemeContext>;
+  const withInfo = info === outerInfo ? themed : <SlideInfoContext value={info}>{themed}</SlideInfoContext>;
   return mode ? <RenderModeContext value={mode}>{withInfo}</RenderModeContext> : withInfo;
 }

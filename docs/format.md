@@ -629,6 +629,13 @@ A template slide with `{{column}}` placeholders and a CSV/TSV file make one slid
   image `src`. `{{#}}` is the slide's number in the merge, `{{##}}` how many there are. Unknown
   names stay as written (`check` warns). An object whose text is only empty placeholders, or a
   picture whose `src` fills to nothing, is hidden on that slide.
+- A column named `theme:<color>` (decision 0040) sets that theme color on each merged slide, so
+  one template can give every card its own color scheme: `theme:accent1`, `theme:background`, or a
+  color you added to the theme such as `theme:frame`. A cell holds a `#rrggbb` code or the name of
+  another theme color (`accent3`); an empty cell keeps the theme's color. Everything on the slide
+  that uses that color by name follows: fills, outlines, gradients, text and the background (also
+  in a print sheet's bleed). `check` warns about a value that is not a color and, once, about a
+  color the theme does not have.
 - Commands: `slide.merge` (`text` or `rows` re-makes the slides; neither only saves the settings,
   and the app or `combodeck refresh` reads `source`), `slide.unmerge` (deletes the merged slides
   and shows the template again). The app follows the file and refreshes when it changes.

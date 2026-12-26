@@ -12,7 +12,7 @@ import { objectMath, textFields, textScale } from './textHost.ts';
 import { resolveColor, resolveFont, type Theme } from './theme.ts';
 import { objectBounds } from './transform.ts';
 import { deviatesFrom } from './styles.ts';
-import { mergeRowOf, placeholderNames } from './merge.ts';
+import { mergeRowOf, placeholderNames, rowThemeColors, slideTheme } from './merge.ts';
 import { isValueFormat, parseValueRef } from './values.ts';
 
 export const LINT_RULES = ['off-slide', 'small-text', 'mixed-fonts', 'low-contrast', 'overflow', 'equation-ref', 'named-style', 'symbol', 'merge-field', 'live-value'] as const;
@@ -38,8 +38,10 @@ export function lintDeck(deck: Deck, theme: Theme): LintFinding[] {
   return deck.slides.flatMap((s) => lintSlide(deck, s, theme));
 }
 
-export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'> & { values?: Deck['values'] }, slide: Slide, theme: Theme): LintFinding[] {
+export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'> & { values?: Deck['values'] }, slide: Slide, deckTheme: Theme): LintFinding[] {
   const out: LintFinding[] = [];
+  // A merged slide is drawn in the colours its row sets (decision 0040).
+  const theme = slideTheme(deckTheme, deck, slide);
   const { width: W, height: H } = deck.slideSize;
   const minText = MIN_TEXT_PT * Math.sqrt(H / 540);
   const add = (rule: LintRule, message: string, object?: string) => out.push({ rule, slide: slide.id, ...(object ? { object } : {}), message });
@@ -74,6 +76,13 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'> &
       for (const name of new Set(placeholderNames(text))) {
         if (parseValueRef(name)) continue; // a live value, checked below
         add('merge-field', `${describe(o)} uses {{${name}}}, which the merge data has no column for (it has ${Object.keys(row.values).join(', ') || 'none'})`, o.id);
+      }
+    }
+    // theme: columns (decision 0040), on the slide that holds the row; a colour the theme lacks once.
+    if (slide.mergeRow) {
+      for (const issue of rowThemeColors(slide.mergeRow, deckTheme).issues) {
+        if (issue.problem === 'bad-value') add('merge-field', `The column ${issue.column} holds "${issue.value}", which is neither a #rrggbb color nor a theme color, so the theme's color is kept`);
+        else if (slide.mergeRow.number === 1) add('merge-field', `The column ${issue.column} sets a color the theme does not have; add it to the theme to use it`);
       }
     }
   }

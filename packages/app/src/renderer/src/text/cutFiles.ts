@@ -3,7 +3,7 @@
  * from the drawn text (decision 0027), then `core` writes the drawing as SVG or DXF. The app's
  * Export Cut File and the CLI's `export --cut` both come here, so they give the same files.
  */
-import { createRegistry, cutDrawing, cutDxf, cutSvg, plainText, slideObjects, walkObjects, type CutOptions, type Deck, type Slide, type SlideObject, type TextBox, type Theme } from '@combodeck/core';
+import { createRegistry, cutDrawing, cutDxf, cutSvg, plainText, slideObjects, slideTheme, walkObjects, type CutOptions, type Deck, type Slide, type SlideObject, type TextBox, type Theme } from '@combodeck/core';
 import { measureTextOutlines } from './outlines.ts';
 
 export interface CutRequest extends CutOptions {
@@ -47,7 +47,7 @@ export async function cutFiles(deck: Deck, pages: readonly Slide[], theme: Theme
       letters += skipped;
       if (outlines.length) flat = registry.run(flat, 'text.toOutlines', { slide: slide.id, id: o.id, outlines }).deck;
     }
-    const drawing = cutDrawing(flat, flat.slides[0]!, theme);
+    const drawing = cutDrawing(flat, flat.slides[0]!, slideTheme(theme, deck, slide));
     const skipped = drawing.skipped.map((s) => `${KIND[s.type] ?? `the ${s.type}`} "${s.id}"`);
     if (letters) skipped.push(`${letters} ${letters === 1 ? 'letter' : 'letters'} in a font that is not one of ComboDeck's`);
     out.push({ slide: slide.id, text: req.format === 'dxf' ? cutDxf(drawing) : cutSvg(drawing, req, deck.title), skipped });

@@ -10,6 +10,7 @@ import { mapDoc, plainText } from './richtext.ts';
 import { dataGrid } from './table.ts';
 import { slidesById } from './inherit.ts';
 import type { Deck, Merge, MergeRow, RichDoc, RichNode, Slide, SlideObject } from './schema.ts';
+import { HEX_COLOR, type Theme } from './theme.ts';
 
 /** `{{name}}`, `{{#}}` or `{{##}}` (spaces inside the braces are ignored). */
 export const PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g;
@@ -100,6 +101,55 @@ export function fillObject(o: SlideObject, look: Lookup): SlideObject | null {
 /** The objects with the row filled in, leaving out those it empties. */
 export function mergeObjects(objects: readonly SlideObject[], row: MergeRow): SlideObject[] {
   return objects.map((o) => mergeObject(o, row)).filter((o): o is SlideObject => o !== null);
+}
+
+/**
+ * A merge column named `theme:<colour>` (decision 0040) sets that theme colour on each merged slide:
+ * a `#rrggbb` code or another theme colour's name. An empty cell keeps the theme's colour.
+ */
+export const THEME_COLUMN = 'theme:';
+
+/** A `theme:` column the theme cannot take: a colour the theme lacks, or a value that is not a colour. */
+export interface RowThemeIssue {
+  column: string;
+  value: string;
+  problem: 'unknown-color' | 'bad-value';
+}
+
+/** The theme colours a merge row sets (as `#rrggbb` codes), and the `theme:` cells it cannot use. */
+export function rowThemeColors(row: MergeRow, theme: Pick<Theme, 'colors'>): { colors: Record<string, string>; issues: RowThemeIssue[] } {
+  const colors: Record<string, string> = {};
+  const issues: RowThemeIssue[] = [];
+  for (const [column, raw] of Object.entries(row.values)) {
+    if (!column.startsWith(THEME_COLUMN)) continue;
+    const name = column.slice(THEME_COLUMN.length).trim();
+    const value = raw.trim();
+    if (!Object.hasOwn(theme.colors, name)) {
+      issues.push({ column, value, problem: 'unknown-color' });
+      continue;
+    }
+    if (value === '') continue;
+    if (HEX_COLOR.test(value)) colors[name] = value;
+    else if (Object.hasOwn(theme.colors, value)) colors[name] = theme.colors[value]!;
+    else issues.push({ column, value, problem: 'bad-value' });
+  }
+  return { colors, issues };
+}
+
+/**
+ * The theme a slide is drawn in: the deck's, with the colours its merge row sets (decision 0040).
+ * The same object when the row sets none, so callers can compare.
+ */
+export function slideTheme<T extends Pick<Theme, 'colors'>>(theme: T, deck: Pick<Deck, 'slides'>, slide: Slide): T {
+  const row = mergeRowOf(deck, slide);
+  return row ? rowTheme(theme, row) : theme;
+}
+
+/** `theme` with the colours `row` sets; the same object when it sets none. */
+export function rowTheme<T extends Pick<Theme, 'colors'>>(theme: T, row: MergeRow): T {
+  if (!Object.keys(row.values).some((c) => c.startsWith(THEME_COLUMN))) return theme;
+  const { colors } = rowThemeColors(row, theme);
+  return Object.keys(colors).length ? { ...theme, colors: { ...theme.colors, ...colors } } : theme;
 }
 
 /** The row a slide shows: its own, else the nearest one up its parent chain (a build step of a merged slide). */

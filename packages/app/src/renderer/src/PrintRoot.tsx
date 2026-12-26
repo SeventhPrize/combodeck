@@ -2,7 +2,7 @@
  * The page the hidden export window loads (`?print=1`): the job's slides (default: the visible
  * ones, decision 0012), one per printed page, at exact size, each flattened with what it inherits. It renders the same components as the canvas, so the PDF matches the screen.
  */
-import { DEFAULT_THEME, DeckSchema, SheetSchema, collectMath, equationLabels, equationTeX, objectMath, parseTheme, resolveColor, sheetLayout, slideObjects, visibleSlides, walkObjects, type Bibliography, type Deck, type Sheet, type Slide, type Theme } from '@combodeck/core';
+import { DEFAULT_THEME, DeckSchema, SheetSchema, collectMath, equationLabels, equationTeX, objectMath, parseTheme, resolveColor, sheetLayout, slideObjects, slideTheme, visibleSlides, walkObjects, type Bibliography, type Deck, type Sheet, type Slide, type Theme } from '@combodeck/core';
 import { CitationContext, LatexContext, MathContext, PictureContext, RichContent, SlideContent, ThemeContext, deckCitationInfo, type Citations, type PictureSource } from '@combodeck/render';
 import { bundleUrl } from './picture/pictures.ts';
 import { captureFrame, pictureMediaKind } from './picture/media.ts';
@@ -169,7 +169,7 @@ function SheetPages({ deck, pages, sheet, theme }: { deck: Deck; pages: readonly
       {sheets.map((group, n) => (
         <div className="print-page print-sheet" key={n}>
           {group.map((slide, i) => (
-            <div className="print-cell" key={slide.id} style={{ left: `${cells[i]!.x - b}pt`, top: `${cells[i]!.y - b}pt`, background: resolveColor(theme, 'background') }}>
+            <div className="print-cell" key={slide.id} style={{ left: `${cells[i]!.x - b}pt`, top: `${cells[i]!.y - b}pt`, background: resolveColor(slideTheme(theme, deck, slide), 'background') }}>
               <SlideContent slide={slide} size={size} deck={deck} style={{ position: 'absolute', left: `${b}pt`, top: `${b}pt`, overflow: b > 0 ? 'visible' : 'hidden' }} />
             </div>
           ))}
