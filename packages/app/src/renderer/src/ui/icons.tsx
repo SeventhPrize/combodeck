@@ -730,6 +730,7 @@ const PATHS: Record<string, ReactElement> = {
   'table.alignLeft': <path d="M3.5 5h13M3.5 8.5h9M3.5 12h13M3.5 15.5h9" />,
   'table.alignCenter': <path d="M3.5 5h13M5.5 8.5h9M3.5 12h13M5.5 15.5h9" />,
   'table.alignRight': <path d="M3.5 5h13M7.5 8.5h9M3.5 12h13M7.5 15.5h9" />,
+  'table.alignJustify': <path d="M3.5 5h13M3.5 8.5h13M3.5 12h13M3.5 15.5h9" />,
   'table.alignDecimal': (
     <>
       <path d="M10 3v14" strokeDasharray="1.5 1.5" />

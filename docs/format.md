@@ -409,7 +409,8 @@ A `table` (decision 0013) has `columns`, `rows` and a `style`:
   with the cells to its right and below; those positions are `null`. Every row has one entry per
   column. A cell may set `fill`, `align` and `valign` (`top`, `middle` — the default — or
   `bottom`).
-- Column `align`: `left`, `center`, `right` or `decimal` (numbers line up on the decimal point).
+- Column `align`: `left`, `center`, `right`, `justify` (each wrapped line spreads to both edges;
+  the last line stays left) or `decimal` (numbers line up on the decimal point).
 - Column `rule`: a vertical line on the column's `left`, `right` or `both` sides, like `|` in a LaTeX
   column spec (`l|rr` is `"rule": "right"` on the first column).
 - In the app, drag a line between two columns of the selected table to move width from one column to

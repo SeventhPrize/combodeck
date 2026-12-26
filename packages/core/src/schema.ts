@@ -576,7 +576,8 @@ export const ImageSchema = z
 export type ImageObject = z.infer<typeof ImageSchema>;
 
 /** Column alignment in a table; `decimal` lines numbers up on their decimal point (decision 0013). */
-export const COLUMN_ALIGNS = ['left', 'center', 'right', 'decimal'] as const;
+/** `justify` spreads each wrapped line to both edges (the last line stays left), as in a text box. */
+export const COLUMN_ALIGNS = ['left', 'center', 'right', 'justify', 'decimal'] as const;
 export type ColumnAlign = (typeof COLUMN_ALIGNS)[number];
 
 /** A vertical line on one or both sides of a column, like `|` in a LaTeX column spec (`l|rr`). */

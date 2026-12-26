@@ -1385,7 +1385,7 @@ export const tableSetColumns = defineCommand({
   id: 'table.setColumns',
   title: 'Column format',
   description:
-    'Set the `width` (pt; the table grows or shrinks), `align` (`left`, `center`, `right`, `decimal`) and/or `rule` (a vertical line on the column\'s `left`, `right` or `both` sides; `null` removes it) of columns by index.',
+    'Set the `width` (pt; the table grows or shrinks), `align` (`left`, `center`, `right`, `justify`, `decimal`) and/or `rule` (a vertical line on the column\'s `left`, `right` or `both` sides; `null` removes it) of columns by index.',
   args: z.object({
     ...TableRef,
     columns: z.array(Index).min(1),

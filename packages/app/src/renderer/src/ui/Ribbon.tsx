@@ -1325,6 +1325,7 @@ function TableTab(): ReactElement {
             <Cmd id="table.alignLeft" iconOnly />
             <Cmd id="table.alignCenter" iconOnly />
             <Cmd id="table.alignRight" iconOnly />
+            <Cmd id="table.alignJustify" iconOnly />
             <Cmd id="table.alignDecimal" iconOnly />
           </div>
           <div className="rb-row">

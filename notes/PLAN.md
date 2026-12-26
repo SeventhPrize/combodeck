@@ -259,7 +259,7 @@ The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
   Spacing ▾, the table groups folded into Insert, Escape to the slide list, no "…" on labels.
   Fifth round: tabs by purpose (Home slides and words, Insert media, Draw everything
   Illustrator-like, View with Units), the Table tab only while a table is selected, paragraph
-  space before and after. Open: justified table cells (waits for a go-ahead).
+  space before and after, justified table cells.
   Tests wait until the look is agreed, then run in one go.
 - **M31 · Panel redesign** (the Format and Layers panels), after the ribbon.
 - The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes), and ellipse

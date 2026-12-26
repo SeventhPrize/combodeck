@@ -488,6 +488,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'table.alignLeft', title: 'Align Column Left', run: () => alignColumns('left'), enabled: hasTable },
   { id: 'table.alignCenter', title: 'Center Column', run: () => alignColumns('center'), enabled: hasTable },
   { id: 'table.alignRight', title: 'Align Column Right', run: () => alignColumns('right'), enabled: hasTable },
+  { id: 'table.alignJustify', title: 'Justify Column', run: () => alignColumns('justify'), enabled: hasTable },
   { id: 'table.alignDecimal', title: 'Align on Decimal Point', run: () => alignColumns('decimal'), enabled: hasTable },
   { id: 'table.refresh', title: 'Refresh', run: refreshSelectedTable, enabled: (s) => selectedTable(s)?.live !== undefined },
   { id: 'table.freeze', title: 'Freeze', run: () => freezeSelectedTable(true), enabled: (s) => selectedTable(s)?.live !== undefined },

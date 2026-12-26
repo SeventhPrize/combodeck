@@ -179,5 +179,7 @@ Smaller changes:
   small to hold one slide."
 - Find: "Search speaker notes", no hint while empty, and the first Escape closes it from anywhere.
 
-Not done: justified text in table cells (`justify` as a column alignment). It needs a new value in
-the format and a rule wherever column alignment leaves the app, so it waits for a go-ahead.
+Justified table cells followed: `justify` is a column (and cell) alignment, set by **Justify
+Column** on the Table tab between Right and Decimal. Each wrapped line reaches both edges and the
+last line stays left. No table export maps column alignment yet; a later Markdown or PowerPoint
+export will need to (Markdown has no justify and will fall back to left).

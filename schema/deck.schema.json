@@ -684,6 +684,7 @@
                       "left",
                       "center",
                       "right",
+                      "justify",
                       "decimal"
                     ]
                   },
@@ -778,6 +779,7 @@
                                 "left",
                                 "center",
                                 "right",
+                                "justify",
                                 "decimal"
                               ]
                             },
@@ -1032,6 +1034,7 @@
                           "left",
                           "center",
                           "right",
+                          "justify",
                           "decimal"
                         ]
                       },
