@@ -1538,7 +1538,8 @@ export function Canvas(): ReactElement {
         return;
       }
       case 'oval': {
-        const props = dragEllipseHandle(g.object, g.handle, p, e.shiftKey);
+        // Within about two snap distances of the center (or of the other end), a ring or slice snaps shut.
+        const props = dragEllipseHandle(g.object, g.handle, p, e.shiftKey, (2 * SNAP_PX) / (PX_PER_PT * zoom));
         dispatch('object.update', { slide: slideId, id: g.object.id, props }, { coalesceKey: g.key, label: g.handle === 'hole' ? 'Ring' : 'Slice' });
         return;
       }

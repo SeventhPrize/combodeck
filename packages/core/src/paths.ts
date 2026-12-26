@@ -722,16 +722,25 @@ export function ellipseHandles(o: Ellipse): { id: EllipseHandleId; point: Point 
 /**
  * The oval's new `hole`, `startAngle` and `endAngle` as handle `id` is dragged to `p` (slide
  * points). `snap` rounds angles to 15°. A slice dragged shut, or a hole dragged to the center,
- * goes away (`undefined`).
+ * goes away (`undefined`). `closeWithin` (slide points, usually a few screen pixels) widens that:
+ * a hole within it of the center, or a slice's ends within it of each other, snap shut, so a ring
+ * or slice is easy to send back to a whole oval.
  */
-export function dragEllipseHandle(o: Ellipse, id: EllipseHandleId, p: Point, snap = false): Partial<Pick<Ellipse, 'hole' | 'startAngle' | 'endAngle'>> {
+export function dragEllipseHandle(
+  o: Ellipse,
+  id: EllipseHandleId,
+  p: Point,
+  snap = false,
+  closeWithin = 0,
+): Partial<Pick<Ellipse, 'hole' | 'startAngle' | 'endAngle'>> {
   const c = boxCenter(o);
   const local = o.rotation ? rotatePoint(p, c, -o.rotation) : p;
   const qx = (local.x - c.x) / (o.width / 2 || 1);
   const qy = (local.y - c.y) / (o.height / 2 || 1);
   if (id === 'hole') {
     const h = Math.min(Math.hypot(qx, qy), 0.95);
-    return { hole: h < MIN_HOLE ? undefined : Math.round(h * 1000) / 1000 };
+    const near = Math.hypot(local.x - c.x, local.y - c.y) < closeWithin;
+    return { hole: near || h < MIN_HOLE ? undefined : Math.round(h * 1000) / 1000 };
   }
   let t = (Math.atan2(qy, qx) * 180) / Math.PI;
   if (snap) t = Math.round(t / 15) * 15;
@@ -750,7 +759,10 @@ export function dragEllipseHandle(o: Ellipse, id: EllipseHandleId, p: Point, sna
     end = id === 'end' ? t : wrapDegrees(slice[0] + slice[1]);
   }
   const sweep = (((end - start) % 360) + 360) % 360;
-  if (sweep < 2 || sweep > 358) return { startAngle: undefined, endAngle: undefined };
+  // The ends' gap along the edge, in degrees, that counts as shut.
+  const radius = (o.width + o.height) / 4 || 1;
+  const shut = Math.max(2, ((closeWithin / radius) * 180) / Math.PI);
+  if (sweep < shut || sweep > 360 - shut) return { startAngle: undefined, endAngle: undefined };
   return { startAngle: start, endAngle: end };
 }
 

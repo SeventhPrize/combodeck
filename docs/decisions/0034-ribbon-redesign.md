@@ -198,3 +198,7 @@ export will need to (Markdown has no justify and will fall back to left).
 - Spacing ▾: every field has the same up/down arrows and ▾ presets. Indent and Hanging gain presets
   (0, 9, 18, 27, 36, 54 pt in the current unit), and the suffixes share one width so the boxes line up.
 - Ovals get yellow handles for rings, pie slices and thick arcs (decision 0037).
+
+Ctrl+Tab and Ctrl+Shift+Tab step through the ribbon's tabs and wrap around, as in a browser
+(`view.nextTab`, `view.previousTab`, keys that work everywhere). They step through only the tabs
+shown, so Table is included only while a table is selected.

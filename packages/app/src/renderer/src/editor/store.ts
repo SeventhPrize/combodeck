@@ -111,6 +111,8 @@ export interface EditorState {
   strokeUnit: Unit;
   /** The speaker-notes pane under the slide is shown (decision 0022). */
   showNotes: boolean;
+  /** A request to step the ribbon's tabs (Ctrl+Tab, Ctrl+Shift+Tab); `n` makes each one new. */
+  ribbonStep: { by: 1 | -1; n: number } | null;
   /** Ruler guides are drawn and snapped to (View › Guides, Ctrl+;). */
   showGuides: boolean;
   /** The shortcut reference card (F1) and the command palette (Ctrl+Shift+P) are open (M25). */
@@ -196,6 +198,7 @@ function initialState(deck: Deck): EditorState {
     strokeUnit: 'pt',
     // Notes start hidden (M24); View › Notes shows them.
     showNotes: false,
+    ribbonStep: null,
     showGuides: true,
     shortcutsDialog: false,
     palette: false,

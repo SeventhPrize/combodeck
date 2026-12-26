@@ -1459,6 +1459,16 @@ export function Ribbon(): ReactElement {
     if (name !== 'Table') setBefore(name);
   };
   const tabs = TABS.filter((name) => name !== 'Table' || tableSelected);
+  // Ctrl+Tab and Ctrl+Shift+Tab step through the shown tabs and wrap around, as in a browser.
+  const step = useEditor((s) => s.ribbonStep);
+  const stepped = useRef(step?.n ?? 0);
+  useEffect(() => {
+    if (!step || step.n === stepped.current) return;
+    stepped.current = step.n;
+    const i = tabs.indexOf(tab);
+    setTab(tabs[(i + step.by + tabs.length) % tabs.length] ?? 'Home');
+    // Runs once per request; tab and tabs are read as they are at that moment.
+  }, [step]);
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">

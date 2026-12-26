@@ -399,6 +399,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'view.guideV', title: 'Add Vertical Guide', run: () => addGuide('x'), enabled: hasSlide },
   { id: 'view.guideH', title: 'Add Horizontal Guide', run: () => addGuide('y'), enabled: hasSlide },
   { id: 'view.measure', title: 'Measure', run: () => toggleTool('measure'), enabled: hasSlide },
+  { id: 'view.nextTab', title: 'Next Ribbon Tab', run: () => stepRibbon(1) },
+  { id: 'view.previousTab', title: 'Previous Ribbon Tab', run: () => stepRibbon(-1) },
   { id: 'view.notes', title: 'Show or Hide Notes', run: () => useEditor.setState((s) => ({ showNotes: !s.showNotes })) },
   { id: 'view.clearGuides', title: 'Clear Guides', run: () => dispatch('deck.setGuides', { x: [], y: [] }, { label: 'Clear guides' }), enabled: (s) => (s.deck.guides?.x.length ?? 0) + (s.deck.guides?.y.length ?? 0) > 0 },
   { id: 'edit.nudgeLeft', title: 'Nudge left', run: nudge(-1, 0), enabled: hasSelection },
@@ -630,6 +632,11 @@ setCommandRunner((id) => {
   void c.run();
   return true;
 });
+
+/** Ask the ribbon to show the next (1) or previous (-1) tab; the ribbon owns which tabs exist. */
+function stepRibbon(by: 1 | -1): void {
+  useEditor.setState((s) => ({ ribbonStep: { by, n: (s.ribbonStep?.n ?? 0) + 1 } }));
+}
 
 const CANVAS_KEYS = keymap('canvas');
 const APP_KEYS = keymap('app');

@@ -149,6 +149,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('View', 'app', "Ctrl+'", 'view.grid'),
   s('View', 'app', 'Ctrl+;', 'view.guides'),
   s('View', 'app', 'Ctrl+Shift+N', 'view.notes'),
+  s('View', 'app', 'Ctrl+Tab', 'view.nextTab'),
+  s('View', 'app', 'Ctrl+Shift+Tab', 'view.previousTab'),
 
   // Tools
   s('Tools', 'tools', 'V', 'tool.select'),

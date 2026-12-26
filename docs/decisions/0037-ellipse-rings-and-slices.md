@@ -36,7 +36,9 @@ this; Illustrator has the Ellipse tool's pie widget.
   - on a whole oval there is a single slice handle at −45°, and the direction you drag it decides
     which end moves.
 - Each drag is one undo step: "Ring" or "Slice".
-- Shift snaps the angles to 15°. A hole dragged below 3% of the radius goes away. A slice dragged
-  shut (under 2°) or open (over 358°) goes away, leaving a whole oval.
+- Shift snaps the angles to 15°. A hole dragged within about 12 screen pixels of the center (or
+  below 3% of the radius) snaps shut. A slice whose ends come within about 12 screen pixels of each
+  other along the edge (or 2°) snaps shut too, leaving a whole oval. Measuring in screen pixels
+  makes it equally easy to close at any zoom.
 - An open arc (a stroke only, no fill) is not part of this. A thin thick arc, or a path, covers it for
   now.
