@@ -15,6 +15,10 @@
     "hidden": {
       "type": "boolean"
     },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
     "section": {
       "type": "string",
       "minLength": 1
@@ -230,6 +234,9 @@
             "locked": {
               "type": "boolean"
             },
+            "behindParent": {
+              "type": "boolean"
+            },
             "alert": {
               "type": "boolean"
             },
@@ -382,6 +389,19 @@
                                 "middle",
                                 "bottom"
                               ]
+                            },
+                            "fontSize": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "color": {
+                              "$ref": "#/$defs/Color"
+                            },
+                            "bold": {
+                              "type": "boolean"
+                            },
+                            "italic": {
+                              "type": "boolean"
                             }
                           },
                           "additionalProperties": false
@@ -747,6 +767,9 @@
             "locked": {
               "type": "boolean"
             },
+            "behindParent": {
+              "type": "boolean"
+            },
             "alert": {
               "type": "boolean"
             },
@@ -851,6 +874,9 @@
             "locked": {
               "type": "boolean"
             },
+            "behindParent": {
+              "type": "boolean"
+            },
             "alert": {
               "type": "boolean"
             },
@@ -931,6 +957,9 @@
             "locked": {
               "type": "boolean"
             },
+            "behindParent": {
+              "type": "boolean"
+            },
             "alert": {
               "type": "boolean"
             },
@@ -989,6 +1018,11 @@
                 }
               ]
             },
+            "fillOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
             "stroke": {
               "default": null,
               "anyOf": [
@@ -1036,6 +1070,9 @@
               "type": "boolean"
             },
             "locked": {
+              "type": "boolean"
+            },
+            "behindParent": {
               "type": "boolean"
             },
             "alert": {
@@ -1144,6 +1181,9 @@
               "type": "boolean"
             },
             "locked": {
+              "type": "boolean"
+            },
+            "behindParent": {
               "type": "boolean"
             },
             "alert": {
@@ -1299,6 +1339,11 @@
                 }
               ]
             },
+            "fillOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
             "gradient": {
               "type": "object",
               "properties": {
@@ -1443,6 +1488,9 @@
               "type": "boolean"
             },
             "locked": {
+              "type": "boolean"
+            },
+            "behindParent": {
               "type": "boolean"
             },
             "alert": {
@@ -1605,6 +1653,9 @@
         "locked": {
           "type": "boolean"
         },
+        "behindParent": {
+          "type": "boolean"
+        },
         "alert": {
           "type": "boolean"
         },
@@ -1656,6 +1707,11 @@
               "$ref": "#/$defs/Color"
             }
           ]
+        },
+        "fillOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         },
         "gradient": {
           "type": "object",
@@ -1813,6 +1869,79 @@
             "round",
             "bevel"
           ]
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "gradient": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "default": "linear",
+              "type": "string",
+              "enum": [
+                "linear",
+                "radial"
+              ]
+            },
+            "angle": {
+              "default": 0,
+              "type": "number"
+            },
+            "center": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "additionalProperties": false
+            },
+            "radius": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "stops": {
+              "minItems": 2,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "offset": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "color": {
+                    "$ref": "#/$defs/Color"
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "offset",
+                  "color"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "stops"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -2001,6 +2130,9 @@
         "locked": {
           "type": "boolean"
         },
+        "behindParent": {
+          "type": "boolean"
+        },
         "alert": {
           "type": "boolean"
         },
@@ -2047,6 +2179,11 @@
               "$ref": "#/$defs/Color"
             }
           ]
+        },
+        "fillOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         },
         "gradient": {
           "type": "object",
@@ -2178,6 +2315,9 @@
         "locked": {
           "type": "boolean"
         },
+        "behindParent": {
+          "type": "boolean"
+        },
         "alert": {
           "type": "boolean"
         },
@@ -2268,6 +2408,11 @@
               "$ref": "#/$defs/Color"
             }
           ]
+        },
+        "fillOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         },
         "gradient": {
           "type": "object",
@@ -2389,6 +2534,9 @@
         "locked": {
           "type": "boolean"
         },
+        "behindParent": {
+          "type": "boolean"
+        },
         "alert": {
           "type": "boolean"
         },
@@ -2488,6 +2636,11 @@
               "$ref": "#/$defs/Color"
             }
           ]
+        },
+        "fillOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         },
         "gradient": {
           "type": "object",
@@ -2687,6 +2840,9 @@
           "type": "boolean"
         },
         "locked": {
+          "type": "boolean"
+        },
+        "behindParent": {
           "type": "boolean"
         },
         "alert": {
@@ -2915,6 +3071,9 @@
         "locked": {
           "type": "boolean"
         },
+        "behindParent": {
+          "type": "boolean"
+        },
         "alert": {
           "type": "boolean"
         },
@@ -3007,6 +3166,9 @@
           "type": "boolean"
         },
         "locked": {
+          "type": "boolean"
+        },
+        "behindParent": {
           "type": "boolean"
         },
         "alert": {

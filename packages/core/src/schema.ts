@@ -54,39 +54,6 @@ export const SLIDE_SIZE_LABELS: Record<keyof typeof SLIDE_SIZE_PRESETS, string> 
   '36x24in': 'Poster 36 × 24 in',
 };
 
-/** Dash presets scale with the stroke width (like PowerPoint); an array gives exact lengths in pt. */
-export type DashPreset = (typeof DASH_PRESETS)[number];
-
-export const StrokeSchema = z.strictObject({
-  /** `#rrggbb`, or a theme colour name such as `accent1` (decision 0011). */
-  color: ColorSchema,
-  /** Width in points. */
-  width: z.number().nonnegative(),
-  /** A preset, or an explicit on/off pattern in points (e.g. `[3, 2]`). */
-  dash: z.union([z.enum(DASH_PRESETS), z.array(z.number().nonnegative()).min(2)]).default('solid'),
-  cap: z.enum(LINE_CAPS).default('butt'),
-  join: z.enum(LINE_JOINS).default('miter'),
-});
-export type Stroke = z.infer<typeof StrokeSchema>;
-
-/** Dash pattern in points for SVG/PDF, or undefined for a solid line. */
-export function dashArray(stroke: Stroke): number[] | undefined {
-  const w = Math.max(stroke.width, 0.25);
-  if (Array.isArray(stroke.dash)) return stroke.dash;
-  switch (stroke.dash) {
-    case 'solid':
-      return undefined;
-    case 'dash':
-      return [4 * w, 3 * w];
-    case 'dot':
-      return [w, w];
-    case 'dashDot':
-      return [4 * w, 3 * w, w, 3 * w];
-    case 'longDash':
-      return [8 * w, 3 * w];
-  }
-}
-
 /** A colour (literal or theme name), or `none`. */
 export const FillSchema = z.union([z.literal('none'), ColorSchema]);
 export type Fill = z.infer<typeof FillSchema>;
@@ -114,6 +81,43 @@ export const GradientSchema = z.strictObject({
 });
 export type Gradient = z.infer<typeof GradientSchema>;
 
+/** Dash presets scale with the stroke width (like PowerPoint); an array gives exact lengths in pt. */
+export type DashPreset = (typeof DASH_PRESETS)[number];
+
+export const StrokeSchema = z.strictObject({
+  /** `#rrggbb`, or a theme colour name such as `accent1` (decision 0011). */
+  color: ColorSchema,
+  /** Width in points. */
+  width: z.number().nonnegative(),
+  /** A preset, or an explicit on/off pattern in points (e.g. `[3, 2]`). */
+  dash: z.union([z.enum(DASH_PRESETS), z.array(z.number().nonnegative()).min(2)]).default('solid'),
+  cap: z.enum(LINE_CAPS).default('butt'),
+  join: z.enum(LINE_JOINS).default('miter'),
+  /** How opaque the line is, 0–1 (absent: 1). */
+  opacity: z.number().min(0).max(1).optional(),
+  /** A gradient drawn instead of `color` (filled shapes and paths; panel review). */
+  gradient: GradientSchema.optional(),
+});
+export type Stroke = z.infer<typeof StrokeSchema>;
+
+/** Dash pattern in points for SVG/PDF, or undefined for a solid line. */
+export function dashArray(stroke: Stroke): number[] | undefined {
+  const w = Math.max(stroke.width, 0.25);
+  if (Array.isArray(stroke.dash)) return stroke.dash;
+  switch (stroke.dash) {
+    case 'solid':
+      return undefined;
+    case 'dash':
+      return [4 * w, 3 * w];
+    case 'dot':
+      return [w, w];
+    case 'dashDot':
+      return [4 * w, 3 * w, w, 3 * w];
+    case 'longDash':
+      return [8 * w, 3 * w];
+  }
+}
+
 const common = {
   id: IdSchema,
   /** Optional human-readable name (shown in the layers panel, usable by scripts). */
@@ -124,6 +128,8 @@ const common = {
   hidden: z.boolean().optional(),
   /** Locked against selecting and moving on the canvas; the layers panel can still select it. */
   locked: z.boolean().optional(),
+  /** Drawn behind what the slide inherits from its parent slide, not in front of it (decision 0039). */
+  behindParent: z.boolean().optional(),
   /** Text drawn in the theme's `alert` colour (else `accent2`), like beamer's `\alert` (decision 0021). */
   alert: z.boolean().optional(),
   /** `human`: scripts and agents (CLI `apply`, local API, MCP) may not change or delete it. */
@@ -342,6 +348,8 @@ export const TextSchema = z.strictObject({
   /** Used when `autoHeight` is false. */
   ...fitting,
   fill: FillSchema.default('none'),
+  /** How opaque the fill is, 0–1 (absent: 1); the outline and text keep their own. */
+  fillOpacity: z.number().min(0).max(1).optional(),
   /** A gradient drawn instead of `fill` (decision 0027). */
   gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default(null),
@@ -393,6 +401,8 @@ export const PathSchema = z.strictObject({
    */
   fillRule: z.enum(['evenodd', 'nonzero']).optional(),
   fill: FillSchema.default('none'),
+  /** How opaque the fill is, 0–1 (absent: 1); the outline and text keep their own. */
+  fillOpacity: z.number().min(0).max(1).optional(),
   /** A gradient drawn instead of `fill` (decision 0027). */
   gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default({ color: 'text', width: 1.5, dash: 'solid', cap: 'round', join: 'round' }),
@@ -414,6 +424,8 @@ export const RectSchema = z.strictObject({
   cornerRadius: z.number().nonnegative().default(0),
   /** Fill colour (literal or theme name), or `none`. */
   fill: FillSchema.default('light'),
+  /** How opaque the fill is, 0–1 (absent: 1); the outline and text keep their own. */
+  fillOpacity: z.number().min(0).max(1).optional(),
   /** A gradient drawn instead of `fill` (decision 0027). */
   gradient: GradientSchema.optional(),
   /** Outline, or `null` for none. Centered on the edge. */
@@ -463,6 +475,8 @@ export const ShapeSchema = z.strictObject({
   /** Corner radius in points, on every corner (limited by the edges). */
   cornerRadius: z.number().nonnegative().default(0),
   fill: FillSchema.default('light'),
+  /** How opaque the fill is, 0–1 (absent: 1); the outline and text keep their own. */
+  fillOpacity: z.number().min(0).max(1).optional(),
   /** A gradient drawn instead of `fill` (decision 0027). */
   gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default(null),
@@ -477,6 +491,8 @@ export const EllipseSchema = z.strictObject({
   ...box,
   ...flips,
   fill: FillSchema.default('light'),
+  /** How opaque the fill is, 0–1 (absent: 1); the outline and text keep their own. */
+  fillOpacity: z.number().min(0).max(1).optional(),
   /** A gradient drawn instead of `fill` (decision 0027). */
   gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default(null),
@@ -632,6 +648,11 @@ export const TableCellSchema = z.strictObject({
   align: z.enum(COLUMN_ALIGNS).optional(),
   /** Where the text sits in a cell taller than it (default `middle`). */
   valign: z.enum(VERTICAL_ALIGNS).optional(),
+  /** The cell's own type size (pt), color, bold and italic, over the table style (panel review). */
+  fontSize: z.number().positive().optional(),
+  color: ColorSchema.optional(),
+  bold: z.boolean().optional(),
+  italic: z.boolean().optional(),
 });
 export type TableCell = z.infer<typeof TableCellSchema>;
 
@@ -819,6 +840,8 @@ export const CodeSchema = z.strictObject({
   fontSize: z.number().positive().default(14),
   lineNumbers: z.boolean().default(false),
   fill: FillSchema.default('light'),
+  /** How opaque the fill is, 0–1 (absent: 1); the outline and text keep their own. */
+  fillOpacity: z.number().min(0).max(1).optional(),
   stroke: StrokeSchema.nullable().default(null),
 });
 export type CodeObject = z.infer<typeof CodeSchema>;
@@ -866,6 +889,7 @@ export interface Group {
   opacity: number;
   hidden?: boolean | undefined;
   locked?: boolean | undefined;
+  behindParent?: boolean | undefined;
   alert?: boolean | undefined;
   owner?: 'human' | undefined;
   namedStyle?: string | undefined;
@@ -957,6 +981,8 @@ export const SlideSchema = z
     parent: IdSchema.optional(),
     /** Not presented or exported: a master that other slides inherit from. */
     hidden: z.boolean().optional(),
+    /** A name for the slide, shown in lists (the parent choice, the slide list's tooltip); absent: a hint of its text. */
+    name: z.string().min(1).optional(),
     /**
      * Starts a section with this title, like beamer's `\section`: the slide and those after it, up to
      * the next section, belong to it. Section fields and agendas show it (decision 0021).

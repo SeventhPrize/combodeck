@@ -89,6 +89,15 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
   }, [values]);
   const inherited = useMemo(() => (deck ? inheritedObjects(deck, slide).map(shown).filter((o): o is SlideObject => o !== null) : []), [deck, slide, shown]);
   const info = deck ? slideInfo(deck, slide) : outerInfo;
+  /** One of the slide's own objects; those set behind the parent's come before the inherited layer (decision 0039). */
+  const drawOwn = (o: SlideObject): ReactNode => {
+    // Hidden objects are drawn nowhere (decision 0016).
+    if (o.hidden) return null;
+    const custom = renderObject?.(o);
+    if (custom !== undefined) return <Fragment key={o.id}>{custom}</Fragment>;
+    const filled = shown(o);
+    return filled ? <ObjectView key={o.id} object={filled} size={size} /> : null;
+  };
   const page = (
     <div
       className={className ? `cd-slide ${className}` : 'cd-slide'}
@@ -105,6 +114,7 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
         ...style,
       }}
     >
+      {slide.objects.filter((o) => o.behindParent).map(drawOwn)}
       {inherited.length > 0 && (
         <div className="cd-inherited" style={{ display: 'contents' }}>
           {inherited.filter((o) => !o.hidden).map((o) => (
@@ -112,14 +122,7 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
           ))}
         </div>
       )}
-      {slide.objects.map((o) => {
-        // Hidden objects are drawn nowhere (decision 0016).
-        if (o.hidden) return null;
-        const custom = renderObject?.(o);
-        if (custom !== undefined) return <Fragment key={o.id}>{custom}</Fragment>;
-        const filled = shown(o);
-        return filled ? <ObjectView key={o.id} object={filled} size={size} /> : null;
-      })}
+      {slide.objects.filter((o) => !o.behindParent).map(drawOwn)}
       {deck?.footer && showsFooter(deck, slide) && <SlideFooter footer={deck.footer} info={info} />}
       <CitationFooter deck={deck ?? { slides: [slide] }} slide={slide} lift={deck?.footer && showsFooter(deck, slide) && (deck.footer.text || deck.footer.section || deck.footer.number) ? FOOTER_CLEARANCE : 0} />
       {children}

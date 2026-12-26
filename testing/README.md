@@ -16,3 +16,7 @@ pnpm sandbox 2 --no-launch
 
 `COMBODECK_SANDBOX` moves the sandbox folder. The build runs `combodeck apply`, then
 `refresh --run-scripts` (it compiles LaTeX boxes and runs the deck's figure script), then `check`.
+
+Review and tutorial decks use the same layout under a name instead of a number:
+`pnpm sandbox panels` (the panel review, one slide per Format panel section) and
+`pnpm sandbox masks` (a short tutorial on clipping and opacity masks).

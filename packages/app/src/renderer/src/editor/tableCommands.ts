@@ -191,6 +191,25 @@ export function alignColumns(align: ColumnAlign): void {
   run('table.setColumns', { columns: range(c0, c1), align }, 'Align Column');
 }
 
+/** The type of the selected cells (panel review): size, color, bold, italic; null follows the table style. */
+export function formatCells(patch: { fontSize?: number | null; color?: string | null; bold?: boolean | null; italic?: boolean | null; fill?: string | null }, label: string): void {
+  const { r0, c0, r1, c1 } = cellRange();
+  const cells = range(r0, r1).flatMap((row) => range(c0, c1).map((col) => ({ row, col })));
+  run('table.setCells', { cells, ...patch }, label);
+}
+
+/** The height of the selected cells' rows, in points. */
+export function setRowHeights(height: number): void {
+  const { r0, r1 } = cellRange();
+  run('table.setRows', { rows: range(r0, r1), height }, 'Row height');
+}
+
+/** The width of the selected cells' columns, in points. */
+export function setColumnWidths(width: number): void {
+  const { c0, c1 } = cellRange();
+  run('table.setColumns', { columns: range(c0, c1), width }, 'Column width');
+}
+
 /** Where the text sits in the selected cells (decision 0034): top, middle or bottom. */
 export function valignCells(valign: 'top' | 'middle' | 'bottom'): void {
   const { r0, c0, r1, c1 } = cellRange();
@@ -208,6 +227,22 @@ export function freezeSelectedTable(frozen: boolean): void {
   const t = selectedTable(s);
   if (!t?.live || !s.currentSlideId) return;
   dispatch('object.update', { slide: s.currentSlideId, id: t.id, props: { live: { ...t.live, frozen } } }, { label: frozen ? 'Freeze' : 'Follow file' });
+}
+
+/** Point the selected live table at another CSV or TSV file and read its rows now. */
+export async function changeTableSource(): Promise<void> {
+  const s = state();
+  const t = selectedTable(s);
+  if (!t?.live || !s.currentSlideId) return;
+  try {
+    const path = await window.combodeck.table.choose();
+    if (!path) return;
+    const file = await window.combodeck.table.read(path);
+    dispatch('object.update', { slide: s.currentSlideId, id: t.id, props: { live: { ...t.live, path: file.path } } }, { label: 'Change Source' });
+    applyTableText(t.id, file.text);
+  } catch (e) {
+    notify(e instanceof Error ? e.message : String(e), 'error');
+  }
 }
 
 /** Stop following the file; the table keeps its rows and becomes an ordinary table. */

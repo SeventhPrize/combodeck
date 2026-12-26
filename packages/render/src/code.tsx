@@ -65,8 +65,8 @@ export function CodeView({ object: o }: { object: CodeObject }): ReactElement {
         transformOrigin: 'center center',
         boxSizing: 'border-box',
         overflow: 'hidden',
-        background: o.fill === 'none' ? undefined : resolveColor(theme, o.fill),
-        ...(stroke ? { outline: `${stroke.width}pt solid ${resolveColor(theme, stroke.color)}`, outlineOffset: `-${stroke.width / 2}pt` } : {}),
+        background: o.fill === 'none' ? undefined : faded(resolveColor(theme, o.fill), o.fillOpacity),
+        ...(stroke ? { outline: `${stroke.width}pt solid ${faded(resolveColor(theme, stroke.color), stroke.opacity)}`, outlineOffset: `-${stroke.width / 2}pt` } : {}),
         borderRadius: '3pt',
         fontFamily: `'${resolveFont(theme, 'mono')}', 'Source Code Pro', Consolas, monospace`,
         fontSize: `${o.fontSize}pt`,
@@ -108,3 +108,8 @@ export const CODE_CSS = `
 .cd-code .hljs-emphasis { font-style: italic; }
 .cd-code .hljs-strong { font-weight: 700; }
 `;
+
+/** A CSS colour at an opacity (fill and outline opacity of a listing). */
+function faded(color: string, opacity: number | undefined): string {
+  return opacity === undefined || opacity >= 1 ? color : `color-mix(in srgb, ${color} ${Math.round(opacity * 1000) / 10}%, transparent)`;
+}

@@ -71,6 +71,7 @@ import { Section } from './Section.tsx';
 import { useDropdownStyle } from './dropdown.ts';
 import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
+import { alignColumns, cellRange, formatCells, setColumnWidths, setRowHeights } from '../editor/tableCommands.ts';
 import { pictureFileUrl, usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { mediaInfo, pictureMediaKind, type MediaInfo, type MediaKind } from '../picture/media.ts';
 import { runScript, trustDeck, useLiveScripts } from '../picture/liveScripts.ts';
@@ -79,7 +80,8 @@ import { rememberFill, rememberStroke, restoredFill, restoredStroke } from './la
 import { useTextEditor } from '../text/active.ts';
 import { LatexSection } from './LatexSection.tsx';
 import { format, NumberField } from './NumberField.tsx';
-import { PositionSizePanel } from './PositionSize.tsx';
+import { FlipButtons, PositionSizePanel } from './PositionSize.tsx';
+import { Icon } from './icons.tsx';
 
 
 let editCounter = 0;
@@ -94,9 +96,12 @@ function Select<T extends string>({
   value,
   options,
   labels,
+  caption,
   onChange,
 }: {
   label: string;
+  /** Shown instead of `label` beside the list (which keeps `label` as its name). */
+  caption?: string;
   value: T;
   options: readonly T[];
   /** Shown instead of the option values. */
@@ -105,7 +110,7 @@ function Select<T extends string>({
 }): ReactElement {
   return (
     <label className="field">
-      <span className="field-label wide">{label}</span>
+      <span className="field-label wide">{caption ?? label}</span>
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
         {options.map((o) => (
           <option key={o} value={o}>
@@ -122,19 +127,27 @@ function ColorField({
   value,
   onChange,
   none,
+  opacity,
+  onOpacity,
 }: {
   label: string;
   value: string;
   onChange: (color: string) => void;
   none?: string;
+  /** The paint's opacity (fill or outline), set in the picker's Opacity row. */
+  opacity?: number | undefined;
+  onOpacity?: ((opacity: number, key: string) => void) | undefined;
 }): ReactElement {
   return (
     <div className="field">
       <span className="field-label wide">{label}</span>
-      <ColorPicker label={label} value={value} onChange={onChange} {...(none ? { none } : {})} />
+      <ColorPicker label={label} value={value} onChange={onChange} {...(none ? { none } : {})} opacity={opacity} onOpacity={onOpacity} />
     </div>
   );
 }
+
+type OutlineKind = 'none' | 'solid' | 'linear' | 'radial';
+const OUTLINE_KIND_NAMES = { none: 'No outline', solid: 'Solid line', linear: 'Linear gradient', radial: 'Radial gradient' } as const;
 
 /** Objects whose fill may be a gradient (decision 0027). */
 type GradientHost = Rect | Ellipse | ShapeObject | TextBox | PathObject;
@@ -147,8 +160,6 @@ function GradientFields({ slideId, objects }: { slideId: string; objects: Gradie
   const g = first.gradient;
   const set = (gradient: Gradient | null, label = 'Gradient fill') =>
     dispatch('shape.setGradient', { slide: slideId, ids: objects.map((o) => o.id), gradient }, { label });
-  const change = (patch: Partial<Gradient>) => g && set({ ...g, ...patch });
-  const setStop = (i: number, patch: Partial<Gradient['stops'][number]>) => g && change({ stops: g.stops.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const kind = g ? g.kind : first.fill === 'none' ? 'none' : 'solid';
   const onKind = (k: (typeof FILL_KINDS)[number]) => {
     if (k === 'none' || k === 'solid') {
@@ -167,8 +178,19 @@ function GradientFields({ slideId, objects }: { slideId: string; objects: Gradie
     const from = first.fill === 'none' ? restoredFill(slideId, first.id, 'accent1') : first.fill;
     set(g ? { ...g, kind: k } : { kind: k, angle: 0, stops: [{ offset: 0, color: from }, { offset: 1, color: '#ffffff' }] });
   };
+  return (
+    <>
+      <Select label="Fill type" value={kind} options={FILL_KINDS} labels={FILL_KIND_NAMES} onChange={onKind} />
+      {g && <GradientEditor g={g} set={set} />}
+    </>
+  );
+}
+
+/** A gradient's direction or centre and its color stops (fill and outline gradients). */
+function GradientEditor({ g, set }: { g: Gradient; set: (gradient: Gradient) => void }): ReactElement {
+  const change = (patch: Partial<Gradient>) => set({ ...g, ...patch });
+  const setStop = (i: number, patch: Partial<Gradient['stops'][number]>) => change({ stops: g.stops.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const addStop = () => {
-    if (!g) return;
     // A new stop in the middle of the widest gap, in the colour of the stop before it.
     const sorted = [...g.stops].sort((a, b) => a.offset - b.offset);
     let at = 0;
@@ -178,14 +200,10 @@ function GradientFields({ slideId, objects }: { slideId: string; objects: Gradie
     change({ stops: [...sorted.slice(0, at + 1), { offset: (a.offset + b.offset) / 2, color: a.color }, ...sorted.slice(at + 1)] });
   };
   return (
-    <>
-      <Select label="Fill type" value={kind} options={FILL_KINDS} labels={FILL_KIND_NAMES} onChange={onKind} />
-      {g && (
         <div className="gradient-fields" data-testid="gradient-fields">
           {g.kind === 'linear' ? (
             <>
-              <NumberField label="Angle" value={g.angle} suffix="°" onCommit={(angle) => change({ angle: ((angle % 360) + 360) % 360 })} />
-              <p className="muted">At 0° the gradient runs from left to right. At 90° it runs from top to bottom.</p>
+              <NumberField label="Angle" title="At 0° the gradient runs from left to right. At 90° it runs from top to bottom." value={g.angle} suffix="°" onCommit={(angle) => change({ angle: ((angle % 360) + 360) % 360 })} />
             </>
           ) : (
             <>
@@ -193,8 +211,7 @@ function GradientFields({ slideId, objects }: { slideId: string; objects: Gradie
                 <NumberField label="Center across" value={percent(g.center?.x ?? 0.5)} suffix="%" onCommit={(x) => change({ center: { x: x / 100, y: g.center?.y ?? 0.5 } })} />
                 <NumberField label="Center down" value={percent(g.center?.y ?? 0.5)} suffix="%" onCommit={(y) => change({ center: { x: g.center?.x ?? 0.5, y: y / 100 } })} />
               </div>
-              <NumberField label="Radius" value={percent(g.radius ?? 0.5)} suffix="%" min={0.01} onCommit={(r) => change({ radius: r / 100 })} />
-              <p className="muted">The center and the radius are measured as a share of the object's width and height.</p>
+              <NumberField label="Radius" title="The center and the radius are measured as a share of the object's width and height." value={percent(g.radius ?? 0.5)} suffix="%" min={0.01} onCommit={(r) => change({ radius: r / 100 })} />
             </>
           )}
           {g.stops.map((s, i) => (
@@ -218,8 +235,6 @@ function GradientFields({ slideId, objects }: { slideId: string; objects: Gradie
             </button>
           </div>
         </div>
-      )}
-    </>
   );
 }
 
@@ -359,16 +374,21 @@ function PathSection({ slideId, path, units }: { slideId: string; path: PathObje
           </button>
         </div>
       )}
-      <button type="button" className="wide-button" aria-pressed={editing} onClick={() => (editing ? stopEditing() : startEditingPoints(path.id))}>
+      <button
+        type="button"
+        className="wide-button"
+        aria-pressed={editing}
+        title={editing ? undefined : path.closed ? `This path has ${path.points.length} points. Edit points moves, adds or deletes them. Double-click the path to type text in it.` : `This path has ${path.points.length} points. Double-click the path, or click Edit points, to move, add or delete them.`}
+        onClick={() => (editing ? stopEditing() : startEditingPoints(path.id))}
+      >
         {editing ? 'Done editing points' : 'Edit points'}
       </button>
-      <p className="muted">
-        {editing
-          ? `This path has ${path.points.length} points. Drag a point to move it. Drag a round handle to bend the curve through a smooth point; hold Alt to bend one side only. Drag a yellow handle into its corner to round that corner. Double-click the outline to add a point. Press Delete to remove the selected point.`
-          : path.closed
-            ? `This path has ${path.points.length} points. Click Edit points to move, add or delete them. Double-click the path to type text in it.`
-            : `This path has ${path.points.length} points. Double-click the path, or click Edit points, to move, add or delete them.`}
-      </p>
+      {/* While editing, how to edit stays in view; otherwise the button's tooltip says it. */}
+      {editing && (
+        <p className="muted">
+          {`This path has ${path.points.length} points. Drag a point to move it. Drag a round handle to bend the curve through a smooth point; hold Alt to bend one side only. Drag a yellow handle into its corner to round that corner. Double-click the outline to add a point. Press Delete to remove the selected point.`}
+        </p>
+      )}
     </Section>
   );
 }
@@ -390,6 +410,7 @@ function ShapeSection({ slideId, shape }: { slideId: string; shape: ShapeObject 
   };
   return (
     <Section className="shape-section" title={SHAPE_NAMES[shape.kind]}>
+      {/* The yellow handles on the shape set the same values as these fields. */}
       {shape.kind === 'blockArrow' && (
         <>
           <label className="field">
@@ -428,25 +449,19 @@ function ShapeSection({ slideId, shape }: { slideId: string; shape: ShapeObject 
           Keep the {shape.kind === 'star' ? 'star' : 'polygon'} regular
         </label>
       )}
-      <EditPointsButton slideId={slideId} id={shape.id} />
-      <p className="muted">
-        {shape.kind === 'blockArrow'
-          ? 'Drag the yellow handles on the arrow to change the thickness of the shaft, the length of the head and the rounding of the corners. The head keeps its length when the arrow is stretched.'
-          : shape.kind === 'star'
-            ? 'Drag the yellow handles on the star to change the depth of the points and the rounding of the corners.'
-            : 'Drag the yellow handle on the polygon to round its corners.'}{' '}
-        Edit points turns the shape into a path, so the settings above no longer apply to it.
-      </p>
+      <CornerField slideId={slideId} object={shape} />
+      <EditPointsButton slideId={slideId} id={shape.id} what="shape" />
     </Section>
   );
 }
 
 /** Turn a shape, rectangle or oval into a path and start editing its points (as in PowerPoint). */
-function EditPointsButton({ slideId, id }: { slideId: string; id: string }): ReactElement {
+function EditPointsButton({ slideId, id, what }: { slideId: string; id: string; what: string }): ReactElement {
   return (
     <button
       type="button"
       className="wide-button"
+      title={`Turn this ${what} into a path with points you can move. The settings above then no longer apply to it.`}
       onClick={() => {
         dispatch('object.convertToPath', { slide: slideId, ids: [id] }, { label: 'Edit points' });
         startEditingPoints(id);
@@ -454,6 +469,59 @@ function EditPointsButton({ slideId, id }: { slideId: string; id: string }): Rea
     >
       Edit points
     </button>
+  );
+}
+
+/** Corner rounding of a rectangle or preset shape: the yellow corner handle sets the same value. */
+function CornerField({ slideId, object }: { slideId: string; object: Rect | ShapeObject }): ReactElement {
+  const strokeUnit = useEditor((s) => s.strokeUnit);
+  return (
+    <div className="field-grid">
+      <NumberField
+        label="Corner radius"
+        value={fromPt(object.cornerRadius, strokeUnit)}
+        suffix={strokeUnit}
+        min={0}
+        onCommit={(v) => dispatch('object.update', { slide: slideId, id: object.id, props: { cornerRadius: toPt(v, strokeUnit) } }, { label: 'Round corners' })}
+      />
+    </div>
+  );
+}
+
+/** A rectangle's own settings: what its yellow handle sets, and Edit points. */
+function RectSection({ slideId, rect }: { slideId: string; rect: Rect }): ReactElement {
+  return (
+    <Section className="rect-section" title="Rectangle">
+      <CornerField slideId={slideId} object={rect} />
+      <EditPointsButton slideId={slideId} id={rect.id} what="rectangle" />
+    </Section>
+  );
+}
+
+/**
+ * An oval's own settings: the ring's hole and the slice its yellow handles set (decision 0038's
+ * ellipse handles), and Edit points. A slice from 0° to 360° is the whole oval.
+ */
+function OvalSection({ slideId, oval }: { slideId: string; oval: Ellipse }): ReactElement {
+  const set = (props: Partial<Ellipse>, label: string) => dispatch('object.update', { slide: slideId, id: oval.id, props }, { label });
+  const start = oval.startAngle ?? 0;
+  const end = oval.endAngle ?? 360;
+  const setSlice = (from: number, to: number) => {
+    const sweep = (((to - from) % 360) + 360) % 360;
+    // No sweep left is the whole oval again.
+    set(sweep === 0 ? { startAngle: undefined, endAngle: undefined } : { startAngle: from, endAngle: to }, 'Oval slice');
+  };
+  return (
+    <Section className="oval-section" title="Oval">
+      <div className="field-grid">
+        <NumberField label="Hole" title="The hole in the middle, as a share of the oval's size: a ring" value={percent(oval.hole ?? 0)} suffix="%" min={0} onCommit={(v) => set({ hole: v <= 0 ? undefined : Math.min(95, v) / 100 }, 'Oval hole')} />
+      </div>
+      <div className="field-grid">
+        <NumberField label="Slice from" title="Where the slice starts, in degrees clockwise from the right" value={start} suffix="°" onCommit={(v) => setSlice(v, end)} />
+        <NumberField label="Slice to" title="Where the slice ends. From 0° to 360° is the whole oval." value={end} suffix="°" onCommit={(v) => setSlice(start, v)} />
+      </div>
+      <EditPointsButton slideId={slideId} id={oval.id} what="oval" />
+    </Section>
   );
 }
 
@@ -481,6 +549,7 @@ function CodeSection({ slideId, code }: { slideId: string; code: CodeObject }): 
   const languages = CODE_LANGUAGES.includes(code.language) ? CODE_LANGUAGES : [code.language, ...CODE_LANGUAGES];
   return (
     <Section className="code-section" title="Code">
+      {/* Double-clicking the listing edits its source. */}
       <Select label="Language" value={code.language} options={languages} onChange={(language) => set({ language })} />
       <div className="field-grid">
         <NumberField label="Size" value={code.fontSize} suffix="pt" min={1} step={1} onCommit={(fontSize) => set({ fontSize })} />
@@ -488,7 +557,6 @@ function CodeSection({ slideId, code }: { slideId: string; code: CodeObject }): 
       <label className="field">
         <input type="checkbox" checked={code.lineNumbers} onChange={(e) => set({ lineNumbers: e.target.checked })} /> Line numbers
       </label>
-      <p className="muted">Double-click the listing to edit it.</p>
     </Section>
   );
 }
@@ -508,40 +576,60 @@ function ReferencesSection({ slideId, box }: { slideId: string; box: ReferencesO
   );
 }
 
+/**
+ * A line (panel review): its start over its end in two stacks, as Position and size stacks X over
+ * Y, then the angle, the flips and Reverse direction, and the length.
+ */
 function LineTransform({ slideId, line, units }: { slideId: string; line: Line; units: Unit }): ReactElement {
-  const set = (props: Partial<Line>) => dispatch('object.update', { slide: slideId, id: line.id, props });
-  const field = (key: 'x1' | 'y1' | 'x2' | 'y2', label: string) => (
-    <NumberField label={label} value={fromPt(line[key], units)} suffix={units} onCommit={(v) => set({ [key]: toPt(v, units) })} />
+  const set = (props: Partial<Line>, label = 'Move line') => dispatch('object.update', { slide: slideId, id: line.id, props }, { label });
+  const field = (key: 'x1' | 'y1' | 'x2' | 'y2', label: string, title: string) => (
+    <NumberField className={`ln-${key}`} label={label} title={`${title} (${units})`} digits={3} value={fromPt(line[key], units)} suffix={units} onCommit={(v) => set({ [key]: toPt(v, units) })} />
   );
   const length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
   const angle = (Math.atan2(line.y2 - line.y1, line.x2 - line.x1) * 180) / Math.PI;
   return (
     <Section title="Line">
-      <div className="field-grid">
-        {field('x1', 'X1')}
-        {field('y1', 'Y1')}
-        {field('x2', 'X2')}
-        {field('y2', 'Y2')}
-      </div>
-      <div className="field-grid">
+      <div className="possize line-pos">
+        {field('x1', 'X1', 'Start: horizontal position')}
+        {field('y1', 'Y1', 'Start: vertical position')}
+        {field('x2', 'X2', 'End: horizontal position')}
+        {field('y2', 'Y2', 'End: vertical position')}
+        <div className="ps-rotate-row">
+          <NumberField
+            className="ps-rotate"
+            label="Angle"
+            title="Angle: the direction from the start to the end, clockwise from the right"
+            icon={<Icon name="transform.angle" />}
+            value={angle}
+            suffix="°"
+            onCommit={(v) => {
+              const r = (v * Math.PI) / 180;
+              set({ x2: line.x1 + length * Math.cos(r), y2: line.y1 + length * Math.sin(r) }, 'Rotate line');
+            }}
+          />
+          <FlipButtons slideId={slideId} objects={[line]} />
+          <button
+            type="button"
+            className="rb rb-icon"
+            aria-label="Reverse Direction"
+            title="Reverse direction: swap the start and the end, so the arrowheads point the other way"
+            onClick={() => set({ x1: line.x2, y1: line.y2, x2: line.x1, y2: line.y1 }, 'Reverse direction')}
+          >
+            <Icon name="line.reverse" />
+          </button>
+        </div>
         <NumberField
-          label="Len"
+          className="ln-length"
+          label="Length"
+          title={`Length (${units}), keeping the start and the angle`}
+          digits={3}
           value={fromPt(length, units)}
           suffix={units}
           min={0}
           onCommit={(v) => {
             const r = (angle * Math.PI) / 180;
             const l = toPt(v, units);
-            set({ x2: line.x1 + l * Math.cos(r), y2: line.y1 + l * Math.sin(r) });
-          }}
-        />
-        <NumberField
-          label="Angle"
-          value={angle}
-          suffix="°"
-          onCommit={(v) => {
-            const r = (v * Math.PI) / 180;
-            set({ x2: line.x1 + length * Math.cos(r), y2: line.y1 + length * Math.sin(r) });
+            set({ x2: line.x1 + l * Math.cos(r), y2: line.y1 + l * Math.sin(r) }, 'Line length');
           }}
         />
       </div>
@@ -559,7 +647,24 @@ function NamedStyleSection({ slideId, objects }: { slideId: string; objects: Sli
   const theme = useEditor((s) => s.theme);
   const [name, setName] = useState('');
   const styled = objects.filter((o) => o.type !== 'group' && o.type !== 'symbol');
-  if (styled.length === 0) return null;
+  const first = objects[0];
+  if (!first) return null;
+  const opacity = (
+    <div className="field-grid">
+      <NumberField
+        label="Opacity"
+        title="How opaque the whole object is: fill, outline and text together"
+        value={first.opacity * 100}
+        suffix="%"
+        min={0}
+        onCommit={(v) => {
+          const key = editKey();
+          for (const o of objects) dispatch('object.update', { slide: slideId, id: o.id, props: { opacity: Math.min(100, v) / 100 } }, { label: 'Opacity', coalesceKey: key });
+        }}
+      />
+    </div>
+  );
+  if (styled.length === 0) return <Section className="named-style-section" title="Style">{opacity}</Section>;
   const names = Object.keys(theme.styles);
   const linked = new Set(styled.map((o) => o.namedStyle ?? ''));
   const value = linked.size === 1 ? [...linked][0]! : '*';
@@ -576,7 +681,11 @@ function NamedStyleSection({ slideId, objects }: { slideId: string; objects: Sli
   };
   return (
     <Section className="named-style-section" title="Style">
-      <label className="field">
+      {opacity}
+      <label
+        className="field"
+        title={value !== '' && value !== '*' ? `This object follows the style "${value}". Editing the style in the theme restyles it; changing its fill, outline or text style here unlinks it.` : 'A named style from the theme gives objects the same look.'}
+      >
         <span className="field-label wide">Named style</span>
         <select
           aria-label="Named style"
@@ -596,17 +705,12 @@ function NamedStyleSection({ slideId, objects }: { slideId: string; objects: Sli
       {styled.length === 1 && (
         <div className="field save-style">
           <input aria-label="New style name" placeholder="New style name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void save()} />
-          <button type="button" disabled={!trimmed || nameError !== null} onClick={() => void save()}>
+          <button type="button" title="Save this object's look in the theme under a new name, and link the object to it." disabled={!trimmed || nameError !== null} onClick={() => void save()}>
             Save style
           </button>
         </div>
       )}
       {nameError && <p className="error-text">{nameError}</p>}
-      <p className="muted">
-        {value !== '' && value !== '*'
-          ? `This object follows the style "${value}". Editing the style in the theme restyles it; changing its fill, outline or text style here unlinks it.`
-          : 'Save style stores the look of the selected object in the theme under a new name.'}
-      </p>
     </Section>
   );
 }
@@ -648,23 +752,26 @@ function SymbolSection({ slideId, instance }: { slideId: string; instance: Symbo
   );
 }
 
+/** An instance's own text for one of the symbol's text boxes; emptying it goes back to the symbol's text. */
 function SymbolTextField({ label, value, replaced, onCommit }: { label: string; value: string; replaced: boolean; onCommit: (text: string | null) => void }): ReactElement {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
+  const commit = () => {
+    if (text.trim() === '') {
+      if (replaced) onCommit(null);
+      else setText(value);
+    } else if (text !== value) onCommit(text);
+  };
   return (
-    <div className="field symbol-text">
+    <label className="field symbol-text" title="Text typed here belongs to this instance only. Empty the field to use the symbol's own text again.">
       <span className="field-label wide">{label}</span>
-      <textarea aria-label={label} rows={2} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== value && onCommit(text)} />
-      {replaced && (
-        <button type="button" onClick={() => onCommit(null)}>
-          Use the symbol's text
-        </button>
-      )}
-    </div>
+      <textarea aria-label={label} rows={2} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+    </label>
   );
 }
 
-function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObject[] }): ReactElement | null {
+/** Fill and outline of the selection; `part` shows only one (Draw › Style opens them in popovers). */
+export function StyleSection({ slideId, objects, part }: { slideId: string; objects: SlideObject[]; part?: 'fill' | 'outline' }): ReactElement | null {
   const strokeUnit = useEditor((s) => s.strokeUnit);
   const theme = useEditor((s) => s.theme);
   const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
@@ -679,9 +786,9 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   if (!first) return null;
 
   /** Apply per-object props as one undo step. */
-  const each = <T extends SlideObject>(targets: T[], props: (o: T) => Record<string, unknown>) => {
+  const each = <T extends SlideObject>(targets: T[], props: (o: T) => Record<string, unknown>, label?: string) => {
     const key = editKey();
-    for (const o of targets) dispatch('object.update', { slide: slideId, id: o.id, props: props(o) }, { coalesceKey: key });
+    for (const o of targets) dispatch('object.update', { slide: slideId, id: o.id, props: props(o) }, { coalesceKey: key, ...(label ? { label } : {}) });
   };
   const strokeOf = (o: (typeof stroked)[number]): Stroke | null => o.stroke;
   const setStroke = (patch: Partial<Stroke>) =>
@@ -690,16 +797,40 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   const shownFill = filled[0]?.fill;
   const shownStroke = stroked.length ? strokeOf(stroked[0]!) : undefined;
   const allStrokesFixed = filled.length === stroked.length; // no lines: stroke may be removed
+  // Gradient outlines are drawn for the shapes that take gradient fills (not lines or text boxes).
+  const strokeGradients = stroked.length > 0 && stroked.every((o) => o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'path');
+  const outlineKinds = [...(allStrokesFixed ? (['none'] as const) : []), 'solid' as const, ...(strokeGradients ? (['linear', 'radial'] as const) : [])];
+  const outlineKind: OutlineKind = shownStroke === null ? 'none' : shownStroke?.gradient ? shownStroke.gradient.kind : 'solid';
+  const onOutlineKind = (k: OutlineKind) => {
+    if (k === outlineKind) return;
+    const label = k === 'none' ? 'No outline' : k === 'solid' ? 'Solid outline' : 'Gradient outline';
+    each(stroked, (o) => {
+      const s = strokeOf(o);
+      if (k === 'none') {
+        // "No outline" remembers the outline so that choosing Solid again restores it.
+        rememberStroke(slideId, o.id, s);
+        return { stroke: null };
+      }
+      const base = s ?? restoredStroke(slideId, o.id, DEFAULT_STROKE);
+      const { gradient: _g, ...plain } = base;
+      if (k === 'solid') return { stroke: plain };
+      return { stroke: { ...plain, gradient: base.gradient ? { ...base.gradient, kind: k } : { kind: k, angle: 0, stops: [{ offset: 0, color: base.color }, { offset: 1, color: '#ffffff' }] } } };
+    }, label);
+  };
 
   return (
     <>
-      {filled.length === objects.length && shownFill !== undefined && (
+      {part !== 'outline' && filled.length === objects.length && shownFill !== undefined && (
         <Section title="Fill">
           {filled.every((o): o is GradientHost => o.type !== 'code') && <GradientFields slideId={slideId} objects={filled as GradientHost[]} />}
           {!(filled[0] as Partial<GradientHost>).gradient && !(shownFill === 'none' && filled.every((o) => o.type !== 'code')) && <ColorField
               label="Fill color"
               value={shownFill}
               none="No fill"
+              opacity={filled[0]!.fillOpacity}
+              onOpacity={(v, key) => {
+                for (const o of filled) dispatch('object.update', { slide: slideId, id: o.id, props: { fillOpacity: v >= 1 ? undefined : v } }, { label: 'Fill opacity', coalesceKey: key });
+              }}
               onChange={(c) =>
                 each(filled, (o) => {
                   if (c === 'none') rememberFill(slideId, o.id, o.fill);
@@ -707,38 +838,30 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
                 })
               }
             />}
-          {filled.every((o) => o.type === 'rect' || o.type === 'shape') && (
-            <NumberField
-              label="Corner radius"
-              value={fromPt(filled[0]!.type === 'rect' || filled[0]!.type === 'shape' ? filled[0]!.cornerRadius : 0, strokeUnit)}
-              suffix={strokeUnit}
-              min={0}
-              onCommit={(v) => each(filled, () => ({ cornerRadius: toPt(v, strokeUnit) }))}
-            />
-          )}
         </Section>
       )}
-      {stroked.length === objects.length && shownStroke !== undefined && (
+      {part !== 'fill' && stroked.length === objects.length && shownStroke !== undefined && (
         <Section title={lines.length === objects.length ? 'Line style' : 'Outline'}>
-          {allStrokesFixed && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={shownStroke === null}
-                onChange={(e) =>
-                  each(filled, (o) => {
-                    // "No outline" remembers the outline so that unticking it restores the outline.
-                    if (e.target.checked) rememberStroke(slideId, o.id, o.stroke);
-                    return { stroke: e.target.checked ? null : (o.stroke ?? restoredStroke(slideId, o.id, DEFAULT_STROKE)) };
-                  })
-                }
-              />
-              No outline
-            </label>
+          {outlineKinds.length > 1 && (
+            <Select label={lines.length === objects.length ? 'Line type' : 'Outline type'} value={outlineKind} options={outlineKinds} labels={OUTLINE_KIND_NAMES} onChange={onOutlineKind} />
           )}
+          {shownStroke?.gradient && <GradientEditor g={shownStroke.gradient} set={(gradient) => setStroke({ gradient })} />}
           {shownStroke && (
             <>
-              <ColorField label={lines.length === objects.length ? 'Line color' : 'Outline color'} value={shownStroke.color} onChange={(color) => setStroke({ color })} />
+              {!shownStroke.gradient && <ColorField
+                label={lines.length === objects.length ? 'Line color' : 'Outline color'}
+                key="outline-color"
+                value={shownStroke.color}
+                onChange={(color) => setStroke({ color })}
+                opacity={shownStroke.opacity}
+                onOpacity={(v, key) => {
+                  for (const o of stroked) {
+                    const s = strokeOf(o) ?? DEFAULT_STROKE;
+                    const { opacity: _old, ...rest } = s;
+                    dispatch('object.update', { slide: slideId, id: o.id, props: { stroke: v >= 1 ? rest : { ...rest, opacity: v } } }, { label: 'Outline opacity', coalesceKey: key });
+                  }
+                }}
+              />}
               <div className="field-row">
                 <NumberField
                   label="Width"
@@ -796,31 +919,33 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
           )}
         </Section>
       )}
-      <Section title="Opacity">
-        <NumberField
-          label="Opacity"
-          value={first.opacity * 100}
-          suffix="%"
-          min={0}
-          onCommit={(v) => each(objects, () => ({ opacity: Math.min(100, v) / 100 }))}
-        />
-      </Section>
     </>
   );
 }
 
 /** How text fits its box (decision 0020): `grow` is a text box's auto height. */
-type Fit = 'grow' | 'shrink' | 'fit' | 'none';
-const FIT_LABELS: Record<Fit, string> = {
+export type Fit = 'grow' | 'shrink' | 'fit' | 'none';
+export const FIT_LABELS: Record<Fit, string> = {
   grow: 'Resize the box to fit the text',
   shrink: 'Shrink the text when it overflows',
   fit: 'Size the text to fill the box',
   none: 'Keep the text size',
 };
-const fitOf = (f: TextFields): Fit => (f.autoHeight ? 'grow' : (f.autofit ?? 'none'));
+export const fitOf = (f: TextFields): Fit => (f.autoHeight ? 'grow' : (f.autofit ?? 'none'));
 
 /** A host's text fields; a shape without text yet shows the defaults it would get. */
-const fieldsOf = (o: TextHost): TextFields => textFields(o) ?? { ...emptyShapeText(), autoHeight: false };
+export const fieldsOf = (o: TextHost): TextFields => textFields(o) ?? { ...emptyShapeText(), autoHeight: false };
+
+/** Set how the text of each host fits its box, as one undo step (the panel's Fit and Home › Fit ▾). */
+export function setFit(slideId: string, hosts: TextHost[], fit: Fit): void {
+  const key = editKey();
+  for (const o of hosts) {
+    if (fit === 'grow' && o.type !== 'text') continue;
+    const rest = fit === 'grow' ? {} : { autofit: fit === 'none' ? undefined : fit, fontScale: undefined };
+    const props = o.type === 'text' ? { ...rest, autoHeight: fit === 'grow' } : textProps(o, rest);
+    dispatch('object.update', { slide: slideId, id: o.id, props }, { label: 'Fit text', coalesceKey: key });
+  }
+}
 
 /**
  * Text layout of text boxes and shapes: auto height (text boxes), vertical alignment, line spacing,
@@ -961,18 +1086,15 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
   );
   return (
     <Section title={allBoxes ? 'Text box' : 'Text'}>
-      {allBoxes && boxes.length === 1 && host.type === 'text' && <PlaceholderField slideId={slideId} box={host} />}
       <AlertStepField />
       <Select
         label="Fit"
+        caption={first.autofit && !first.autoHeight ? `Fit (${Math.round(textScale(first) * 100)}%)` : 'Fit'}
         value={fitOf(first)}
         options={allBoxes ? (['grow', 'shrink', 'fit', 'none'] as const) : (['shrink', 'fit', 'none'] as const)}
         labels={FIT_LABELS}
-        onChange={(fit) => each(() => (fit === 'grow' ? { autoHeight: true } : { autoHeight: false, autofit: fit === 'none' ? undefined : fit, fontScale: undefined }))}
+        onChange={(fit) => setFit(slideId, boxes, fit)}
       />
-      {first.autofit && !first.autoHeight && textScale(first) !== 1 && (
-        <p className="muted">The text is shown at {Math.round(textScale(first) * 100)}% of its set size.</p>
-      )}
       {!first.autoHeight && (
         <Select
           label="Vertical align"
@@ -991,6 +1113,7 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
         {pad('top', 'Top')}
         {pad('bottom', 'Bottom')}
       </div>
+      {allBoxes && boxes.length === 1 && host.type === 'text' && <PlaceholderField slideId={slideId} box={host} />}
     </Section>
   );
 }
@@ -1025,140 +1148,36 @@ function PlaceholderField({ slideId, box }: { slideId: string; box: TextBox }): 
 /** A short name for a slide in lists: its number, a hint of its text, and whether it is hidden. */
 export function slideLabel(deck: Pick<Deck, 'slides'>, slide: Slide): string {
   const index = deck.slides.indexOf(slide) + 1;
+  const hint = slide.name ?? slideHint(slide);
+  return `${index}${slide.hidden ? ' (hidden)' : ''}${hint ? ` · ${hint}` : ''}`;
+}
+
+/** The first line of a slide's text, shortened: what a slide without a name is called in lists. */
+export function slideHint(slide: Slide): string {
   const text = slide.objects
     .map((o) => (canHoldText(o) ? plainText(textFields(o)?.content ?? { type: 'doc' }) : ''))
     .find((t) => t.trim() !== '')
     ?.trim()
     .split('\n')[0];
-  const hint = text ? ` · ${text.length > 28 ? `${text.slice(0, 27)}…` : text}` : '';
-  return `${index}${slide.hidden ? ' (hidden)' : ''}${hint}`;
-}
-
-function objectLabel(o: SlideObject): string {
-  const text = canHoldText(o) ? plainText(textFields(o)?.content ?? { type: 'doc' }).trim().split('\n')[0] : '';
-  const what = o.name ?? (o.type === 'text' && o.placeholder ? o.placeholder : text ? text : o.id);
-  return what.length > 32 ? `${what.slice(0, 31)}…` : what;
-}
-
-type Look = 'same' | 'dim' | 'alert' | 'bold' | 'custom';
-const LOOKS = ['same', 'dim', 'alert', 'bold'] as const;
-const LOOK_LABELS: Record<Look, string> = { same: 'Same look', dim: 'Dimmed', alert: 'Alerted', bold: 'Bolded', custom: 'Changed in the file' };
-
-/** The restyle that gives `o` a look, or null when the look does not apply to it (bold needs text). */
-function lookProps(o: SlideObject, look: Exclude<Look, 'custom'>): Record<string, unknown> | null {
-  switch (look) {
-    case 'same':
-      return {};
-    case 'dim':
-      return { opacity: 0.3 };
-    case 'alert':
-      return { alert: true };
-    case 'bold':
-      if (o.type === 'text') return { style: { bold: true } };
-      return 'text' in o && o.text && typeof o.text === 'object' ? { text: { style: { bold: true } } } : null;
-  }
-}
-
-/** Which look a slide's restyle of an object amounts to; "custom" for anything else. */
-function lookOf(o: SlideObject, r: Record<string, unknown> | undefined): Look {
-  if (!r) return 'same';
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  if (Object.keys(r).length === 1 && typeof r['opacity'] === 'number' && r['opacity'] < 1) return 'dim';
-  for (const l of ['alert', 'bold'] as const) if (same(r, lookProps(o, l))) return l;
-  return 'custom';
+  return text ? (text.length > 28 ? `${text.slice(0, 27)}…` : text) : '';
 }
 
 /**
- * How an inherited object looks on this build step (decision 0021): as the parent shows it, dimmed,
- * alerted or bolded. A small ⋯ menu beside the object's checkbox; the object's name previews the look.
+ * The slide itself (nothing selected): its name, parent, section and whether it is hidden. Which
+ * inherited objects it shows, and how, is chosen in the Layers panel (panel review). Details and
+ * the rarely used data merge come last.
  */
-function InheritedLook({ slide, object: o, disabled = false }: { slide: Slide; object: SlideObject; disabled?: boolean }): ReactElement {
-  const look = lookOf(o, slide.restyle?.[o.id]);
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLSpanElement>(null);
-  const popStyle = useDropdownStyle(root, open);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', esc);
-    return () => {
-      window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', esc);
-    };
-  }, [open]);
-  const choose = (l: Exclude<Look, 'custom'>) => {
-    setOpen(false);
-    const props = lookProps(o, l);
-    if (l === look || props === null) return;
-    // The looks replace each other: the old change goes first (one undo step).
-    const key = editKey();
-    dispatch('slide.restyle', { slide: slide.id, ids: [o.id], props: null }, { coalesceKey: key });
-    if (Object.keys(props).length) dispatch('slide.restyle', { slide: slide.id, ids: [o.id], props }, { coalesceKey: key });
-  };
-  const name = objectLabel(o);
-  return (
-    <span className="inherited-look" ref={root}>
-      <button
-        type="button"
-        className={look === 'same' ? 'look-button' : 'look-button changed'}
-        aria-label={`Look of ${name} on this slide`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={`${LOOK_LABELS[look]}. Click to choose how ${name} looks on this slide.`}
-        disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
-      >
-        ⋯
-      </button>
-      {open && (
-        <ul className="look-menu" role="menu" aria-label={`Look of ${name}`} style={popStyle}>
-          {LOOKS.map((l) => {
-            const usable = lookProps(o, l) !== null;
-            return (
-              <li
-                key={l}
-                role="menuitemradio"
-                aria-checked={l === look}
-                aria-disabled={!usable}
-                title={usable ? undefined : 'Bolded applies to objects with text.'}
-                onClick={() => usable && choose(l)}
-              >
-                <span className="look-check" aria-hidden>
-                  {l === look ? '✓' : ''}
-                </span>
-                {LOOK_LABELS[l]}
-              </li>
-            );
-          })}
-          {look === 'custom' && (
-            <li role="menuitemradio" aria-checked aria-disabled>
-              <span className="look-check" aria-hidden>
-                ✓
-              </span>
-              {LOOK_LABELS.custom}
-            </li>
-          )}
-        </ul>
-      )}
-    </span>
-  );
-}
-
-/** The slide itself (nothing selected): its parent, whether it is hidden, and which inherited objects it shows. */
 function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactElement {
   const units = deck.units;
   const parents = deck.slides.filter((s) => s.id !== slide.id && parentProblem(deck, slide.id, s.id) === null);
   const parent = deck.slides.find((s) => s.id === slide.parent);
   const inheritable = parent ? slideObjects(deck, parent) : [];
-  const hidden = new Set(slide.hide ?? []);
+  const hiddenCount = inheritable.filter((o) => (slide.hide ?? []).includes(o.id)).length;
   const children = childSlides(deck, slide.id).length;
   return (
     <section className="slide-section">
       <h2>Slide {deck.slides.indexOf(slide) + 1}</h2>
+      <TextField label="Name" value={slide.name} placeholder={slideHint(slide) || '(no name)'} onCommit={(name) => dispatch('slide.rename', { id: slide.id, name: name ?? null }, { label: 'Rename Slide' })} />
       <label className="field">
         <span className="field-label wide">Parent</span>
         <select
@@ -1175,44 +1194,29 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
           {slide.parent !== undefined && !parent && <option value={slide.parent}>{`${slide.parent} (missing)`}</option>}
         </select>
       </label>
-      <label className="check" title="A hidden slide is not presented or exported; other slides can still inherit from it">
-        <input type="checkbox" checked={slide.hidden === true} onChange={(e) => dispatch('slide.setHidden', { ids: [slide.id], hidden: e.target.checked })} />
-        Hidden
-      </label>
       <TextField
         label="Starts section"
         value={slide.section}
         placeholder="(continues the section before)"
         onCommit={(v) => dispatch('slide.setSection', { id: slide.id, section: v ?? null })}
       />
+      <label className="check" title="A hidden slide is not presented or exported; other slides can still inherit from it">
+        <input type="checkbox" checked={slide.hidden === true} onChange={(e) => dispatch('slide.setHidden', { ids: [slide.id], hidden: e.target.checked })} />
+        Hidden
+      </label>
       {parent && (
         <>
-          <h4 className="subhead">Inherited objects</h4>
-          {inheritable.length === 0 ? (
-            <p className="muted">The parent shows nothing.</p>
-          ) : (
-            <ul className="inherited-list" aria-label="Inherited objects">
-              {inheritable.map((o) => (
-                <li key={o.id} title={`${TYPE_NAMES[o.type]}: ${objectLabel(o)}`}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!hidden.has(o.id)}
-                      onChange={(e) => dispatch('slide.hideInherited', { slide: slide.id, ids: [o.id], hidden: !e.target.checked })}
-                    />
-                    <span className={`inherited-name look-${lookOf(o, slide.restyle?.[o.id])}`}>{objectLabel(o)}</span>
-                  </label>
-                  <InheritedLook slide={slide} object={o} disabled={hidden.has(o.id)} />
-                </li>
-              ))}
-            </ul>
-          )}
+          <p className="muted" data-testid="inherited-summary">
+            {inheritable.length === 0
+              ? 'The parent slide shows nothing.'
+              : `Shows ${inheritable.length - hiddenCount} of the ${inheritable.length} objects from the parent slide. Choose which, and how they look, in the Layers panel.`}
+          </p>
           <div className="button-row">
             <PanelButton command="slide.detach" />
           </div>
         </>
       )}
-      <MergeSection deck={deck} slide={slide} />
+      <h4 className="subhead">Details</h4>
       <dl>
         <dt>Size</dt>
         <dd>
@@ -1231,6 +1235,7 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
           <code>{slide.id}</code>
         </dd>
       </dl>
+      <MergeSection deck={deck} slide={slide} />
     </section>
   );
 }
@@ -1335,14 +1340,51 @@ const MERGE_STATUS: Record<LiveTableStatus, string> = {
 
 export const BORDER_NAMES: Record<TableBorders, string> = { all: 'All borders', outer: 'Outside only', horizontal: 'Horizontal lines', booktabs: 'Booktabs', none: 'No borders' };
 
-/** A table (decision 0013): style, the cursor's column, and a live table's source and settings. */
+/**
+ * The selected cells of a table (panel review): their columns' width and alignment, their rows'
+ * height, and their own type and fill over the table style. Without a cell selected, the first.
+ */
+function CellSection({ table: t, units }: { table: TableObject; units: Unit }): ReactElement {
+  const cursor = useEditor((s) => s.cell);
+  const { r0, c0, r1, c1 } = cellRange();
+  const one = r0 === r1 && c0 === c1;
+  const row = Math.min(r0, t.rows.length - 1);
+  const col = Math.min(c0, t.columns.length - 1);
+  const column = t.columns[col]!;
+  const cell = t.rows[row]?.cells[col] ?? null;
+  const s = t.style;
+  const where = cursor ? (one ? `Row ${row + 1}, column ${col + 1}` : `Rows ${r0 + 1}–${r1 + 1}, columns ${c0 + 1}–${c1 + 1}`) : 'Row 1, column 1 (click a cell to choose)';
+  const header = (s.headerRow && row === 0) || (s.firstColumn && col === 0);
+  const bold = cell?.bold ?? header;
+  const italic = cell?.italic ?? false;
+  return (
+    <Section className="cell-section" title="Cell">
+      <p className="muted" data-testid="cell-where">{where}</p>
+      <div className="field-row">
+        <NumberField label="Column width" value={fromPt(column.width, units)} suffix={units} min={0.01} onCommit={(v) => setColumnWidths(toPt(v, units))} />
+        <NumberField label="Row height" title="The row's least height: a row whose text needs more grows to fit" value={fromPt(t.rows[row]?.height ?? 0, units)} suffix={units} min={0.01} onCommit={(v) => setRowHeights(toPt(v, units))} />
+      </div>
+      <Select label="Column align" value={column.align} options={COLUMN_ALIGNS} onChange={(align) => alignColumns(align)} />
+      <div className="field-row cell-type">
+        <NumberField label="Size" title="The type size of the selected cells" value={cell?.fontSize ?? s.fontSize} suffix="pt" min={1} step={1} onCommit={(fontSize) => formatCells({ fontSize: fontSize === s.fontSize ? null : fontSize }, 'Cell type size')} />
+        <button type="button" className={bold ? 'rb rb-icon pressed' : 'rb rb-icon'} aria-pressed={bold} aria-label="Bold cells" title="Bold: the selected cells" onClick={() => formatCells({ bold: !bold === header ? null : !bold }, 'Bold cells')}>
+          <b>B</b>
+        </button>
+        <button type="button" className={italic ? 'rb rb-icon pressed' : 'rb rb-icon'} aria-pressed={italic} aria-label="Italic cells" title="Italic: the selected cells" onClick={() => formatCells({ italic: italic ? null : true }, 'Italic cells')}>
+          <i>I</i>
+        </button>
+      </div>
+      <ColorField label="Cell text color" value={cell?.color ?? s.color} onChange={(color) => formatCells({ color: color === s.color ? null : color }, 'Cell text color')} />
+      <ColorField label="Cell fill" value={cell?.fill ?? 'none'} none="No fill" onChange={(fill) => formatCells({ fill: fill === 'none' ? null : fill }, 'Cell fill')} />
+    </Section>
+  );
+}
+
+/** A table (decision 0013): its style, and a live table's source and settings. */
 function TableSection({ slideId, table: t, units }: { slideId: string; table: TableObject; units: Unit }): ReactElement {
   const strokeUnit = useEditor((s) => s.strokeUnit);
-  const cursor = useEditor((s) => s.cell);
   const live = useLiveTables((s) => s[t.id]);
   const setStyle = (patch: Record<string, unknown>) => dispatch('table.setStyle', { slide: slideId, ids: [t.id], ...patch });
-  const col = Math.min(cursor?.col ?? 0, t.columns.length - 1);
-  const column = t.columns[col]!;
   return (
     <Section title="Table">
       <label className="field">
@@ -1367,28 +1409,11 @@ function TableSection({ slideId, table: t, units }: { slideId: string; table: Ta
       <NumberField label="Border width" value={fromPt(t.style.borderWidth, strokeUnit)} suffix={strokeUnit} min={0} onCommit={(v) => setStyle({ borderWidth: toPt(v, strokeUnit) })} />
       <ColorField label="Header fill" value={t.style.headerFill} none="No fill" onChange={(headerFill) => setStyle({ headerFill })} />
       {t.style.bandedRows && <ColorField label="Band fill" value={t.style.bandFill} onChange={(bandFill) => setStyle({ bandFill })} />}
-      <h4 className="subhead">Column {col + 1}</h4>
-      <NumberField
-        label="Width"
-        value={fromPt(column.width, units)}
-        suffix={units}
-        min={0.01}
-        onCommit={(v) => dispatch('table.setColumns', { slide: slideId, id: t.id, columns: [col], width: toPt(v, units) })}
-      />
-      <Select
-        label="Align"
-        value={column.align}
-        options={COLUMN_ALIGNS}
-        onChange={(align) => dispatch('table.setColumns', { slide: slideId, id: t.id, columns: [col], align })}
-      />
       {t.live && (
         <>
           <h4 className="subhead">Live table</h4>
+          <SourceRow path={live?.path ?? t.live.path} shown={t.live.path} change="table.changeSource" />
           <dl className="picture-info">
-            <dt>Source</dt>
-            <dd>
-              <code title={live?.path ?? t.live.path}>{t.live.path}</code>
-            </dd>
             <dt>Status</dt>
             <dd data-testid="table-status">{t.live.frozen ? 'Frozen (showing the last rows)' : live?.status === 'error' ? `Stale: ${live.message}` : TABLE_STATUS[live?.status ?? 'loading']}</dd>
           </dl>
@@ -1453,9 +1478,11 @@ function LiveSettings({ slideId, table: t }: { slideId: string; table: TableObje
 /** Crop, as percentages trimmed from each side (the canvas crop handles do the same). */
 function CropFields({ slideId, picture }: { slideId: string; picture: ImageObject }): ReactElement {
   const crop = picture.crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
-  const field = (side: keyof typeof crop, label: string) => (
+  const field = (side: keyof typeof crop, label: string, short: string) => (
     <NumberField
+      className={`crop-${side}`}
       label={label}
+      icon={short}
       value={Math.round(crop[side] * 1000) / 10}
       suffix="%"
       min={0}
@@ -1467,11 +1494,15 @@ function CropFields({ slideId, picture }: { slideId: string; picture: ImageObjec
     />
   );
   return (
-    <div className="field-grid pairs crop-fields">
-      {field('left', 'Crop left')}
-      {field('right', 'Crop right')}
-      {field('top', 'Crop top')}
-      {field('bottom', 'Crop bottom')}
+    <div className="crop-grid">
+      <button type="button" className="crop-button" data-command="picture.crop" title="Crop with handles on the picture: drag an edge to trim it" onClick={() => runAppCommand('picture.crop')}>
+        <Icon name="picture.crop" />
+        Crop
+      </button>
+      {field('left', 'Crop left', 'Left')}
+      {field('top', 'Crop top', 'Top')}
+      {field('right', 'Crop right', 'Right')}
+      {field('bottom', 'Crop bottom', 'Bottom')}
     </div>
   );
 }
@@ -1480,6 +1511,9 @@ function CropFields({ slideId, picture }: { slideId: string; picture: ImageObjec
 function GroupSection({ slideId, group }: { slideId: string; group: GroupObject }): ReactElement {
   return (
     <Section className="group-section" title="Group">
+      <button type="button" className="wide-button" title="Change the objects inside the group without ungrouping them (or double-click the group)" onClick={() => isolateGroup(group.id)}>
+        Edit inside the group
+      </button>
       <label className="check">
         <input
           type="checkbox"
@@ -1488,9 +1522,8 @@ function GroupSection({ slideId, group }: { slideId: string; group: GroupObject 
           disabled={group.children.length < 2}
           onChange={(e) => dispatch('group.setClip', { slide: slideId, id: group.id, clip: e.target.checked }, { label: 'Clipping mask' })}
         />{' '}
-        Clipping mask
+        <span title="The others show only inside the topmost object, which is not drawn.">Clipping mask</span>
       </label>
-      <p className="muted">{group.clip ? 'The topmost object is the mask: the others show only inside it.' : 'With a clipping mask, the topmost object clips the others.'}</p>
       <label className="check">
         <input
           type="checkbox"
@@ -1499,7 +1532,7 @@ function GroupSection({ slideId, group }: { slideId: string; group: GroupObject 
           disabled={group.children.length < 2}
           onChange={(e) => dispatch('group.setMask', { slide: slideId, id: group.id, mask: e.target.checked ? {} : null }, { label: 'Opacity mask' })}
         />{' '}
-        Opacity mask
+        <span title="The topmost object, not drawn, fades the others: a gradient or a picture on top fades what is under it.">Opacity mask</span>
       </label>
       {group.mask ? (
         <>
@@ -1519,16 +1552,29 @@ function GroupSection({ slideId, group }: { slideId: string; group: GroupObject 
             />{' '}
             Invert the mask
           </label>
-          <p className="muted">The topmost object is the mask and is not drawn. A gradient or a picture on top fades the objects under it.</p>
         </>
-      ) : (
-        <p className="muted">With an opacity mask, the topmost object fades the others.</p>
-      )}
-      <button type="button" className="wide-button" onClick={() => isolateGroup(group.id)}>
-        Edit inside the group
-      </button>
-      <p className="muted">Double-click the group to change the objects inside it without ungrouping them.</p>
+      ) : null}
+      {/* One line for both masks, the same whether a mask is on or not. */}
+      <p className="muted">The topmost object is the mask.</p>
     </Section>
+  );
+}
+
+/**
+ * Where a picture or live table comes from (panel review): clicking the label or the path chooses
+ * another file (Change Source); the folder icon shows the file in the file manager.
+ */
+function SourceRow({ path, shown, change }: { path: string; shown: string; change: string }): ReactElement {
+  return (
+    <div className="source-row">
+      <button type="button" className="source-pick" data-command={change} title={`${path}\nClick to choose another file.`} onClick={() => runAppCommand(change)}>
+        <span className="source-label">Source</span>
+        <code>{shown}</code>
+      </button>
+      <button type="button" className="rb rb-icon" aria-label="Show in Folder" title="Show the file in its folder" onClick={() => void window.combodeck.deck.showFile(path)}>
+        <Icon name="file.showFolder" />
+      </button>
+    </div>
   );
 }
 
@@ -1540,11 +1586,8 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
   const noun = mediaKind === 'video' ? 'video' : 'picture';
   return (
     <Section title={live ? `Live ${noun}` : mediaKind === 'video' ? 'Video' : 'Picture'}>
+      <SourceRow path={state?.path ?? live?.path ?? picture.src ?? ''} shown={live?.path ?? picture.src ?? '(none)'} change="picture.changeSource" />
       <dl className="picture-info">
-        <dt>Source</dt>
-        <dd>
-          <code title={state?.path ?? live?.path ?? picture.src}>{live?.path ?? picture.src}</code>
-        </dd>
         {picture.sourceUrl && (
           <>
             <dt>From</dt>
@@ -1568,19 +1611,14 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
           </>
         )}
       </dl>
-      <div className="button-row">
-        {live && (
-          <>
-            <PanelButton command="picture.refresh" />
-            <PanelButton command={live.frozen ? 'picture.unfreeze' : 'picture.freeze'} />
-            <PanelButton command="picture.makeStatic" />
-          </>
-        )}
-        <PanelButton command="picture.changeSource" />
-        <PanelButton command="picture.crop" />
-      </div>
+      {live && (
+        <div className="button-row">
+          <PanelButton command="picture.refresh" />
+          <PanelButton command={live.frozen ? 'picture.unfreeze' : 'picture.freeze'} />
+          <PanelButton command="picture.makeStatic" />
+        </div>
+      )}
       {mediaKind && <MediaFields slideId={slideId} picture={picture} kind={mediaKind} />}
-      {live && <ScriptFields slideId={slideId} picture={picture as ImageObject & { live: LiveSource }} />}
       {live && /\.pdf$/i.test(live.path) && (
         <div className="field-grid">
           <NumberField
@@ -1593,6 +1631,7 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
       )}
       {!picture.crop && <PictureFit slideId={slideId} picture={picture} />}
       <CropFields slideId={slideId} picture={picture} />
+      {live && <ScriptFields slideId={slideId} picture={picture as ImageObject & { live: LiveSource }} />}
     </Section>
   );
 }
@@ -1613,9 +1652,11 @@ function ScriptFields({ slideId, picture }: { slideId: string; picture: ImageObj
   };
   const size = `${format(picture.width / 72)} × ${format(picture.height / 72)} in`;
   return (
-    <>
-      <h4 className="subhead">Script</h4>
-      <TextField label="Command" value={script?.command} placeholder="(none: the file is made elsewhere)" onCommit={setCommand} />
+    <details className="script-details">
+      <summary title="A command that makes the picture's file, such as a plotting script an assistant wrote">
+        Script: {script ? <code>{script.command}</code> : 'none'}
+      </summary>
+      <TextField label="Command" value={script?.command} placeholder="python plot.py" onCommit={setCommand} />
       {script && (
         <>
           <p className="muted">
@@ -1639,7 +1680,7 @@ function ScriptFields({ slideId, picture }: { slideId: string; picture: ImageObj
           )}
         </>
       )}
-    </>
+    </details>
   );
 }
 
@@ -1828,6 +1869,7 @@ function FormatPane(): ReactElement {
   const selected = slide ? [...walkObjects(slide.objects)].filter((o) => selection.includes(o.id)) : [];
   const units = deck.units;
   const only = selected.length === 1 ? selected[0] : undefined;
+  const allText = selected.length > 0 && selected.every((o) => o.type === 'text');
   return (
     <>
       {slide && selected.length > 0 ? (
@@ -1841,25 +1883,28 @@ function FormatPane(): ReactElement {
           ) : (
             <BoxTransform slideId={slide.id} objects={selected} units={units} />
           )}
-          {selected.every((o) => o.type === 'text') && <TextSection slideId={slide.id} boxes={selected.filter(canHoldText)} />}
+          {/*
+            Order (panel review): position and size; the object's own settings, which only the
+            panel has (what the yellow handles set); its style; then fill and outline. A text box's
+            Style comes before its long Text box section.
+          */}
+          {allText && <NamedStyleSection slideId={slide.id} objects={selected} />}
+          {allText && <TextSection slideId={slide.id} boxes={selected.filter(canHoldText)} />}
+          {only?.type === 'text' && <BlockSection slideId={slide.id} box={only} />}
+          {only?.type === 'rect' && <RectSection slideId={slide.id} rect={only} />}
+          {only?.type === 'ellipse' && <OvalSection slideId={slide.id} oval={only} />}
+          {only?.type === 'shape' && <ShapeSection slideId={slide.id} shape={only} />}
+          {only?.type === 'path' && <PathSection slideId={slide.id} path={only} units={units} />}
+          {only?.type === 'connector' && <ConnectorSection slideId={slide.id} connector={only} />}
           {only?.type === 'image' && <PictureSection slideId={slide.id} picture={only} />}
           {only?.type === 'group' && <GroupSection slideId={slide.id} group={only} />}
           {only?.type === 'table' && <TableSection slideId={slide.id} table={only} units={units} />}
+          {only?.type === 'table' && <CellSection table={only} units={units} />}
           {only?.type === 'latex' && <LatexSection slideId={slide.id} box={only} />}
           {only?.type === 'references' && <ReferencesSection slideId={slide.id} box={only} />}
           {only?.type === 'code' && <CodeSection slideId={slide.id} code={only} />}
-          {only?.type === 'path' && <PathSection slideId={slide.id} path={only} units={units} />}
-          {only?.type === 'shape' && <ShapeSection slideId={slide.id} shape={only} />}
-          {(only?.type === 'rect' || only?.type === 'ellipse') && (
-            <section>
-              <EditPointsButton slideId={slide.id} id={only.id} />
-              <p className="muted">Edit points turns this {only.type === 'rect' ? 'rectangle' : 'oval'} into a path whose points you can move.</p>
-            </section>
-          )}
-          {only?.type === 'connector' && <ConnectorSection slideId={slide.id} connector={only} />}
-          {only?.type === 'text' && <BlockSection slideId={slide.id} box={only} />}
           {only?.type === 'symbol' && <SymbolSection slideId={slide.id} instance={only} />}
-          <NamedStyleSection slideId={slide.id} objects={selected} />
+          {!allText && <NamedStyleSection slideId={slide.id} objects={selected} />}
           <StyleSection slideId={slide.id} objects={selected} />
           {/* A shape's text options come after its fill and outline. */}
           {selected.every((o) => canHoldText(o)) && !selected.every((o) => o.type === 'text') && (

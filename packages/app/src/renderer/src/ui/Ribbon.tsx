@@ -10,7 +10,7 @@ import { appCommand, isEnabled, placeSymbol, redefineSymbol, runAppCommand } fro
 import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
-import { BORDER_NAMES, ParagraphFields } from './PropertiesPanel.tsx';
+import { BORDER_NAMES, FIT_LABELS, ParagraphFields, StyleSection, fieldsOf, fitOf, setFit, type Fit } from './PropertiesPanel.tsx';
 import { RibbonRotation, RibbonSizeFields } from './PositionSize.tsx';
 import { SizeCombo } from './Stepper.tsx';
 import { loadSystemFonts, useSystemFonts } from './systemFonts.ts';
@@ -119,7 +119,7 @@ function useMenu(): { open: boolean; setOpen: (open: boolean) => void; anchor: R
 }
 
 /** A menu item that runs an app command, with its keys on the right; `checked` makes it a check item. */
-function CmdItem({ id, label, close, checked }: { id: string; label?: string; close: () => void; checked?: boolean }): ReactElement {
+export function CmdItem({ id, label, close, checked }: { id: string; label?: string; close: () => void; checked?: boolean }): ReactElement {
   const command = appCommand(id);
   const enabled = useEditor((s) => isEnabled(command, s));
   const keys = shortcutLabel(id);
@@ -464,6 +464,15 @@ function useTextState(): TextState | null {
 const ROLE_NAMES: Record<(typeof FONT_ROLES)[number], string> = { body: 'Body', heading: 'Headings', mono: 'Code' };
 
 function FontGroup(): ReactElement {
+  return (
+    <Group label="Font">
+      <FontControls />
+    </Group>
+  );
+}
+
+/** The font, size, styles, effects and color of the text: Home › Font, and Draw › Style's text popover. */
+function FontControls(): ReactElement {
   const t = useTextState();
   const fonts = useEditor((s) => s.theme.fonts);
   const systemFonts = useSystemFonts((s) => s.families);
@@ -471,7 +480,6 @@ function FontGroup(): ReactElement {
   // Electron grants local-font access without a gesture, so the list is read when the ribbon opens.
   useEffect(() => loadSystemFonts([...FONT_FAMILIES, ...Object.values(fonts)]), [fonts]);
   return (
-    <Group label="Font">
       <div className="rb-stack">
         <div className="rb-row">
           <select
@@ -517,7 +525,6 @@ function FontGroup(): ReactElement {
           <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
         </div>
       </div>
-    </Group>
   );
 }
 
@@ -570,6 +577,7 @@ function ParagraphGroup(): ReactElement {
           <Cmd id="format.indent" iconOnly />
           <span className="rb-sep" />
           <SpacingMenu />
+          <FitMenu />
         </div>
         <div className="rb-row">
           <Cmd id="format.alignLeft" iconOnly pressed={t?.align === 'left'} />
@@ -590,8 +598,8 @@ function ParagraphGroup(): ReactElement {
  * Paragraph › Spacing ▾: line spacing, and the indent and hanging of lists, for the selected text
  * (or the text being edited), as in PowerPoint's Paragraph dialog.
  */
-function SpacingMenu(): ReactElement {
-  const { open, setOpen, anchor, popStyle } = useMenu();
+/** The selected objects that hold text (or the one being edited), on the current slide. */
+function useTextHosts() {
   const deck = useEditor((s) => s.deck);
   const selection = useEditor((s) => s.selection);
   const editingId = useEditor((s) => s.editingId);
@@ -602,6 +610,12 @@ function SpacingMenu(): ReactElement {
     const ids = editingId ? [editingId] : selection;
     return [...walkObjects(slide.objects)].filter((o) => ids.includes(o.id)).filter(canHoldText);
   }, [deck, selection, editingId, slideId]);
+  return { slideId, hosts };
+}
+
+function SpacingMenu(): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const { slideId, hosts } = useTextHosts();
   return (
     <div className="spacing-menu" ref={anchor}>
       <button
@@ -617,11 +631,59 @@ function SpacingMenu(): ReactElement {
         onClick={() => setOpen(!open)}
       >
         <Icon name="format.spacing" />
-        <span>Spacing ▾</span>
+        <span className="rb-caret">▾</span>
       </button>
       {open && slideId && hosts.length > 0 && (
         <div className="block-menu-pop spacing-pop" role="dialog" aria-label="Paragraph spacing" style={popStyle}>
           <ParagraphFields slideId={slideId} boxes={hosts} note />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Paragraph › Fit ▾: how the selected text fits its box (the panel's Fit, decision 0020). */
+function FitMenu(): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const { slideId, hosts } = useTextHosts();
+  const first = hosts[0];
+  const current = first ? fitOf(fieldsOf(first)) : undefined;
+  const fits: Fit[] = hosts.length > 0 && hosts.every((o) => o.type === 'text') ? ['grow', 'shrink', 'fit', 'none'] : ['shrink', 'fit', 'none'];
+  return (
+    <div className="spacing-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb"
+        disabled={hosts.length === 0}
+        title="How the text fits its box: resize the box, shrink the text, or keep the text size"
+        aria-label="Fit text"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-command="format.fit"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="format.fit" />
+        <span className="rb-caret">▾</span>
+      </button>
+      {open && slideId && hosts.length > 0 && (
+        <div className="block-menu-pop" role="menu" aria-label="Fit text" style={popStyle}>
+          {fits.map((fit) => (
+            <button
+              key={fit}
+              type="button"
+              role="menuitemradio"
+              aria-checked={fit === current}
+              className={fit === current ? 'menu-item checked' : 'menu-item'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setOpen(false);
+                setFit(slideId, hosts, fit);
+              }}
+            >
+              <span className="menu-label">{FIT_LABELS[fit]}</span>
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -678,6 +740,17 @@ function StyleGroup(): ReactElement {
       }
       return { stroke: { ...(s ?? restoredStroke(slideId!, o.id, DEFAULT_STROKE)), ...patch } };
     });
+  const setFillOpacity = (v: number, key: string) => {
+    for (const o of filled) dispatch('object.update', { slide: slideId!, id: o.id, props: { fillOpacity: v >= 1 ? undefined : v } }, { label: 'Fill opacity', coalesceKey: key });
+  };
+  const setStrokeOpacity = (v: number, key: string) => {
+    for (const o of stroked) {
+      const s = o.stroke;
+      if (!s) continue;
+      const { opacity: _old, ...rest } = s;
+      dispatch('object.update', { slide: slideId!, id: o.id, props: { stroke: v >= 1 ? rest : { ...rest, opacity: v } } }, { label: 'Outline opacity', coalesceKey: key });
+    }
+  };
   // Lines must keep a stroke; shapes may drop theirs ("No outline").
   const mayDropStroke = stroked.length > 0 && stroked.every((o) => filled.includes(o as Filled));
   const t = useTextState();
@@ -685,9 +758,9 @@ function StyleGroup(): ReactElement {
     <Group label="Style">
       <div className="rb-stack rb-style">
         <div className="rb-row">
-          <span className="rb-style-label rb-style-icon" title="Fill">
-            <Icon name="style.fill" />
-          </span>
+          <StylePop icon="style.fill" label="Fill settings" title="Fill: its type, a gradient, and its opacity" disabled={fill === null}>
+            {slideId && <StyleSection slideId={slideId} objects={objects} part="fill" />}
+          </StylePop>
           <ColorPicker
             label="Fill"
             compact
@@ -695,20 +768,24 @@ function StyleGroup(): ReactElement {
             disabled={fill === null}
             value={fill ?? 'none'}
             onChange={setFill}
+            opacity={filled[0]?.fillOpacity}
+            onOpacity={setFillOpacity}
           />
           {/* Recolor works on colors, so it sits with them (decision 0034, seventh round). */}
           <Cmd id="shape.recolor" className="rb-style-recolor" />
         </div>
         <div className="rb-row">
-          <span className="rb-style-label rb-style-icon" title="Outline">
-            <Icon name="style.outline" />
-          </span>
+          <StylePop icon="style.outline" label="Outline settings" title="Outline: its weight, dashes, ends and corners" disabled={stroke === undefined}>
+            {slideId && <StyleSection slideId={slideId} objects={objects} part="outline" />}
+          </StylePop>
           <ColorPicker
             label="Outline"
             compact
             {...(mayDropStroke ? { none: 'No outline' } : {})}
             disabled={stroke === undefined}
             value={stroke ? stroke.color : 'none'}
+            opacity={stroke?.opacity}
+            onOpacity={setStrokeOpacity}
             onChange={(c) => setStroke(c === 'none' ? null : { color: c }, c === 'none' ? 'No outline' : 'Outline color')}
           />
           <SizeCombo
@@ -722,9 +799,9 @@ function StyleGroup(): ReactElement {
           <span className="muted rb-unit">pt</span>
         </div>
         <div className="rb-row">
-          <span className="rb-style-label rb-style-icon" title="Text">
-            <Icon name="style.text" />
-          </span>
+          <StylePop icon="style.text" label="Font settings" title="Font: the typeface, size, bold, italic, underline and effects" disabled={!t}>
+            <FontControls />
+          </StylePop>
           <ColorPicker label="Text color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
           <SizeCombo value={t?.fontSize ?? null} sizes={FONT_SIZES} label="Font size" disabled={!t} onCommit={setFontSize} />
           <span className="muted rb-unit">pt</span>
@@ -734,7 +811,36 @@ function StyleGroup(): ReactElement {
   );
 }
 
-/** Align ▾ on Home: the eight align and distribute buttons and what they align to. */
+/**
+ * One of Draw › Style's row icons (panel review): clicking it opens that row's full settings, the
+ * Format panel's Fill or Outline section, or the Font controls.
+ */
+function StylePop({ icon, label, title, disabled, children }: { icon: string; label: string; title: string; disabled: boolean; children: ReactNode }): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  return (
+    <div className="style-pop-anchor" ref={anchor}>
+      <button
+        type="button"
+        className="rb-style-label rb-style-icon rb-style-button"
+        title={title}
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        disabled={disabled}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name={icon} />
+      </button>
+      {open && !disabled && (
+        <div className="style-pop properties" role="dialog" aria-label={label} style={popStyle}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Draw › Transform › Flip ▾: Flip Horizontal and Flip Vertical (decision 0038). */
 function FlipMenu(): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();

@@ -487,6 +487,19 @@ export const slideSetSection = defineCommand({
   },
 });
 
+export const slideRename = defineCommand({
+  id: 'slide.rename',
+  title: 'Rename Slide',
+  description: 'Name slide `id` `name`: the name shows where slides are listed, such as the choice of a parent slide. `null` or an empty name removes it, and lists show a hint of the slide\'s text again.',
+  args: z.object({ id: IdSchema, name: z.string().nullable() }),
+  run(deck, { id, name }) {
+    const slide = findSlide(deck, id);
+    const n = name?.trim();
+    if (n) slide.name = n;
+    else delete slide.name;
+  },
+});
+
 export const slideSetNotes = defineCommand({
   id: 'slide.setNotes',
   title: 'Speaker notes',
@@ -1448,15 +1461,20 @@ export const tableSetRows = defineCommand({
 export const tableSetCells = defineCommand({
   id: 'table.setCells',
   title: 'Cell format',
-  description: 'Set the `fill` (colour, or `null` to clear), `align` (or `null` to follow the column) and/or `valign` (`top`, `middle`, `bottom`; `null` for the default, middle) of cells, given as `{ row, col }`.',
+  description:
+    'Set the `fill` (colour, or `null` to clear), `align` (or `null` to follow the column), `valign` (`top`, `middle`, `bottom`; `null` for the default, middle), and the type: `fontSize` (pt), `color`, `bold` and `italic` (each `null` to follow the table style) of cells, given as `{ row, col }`.',
   args: z.object({
     ...TableRef,
     cells: z.array(z.object({ row: Index, col: Index })).min(1),
     fill: FillSchema.nullable().optional(),
     align: z.enum(COLUMN_ALIGNS).nullable().optional(),
     valign: z.enum(VERTICAL_ALIGNS).nullable().optional(),
+    fontSize: z.number().positive().nullable().optional(),
+    color: ColorSchema.nullable().optional(),
+    bold: z.boolean().nullable().optional(),
+    italic: z.boolean().nullable().optional(),
   }),
-  run(deck, { slide, id, cells, fill, align, valign }) {
+  run(deck, { slide, id, cells, fill, align, valign, ...type }) {
     editTable(deck, slide, id, (t) => {
       const rows = t.rows.map((r) => ({ ...r, cells: [...r.cells] }));
       for (const { row, col } of cells) {
@@ -1470,6 +1488,11 @@ export const tableSetCells = defineCommand({
         else if (align !== undefined) next.align = align;
         if (valign === null || valign === 'middle') delete next.valign;
         else if (valign !== undefined) next.valign = valign;
+        for (const k of ['fontSize', 'color', 'bold', 'italic'] as const) {
+          const v = type[k];
+          if (v === null) delete next[k];
+          else if (v !== undefined) (next as Record<string, unknown>)[k] = v;
+        }
         rows[row]!.cells[col] = next;
       }
       return { ...t, rows };
@@ -2198,6 +2221,7 @@ export const BUILTIN_COMMANDS = [
   slideDemote,
   slideSetHidden,
   slideSetSection,
+  slideRename,
   slideSetNotes,
   slideAddMarkdown,
   slideHideInherited,

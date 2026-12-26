@@ -78,7 +78,7 @@ Slide size presets in the app: 16:9 (960 × 540), 4:3 (720 × 540), and posters 
 { "id": "results", "objects": [ … ] }
 ```
 
-Optional slide fields (decision 0012): `parent` (a slide id: this slide shows everything the parent
+Optional slide fields (decision 0012): `name` (what the slide list and the Parent menu call the slide; without one they show its title text; `slide.rename`), `parent` (a slide id: this slide shows everything the parent
 shows, beneath its own objects), `hidden` (`true`: a master, not presented or exported), `hide`
 (ids of inherited objects this slide and its children do not show), `restyle` (inherited objects
 drawn differently here), `section` (the title of a section this slide starts; decision 0021),
@@ -97,7 +97,8 @@ change or delete it: `combodeck apply`, the local API and the MCP server refuse 
 `apply --human` runs a script as the user). The app's layers panel sets them
 (`object.setFlags`). `alert: true` draws the object's text in the theme's `alert` colour (else
 `accent2`), like beamer's `\alert` (decision 0021). `namedStyle` links the object to one of the
-theme's named styles (see [Themes](#themes), decision 0023).
+theme's named styles (see [Themes](#themes), decision 0023). `behindParent: true` draws the object
+behind the objects it inherits from its parent slide, instead of in front (decision 0039).
 
 | `type` | Fields (default) |
 |---|---|
@@ -118,8 +119,13 @@ flipped): a mirror image in the object's own box, before its rotation. Text insi
 
 A **colour** (`fill`, a stroke's `color`, text colours) is `#rrggbb` or the name of a theme colour
 such as `accent1` (see [Themes](#themes)). A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus
-optional `dash` (`solid`, `dash`, `dot`, `dashDot`, `longDash`, or a list of lengths in pt), `cap`
-and `join`.
+optional `dash` (`solid`, `dash`, `dot`, `dashDot`, `longDash`, or a list of lengths in pt), `cap`,
+`join`, `opacity` (0–1, absent: opaque) and `gradient` (a [gradient](#gradients) drawn along the outline
+instead of `color`; rectangles, ovals, preset shapes and paths).
+
+An object with a `fill` may also have `fillOpacity` (0–1, absent: opaque), which fades the fill (or
+its gradient) but not the outline or the text; the colour pickers set it (decision 0039). Colours
+themselves stay `#rrggbb` or theme names.
 
 ### Text
 
@@ -412,7 +418,8 @@ A `table` (decision 0013) has `columns`, `rows` and a `style`:
 - A cell's `content` is rich text, as in a text box (math included). `colSpan`/`rowSpan` merge it
   with the cells to its right and below; those positions are `null`. Every row has one entry per
   column. A cell may set `fill`, `align` and `valign` (`top`, `middle` — the default — or
-  `bottom`).
+  `bottom`), and `fontSize`, `color`, `bold` and `italic`, which override the table's style for
+  that cell (`table.setCells`; `null` clears one).
 - Column `align`: `left`, `center`, `right`, `justify` (each wrapped line spreads to both edges;
   the last line stays left) or `decimal` (numbers line up on the decimal point).
 - Column `rule`: a vertical line on the column's `left`, `right` or `both` sides, like `|` in a LaTeX
@@ -571,7 +578,8 @@ One mechanism covers build steps and masters (decision 0012):
 ```
 
 - A child draws its parent's objects (and theirs, back to the root) beneath its own; in the app they
-  are locked. `hide` removes inherited objects by id, for this slide and its children.
+  are locked. `hide` removes inherited objects by id, for this slide and its children. The slide's
+  own objects with `behindParent: true` are drawn beneath the inherited ones (decision 0039).
 - `hidden` slides are not presented or exported: use them as masters and layouts.
 - A visible child of a visible slide is a **build step**: it shares its parent's slide number, and a
   handout export (`export --handout`) keeps only the last step of each frame.
@@ -589,7 +597,7 @@ One mechanism covers build steps and masters (decision 0012):
   object properties by id, merged over the parent's, e.g. `{ "aside": { "opacity": 0.3 } }` to dim
   what was said, `{ "claim": { "alert": true } }` to alert it, `{ "claim": { "style": { "bold": true } } }`
   to make a text box bold (a shape's text: `{ "text": { "style": { "bold": true } } }`). Nested
-  settings merge with the parent's. A ⋯ menu beside each inherited object in the slide panel offers
+  settings merge with the parent's. A ⋯ menu beside each inherited object in the Layers panel offers
   Same look, Dimmed, Alerted and Bolded. An `alert` mark with `from: 2` in the parent's text lights a
   term up on the second step of the frame without restyling anything.
 

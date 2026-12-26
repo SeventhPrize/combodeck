@@ -60,7 +60,7 @@ import { useTheme } from './theme.tsx';
 /** Extra hit area around outlines and lines, in points. */
 const HIT_STROKE = 6;
 
-type StrokeAttrs = Pick<SVGProps<SVGElement>, 'stroke' | 'strokeWidth' | 'strokeLinecap' | 'strokeLinejoin' | 'strokeDasharray'>;
+type StrokeAttrs = Pick<SVGProps<SVGElement>, 'stroke' | 'strokeWidth' | 'strokeLinecap' | 'strokeLinejoin' | 'strokeDasharray' | 'strokeOpacity'>;
 
 function strokeProps(stroke: Stroke | null, theme: Theme): StrokeAttrs {
   if (!stroke || stroke.width === 0) return { stroke: 'none' };
@@ -71,35 +71,49 @@ function strokeProps(stroke: Stroke | null, theme: Theme): StrokeAttrs {
     strokeLinecap: stroke.cap,
     strokeLinejoin: stroke.join,
     ...(dash ? { strokeDasharray: dash.join(' ') } : {}),
+    ...(stroke.opacity !== undefined && stroke.opacity < 1 ? { strokeOpacity: stroke.opacity } : {}),
   };
 }
 
-/**
- * An object's fill paint: its colour, or (decision 0027) a gradient defined next to it. `box` is
- * the object's box in the frame the shape is drawn in.
- */
-function useFill(o: { fill: string; gradient?: Gradient | undefined }, box: GradientBox): { fill: string; defs: ReactElement | null } {
-  const theme = useTheme();
-  const id = `cd-grad-${useId().replace(/:/g, '')}`;
-  if (!o.gradient) return { fill: resolveColor(theme, o.fill), defs: null };
-  const g = resolveGradient(o.gradient, box, theme);
+/** An SVG gradient element `id` for `gradient` across `box` (decision 0027). */
+function gradientDef(id: string, gradient: Gradient, box: GradientBox, theme: Theme): ReactElement {
+  const g = resolveGradient(gradient, box, theme);
   const stops = g.stops.map((st, i) => <stop key={i} offset={st.offset} stopColor={st.color} {...(st.opacity < 1 ? { stopOpacity: st.opacity } : {})} />);
   const common = { id, gradientUnits: 'userSpaceOnUse' as const, ...(g.transform ? { gradientTransform: g.transform } : {}) };
+  return g.kind === 'linear' ? (
+    <linearGradient key={id} {...common} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2}>
+      {stops}
+    </linearGradient>
+  ) : (
+    <radialGradient key={id} {...common} cx={g.cx} cy={g.cy} r={g.r}>
+      {stops}
+    </radialGradient>
+  );
+}
+
+/**
+ * An object's paint: its fill colour or (decision 0027) a gradient defined next to it, the fill's
+ * opacity, and its outline, whose colour may be a gradient too (panel review). `box` is the
+ * object's box in the frame the shape is drawn in.
+ */
+function useFill(
+  o: { fill: string; fillOpacity?: number | undefined; gradient?: Gradient | undefined; stroke?: Stroke | null },
+  box: GradientBox,
+): { fill: string; opacity: number | undefined; stroke: StrokeAttrs; defs: ReactElement | null } {
+  const theme = useTheme();
+  const base = useId().replace(/:/g, '');
+  const id = `cd-grad-${base}`;
+  const strokeId = `cd-sgrad-${base}`;
+  const opacity = o.fillOpacity !== undefined && o.fillOpacity < 1 ? o.fillOpacity : undefined;
+  const stroke = strokeProps(o.stroke ?? null, theme);
+  const strokeGradient = o.stroke && o.stroke.width > 0 ? o.stroke.gradient : undefined;
+  if (strokeGradient) stroke.stroke = `url(#${strokeId})`;
+  const defs = [...(o.gradient ? [gradientDef(id, o.gradient, box, theme)] : []), ...(strokeGradient ? [gradientDef(strokeId, strokeGradient, box, theme)] : [])];
   return {
-    fill: `url(#${id})`,
-    defs: (
-      <defs>
-        {g.kind === 'linear' ? (
-          <linearGradient {...common} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2}>
-            {stops}
-          </linearGradient>
-        ) : (
-          <radialGradient {...common} cx={g.cx} cy={g.cy} r={g.r}>
-            {stops}
-          </radialGradient>
-        )}
-      </defs>
-    ),
+    fill: o.gradient ? `url(#${id})` : resolveColor(theme, o.fill),
+    opacity,
+    stroke,
+    defs: defs.length ? <defs>{defs}</defs> : null,
   };
 }
 
@@ -138,7 +152,7 @@ function RectShape({ o }: { o: Rect }): ReactElement {
   return (
     <g transform={rotation(o)}>
       {paint.defs}
-      <rect {...geometry} fill={paint.fill} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+      <rect {...geometry} fill={paint.fill} fillOpacity={paint.opacity} {...paint.stroke} style={{ pointerEvents: 'visiblePainted' }} />
       {!filled(o) && <HitOutline>{<rect {...geometry} />}</HitOutline>}
     </g>
   );
@@ -152,7 +166,7 @@ function PresetShape({ o }: { o: ShapeObject }): ReactElement {
   return (
     <g>
       {paint.defs}
-      <path d={d} fill={paint.fill} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+      <path d={d} fill={paint.fill} fillOpacity={paint.opacity} {...paint.stroke} style={{ pointerEvents: 'visiblePainted' }} />
       {!filled(o) && <HitOutline>{<path d={d} />}</HitOutline>}
     </g>
   );
@@ -173,7 +187,7 @@ function EllipseShape({ o }: { o: Ellipse }): ReactElement {
     return (
       <g transform={rotation(o)}>
         {paint.defs}
-        <path d={d} fillRule="evenodd" fill={paint.fill} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+        <path d={d} fillRule="evenodd" fill={paint.fill} fillOpacity={paint.opacity} {...paint.stroke} style={{ pointerEvents: 'visiblePainted' }} />
         {!filled(o) && <HitOutline>{<path d={d} />}</HitOutline>}
       </g>
     );
@@ -181,7 +195,7 @@ function EllipseShape({ o }: { o: Ellipse }): ReactElement {
   return (
     <g transform={rotation(o)}>
       {paint.defs}
-      <ellipse {...geometry} fill={paint.fill} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+      <ellipse {...geometry} fill={paint.fill} fillOpacity={paint.opacity} {...paint.stroke} style={{ pointerEvents: 'visiblePainted' }} />
       {!filled(o) && <HitOutline>{<ellipse {...geometry} />}</HitOutline>}
     </g>
   );
@@ -235,8 +249,10 @@ function LineShape({ o }: { o: Line }): ReactElement {
     <g>
       <g style={{ pointerEvents: 'visiblePainted' }}>
         <line x1={a.x + ux * s0} y1={a.y + uy * s0} x2={b.x - ux * s1} y2={b.y - uy * s1} fill="none" {...strokeProps(o.stroke, theme)} />
-        {arrowhead(o.startArrow, a, -ux, -uy, w, color, k)}
-        {arrowhead(o.endArrow, b, ux, uy, w, color, k)}
+        <g {...(o.stroke.opacity !== undefined && o.stroke.opacity < 1 ? { opacity: o.stroke.opacity } : {})}>
+          {arrowhead(o.startArrow, a, -ux, -uy, w, color, k)}
+          {arrowhead(o.endArrow, b, ux, uy, w, color, k)}
+        </g>
       </g>
       <HitOutline>
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
@@ -270,7 +286,7 @@ function insetEnds<P extends PathEnd>(points: readonly P[], start: Line['startAr
 }
 
 /** Arrowheads at the ends of an open polyline, along its first and last segments (a curve's tangent). */
-function EndArrows({ points, start, end, w, color, scale = 1 }: { points: readonly PathEnd[]; start: Line['startArrow']; end: Line['endArrow']; w: number; color: string; scale?: number }): ReactElement {
+function EndArrows({ points, start, end, w, color, scale = 1, opacity }: { points: readonly PathEnd[]; start: Line['startArrow']; end: Line['endArrow']; w: number; color: string; scale?: number; opacity?: number | undefined }): ReactElement {
   const dir = (from: { x: number; y: number }, to: { x: number; y: number }) => {
     const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     return [(to.x - from.x) / len, (to.y - from.y) / len] as const;
@@ -280,11 +296,12 @@ function EndArrows({ points, start, end, w, color, scale = 1 }: { points: readon
   const last = points[n - 1]!;
   const [sx, sy] = dir(first.out ?? points[1]!.in ?? points[1]!, first);
   const [ex, ey] = dir(last.in ?? points[n - 2]!.out ?? points[n - 2]!, last);
+  // The arrowheads fade with the line they end (the stroke's own opacity).
   return (
-    <>
+    <g {...(opacity !== undefined && opacity < 1 ? { opacity } : {})}>
       {arrowhead(start, points[0]!, sx, sy, w, color, scale)}
       {arrowhead(end, points[n - 1]!, ex, ey, w, color, scale)}
-    </>
+    </g>
   );
 }
 
@@ -300,8 +317,8 @@ function PathShape({ o }: { o: PathObject }): ReactElement {
     <g>
       {paint.defs}
       <g style={{ pointerEvents: 'visiblePainted' }}>
-        <path d={d} fill={paint.fill} {...(o.contours?.length && o.fillRule !== 'nonzero' ? { fillRule: 'evenodd' as const } : {})} {...strokeProps(o.stroke, theme)} />
-        {arrows && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={stroke.width} color={resolveColor(theme, stroke.color)} scale={o.arrowSize ?? 1} />}
+        <path d={d} fill={paint.fill} fillOpacity={paint.opacity} {...(o.contours?.length && o.fillRule !== 'nonzero' ? { fillRule: 'evenodd' as const } : {})} {...paint.stroke} />
+        {arrows && <EndArrows opacity={stroke.opacity} points={o.points} start={o.startArrow} end={o.endArrow} w={stroke.width} color={resolveColor(theme, stroke.color)} scale={o.arrowSize ?? 1} />}
       </g>
       {!filled(o) && (
         <HitOutline>
@@ -321,7 +338,7 @@ function ConnectorShape({ o }: { o: ConnectorObject }): ReactElement {
     <g>
       <g style={{ pointerEvents: 'visiblePainted' }}>
         <polyline points={points(drawn)} fill="none" {...strokeProps(o.stroke, theme)} />
-        {w > 0 && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={w} color={resolveColor(theme, o.stroke.color)} scale={o.arrowSize ?? 1} />}
+        {w > 0 && <EndArrows opacity={o.stroke.opacity} points={o.points} start={o.startArrow} end={o.endArrow} w={w} color={resolveColor(theme, o.stroke.color)} scale={o.arrowSize ?? 1} />}
       </g>
       <HitOutline>
         <polyline points={points(o.points)} />
@@ -393,6 +410,13 @@ function GroupShape({ o }: { o: Group }): ReactElement {
         {o.children.slice(0, -1).filter((c) => !c.hidden).map((c) => (
           <ObjectShape key={c.id} object={c} />
         ))}
+      </g>
+      {/*
+        Chromium's hit test skips HTML (pictures, text) drawn inside a clipped group, so a click on
+        a clipped picture fell through to the slide. The mask's shape, unpainted, takes the clicks.
+      */}
+      <g className="cd-clip-hit" fill="none" stroke="none" pointerEvents="fill">
+        <MaskGeometry o={mask} />
       </g>
     </>
   );

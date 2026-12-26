@@ -368,7 +368,7 @@ export function TextBoxFrame({ object: o, children }: { object: TextBox; childre
         ...(o.opacity !== 1 ? { opacity: o.opacity } : {}),
       }}
     >
-      {o.gradient && <div className="cd-gradient" style={{ position: 'absolute', inset: 0, background: gradientCss(o.gradient, theme) }} />}
+      {o.gradient && <div className="cd-gradient" style={{ position: 'absolute', inset: 0, background: gradientCss(o.gradient, theme), ...(o.fillOpacity !== undefined && o.fillOpacity < 1 ? { opacity: o.fillOpacity } : {}) }} />}
       {((o.fill !== 'none' && !o.gradient) || stroke) && (
         <svg width="100%" height="100%" overflow="visible" style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
           <rect
@@ -377,8 +377,9 @@ export function TextBoxFrame({ object: o, children }: { object: TextBox; childre
             width="100%"
             height="100%"
             fill={o.gradient ? 'none' : resolveColor(theme, o.fill)}
+            {...(o.fillOpacity !== undefined && o.fillOpacity < 1 ? { fillOpacity: o.fillOpacity } : {})}
             {...(stroke
-              ? { stroke: resolveColor(theme, stroke.color), strokeWidth: `${stroke.width}pt`, strokeDasharray: dashArray(stroke)?.map((d) => `${d}pt`).join(' ') }
+              ? { stroke: resolveColor(theme, stroke.color), strokeWidth: `${stroke.width}pt`, strokeDasharray: dashArray(stroke)?.map((d) => `${d}pt`).join(' '), ...(stroke.opacity !== undefined && stroke.opacity < 1 ? { strokeOpacity: stroke.opacity } : {}) }
               : { stroke: 'none' })}
           />
         </svg>

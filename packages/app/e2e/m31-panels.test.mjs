@@ -1,0 +1,85 @@
+// M31 end-to-end: bugs found in the panel review. A picture inside a clipping mask can be clicked,
+// and Ctrl+C with text selected in the Format panel copies that text, not the selected object.
+import assert from 'node:assert/strict';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { DEMO, eventually, launchOn } from './helpers.mjs';
+
+let ctx;
+let tmp;
+before(async () => {
+  tmp = await mkdtemp(join(tmpdir(), 'combodeck-e2e-'));
+  const deck = join(tmp, 'demo.combodeck');
+  await cp(DEMO, deck, { recursive: true });
+  await mkdir(join(deck, 'assets'), { recursive: true });
+  await writeFile(
+    join(deck, 'assets', 'square.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="140" viewBox="0 0 200 140"><rect width="200" height="140" fill="#3a7"/></svg>',
+  );
+  const { app, page } = await launchOn(deck);
+  ctx = { app, page, deck };
+  await eventually(async () => (await page.title()) === 'ComboDeck demo — ComboDeck', { message: 'deck open' });
+  await exec('slide.add', { id: 'p1' });
+  await ctx.page.locator('.sidebar .thumb[data-slide-id="p1"]').click();
+  await eventually(async () => (await state()).current === 'p1', { message: 'slide p1 shown' });
+});
+after(async () => {
+  await ctx?.app.close();
+  await rm(tmp, { recursive: true, force: true });
+});
+
+const state = () => ctx.page.evaluate(() => ({ current: window.__combodeckDebug.state().currentSlideId, selection: window.__combodeckDebug.state().selection, zoom: window.__combodeckDebug.state().zoom }));
+const exec = (id, args) => ctx.page.evaluate(([i, a]) => window.__combodeckDebug.session.execute(i, a), [id, args]);
+
+async function clickAt(x, y) {
+  const box = await ctx.page.getByTestId('slide-canvas').locator('.cd-slide').first().boundingBox();
+  const { slideSize } = await ctx.page.evaluate(() => window.__combodeckDebug.session.deck);
+  const k = box.width / slideSize.width;
+  await ctx.page.mouse.click(box.x + x * k, box.y + y * k);
+}
+
+test('a picture inside a clipping mask is selected by clicking it', async () => {
+  await exec('object.add', {
+    slide: 'p1',
+    object: {
+      type: 'group',
+      id: 'clipped',
+      clip: true,
+      children: [
+        { type: 'image', id: 'clipped-picture', x: 200, y: 110, width: 200, height: 140, src: 'assets/square.svg' },
+        { type: 'ellipse', id: 'clipped-shape', x: 230, y: 115, width: 140, height: 130, fill: 'accent1' },
+      ],
+    },
+  });
+  await clickAt(40, 500); // nothing
+  await eventually(async () => (await state()).selection.length === 0, { message: 'nothing selected' });
+  await clickAt(300, 180); // the middle of the clipped picture
+  await eventually(async () => (await state()).selection.join() === 'clipped', { message: 'the clipped group is selected' });
+  // Outside the clipping shape (but inside the picture) is not part of the group.
+  await clickAt(205, 112);
+  await eventually(async () => (await state()).selection.length === 0, { message: 'a click outside the mask selects nothing' });
+});
+
+test('Ctrl+C with text selected in the Format panel copies that text', async () => {
+  const probe = `combodeck-probe-${Date.now()}`;
+  await ctx.app.evaluate(({ clipboard }, p) => clipboard.writeText(p), probe);
+  if ((await ctx.app.evaluate(({ clipboard }) => clipboard.readText())) !== probe) return; // another program holds the clipboard
+  await exec('object.add', { slide: 'p1', object: { type: 'rect', id: 'box', x: 500, y: 300, width: 100, height: 80 } });
+  await ctx.page.evaluate(() => window.__combodeckDebug.select(['box']));
+  await eventually(async () => (await state()).selection.join() === 'box', { message: 'box selected' });
+  // Select the panel heading's text, as a mouse drag over it would.
+  const selected = await ctx.page.evaluate(() => {
+    const h = document.querySelector('.properties h2');
+    const range = document.createRange();
+    range.selectNodeContents(h);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return sel.toString();
+  });
+  assert.ok(selected.trim().length > 0);
+  await ctx.page.keyboard.press('Control+c');
+  await eventually(async () => (await ctx.app.evaluate(({ clipboard }) => clipboard.readText())) === selected, { message: 'the panel text is on the clipboard' });
+});

@@ -209,7 +209,10 @@ export function TableView({ object: t, renderCell, cellClass, badge, title }: Ta
                       padding: `${s.padding.top}pt ${s.padding.right}pt ${s.padding.bottom}pt ${s.padding.left}pt`,
                       textAlign: cssAlign(align),
                       ...(cell.valign ? { verticalAlign: cell.valign } : {}),
-                      fontWeight: bold ? 700 : 400,
+                      fontWeight: (cell.bold ?? bold) ? 700 : 400,
+                      ...(cell.italic ? { fontStyle: 'italic' } : {}),
+                      ...(cell.fontSize ? { fontSize: `${cell.fontSize}pt` } : {}),
+                      ...(cell.color && !t.alert ? { color: resolveColor(theme, cell.color) } : {}),
                       ...(fill ? { background: fill } : {}),
                       ...borderCss(cellBorders(t, r, c, r + rs - 1, c + cs - 1), color),
                     }}

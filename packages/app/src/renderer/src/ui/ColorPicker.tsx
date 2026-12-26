@@ -2,7 +2,7 @@
  * The colour picker, the one used everywhere (M24): the theme's colours (stored by name, so they
  * follow the theme file), a grid of standard colours, the colours picked recently, the colours
  * already used in the deck, an eyedropper, and the system picker for anything else. Optionally
- * "No fill" / "No outline".
+ * "No fill" / "No outline", and an Opacity row for the paint it colors (fill or outline opacity).
  */
 import { deckColors, isThemeColor, resolveColor, type Theme } from '@combodeck/core';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
@@ -86,6 +86,8 @@ export function ColorPicker({
   compact = false,
   theme: themeOverride,
   literal = false,
+  opacity,
+  onOpacity,
 }: {
   label: string;
   /** A theme colour name, `#rrggbb`, or `none`. */
@@ -100,6 +102,10 @@ export function ColorPicker({
   theme?: Theme | undefined;
   /** Pick literal `#rrggbb` only: theme swatches give their hex (for defining a theme colour). */
   literal?: boolean;
+  /** The paint's opacity, 0–1, shown in an Opacity row when `onOpacity` is given. */
+  opacity?: number | undefined;
+  /** Set the paint's opacity; calls with the same `key` (one slider drag) are one undo step. */
+  onOpacity?: ((opacity: number, key: string) => void) | undefined;
 }): ReactElement {
   const deckTheme = useEditor((s) => s.theme);
   const theme = themeOverride ?? deckTheme;
@@ -176,7 +182,7 @@ export function ColorPicker({
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen(!open)}
       >
-        <span className={shown ? 'color-chip' : 'color-chip none'} style={shown ? { background: shown } : {}} />
+        <span className={shown ? 'color-chip' : 'color-chip none'} style={shown ? { background: faded(shown, opacity) } : {}} />
         {!compact && <code className="color-value">{value}</code>}
         <span className="color-caret" aria-hidden>
           ▾
@@ -252,8 +258,52 @@ export function ColorPicker({
               <input type="color" value={shown?.slice(0, 7) ?? '#000000'} onChange={(e) => onChange(e.target.value)} onBlur={(e) => remember(e.target.value)} />
             </label>
           </div>
+          {onOpacity && value !== 'none' && <OpacityRow opacity={opacity ?? 1} onOpacity={onOpacity} label={label} />}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A CSS colour at an opacity, for the picker's chip. */
+function faded(color: string, opacity: number | undefined): string {
+  return opacity === undefined || opacity >= 1 ? color : `color-mix(in srgb, ${color} ${Math.round(opacity * 100)}%, transparent)`;
+}
+
+let opacityKeys = 0;
+
+/** The picker's Opacity row: a slider (one undo step per drag) and a percent field. */
+function OpacityRow({ opacity, onOpacity, label }: { opacity: number; onOpacity: (opacity: number, key: string) => void; label: string }): ReactElement {
+  const pct = Math.round(opacity * 100);
+  const [text, setText] = useState(String(pct));
+  const drag = useRef(`opacity-${++opacityKeys}`);
+  useEffect(() => setText(String(pct)), [pct]);
+  const commit = () => {
+    const v = Number(text);
+    if (Number.isFinite(v)) onOpacity(Math.min(100, Math.max(0, v)) / 100, `opacity-${++opacityKeys}`);
+    else setText(String(pct));
+  };
+  return (
+    <div className="color-opacity">
+      <span className="color-heading">Opacity</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={pct}
+        aria-label={`${label} opacity`}
+        onPointerDown={() => (drag.current = `opacity-${++opacityKeys}`)}
+        onChange={(e) => onOpacity(Number(e.target.value) / 100, drag.current)}
+      />
+      <input
+        className="color-opacity-value"
+        aria-label={`${label} opacity (percent)`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
+      <span className="muted">%</span>
     </div>
   );
 }

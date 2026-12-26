@@ -1,12 +1,31 @@
 /**
  * The layers panel (SCOPE §6.6, decision 0016): the current slide's objects, front first, with
  * show/hide, lock and human-owned toggles; double-click a name to rename; drag a row to reorder.
- * Inherited objects (from a parent slide) are listed below, read-only. Everything dispatches
- * commands.
+ * The parent slide's objects are listed below them, with whether this slide shows each and how it
+ * looks here; dragging a layer onto that block, or below it, draws the layer behind them (decision
+ * 0039). Everything dispatches commands.
  */
-import { inheritedObjects, type SlideObject } from '@combodeck/core';
+import { slideObjects, type Slide, type SlideObject } from '@combodeck/core';
 import { useState, type ReactElement } from 'react';
 import { dispatch, select, useEditor } from '../editor/store.ts';
+import { InheritedLook, lookOf } from './InheritedLook.tsx';
+
+const LAYER_DRAG = 'application/x-combodeck-layer';
+let layerEdits = 0;
+
+/**
+ * Move layer `id` to `index` (when given) and in front of or behind the parent slide's objects,
+ * as one undo step.
+ */
+function placeLayer(slideId: string, id: string, behind: boolean, index: number | null): void {
+  const slide = useEditor.getState().deck.slides.find((s) => s.id === slideId);
+  const o = slide?.objects.find((x) => x.id === id);
+  if (!o) return;
+  const coalesceKey = `layer-${++layerEdits}`;
+  const label = behind ? 'Behind the Parent Slide' : 'Reorder';
+  if ((o.behindParent === true) !== behind) dispatch('object.update', { slide: slideId, id, props: { behindParent: behind || undefined } }, { label, coalesceKey });
+  if (index !== null) dispatch('object.reorder', { slide: slideId, id, index }, { label, coalesceKey });
+}
 
 const TYPE_LABEL: Record<SlideObject['type'], string> = {
   rect: 'Rectangle',
@@ -75,6 +94,7 @@ function Row({
   count,
   selected,
   readOnly,
+  behind = false,
 }: {
   o: SlideObject;
   slideId: string;
@@ -84,6 +104,8 @@ function Row({
   count: number;
   selected: boolean;
   readOnly: boolean;
+  /** A top-level layer drawn behind the parent slide's objects. */
+  behind?: boolean;
 }): ReactElement {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -102,21 +124,21 @@ function Row({
         style={{ paddingLeft: 4 + depth * 14 }}
         draggable={index !== null && !readOnly && !renaming}
         onDragStart={(e) => {
-          e.dataTransfer.setData('application/x-combodeck-layer', o.id);
+          e.dataTransfer.setData(LAYER_DRAG, o.id);
           e.dataTransfer.effectAllowed = 'move';
         }}
         onDragOver={(e) => {
-          if (index === null || !e.dataTransfer.types.includes('application/x-combodeck-layer')) return;
+          if (index === null || !e.dataTransfer.types.includes(LAYER_DRAG)) return;
           e.preventDefault();
           setOver(true);
         }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => {
           setOver(false);
-          const id = e.dataTransfer.getData('application/x-combodeck-layer');
+          const id = e.dataTransfer.getData(LAYER_DRAG);
           if (index === null || !id || id === o.id) return;
           e.preventDefault();
-          dispatch('object.reorder', { slide: slideId, id, index }, { label: 'Reorder' });
+          placeLayer(slideId, id, behind, index);
         }}
         onClick={(e) => {
           if (readOnly || depth > 0) return;
@@ -178,29 +200,81 @@ export function LayersPanel(): ReactElement {
   const deck = useEditor((s) => s.deck);
   const slideId = useEditor((s) => s.currentSlideId);
   const selection = useEditor((s) => s.selection);
+  const [over, setOver] = useState(false);
   const slide = deck.slides.find((s) => s.id === slideId);
   if (!slide) return <p className="muted">No slide.</p>;
   const n = slide.objects.length;
-  const inherited = inheritedObjects(deck, slide);
+  const parent = deck.slides.find((s) => s.id === slide.parent);
+  // Everything the parent shows, hidden on this slide or not, so it can be shown again.
+  const inheritable = parent ? slideObjects(deck, parent) : [];
+  const rows = (front: boolean) =>
+    slide.objects
+      .map((o, index) => ({ o, index }))
+      .filter(({ o }) => (o.behindParent === true) !== front)
+      .reverse()
+      .map(({ o, index }) => <Row key={o.id} o={o} slideId={slide.id} depth={0} index={index} count={n} selected={selection.includes(o.id)} readOnly={false} behind={!front} />);
+  const behind = rows(false);
   return (
     <div className="layers" data-testid="layers">
       {n === 0 && <p className="muted">No objects on this slide.</p>}
       <ul className="layer-list" aria-label="Layers">
-        {[...slide.objects].reverse().map((o, i) => (
-          <Row key={o.id} o={o} slideId={slide.id} depth={0} index={n - 1 - i} count={n} selected={selection.includes(o.id)} readOnly={false} />
-        ))}
+        {rows(true)}
       </ul>
-      {inherited.length > 0 && (
-        <>
-          <h3>From the parent slide</h3>
-          <ul className="layer-list" aria-label="Inherited layers">
-            {[...inherited].reverse().map((o) => (
-              <Row key={o.id} o={o} slideId={slide.id} depth={0} index={null} count={n} selected={false} readOnly />
-            ))}
-          </ul>
-        </>
+      {parent && (
+        <div
+          className={over ? 'parent-layers drop' : 'parent-layers'}
+          data-testid="parent-layers"
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(LAYER_DRAG)) return;
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            setOver(false);
+            const id = e.dataTransfer.getData(LAYER_DRAG);
+            if (!id) return;
+            e.preventDefault();
+            placeLayer(slide.id, id, true, null);
+          }}
+        >
+          <h3 title="Drag a layer here to draw it behind the parent slide's objects.">From the parent slide</h3>
+          {inheritable.length === 0 ? (
+            <p className="muted">The parent slide shows nothing.</p>
+          ) : (
+            <ul className="layer-list" aria-label="Inherited layers">
+              {[...inheritable].reverse().map((o) => (
+                <InheritedRow key={o.id} o={o} slide={slide} />
+              ))}
+            </ul>
+          )}
+        </div>
       )}
-      <p className="muted layer-help">Layers are listed from top to bottom. Drag a layer to reorder it. Double-click a layer's name to rename it. Locked objects cannot be selected or moved on the slide. Human-owned objects cannot be changed by scripts or agents.</p>
+      {behind.length > 0 && (
+        <ul className="layer-list" aria-label="Behind the parent slide">
+          {behind}
+        </ul>
+      )}
+      <p className="muted layer-help">Layers are listed from top to bottom. Drag a layer to reorder it, or onto the parent slide's block to put it behind the parent's objects. Double-click a layer's name to rename it. Locked objects cannot be selected or moved on the slide. Human-owned objects cannot be changed by scripts or agents.</p>
     </div>
+  );
+}
+
+/** One of the parent slide's objects: whether this slide shows it, and how it looks here (decision 0021). */
+function InheritedRow({ o, slide }: { o: SlideObject; slide: Slide }): ReactElement {
+  const hidden = (slide.hide ?? []).includes(o.id);
+  return (
+    <li className={['layer-row', 'inherited', hidden ? 'is-hidden' : ''].filter(Boolean).join(' ')} data-layer-id={o.id} style={{ paddingLeft: 4 }}>
+      <span className="layer-twisty" />
+      <span className={`layer-name look-${lookOf(o, slide.restyle?.[o.id])}`} title={`${TYPE_LABEL[o.type]} · ${o.id}, from the parent slide`}>
+        {label(o)}
+      </span>
+      <span className="layer-toggles">
+        <InheritedLook slide={slide} object={o} disabled={hidden} />
+        <Toggle on={hidden} title={hidden ? 'Show on this slide' : 'Hide on this slide'} onClick={() => dispatch('slide.hideInherited', { slide: slide.id, ids: [o.id], hidden: !hidden }, { label: hidden ? 'Show Inherited Object' : 'Hide Inherited Object' })}>
+          {hidden ? EYE_OFF : EYE}
+        </Toggle>
+      </span>
+    </li>
   );
 }

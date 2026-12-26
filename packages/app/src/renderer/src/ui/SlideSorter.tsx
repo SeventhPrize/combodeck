@@ -1,9 +1,10 @@
 import { ancestors, buildDepth, type Deck, type Slide, type SlideSize } from '@combodeck/core';
 import { SlideContent, slideInfo } from '@combodeck/render';
-import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement, type RefObject } from 'react';
 import { runAppCommand, slideListCommand } from '../editor/appCommands.ts';
 import { dispatch, setCurrentSlide, useEditor } from '../editor/store.ts';
 import { useLayout } from './layoutPrefs.ts';
+import { SlideMenu, type SlideMenuAt } from './SlideMenu.tsx';
 
 /** Room the slide number and the padding take beside a thumbnail, CSS px. */
 const THUMB_GUTTER_PX = 44;
@@ -94,6 +95,8 @@ export function SlideSorter(): ReactElement {
     return i < 0 || slides[i]!.hidden ? null : i + 1;
   };
   const [dropAt, setDropAt] = useState<number | null>(null);
+  const [menu, setMenu] = useState<SlideMenuAt | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   // While the slide list has the keyboard, the focus follows the current slide (arrow keys, Escape).
   const listRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -160,6 +163,19 @@ export function SlideSorter(): ReactElement {
             onDragOver={(e) => onDragOver(e, index)}
             onClick={() => setCurrentSlide(slide.id)}
             onFocus={() => setCurrentSlide(slide.id)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setCurrentSlide(slide.id);
+              setMenu({ slideId: slide.id, x: e.clientX, y: e.clientY });
+            }}
+            onKeyDown={(e) => {
+              // Enter goes into the slide: the canvas takes the keyboard, so Tab steps through its objects.
+              if (e.key !== 'Enter' || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setCurrentSlide(slide.id);
+              document.querySelector<HTMLElement>('main.canvas')?.focus();
+            }}
           >
             <span className="thumb-number">
               {index + 1}
@@ -175,6 +191,7 @@ export function SlideSorter(): ReactElement {
           {dropAt === slides.length && index === slides.length - 1 && <div className="drop-line" />}
         </div>
       ))}
+      {menu && <SlideMenu at={menu} close={closeMenu} />}
       {slides.length === 0 && (
         <button type="button" className="add-first" onClick={() => runAppCommand('slide.new')}>
           Click to add a slide

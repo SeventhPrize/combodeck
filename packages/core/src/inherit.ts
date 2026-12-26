@@ -85,7 +85,7 @@ export function inheritedObjects(deck: Pick<Deck, 'slides'>, slide: Slide): Slid
   let shown: SlideObject[] = [];
   for (const s of chain) {
     const hide = new Set(s.hide ?? []);
-    shown = [...restyled(shown.filter((o) => !hide.has(o.id)), s.restyle), ...s.objects];
+    shown = [...behindInherited(s), ...restyled(shown.filter((o) => !hide.has(o.id)), s.restyle), ...aboveInherited(s)];
   }
   const hide = new Set(slide.hide ?? []);
   const own = restyled(shown.filter((o) => !hide.has(o.id)), slide.restyle);
@@ -129,7 +129,17 @@ function restyled(objects: SlideObject[], restyle: Slide['restyle']): SlideObjec
 
 /** Everything the slide shows: inherited objects underneath, then its own. */
 export function slideObjects(deck: Pick<Deck, 'slides'>, slide: Slide): SlideObject[] {
-  return [...inheritedObjects(deck, slide), ...slide.objects];
+  return [...behindInherited(slide), ...inheritedObjects(deck, slide), ...aboveInherited(slide)];
+}
+
+/** A slide's own objects drawn behind what it inherits (decision 0039), back to front. */
+export function behindInherited(slide: Pick<Slide, 'objects'>): SlideObject[] {
+  return slide.objects.filter((o) => o.behindParent);
+}
+
+/** A slide's own objects drawn in front of what it inherits: all but those behind. */
+export function aboveInherited(slide: Pick<Slide, 'objects'>): SlideObject[] {
+  return slide.objects.filter((o) => !o.behindParent);
 }
 
 /** The ids a slide could hide: every object its parent chain shows, hidden or not. */

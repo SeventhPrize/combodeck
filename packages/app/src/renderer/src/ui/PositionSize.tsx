@@ -184,7 +184,7 @@ export function RotationField({ slideId, objects }: { slideId: string | null; ob
 }
 
 /** Flip buttons for the panel: pressed while the one selected object is flipped that way. */
-function FlipButtons({ slideId, objects }: { slideId: string; objects: SlideObject[] }): ReactElement {
+export function FlipButtons({ slideId, objects }: { slideId: string; objects: SlideObject[] }): ReactElement {
   const only = objects.length === 1 && FLIPPABLE.has(objects[0]!.type) ? (objects[0] as { flipH?: boolean; flipV?: boolean }) : undefined;
   const flip = (axis: 'horizontal' | 'vertical') =>
     dispatch('object.flip', { slide: slideId, ids: objects.map((o) => o.id), axis }, { label: axis === 'horizontal' ? 'Flip horizontal' : 'Flip vertical' });

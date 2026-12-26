@@ -90,6 +90,8 @@ const api = {
     close: (): Promise<void> => ipcRenderer.invoke('deck:close'),
     /** Open the deck's folder in the file manager; false when there is none. */
     showFolder: (): Promise<boolean> => ipcRenderer.invoke('deck:showFolder'),
+    /** Show a file of the deck (relative to the deck folder, or absolute) selected in the file manager. */
+    showFile: (path: string): Promise<boolean> => ipcRenderer.invoke('deck:showFile', path),
     /** Save the open deck as one `.cdh` file (decision 0036). Resolves to the path or null. */
     exportPortable: (suggestedName: string): Promise<string | null> => ipcRenderer.invoke('deck:exportPortable', suggestedName),
     /** Export to PDF; asks for a file unless `path` is given. Resolves to the path or null. */

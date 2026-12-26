@@ -439,7 +439,9 @@ export function isolatedView(objects: readonly SlideObject[], id: string): Slide
 function unlockedHit(x: number, y: number, target: Element, objects: readonly SlideObject[]): string | undefined {
   const locked = new Set(objects.filter((o) => o.locked).map((o) => o.id));
   const first = topLevelHit(target);
-  if (!first || !locked.has(first)) return first;
+  if (first && !locked.has(first)) return first;
+  // Inherited objects are locked too: an object set behind the parent's is clicked through them (decision 0039).
+  if (!first && !target.closest('.cd-inherited')) return undefined;
   for (const el of document.elementsFromPoint(x, y)) {
     const id = topLevelHit(el);
     if (id && !locked.has(id)) return id;

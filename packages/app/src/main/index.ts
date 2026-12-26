@@ -85,6 +85,13 @@ ipcMain.handle('app:newWindow', (_e, deck?: string) => {
   spawn(process.execPath, typeof deck === 'string' ? args : [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' }).unref();
 });
 
+/** Show a file of the deck (relative to the deck folder, or absolute) selected in the file manager. */
+ipcMain.handle('deck:showFile', (_e, path: string) => {
+  if (!bundle || typeof path !== 'string' || path === '') return false;
+  shell.showItemInFolder(resolve(bundle.dir, path));
+  return true;
+});
+
 /** Open the deck's folder in the file manager. */
 ipcMain.handle('deck:showFolder', async () => {
   if (!bundle) return false;

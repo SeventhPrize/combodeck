@@ -62,6 +62,7 @@ import {
   insertRow,
   insertTable,
   makeTableStatic,
+  changeTableSource,
   mergeCells,
   moveCell,
   refreshSelectedTable,
@@ -496,6 +497,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'table.freeze', title: 'Freeze', run: () => freezeSelectedTable(true), enabled: (s) => selectedTable(s)?.live !== undefined },
   { id: 'table.unfreeze', title: 'Follow file', run: () => freezeSelectedTable(false), enabled: (s) => selectedTable(s)?.live !== undefined },
   { id: 'table.makeStatic', title: 'Convert to Static', run: makeTableStatic, enabled: (s) => selectedTable(s)?.live !== undefined },
+  { id: 'table.changeSource', title: 'Change Source', run: () => void changeTableSource(), enabled: (s) => selectedTable(s)?.live !== undefined },
   { id: 'insert.rect', title: 'Rectangle', run: () => toggleTool('rect'), enabled: hasSlide },
   { id: 'insert.ellipse', title: 'Oval', run: () => toggleTool('ellipse'), enabled: hasSlide },
   { id: 'insert.line', title: 'Line', run: () => toggleTool('line'), enabled: hasSlide },
@@ -665,6 +667,15 @@ export function slideListCommand(e: KeyboardEvent): string | undefined {
   return SLIDE_LIST_KEYS.get(keyName(e));
 }
 
+/** Whether the user has selected text outside the slide (panel help, a status line, a dialog). */
+function pageTextSelected(): boolean {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || sel.toString().trim() === '') return false;
+  const node = sel.anchorNode;
+  const el = node instanceof Element ? node : node?.parentElement;
+  return !el?.closest('.canvas');
+}
+
 /** Keyboard handling for the window; text fields keep their own keys. */
 export function handleKeyDown(e: KeyboardEvent): void {
   if (e.defaultPrevented) return; // handled by the text editor, a popover or a dialog
@@ -687,6 +698,8 @@ export function handleKeyDown(e: KeyboardEvent): void {
   // Tab moves the keyboard focus through buttons and panels as usual; on the slide it steps objects.
   if (e.key === 'Tab' && target && target !== document.body && !target.closest('.canvas')) return;
   const id = CANVAS_KEYS.get(name);
+  // Text selected in a panel or dialog (not on the slide) copies as text, as in any app.
+  if (id === 'edit.copy' && pageTextSelected()) return;
   if (id) {
     e.preventDefault();
     runAppCommand(id);

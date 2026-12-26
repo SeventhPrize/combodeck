@@ -94,7 +94,7 @@ export function PaneBar({ pane }: { pane: Pane }): ReactElement {
       data-testid={`pane-bar-${pane}`}
       onClick={() => setOpen(pane, true)}
     >
-      <span>{pane === 'notes' ? `▴ ${label}` : label}</span>
+      <span>{label}</span>
     </button>
   );
 }

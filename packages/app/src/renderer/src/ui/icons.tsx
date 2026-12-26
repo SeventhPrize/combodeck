@@ -537,6 +537,7 @@ const PATHS: Record<string, ReactElement> = {
     </>
   ),
   'format.spacing': <path d="M9 5h8.5M9 10h8.5M9 15h8.5M4.5 3.5v13M2.5 5.5l2-2 2 2M2.5 14.5l2 2 2-2" />,
+  'format.fit': <path d="M3 3.5h14v13h-14zM6 7.5h8M6 10h8M6 12.5h5M15.5 6v-1.5M15.5 14v1.5" />,
   'format.valignTop': <path d="M3 3.5h14M6.5 7v9M10 7v6M13.5 7v8" />,
   'format.valignMiddle': <path d="M3 10h14M6.5 5.5v9M10 7v6M13.5 6v8" />,
   'format.valignBottom': <path d="M3 16.5h14M6.5 4v9M10 7v6M13.5 5v8" />,
@@ -748,6 +749,13 @@ const PATHS: Record<string, ReactElement> = {
     <>
       <path d="M3.5 15.5h13M3.5 15.5L13 5" />
       <path d="M9.5 15.5a6 6 0 0 0-1.8-4.3" />
+    </>
+  ),
+  // A line with an arrowhead at each end, pointing opposite ways: swap the line's start and end.
+  'line.reverse': (
+    <>
+      <path d="M3 7h12.5M13 4.5l2.5 2.5-2.5 2.5" />
+      <path d="M17 13H4.5M7 10.5 4.5 13 7 15.5" />
     </>
   ),
   'arrange.flipH': (
