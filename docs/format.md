@@ -121,7 +121,8 @@ and `join`.
 
 `style` holds the box's defaults: `fontFamily` (`body`: a theme font role — `body`, `heading`,
 `mono` — or a family name such as "Source Serif 4"), `fontSize` (20, in pt), `color` (`text`),
-`bold`, `italic`, `align` (`left`, `center`, `right`, `justify`), `lineHeight` (1.2 × size). With
+`bold`, `italic`, `align` (`left`, `center`, `right`, `justify`), `lineHeight` (1.2 × size), and
+`spaceBefore` / `spaceAfter` (pt above and below each paragraph and list item; none by default). With
 `autoHeight` the box grows to fit its text and the app rewrites `height`. The file default is
 `true`; boxes drawn in the app start with `false` (the box keeps its size).
 
@@ -725,7 +726,8 @@ it is optional and merges over the built-in theme:
   ```
 
   A style may set `fill`, `stroke` (`null`: none), `opacity`, `cornerRadius`, `padding` and `text`
-  (box-level `fontFamily`, `fontSize`, `color`, `bold`, `italic`, `align`, `lineHeight`). An object
+  (box-level `fontFamily`, `fontSize`, `color`, `bold`, `italic`, `align`, `lineHeight`,
+  `spaceBefore`, `spaceAfter`). An object
   with `"namedStyle": "callout"` has those settings written into it and follows edits of the
   style; changing one of them on the object unlinks it (it keeps its look). Each object takes what
   it has (a line has no fill). `object.applyStyle` links or unlinks objects; `deck.syncStyles`

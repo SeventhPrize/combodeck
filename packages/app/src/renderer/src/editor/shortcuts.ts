@@ -69,7 +69,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('Editing', 'canvas', 'F4', 'arrange.repeatTransform', 'Repeat the last move'),
   s('Editing', 'canvas', ['Delete', 'Backspace'], 'edit.delete'),
   s('Editing', 'canvas', 'Ctrl+A', 'edit.selectAll'),
-  s('Editing', 'canvas', 'Escape', 'edit.deselect', 'Deselect, leave a group or end a tool; with nothing selected, go to the slide list'),
+  s('Editing', 'canvas', 'Escape', 'edit.deselect', 'Close Find, end a tool, deselect or leave a group; with nothing left, go to the slide list'),
 
   // Objects
   s('Objects', 'canvas', 'Tab', 'edit.selectNext'),

@@ -1,7 +1,7 @@
 /**
  * The ribbon (decision 0034): a header row with quick access, the tabs and the Present button, and
- * the tabs Home, Insert, Draw, Deck and View. Insert holds the table groups, greyed until a table is
- * selected.
+ * the tabs Home (slides, text, design), Insert (media and outside sources), Draw (shapes, style,
+ * arrange and the Illustrator tools) and View, plus Table while a table is selected.
  */
 import { canHoldText, walkObjects, SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type SlideObject, type Stroke, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
@@ -30,7 +30,7 @@ import { rememberFill, rememberStroke, restoredStroke } from './lastPaint.ts';
 import { Icon } from './icons.tsx';
 import { shortcutLabel } from '../editor/shortcuts.ts';
 
-const TABS = ['Home', 'Insert', 'Draw', 'Deck', 'View'] as const;
+const TABS = ['Home', 'Insert', 'Draw', 'View', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
 
@@ -209,27 +209,85 @@ function UnitsSelect(): ReactElement {
   );
 }
 
-/** The deck's citation style (M24): a built-in style, or the project's `cite_style`. */
-function CiteStyleSelect(): ReactElement {
+/**
+ * A big button in two parts, like New Slide: the icon runs `id`, the label below it opens a menu.
+ */
+function BigSplit({ id, label, menuLabel, title, className, children }: { id: string; label: string; menuLabel: string; title: string; className?: string; children: (close: () => void) => ReactNode }): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const command = appCommand(id);
+  const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
+  const keys = shortcutLabel(id);
+  return (
+    <div className={['new-slide', className ?? ''].join(' ').trim()} ref={anchor}>
+      <button
+        type="button"
+        className="rb new-slide-top"
+        disabled={!enabled}
+        title={plain(command.title) + (keys ? ` (${keys})` : '')}
+        aria-label={command.title}
+        data-command={id}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => runAppCommand(id)}
+      >
+        <Icon name={id} />
+      </button>
+      <button
+        type="button"
+        className="rb new-slide-bottom"
+        title={title}
+        aria-label={menuLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <span>{label} ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label={menuLabel} style={popStyle}>
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Insert › References ▾: the icon adds a reference list; the menu adds one too and picks the deck's
+ * citation style (M24): a built-in style, or the project's `cite_style`.
+ */
+function ReferencesButton(): ReactElement {
   const style = useEditor((s) => s.deck.citeStyle);
   const projectStyle = useEditor((s) => s.project?.citeStyle);
   const fromProject = projectStyle ? (CITE_STYLE_LABELS[projectStyle] ?? citeStyleTitle(projectStyle)) : CITE_STYLE_LABELS['author-year-footer'];
+  const choices: [string, string][] = [['', `From the project: ${fromProject}`], ...[...CSL_STYLE_NAMES, ...CITE_STYLES].map((n): [string, string] => [n, CITE_STYLE_LABELS[n] ?? n])];
   return (
-    <label className="rb-field" title="Choose how citations and reference lists in this deck are formatted.">
-      <span>Citation style</span>
-      <select
-        aria-label="Citation style"
-        value={style ?? ''}
-        onChange={(e) => dispatch('deck.setCiteStyle', { style: e.target.value || null }, { label: 'Citation style' })}
-      >
-        <option value="">{`From the project: ${fromProject}`}</option>
-        {[...CSL_STYLE_NAMES, ...CITE_STYLES].map((name) => (
-          <option key={name} value={name}>
-            {CITE_STYLE_LABELS[name] ?? name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <BigSplit id="insert.references" label="References" menuLabel="References and citation style" title="Insert a reference list, or choose the citation style" className="references-menu">
+      {(close) => (
+        <>
+          <CmdItem id="insert.references" close={close} />
+          <hr />
+          <div className="menu-note">Citation style</div>
+          {choices.map(([value, name]) => (
+            <button
+              key={value || 'project'}
+              type="button"
+              role="menuitemradio"
+              aria-checked={(style ?? '') === value}
+              className={(style ?? '') === value ? 'menu-item checked' : 'menu-item'}
+              data-cite-style={value || 'project'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                close();
+                dispatch('deck.setCiteStyle', { style: value || null }, { label: 'Citation style' });
+              }}
+            >
+              <span className="menu-label">{name}</span>
+            </button>
+          ))}
+        </>
+      )}
+    </BigSplit>
   );
 }
 
@@ -352,23 +410,39 @@ function HomeTab(): ReactElement {
       </Group>
       <FontGroup />
       <ParagraphGroup />
-      <StyleGroup />
-      <Group label="Arrange">
+      <Group label="Design">
+        <Cmd id="design.slideSize" label="Slide Size" large />
+        <Cmd id="design.theme" label="Theme" large />
+      </Group>
+      <Group label="Header and Footer">
+        <Cmd id="design.footer" short="Header & Footer" large />
         <div className="rb-stack">
-          <Cmd id="arrange.front" short="Front" />
-          <Cmd id="arrange.back" short="Back" />
+          <Cmd id="insert.agenda" />
+          <Cmd id="insert.sectionField" />
         </div>
-        <div className="rb-stack">
-          <Cmd id="arrange.forward" short="Forward" />
-          <Cmd id="arrange.backward" short="Backward" />
-        </div>
-        <div className="rb-stack">
-          <Cmd id="arrange.group" />
-          <Cmd id="arrange.ungroup" />
-        </div>
-        <AlignMenu />
       </Group>
     </>
+  );
+}
+
+/** Draw › Arrange: stacking order, grouping and Align ▾. */
+function ArrangeGroup(): ReactElement {
+  return (
+    <Group label="Arrange">
+      <div className="rb-stack">
+        <Cmd id="arrange.front" short="Front" />
+        <Cmd id="arrange.back" short="Back" />
+      </div>
+      <div className="rb-stack">
+        <Cmd id="arrange.forward" short="Forward" />
+        <Cmd id="arrange.backward" short="Backward" />
+      </div>
+      <div className="rb-stack">
+        <Cmd id="arrange.group" />
+        <Cmd id="arrange.ungroup" />
+      </div>
+      <AlignMenu />
+    </Group>
   );
 }
 
@@ -536,6 +610,7 @@ function SpacingMenu(): ReactElement {
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen(!open)}
       >
+        <Icon name="format.spacing" />
         <span>Spacing ▾</span>
       </button>
       {open && slideId && hosts.length > 0 && (
@@ -637,6 +712,8 @@ function StyleGroup(): ReactElement {
         <div className="rb-row">
           <span className="rb-style-label">Text</span>
           <ColorPicker label="Text color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
+          <SizeCombo value={t?.fontSize ?? null} sizes={FONT_SIZES} label="Font size" disabled={!t} onCommit={setFontSize} />
+          <span className="muted rb-unit">pt</span>
         </div>
       </div>
     </Group>
@@ -803,47 +880,18 @@ function NewSlideButton(): ReactElement {
  * Inherit ▾ holds that, Detach from Parent, Promote and Demote.
  */
 function InheritButton(): ReactElement {
-  const { open, setOpen, anchor, popStyle } = useMenu();
-  const command = appCommand('slide.newChild');
-  const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
-  const keys = shortcutLabel('slide.newChild');
-  const close = () => setOpen(false);
   return (
-    <div className="new-slide inherit-menu" ref={anchor}>
-      <button
-        type="button"
-        className="rb new-slide-top"
-        disabled={!enabled}
-        title={command.title + (keys ? ` (${keys})` : '')}
-        aria-label={command.title}
-        data-command="slide.newChild"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => runAppCommand('slide.newChild')}
-      >
-        <Icon name="slide.newChild" />
-      </button>
-      <button
-        type="button"
-        className="rb new-slide-bottom"
-        title="Inherit, detach, promote or demote this slide"
-        aria-label="Inheritance"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen(!open)}
-      >
-        <span>Inherit ▾</span>
-      </button>
-      {open && (
-        <div className="block-menu-pop" role="menu" aria-label="Inheritance" style={popStyle}>
+    <BigSplit id="slide.newChild" label="Inherit" menuLabel="Inheritance" title="Inherit, detach, promote or demote this slide" className="inherit-menu">
+      {(close) => (
+        <>
           <CmdItem id="slide.newChild" close={close} />
           <CmdItem id="slide.detach" close={close} />
           <hr />
           <CmdItem id="slide.promote" close={close} />
           <CmdItem id="slide.demote" close={close} />
-        </div>
+        </>
       )}
-    </div>
+    </BigSplit>
   );
 }
 
@@ -979,6 +1027,7 @@ function InsertTab(): ReactElement {
           <Cmd id="insert.paperFloat" label="Paper Float" />
           <Cmd id="insert.value" label="Value" />
         </div>
+        <Cmd id="design.macros" label="Macros" large />
       </Group>
       <Group label="Symbols">
         <div className="rb-stack">
@@ -990,7 +1039,13 @@ function InsertTab(): ReactElement {
           <Cmd id="symbol.detach" short="Detach" />
         </div>
       </Group>
-      <TableGroups />
+      <Group label="Table">
+        <TablePicker />
+        <Cmd id="insert.liveTable" large />
+      </Group>
+      <Group label="Citations">
+        <ReferencesButton />
+      </Group>
     </>
   );
 }
@@ -1029,6 +1084,7 @@ function DrawTab(): ReactElement {
         </div>
       </Group>
       <StyleGroup />
+      <ArrangeGroup />
       <Group label="Combine">
         <div className="rb-stack">
           <div className="rb-row">
@@ -1064,34 +1120,6 @@ function DrawTab(): ReactElement {
   );
 }
 
-/** Deck: settings that change every slide, and citations. */
-function DeckTab(): ReactElement {
-  return (
-    <>
-      <Group label="Setup">
-        <Cmd id="design.slideSize" label="Slide Size" large />
-        <UnitsSelect />
-      </Group>
-      <Group label="Look">
-        <Cmd id="design.theme" label="Theme" large />
-      </Group>
-      <Group label="Header and Footer">
-        <Cmd id="design.footer" short="Header & Footer" large />
-        <div className="rb-stack">
-          <Cmd id="insert.agenda" />
-          <Cmd id="insert.sectionField" />
-        </div>
-      </Group>
-      <Group label="Math">
-        <Cmd id="design.macros" label="Macros" large />
-      </Group>
-      <Group label="Citations">
-        <Cmd id="insert.references" large />
-        <CiteStyleSelect />
-      </Group>
-    </>
-  );
-}
 
 const PICKER_ROWS = 8;
 const PICKER_COLS = 10;
@@ -1263,11 +1291,8 @@ function LinesMenu({ disabled }: { disabled: boolean }): ReactElement {
   );
 }
 
-/**
- * Insert's table groups (decision 0034, fourth round): the Table picker and Live Table, then what
- * the Table tab held, greyed until a table is selected.
- */
-function TableGroups(): ReactElement {
+/** The Table tab (decision 0034, fifth round): shown only while a table is selected. */
+function TableTab(): ReactElement {
   const table = useEditor(hasTable);
   const style = useEditor((s) => selectedTable(s)?.style);
   const live = useEditor((s) => selectedTable(s)?.live !== undefined);
@@ -1278,10 +1303,6 @@ function TableGroups(): ReactElement {
   });
   return (
     <>
-      <Group label="Table">
-        <TablePicker />
-        <Cmd id="insert.liveTable" large />
-      </Group>
       <Group label="Rows and Columns">
         <div className="rb-stack">
           <Cmd id="table.insertRowAbove" short="Above" />
@@ -1398,24 +1419,57 @@ function ViewTab(): ReactElement {
       <Group label="Nudge">
         <LengthField label="Arrow keys move" value={nudge} onCommit={(n) => dispatch('deck.setNudge', { nudge: n }, { label: 'Nudge distance' })} />
       </Group>
+      <Group label="Units">
+        <UnitsSelect />
+      </Group>
     </>
   );
 }
 
+/** Every table id in the deck. */
+function tableIds(deck: { slides: readonly { objects: readonly SlideObject[] }[] }): Set<string> {
+  const ids = new Set<string>();
+  for (const slide of deck.slides) for (const o of walkObjects(slide.objects)) if (o.type === 'table') ids.add(o.id);
+  return ids;
+}
+
 export function Ribbon(): ReactElement {
-  const [tab, setTab] = useState<Tab>('Home');
+  const [chosen, setChosen] = useState<Tab>('Home');
+  /** The last tab other than Table: where the ribbon returns when the table is deselected. */
+  const [before, setBefore] = useState<Tab>('Home');
+  const tableSelected = useEditor(hasTable);
+  const tableId = useEditor((s) => selectedTable(s)?.id ?? null);
+  const deck = useEditor((s) => s.deck);
+  const known = useRef<Set<string> | null>(null);
+  // A table that has just been made (inserted, pasted, duplicated) opens the Table tab, as in
+  // PowerPoint; clicking an existing table does not.
+  useEffect(() => {
+    if (tableId && known.current && !known.current.has(tableId)) setChosen('Table');
+  }, [tableId]);
+  useEffect(() => {
+    known.current = tableIds(deck);
+  }, [deck]);
+  useEffect(() => {
+    if (!tableSelected && chosen === 'Table') setChosen(before);
+  }, [tableSelected, chosen, before]);
+  const tab: Tab = chosen === 'Table' && !tableSelected ? before : chosen;
+  const setTab = (name: Tab) => {
+    setChosen(name);
+    if (name !== 'Table') setBefore(name);
+  };
+  const tabs = TABS.filter((name) => name !== 'Table' || tableSelected);
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
         <span className="brand">ComboDeck</span>
         <QuickAccess />
-        {TABS.map((name) => (
+        {tabs.map((name) => (
           <button
             key={name}
             type="button"
             role="tab"
             aria-selected={tab === name}
-            className={tab === name ? 'tab active' : 'tab'}
+            className={[tab === name ? 'tab active' : 'tab', name === 'Table' ? 'contextual' : ''].join(' ').trim()}
             onClick={() => setTab(name)}
           >
             {name}
@@ -1428,8 +1482,8 @@ export function Ribbon(): ReactElement {
         {tab === 'Home' && <HomeTab />}
         {tab === 'Insert' && <InsertTab />}
         {tab === 'Draw' && <DrawTab />}
-        {tab === 'Deck' && <DeckTab />}
         {tab === 'View' && <ViewTab />}
+        {tab === 'Table' && <TableTab />}
       </div>
     </header>
   );

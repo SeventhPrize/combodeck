@@ -42,8 +42,7 @@ function CutForm(): ReactElement {
       >
         <h2>Export Vector File</h2>
         <p className="muted">
-          The exported file has the same size as the slide ({shown(deck.slideSize.width)} × {shown(deck.slideSize.height)} {units}). Text
-          becomes the outlines of its letters.
+          The exported file has the same size as the slide ({shown(deck.slideSize.width)} × {shown(deck.slideSize.height)} {units}).
         </p>
         <label className="field">
           <span className="field-label wide">Format</span>

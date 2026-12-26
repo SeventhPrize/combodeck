@@ -129,7 +129,7 @@ function newChildSlide(): void {
   if (!cur) return;
   const parentSlide = deck.slides.find((s) => s.id === cur.parent);
   const parent = parentSlide && !parentSlide.hidden ? parentSlide.id : cur.id;
-  const r = dispatch<{ id: string }>('slide.add', { after: childInsertPoint(deck, parent), parent }, { label: 'New Inheriting Slide' });
+  const r = dispatch<{ id: string }>('slide.add', { after: childInsertPoint(deck, parent), parent }, { label: 'New Child Slide' });
   if (r) setCurrentSlide(r.id);
 }
 
@@ -350,7 +350,9 @@ function addGuide(axis: 'x' | 'y'): void {
 }
 
 function escape(): void {
-  if (state().tool) setTool(null);
+  // An open Find panel closes first, wherever the focus is.
+  if (state().findDialog) useEditor.setState({ findDialog: null });
+  else if (state().tool) setTool(null);
   else if (state().editingId) stopEditing(); // an Escape the editor did not get (typed as it opened)
   else if (state().selection.length > 0) select([]);
   else if (state().isolated) leaveIsolation();
@@ -436,7 +438,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   ...SLIDE_LAYOUTS.map((layout) => ({ id: `slide.layout.${layout}`, title: `New Slide: ${SLIDE_LAYOUT_NAMES[layout]}`, run: () => newSlide(layout) })),
   { id: 'slide.duplicate', title: 'Duplicate Slide', run: duplicateSlide, enabled: hasSlide },
   { id: 'slide.delete', title: 'Delete Slide', run: deleteSlide, enabled: hasSlide },
-  { id: 'slide.newChild', title: 'New Slide Inheriting This One', run: newChildSlide, enabled: hasSlide },
+  { id: 'slide.newChild', title: 'Child Slide', run: newChildSlide, enabled: hasSlide },
   {
     id: 'slide.promote',
     title: 'Promote Slide',

@@ -1103,7 +1103,7 @@ export const textSetStyle = defineCommand({
   id: 'text.setStyle',
   title: 'Format text',
   description:
-    'Set box-level text style on text boxes, rectangles and ovals (`fontFamily` — a family or a theme role `body`/`heading`/`mono` —, `fontSize` in pt, `color` — `#rrggbb` or a theme colour name —, `bold`, `italic`, `align`, `lineHeight`). The whole text takes it: matching run-level formatting is removed. A shape without text gets empty text with that style. Other objects are skipped.',
+    'Set box-level text style on text boxes, rectangles and ovals (`fontFamily` — a family or a theme role `body`/`heading`/`mono` —, `fontSize` in pt, `color` — `#rrggbb` or a theme colour name —, `bold`, `italic`, `align`, `lineHeight`, and `spaceBefore` / `spaceAfter` in pt around each paragraph). The whole text takes it: matching run-level formatting is removed. A shape without text gets empty text with that style. Other objects are skipped.',
   args: z.object({
     slide: IdSchema,
     ids: IdsSchema,
@@ -1114,6 +1114,8 @@ export const textSetStyle = defineCommand({
     italic: z.boolean().optional(),
     align: z.enum(TEXT_ALIGNS).optional(),
     lineHeight: z.number().positive().optional(),
+    spaceBefore: z.number().nonnegative().optional(),
+    spaceAfter: z.number().nonnegative().optional(),
   }),
   run(deck, { slide: slideId, ids, ...style }) {
     const slide = findSlide(deck, slideId);

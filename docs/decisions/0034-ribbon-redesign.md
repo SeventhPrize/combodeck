@@ -147,3 +147,37 @@ From the "ribbon re-evaluate" notes of the review deck:
 - **Keys.** Escape clears in turn the tool, the text editing, the selection and the isolated group;
   one more Escape moves the focus to the slide list, where the arrow keys change slides. **A** picks
   the arrow tool.
+
+## Fifth round (2026-12-26)
+
+From the feedback deck. The tabs are regrouped by what they are for:
+
+- **Home** is the slides and their words: Slides (New Slide ▾, Inherit ▾, Duplicate, Delete,
+  Hide), Font, Paragraph, Design (Slide Size, Theme) and Header and Footer (with Agenda and Section
+  Name).
+- **Insert** is media and outside sources: Pictures, Math and Code (now with Macros), Symbols,
+  Table (Table ▾, Live Table) and Citations. **References ▾** holds the citation style.
+- **Draw** is everything Illustrator-like: Shapes, Style, **Arrange** (moved from Home), Combine,
+  Clip and Mask, Convert, Repeat.
+- **View** gains **Units** (they change how numbers are shown, not the slides).
+- The **Deck** tab is gone. **Table** is back as a tab, but it shows only while a table is selected,
+  with its name in the accent colour. A table that has just been made (inserted, pasted or
+  duplicated) opens it, as in PowerPoint; clicking an existing table does not. Deselecting the
+  table returns to the tab you were on.
+
+Smaller changes:
+
+- Inherit ▾'s first item is **Child Slide**.
+- Paragraph is one grid, so both rows end flush; Spacing ▾ has an icon and spans three columns.
+- Spacing ▾ (and the Format panel) set **space before and after paragraphs**, in pt, for the
+  whole box like line spacing: `style.spaceBefore`, `style.spaceAfter` (see docs/format.md).
+  PowerPoint sets them per paragraph; a box-wide value covers the common case with no new marks.
+- Style shows the font size after the text colour.
+- Export Vector File no longer says text becomes outlines (an SVG keeps the letters' fill, so it
+  looks as on the slide). Export Print Sheet says only "Slides are printed side by side on each
+  sheet. Crop marks show where to cut."; when nothing fits, "At current settings, the paper is too
+  small to hold one slide."
+- Find: "Search speaker notes", no hint while empty, and the first Escape closes it from anywhere.
+
+Not done: justified text in table cells (`justify` as a column alignment). It needs a new value in
+the format and a rule wherever column alignment leaves the app, so it waits for a go-ahead.

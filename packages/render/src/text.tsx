@@ -137,6 +137,7 @@ export const TEXT_CSS = `
 .cd-text.v-bottom { justify-content: flex-end; }
 .cd-flow, .cd-text .ProseMirror { outline: none; white-space: pre-wrap; white-space: break-spaces; word-wrap: break-word; overflow-wrap: break-word; font-variant-ligatures: normal; font-feature-settings: normal; }
 .cd-text p, .cd-text h1, .cd-text h2, .cd-text h3 { margin: 0; }
+.cd-text .cd-flow > :is(p, h1, h2, h3), .cd-text .ProseMirror > :is(p, h1, h2, h3), .cd-text li > p:first-child { padding-top: var(--cd-space-before, 0); padding-bottom: var(--cd-space-after, 0); }
 .cd-text h1 { font-size: 1.6em; font-weight: 700; }
 .cd-text h2 { font-size: 1.3em; font-weight: 700; }
 .cd-text h3 { font-size: 1.1em; font-weight: 700; }
@@ -331,7 +332,9 @@ export function textAreaStyle(o: TextFields, theme: Theme = DEFAULT_THEME, alert
     fontStyle: s.italic ? 'italic' : 'normal',
     textAlign: s.align,
     lineHeight: s.lineHeight,
-  };
+    ...(s.spaceBefore ? { '--cd-space-before': `${s.spaceBefore}pt` } : {}),
+    ...(s.spaceAfter ? { '--cd-space-after': `${s.spaceAfter}pt` } : {}),
+  } as CSSProperties;
 }
 
 export function textAreaClass(o: TextFields): string {

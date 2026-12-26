@@ -1030,6 +1030,7 @@ function AlertStepField(): ReactElement | null {
 }
 
 const LINE_SPACINGS = [1, 1.15, 1.2, 1.5, 2, 2.5, 3] as const;
+const PARAGRAPH_SPACES = [0, 3, 6, 12, 18, 24] as const;
 
 /**
  * Line spacing of the boxes, and the indent and hanging of their lists: the Format panel's Text
@@ -1062,6 +1063,26 @@ export function ParagraphFields({ slideId, boxes, note = false }: { slideId: str
         presets={{ label: 'Line spacing', values: LINE_SPACINGS }}
         onCommit={(lineHeight) => dispatch('text.setStyle', { slide: slideId, ids: boxes.map((o) => o.id), lineHeight })}
       />
+      </div>
+      <div className="field-row insets">
+        <NumberField
+          label="Before paragraph"
+          value={first.style.spaceBefore ?? 0}
+          suffix="pt"
+          min={0}
+          step={1}
+          presets={{ label: 'Space before', values: PARAGRAPH_SPACES }}
+          onCommit={(spaceBefore) => dispatch('text.setStyle', { slide: slideId, ids: boxes.map((o) => o.id), spaceBefore })}
+        />
+        <NumberField
+          label="After paragraph"
+          value={first.style.spaceAfter ?? 0}
+          suffix="pt"
+          min={0}
+          step={1}
+          presets={{ label: 'Space after', values: PARAGRAPH_SPACES }}
+          onCommit={(spaceAfter) => dispatch('text.setStyle', { slide: slideId, ids: boxes.map((o) => o.id), spaceAfter })}
+        />
       </div>
       {lists ? (
         <div className="field-row insets">

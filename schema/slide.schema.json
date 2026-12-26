@@ -1948,6 +1948,14 @@
           "default": 1.2,
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "spaceBefore": {
+          "type": "number",
+          "minimum": 0
+        },
+        "spaceAfter": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "additionalProperties": false

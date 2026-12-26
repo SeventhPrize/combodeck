@@ -153,7 +153,7 @@ export function lintSlide(deck: Pick<Deck, 'slides' | 'slideSize' | 'symbols'> &
       // Overflow: an estimate of the wrapped height against a fixed-height box.
       if (!fields.autoHeight && !fields.autofit && o.type !== 'group' && 'width' in o) {
         const inner = o.width - fields.padding.left - fields.padding.right;
-        const need = estimateHeight(fields.content, fields.style.fontSize, fields.style.lineHeight, inner) + fields.padding.top + fields.padding.bottom;
+        const need = estimateHeight(fields.content, fields.style.fontSize, fields.style.lineHeight, inner, (fields.style.spaceBefore ?? 0) + (fields.style.spaceAfter ?? 0)) + fields.padding.top + fields.padding.bottom;
         if (need > o.height * 1.2 + 2) add('overflow', `${name}: its text likely overflows the box (about ${round(need)} pt of text in ${round(o.height)} pt)`, o.id);
       }
     }
@@ -227,7 +227,7 @@ function textColors(doc: RichNode, base: string): Set<string> {
 }
 
 /** Rough wrapped height: average glyph 0.5 em wide; display math and headings take more room. */
-function estimateHeight(doc: RichNode, size: number, lineHeight: number, width: number): number {
+function estimateHeight(doc: RichNode, size: number, lineHeight: number, width: number, gap = 0): number {
   let h = 0;
   const block = (n: RichNode, scale: number) => {
     if (n.type === 'bulletList' || n.type === 'orderedList' || n.type === 'listItem' || n.type === 'doc') {
@@ -241,7 +241,7 @@ function estimateHeight(doc: RichNode, size: number, lineHeight: number, width: 
     const s = n.type === 'heading' ? [1, 1.6, 1.3, 1.1][Number(n.attrs?.['level'] ?? 1)] ?? 1 : scale;
     const chars = [...plainText(n)].length;
     const perLine = Math.max(1, Math.floor(width / (size * s * 0.5)));
-    h += Math.max(1, Math.ceil(chars / perLine)) * size * s * lineHeight;
+    h += Math.max(1, Math.ceil(chars / perLine)) * size * s * lineHeight + gap;
   };
   block(doc, 1);
   return h;

@@ -2099,12 +2099,35 @@ body.painting [data-testid='slide-canvas'] * {
   margin: 3px 3px;
   background: var(--border, #d0d4da);
 }
+/* Paragraph, round five: one grid, so both rows end flush; Spacing ▾ spans the last three columns. */
+.rb-stack.rb-paragraph {
+  display: grid;
+  grid-template-columns: repeat(4, auto) 9px repeat(3, auto);
+  align-items: center;
+  align-content: center;
+  row-gap: 4px;
+}
+.rb-paragraph .rb-row {
+  display: contents;
+}
 .rb-paragraph .rb-row > .rb {
   padding: 1px 4px;
+  justify-content: center;
+}
+.rb-paragraph .rb-sep {
+  justify-self: center;
+  height: 18px;
+  margin: 0;
+}
+.rb-paragraph .spacing-menu {
+  grid-column: span 3;
 }
 .spacing-menu .rb {
+  width: 100%;
+  justify-content: center;
   font-size: 12px;
-  padding: 2px 5px;
+  padding: 1px 4px;
+  gap: 3px;
 }
 .spacing-pop {
   padding: 8px 10px;
@@ -2140,4 +2163,19 @@ body.painting [data-testid='slide-canvas'] * {
 }
 .lines-pop {
   padding: 8px 10px;
+}
+/* The Table tab shows only while a table is selected; its name takes the accent colour. */
+.ribbon-tabs .tab.contextual {
+  color: var(--accent);
+  font-weight: 600;
+}
+.references-menu .block-menu-pop {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+/* Print sheet: wide enough for the crop-mark names now that its note is one line. */
+.sheet-dialog {
+  width: 640px;
+  max-width: calc(100vw - 40px);
+  box-sizing: border-box;
 }

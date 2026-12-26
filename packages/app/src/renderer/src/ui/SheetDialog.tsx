@@ -69,7 +69,7 @@ function SheetForm(): ReactElement {
       } else if (fit.columns >= 1 && fit.rows >= 1 && rws !== undefined && rws > fit.rows) {
         summary = `${rws} slides down need ${len(fit.span(rws, 'y'))}, but the paper has ${len(fit.room.height)} between the top and bottom margins (${fit.rows} fit). Use smaller top and bottom margins or gaps.`;
       } else {
-        summary = 'One slide with this bleed does not fit on the paper inside the margins. Choose larger paper or smaller margins.';
+        summary = 'At current settings, the paper is too small to hold one slide.';
       }
     }
   }
@@ -95,9 +95,7 @@ function SheetForm(): ReactElement {
       >
         <h2>Export Print Sheet</h2>
         <p className="muted">
-          The visible slides are printed side by side on each sheet of paper, at their exact size. Crop marks show where
-          to cut. Bleed carries each slide's background and pictures a little past its edges, so a slightly crooked cut
-          leaves no white sliver.
+          Slides are printed side by side on each sheet. Crop marks show where to cut.
         </p>
         <div className="field-grid">
           <label className="field">

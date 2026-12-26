@@ -272,6 +272,9 @@ export const TextStyleSchema = z.strictObject({
   align: z.enum(TEXT_ALIGNS).default('left'),
   /** Multiple of the font size. */
   lineHeight: z.number().positive().default(1.2),
+  /** Points of space above and below each paragraph (and list item), as in PowerPoint's Paragraph dialog. */
+  spaceBefore: z.number().nonnegative().optional(),
+  spaceAfter: z.number().nonnegative().optional(),
 });
 export type TextStyle = z.infer<typeof TextStyleSchema>;
 export const DEFAULT_TEXT_STYLE: TextStyle = TextStyleSchema.parse({});

@@ -248,14 +248,18 @@ per slide, notes kept).
 
 The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
 
-- **M30 · Ribbon redesign.** *(four rounds: decisions 0034 and 0035.)* No File tab or menu bar: Save ▾, the
-  clipboard and Present ▾ live in the header. Tabs Home, Insert, Draw, Deck, View.
+- **M30 · Ribbon redesign.** *(five rounds: decisions 0034 and 0035.)* No File tab or menu bar: Save ▾, the
+  clipboard and Present ▾ live in the header. Tabs Home, Insert, Draw, View, plus Table while a
+  table is selected.
   Second round: the export dialogs (PDF…, Images…, Vector File…, Print Sheet…), Find and Replace
   (Ctrl+F, Ctrl+H), Keep spacing for Align. Third round: Save/Export ▾ with AutoSave inside, Format
   Painter, Find ▾ in the header, Effects ▾, vertical alignment, Header and Footer (decision 0035),
   the Table tab always shown, row heights by dragging, panes that close to a bar, print-sheet
   columns and rows and crop-mark styles. Fourth round: Inherit ▾ in place of Child and masters,
   Spacing ▾, the table groups folded into Insert, Escape to the slide list, no "…" on labels.
+  Fifth round: tabs by purpose (Home slides and words, Insert media, Draw everything
+  Illustrator-like, View with Units), the Table tab only while a table is selected, paragraph
+  space before and after. Open: justified table cells (waits for a go-ahead).
   Tests wait until the look is agreed, then run in one go.
 - **M31 · Panel redesign** (the Format and Layers panels), after the ribbon.
 - The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes), and ellipse

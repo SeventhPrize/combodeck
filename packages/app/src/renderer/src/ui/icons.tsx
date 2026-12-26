@@ -545,6 +545,7 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M4.5 13h5M13.5 13h2M12 6.5h3.5" />
     </>
   ),
+  'format.spacing': <path d="M9 5h8.5M9 10h8.5M9 15h8.5M4.5 3.5v13M2.5 5.5l2-2 2 2M2.5 14.5l2 2 2-2" />,
   'format.valignTop': <path d="M3 3.5h14M6.5 7v9M10 7v6M13.5 7v8" />,
   'format.valignMiddle': <path d="M3 10h14M6.5 5.5v9M10 7v6M13.5 6v8" />,
   'format.valignBottom': <path d="M3 16.5h14M6.5 4v9M10 7v6M13.5 5v8" />,

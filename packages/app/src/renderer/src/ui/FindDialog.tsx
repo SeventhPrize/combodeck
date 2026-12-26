@@ -81,7 +81,7 @@ function FindPanel({ replace }: { replace: boolean }): ReactElement {
     notify(r?.replaced ? `Replaced ${r.replaced} ${r.replaced === 1 ? 'match' : 'matches'}.` : 'Nothing was replaced.');
   };
 
-  const status = !query ? 'Type the text to find.' : matches.length === 0 ? 'No matches.' : index >= 0 ? `Match ${index + 1} of ${matches.length}` : `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`;
+  const status = !query ? '' : matches.length === 0 ? 'No matches.' : index >= 0 ? `Match ${index + 1} of ${matches.length}` : `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`;
   return (
     <div
       className="find-panel"
@@ -154,13 +154,15 @@ function FindPanel({ replace }: { replace: boolean }): ReactElement {
           <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> Whole words only
         </label>
         <label className="check">
-          <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} /> Speaker notes too
+          <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} /> Search speaker notes
         </label>
       </div>
-      <div className="find-status muted" aria-live="polite">
-        {status}
-        {index >= 0 && matches[index] && <span className="find-context"> · {matches[index]!.context}</span>}
-      </div>
+      {status && (
+        <div className="find-status muted" aria-live="polite">
+          {status}
+          {index >= 0 && matches[index] && <span className="find-context"> · {matches[index]!.context}</span>}
+        </div>
+      )}
     </div>
   );
 }
