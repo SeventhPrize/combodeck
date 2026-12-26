@@ -68,14 +68,24 @@ test('a build step dims or alerts what it inherits; an alert can wait for its st
 
   // The slide panel sets how the inherited aside looks on this step.
   await blank();
-  const look = ctx.page.getByLabel('Look of An aside on this slide');
-  await look.selectOption('dim');
+  // The ⋯ menu beside the aside's checkbox (M24) offers the looks.
+  const look = {
+    selectOption: async (name) => {
+      await ctx.page.getByRole('button', { name: 'Look of An aside on this slide' }).click();
+      await ctx.page.getByRole('menuitemradio', { name, exact: true }).click();
+    },
+  };
+  await look.selectOption('Dimmed');
   await eventually(async () => (await slideOf(b)).restyle?.aside?.opacity === 0.3, { message: 'dimmed' });
   const opacity = () => canvas().locator('[data-object-id="aside"]').evaluate((el) => getComputedStyle(el).opacity);
   await eventually(async () => Number(await opacity()) < 0.5, { message: 'drawn dimmed' });
-  await look.selectOption('alert');
+  await look.selectOption('Alerted');
   await eventually(async () => JSON.stringify((await slideOf(b)).restyle) === '{"aside":{"alert":true}}', { message: 'alerted instead' });
-  await look.selectOption('same');
+  await look.selectOption('Bolded');
+  await eventually(async () => JSON.stringify((await slideOf(b)).restyle) === '{"aside":{"style":{"bold":true}}}', { message: 'bolded instead' });
+  const weight = () => canvas().locator('[data-object-id="aside"] .cd-text').first().evaluate((el) => getComputedStyle(el).fontWeight);
+  await eventually(async () => Number(await weight()) >= 700, { message: 'drawn bold' });
+  await look.selectOption('Same look');
   await eventually(async () => (await slideOf(b)).restyle === undefined, { message: 'back to the parent look' });
   // The parent never changed.
   assert.equal((await slideOf(a)).restyle, undefined);

@@ -53,7 +53,7 @@ import {
 } from './transform.ts';
 import { canHoldText, emptyShapeText, expandShorthand, expandUpdateShorthand, isShapeTextHost, textFields, type TextHost } from './textHost.ts';
 import { isKnownCiteStyle } from './bib.ts';
-import { inheritableIds, inheritedObjects, parentProblem, slideFamily } from './inherit.ts';
+import { inheritableIds, inheritedObjects, mergeRestyle, parentProblem, slideFamily } from './inherit.ts';
 import {
   deleteColumns,
   deleteRows,
@@ -519,7 +519,7 @@ export const slideRestyle = defineCommand({
   id: 'slide.restyle',
   title: 'Restyle inherited object',
   description:
-    'Draw inherited objects `ids` differently on slide `slide` (and on the slides that inherit from it), as beamer restyles an item on a build step: `props` are object properties merged over what the parent shows, e.g. `{ "opacity": 0.3 }` to dim or `{ "alert": true }` for the alert colour. A property set to null goes back to the parent\'s; `props: null` drops all of the slide\'s changes to those objects.',
+    'Draw inherited objects `ids` differently on slide `slide` (and on the slides that inherit from it), as beamer restyles an item on a build step: `props` are object properties merged over what the parent shows, e.g. `{ "opacity": 0.3 }` to dim, `{ "alert": true }` for the alert colour or `{ "style": { "bold": true } }` to make a text box bold (nested settings merge with the parent\'s). A property set to null goes back to the parent\'s; `props: null` drops all of the slide\'s changes to those objects.',
   args: z.object({ slide: IdSchema, ids: IdsSchema, props: z.record(z.string(), z.unknown()).nullable() }),
   run(deck, { slide: slideId, ids, props }) {
     const slide = findSlide(deck, slideId);
@@ -535,7 +535,7 @@ export const slideRestyle = defineCommand({
         if (v === null) delete next[k];
         else next[k] = v;
       }
-      const parsed = SlideObjectSchema.safeParse({ ...base, ...next });
+      const parsed = SlideObjectSchema.safeParse(mergeRestyle(base, next));
       if (!parsed.success) throw new CommandError(`${id}: ${z.prettifyError(parsed.error)}`);
       if (Object.keys(next).length) restyle[id] = next;
       else delete restyle[id];

@@ -64,6 +64,15 @@ describe('build steps (decision 0021)', () => {
     expect(s.deck.slides.find((x) => x.id === 'a2')!.restyle).toEqual({ t1: { opacity: 0.3 }, t2: { alert: true } });
   });
 
+  it('bolds an inherited text box by merging into its text style', () => {
+    const s = createSession(deck());
+    s.run('slide.restyle', { slide: 'a2', ids: ['t2'], props: { style: { bold: true } } });
+    const a2 = s.deck.slides.find((x) => x.id === 'a2')!;
+    const t2 = inheritedObjects(s.deck, a2).find((o) => o.id === 't2') as Extract<Deck['slides'][number]['objects'][number], { type: 'text' }>;
+    const parent = s.deck.slides.find((x) => x.id === 'a')!.objects.find((o) => o.id === 't2') as typeof t2;
+    expect(t2.style).toEqual({ ...parent.style, bold: true });
+  });
+
   it('reads alerts from Markdown', () => {
     const marks = (md: string) => markdownToDoc(md).content![0]!.content!.map((n) => [n.text, n.marks ?? []]);
     expect(marks('a \\alert{b} c')).toEqual([['a ', []], ['b', [{ type: 'alert' }]], [' c', []]]);

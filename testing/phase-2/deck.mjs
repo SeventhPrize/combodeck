@@ -259,7 +259,7 @@ export function steps({ root }) {
     [
       '**16.1** Select this slide and choose Slide Show › From Current Slide. Click twice: the first claim should dim, then the second should dim while the third turns the alert color. The slide number should stay the same for all three steps.',
       '**16.2** The words "line search" turn the alert color on the second step, because the alert mark in the text starts at step 2.',
-      '**16.3** Select the second step in the slide list. Its slide panel lists the inherited objects: set the third claim to Dimmed or Alerted and check the third step too.',
+      '**16.3** Select the second step in the slide list. Its slide panel lists the inherited objects: click the ⋯ beside the third claim and choose Dimmed, Alerted or Bolded, then check the third step too.',
       '**16.4** Choose File › Export › Handout. The PDF should hold only the last step of this frame.',
     ].join('\n'),
     'M16 · Beamer and TeX',
@@ -653,7 +653,7 @@ export function steps({ root }) {
       '**24.13** Slides on the master are no longer indented in the slide list. Select this slide and click Child Slide twice. The second click, made on the new child, should add a second child of this slide rather than a grandchild.',
       '**24.14** Click the second child in the slide list and press Tab: it should nest under the first child and move to the right. Press Shift+Tab to lift it back. Promote and Demote are also on the Home tab.',
       '**24.15** Go to the slide m16-equations, which cites three references. On the Insert tab, set Citation style to IEEE, then to Nature, then to "From the project". The citations and the reference list should follow each time.',
-      '**24.16** With nothing selected on a child slide, the slide panel lists the inherited objects. Each should take one line.',
+      '**24.16** With nothing selected on a child slide, the slide panel lists the inherited objects. Each should take one line, with a small ⋯ menu that offers Same look, Dimmed, Alerted and Bolded. The object\'s name previews the look you pick.',
       '**24.17** In the text box below, put the cursor at the end of the equation line, press Enter and type a sentence. While you type, the equation should stay centered on its own line with the sentence below it.',
       '**24.18** Go to the slide m22-convert. The four stripes should now be visible beside the gradient rectangle.',
     ].join('\n'),

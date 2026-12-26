@@ -558,8 +558,10 @@ One mechanism covers build steps and masters (decision 0012):
 
 - `restyle` changes how inherited objects look on this slide and its children (decision 0021):
   object properties by id, merged over the parent's, e.g. `{ "aside": { "opacity": 0.3 } }` to dim
-  what was said, `{ "claim": { "alert": true } }` to alert it. The slide panel offers "Dimmed" and
-  "Alerted" for each inherited object. An `alert` mark with `from: 2` in the parent's text lights a
+  what was said, `{ "claim": { "alert": true } }` to alert it, `{ "claim": { "style": { "bold": true } } }`
+  to make a text box bold (a shape's text: `{ "text": { "style": { "bold": true } } }`). Nested
+  settings merge with the parent's. A ⋯ menu beside each inherited object in the slide panel offers
+  Same look, Dimmed, Alerted and Bolded. An `alert` mark with `from: 2` in the parent's text lights a
   term up on the second step of the frame without restyling anything.
 
 Commands: `slide.add` (`parent`, `hidden`), `slide.setParent` (`flatten: true` copies the

@@ -75,9 +75,26 @@ export function inheritedObjects(deck: Pick<Deck, 'slides'>, slide: Slide): Slid
   return row ? mergeObjects(own, row) : own;
 }
 
+/**
+ * `props` merged over `base`. Nested settings merge too, so `{ "style": { "bold": true } }` makes
+ * a text box bold and keeps the rest of its text style. Arrays and other values replace.
+ */
+export function mergeRestyle(base: object, props: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(props)) {
+    const b = out[k];
+    out[k] = isPlainRecord(v) && isPlainRecord(b) ? mergeRestyle(b, v) : v;
+  }
+  return out;
+}
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
 /** One object with restyled properties merged in; the object as it was when they do not fit its type. */
 export function restyleObject(o: SlideObject, props: Record<string, unknown>): SlideObject {
-  const parsed = SlideObjectSchema.safeParse({ ...o, ...props, id: o.id, type: o.type });
+  const parsed = SlideObjectSchema.safeParse({ ...mergeRestyle(o, props), id: o.id, type: o.type });
   return parsed.success ? parsed.data : o;
 }
 

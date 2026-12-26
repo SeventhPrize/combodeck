@@ -80,6 +80,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { LayersPanel } from './LayersPanel.tsx';
 import { Section } from './Section.tsx';
 import { PresetMenu, StepArrows, stepped } from './Stepper.tsx';
+import { useDropdownStyle } from './dropdown.ts';
 import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { pictureFileUrl, usePictures, type PictureStatus } from '../picture/pictures.ts';
@@ -1148,48 +1149,111 @@ function objectLabel(o: SlideObject): string {
   return what.length > 32 ? `${what.slice(0, 31)}…` : what;
 }
 
-type Look = 'same' | 'dim' | 'alert' | 'custom';
-const LOOK_LABELS: Record<Look, string> = { same: 'Same look', dim: 'Dimmed', alert: 'Alerted', custom: 'Changed in the file' };
-const LOOK_PROPS: Record<Exclude<Look, 'custom'>, Record<string, unknown> | null> = {
-  same: null,
-  dim: { opacity: 0.3, alert: null },
-  alert: { alert: true, opacity: null },
-};
+type Look = 'same' | 'dim' | 'alert' | 'bold' | 'custom';
+const LOOKS = ['same', 'dim', 'alert', 'bold'] as const;
+const LOOK_LABELS: Record<Look, string> = { same: 'Same look', dim: 'Dimmed', alert: 'Alerted', bold: 'Bolded', custom: 'Changed in the file' };
 
-/** How an inherited object looks on this build step (decision 0021): as the parent shows it, dimmed, or alerted. */
+/** The restyle that gives `o` a look, or null when the look does not apply to it (bold needs text). */
+function lookProps(o: SlideObject, look: Exclude<Look, 'custom'>): Record<string, unknown> | null {
+  switch (look) {
+    case 'same':
+      return {};
+    case 'dim':
+      return { opacity: 0.3 };
+    case 'alert':
+      return { alert: true };
+    case 'bold':
+      if (o.type === 'text') return { style: { bold: true } };
+      return 'text' in o && o.text && typeof o.text === 'object' ? { text: { style: { bold: true } } } : null;
+  }
+}
+
+/** Which look a slide's restyle of an object amounts to; "custom" for anything else. */
+function lookOf(o: SlideObject, r: Record<string, unknown> | undefined): Look {
+  if (!r) return 'same';
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  if (Object.keys(r).length === 1 && typeof r['opacity'] === 'number' && r['opacity'] < 1) return 'dim';
+  for (const l of ['alert', 'bold'] as const) if (same(r, lookProps(o, l))) return l;
+  return 'custom';
+}
+
+/**
+ * How an inherited object looks on this build step (decision 0021): as the parent shows it, dimmed,
+ * alerted or bolded. A small ⋯ menu beside the object's checkbox; the object's name previews the look.
+ */
 function InheritedLook({ slide, object: o, disabled = false }: { slide: Slide; object: SlideObject; disabled?: boolean }): ReactElement {
-  const r = slide.restyle?.[o.id];
-  const keys = Object.keys(r ?? {});
-  const look: Look = !r
-    ? 'same'
-    : keys.every((k) => k === 'opacity') && typeof r['opacity'] === 'number' && r['opacity'] < 1
-      ? 'dim'
-      : keys.every((k) => k === 'alert') && r['alert'] === true
-        ? 'alert'
-        : 'custom';
-  const options: Look[] = look === 'custom' ? ['same', 'dim', 'alert', 'custom'] : ['same', 'dim', 'alert'];
+  const look = lookOf(o, slide.restyle?.[o.id]);
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  const popStyle = useDropdownStyle(root, open);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const choose = (l: Exclude<Look, 'custom'>) => {
+    setOpen(false);
+    const props = lookProps(o, l);
+    if (l === look || props === null) return;
+    // The looks replace each other: the old change goes first (one undo step).
+    const key = editKey();
+    dispatch('slide.restyle', { slide: slide.id, ids: [o.id], props: null }, { coalesceKey: key });
+    if (Object.keys(props).length) dispatch('slide.restyle', { slide: slide.id, ids: [o.id], props }, { coalesceKey: key });
+  };
+  const name = objectLabel(o);
   return (
-    <select
-      className="inherited-look"
-      aria-label={`Look of ${objectLabel(o)} on this slide`}
-      disabled={disabled}
-      value={look}
-      onChange={(e) => {
-        const next = e.target.value as Look;
-        if (next === 'custom') return;
-        // Dimmed and alerted replace each other: the other's change goes first (one undo step).
-        const key = editKey();
-        dispatch('slide.restyle', { slide: slide.id, ids: [o.id], props: null }, { coalesceKey: key });
-        const props = LOOK_PROPS[next];
-        if (props) dispatch('slide.restyle', { slide: slide.id, ids: [o.id], props }, { coalesceKey: key });
-      }}
-    >
-      {options.map((l) => (
-        <option key={l} value={l} disabled={l === 'custom'}>
-          {LOOK_LABELS[l]}
-        </option>
-      ))}
-    </select>
+    <span className="inherited-look" ref={root}>
+      <button
+        type="button"
+        className={look === 'same' ? 'look-button' : 'look-button changed'}
+        aria-label={`Look of ${name} on this slide`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={`${LOOK_LABELS[look]}. Click to choose how ${name} looks on this slide.`}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      >
+        ⋯
+      </button>
+      {open && (
+        <ul className="look-menu" role="menu" aria-label={`Look of ${name}`} style={popStyle}>
+          {LOOKS.map((l) => {
+            const usable = lookProps(o, l) !== null;
+            return (
+              <li
+                key={l}
+                role="menuitemradio"
+                aria-checked={l === look}
+                aria-disabled={!usable}
+                title={usable ? undefined : 'Bolded applies to objects with text.'}
+                onClick={() => usable && choose(l)}
+              >
+                <span className="look-check" aria-hidden>
+                  {l === look ? '✓' : ''}
+                </span>
+                {LOOK_LABELS[l]}
+              </li>
+            );
+          })}
+          {look === 'custom' && (
+            <li role="menuitemradio" aria-checked aria-disabled>
+              <span className="look-check" aria-hidden>
+                ✓
+              </span>
+              {LOOK_LABELS.custom}
+            </li>
+          )}
+        </ul>
+      )}
+    </span>
   );
 }
 
@@ -1245,7 +1309,7 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
                       checked={!hidden.has(o.id)}
                       onChange={(e) => dispatch('slide.hideInherited', { slide: slide.id, ids: [o.id], hidden: !e.target.checked })}
                     />
-                    <span className="inherited-name">{objectLabel(o)}</span>
+                    <span className={`inherited-name look-${lookOf(o, slide.restyle?.[o.id])}`}>{objectLabel(o)}</span>
                   </label>
                   <InheritedLook slide={slide} object={o} disabled={hidden.has(o.id)} />
                 </li>

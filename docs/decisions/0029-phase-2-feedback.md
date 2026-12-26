@@ -71,3 +71,7 @@ gradient.
 - **Slide jumping with a tool on.** A tool hint wider than the canvas used to give the canvas a
   horizontal scrollbar, which moved the slide up when the tool turned on. Hints now wrap inside
   the canvas.
+- **Inherited objects.** The per-row list of looks became a small ⋯ menu beside each object's
+  checkbox, and the object's name previews its look. The menu adds "Bolded", so restyles now merge
+  nested settings (`{ "style": { "bold": true } }` keeps the rest of the text style) instead of
+  replacing them.
