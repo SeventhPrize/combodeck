@@ -805,6 +805,7 @@ Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/b
 | Command | What it does |
 |---|---|
 | `new talk.combodeck [--title T]` | Create a deck with one empty slide |
+| `pack <deck> [out.cdk]` / `unpack <file.cdk> [deck]` | Zip a deck folder into one portable file, or back ([Single-file decks](#single-file-decks)) |
 | `check <deck> [--json] [--fix]` | Validate the files; check pictures and snapshots. `--fix` removes snapshots of deleted objects (the app also does this when it opens or closes a deck) |
 | `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
 | `refresh <deck> [--json] [--run-scripts]` | Copy live-picture sources into their snapshots; rebuild live tables, data merges and live values from their files; compile changed LaTeX boxes (paper floats too). `--run-scripts` runs live scripts first |
@@ -888,6 +889,15 @@ Code: `claude mcp add combodeck -- node /path/to/combodeck/packages/cli/bin/comb
 command; `slides()`, `slide(id)`, `png(id)`, `apply(steps)`, `run(command, **args)`, `batch()`,
 `add_slide()`, `add_text(slide, markdown, x=, y=, width=)`, `add_picture(slide, path)`,
 `set_text()`, `refresh()`, `check()`, `selection()`. See `python/README.md`.
+
+## Single-file decks
+
+A `.cdk` file (decision 0036) is a deck folder zipped, for sending or carrying a deck as one file:
+the same `deck.json`, `slides/` and `snapshots/`, with nothing added. The app opens one directly (Open,
+the command line, or a double-click once the Windows launcher is installed): it unpacks the file into a
+working folder in its own data folder, edits that, and packs it back into the `.cdk` after every save
+and on closing. Save/Export ▾ › Save a Portable Copy… writes one from an open deck. Live sources
+outside the deck are not included; their snapshots are, so the deck shows the same.
 
 ## Editing the files directly
 

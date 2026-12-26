@@ -60,6 +60,10 @@ import {
   resolveLiveSource,
   saveBundle,
   writeFileAtomic,
+  packBundle,
+  unpackBundle,
+  isPortablePath,
+  PORTABLE_EXTENSION,
   type SnapshotReport,
   type TableReport,
   type LatexReport,
@@ -111,6 +115,8 @@ Usage:
                                                    0.01 mm lines; --no-fills: SVG without fills
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh] [--run-scripts]
                                                    render visible slides to <slide id>.png
+  combodeck pack <deck> [out.cdk]                  zip a deck folder into one portable file
+  combodeck unpack <file.cdk> [deck]               unzip a portable file into a deck folder
   combodeck outline <deck> [--slide id]            print the deck's outline as JSON (or one slide)
   combodeck commands [--json]                      list commands and their arguments
   combodeck schema [--write <dir>]                 print or write the JSON Schemas
@@ -276,6 +282,30 @@ async function cmdNew(argv: string[], io: Io): Promise<number> {
   if (existsSync(dir)) throw new UsageError(`${dir} already exists`);
   const title = typeof values['title'] === 'string' ? values['title'] : basename(dir, BUNDLE_EXTENSION);
   await saveBundle(dir, createDeck(title));
+  io.out(dir);
+  return 0;
+}
+
+/** `pack`: a deck folder as one `.cdk` file (decision 0036). */
+async function cmdPack(argv: string[], io: Io): Promise<number> {
+  const { positionals } = parse(argv, {});
+  const dir = deckDir(positionals[0]);
+  const stem = dir.endsWith(BUNDLE_EXTENSION) ? dir.slice(0, -BUNDLE_EXTENSION.length) : dir;
+  const out = resolve(positionals[1] ?? `${stem}${PORTABLE_EXTENSION}`);
+  if (!isPortablePath(out)) throw new UsageError(`portable files end in ${PORTABLE_EXTENSION}`);
+  await packBundle(dir, out);
+  io.out(out);
+  return 0;
+}
+
+/** `unpack`: a `.cdk` file back into a deck folder (beside it by default; never over one). */
+async function cmdUnpack(argv: string[], io: Io): Promise<number> {
+  const { positionals } = parse(argv, {});
+  const file = positionals[0];
+  if (!file || !isPortablePath(file)) throw new UsageError(`give a ${PORTABLE_EXTENSION} file`);
+  const dir = resolve(positionals[1] ?? `${file.slice(0, -PORTABLE_EXTENSION.length)}${BUNDLE_EXTENSION}`);
+  if (existsSync(dir)) throw new UsageError(`${dir} already exists`);
+  await unpackBundle(resolve(file), dir);
   io.out(dir);
   return 0;
 }
@@ -713,6 +743,8 @@ const COMMANDS: Record<string, (argv: string[], io: Io) => Promise<number>> = {
   render: cmdRender,
   commands: cmdCommands,
   outline: cmdOutline,
+  pack: cmdPack,
+  unpack: cmdUnpack,
   mcp: cmdMcp,
   schema: cmdSchema,
   theme: cmdTheme,

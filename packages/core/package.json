@@ -17,6 +17,7 @@
   "dependencies": {
     "@citation-js/plugin-csl": "^0.9.0",
     "citeproc": "^2.5.0",
+    "fflate": "^0.8.4",
     "immer": "^11.2.26",
     "polygon-clipping": "^0.15.7",
     "smol-toml": "^1.9.1",

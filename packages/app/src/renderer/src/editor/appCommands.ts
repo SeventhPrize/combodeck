@@ -165,6 +165,13 @@ function toggleHidden(): void {
 }
 
 /** Stop inheriting but keep the look: the inherited objects become the slide's own. */
+/** Save the deck as one `.cdk` file (decision 0036), after writing any unsaved changes. */
+async function exportPortable(): Promise<void> {
+  await saveNow();
+  const path = await window.combodeck.deck.exportPortable(state().deck.title || 'deck');
+  if (path) notify(`Saved a portable copy: ${path}`);
+}
+
 function detachSlide(): void {
   const cur = currentSlide();
   if (cur?.parent === undefined) return;
@@ -371,6 +378,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.showFolder', title: 'Show Deck Folder', run: () => void window.combodeck.deck.showFolder(), enabled: (s) => s.dir !== null },
   { id: 'file.open', title: 'Open…', run: openDeck },
   { id: 'file.saveAs', title: 'Save As…', run: saveDeckAs },
+  { id: 'file.exportPortable', title: 'Save a Portable Copy… (the whole deck as one .cdk file)', run: exportPortable, enabled: (s) => s.dir !== null },
   { id: 'file.exportPdf', title: 'Export PDF…', run: () => useEditor.setState({ exportDialog: 'pdf' }) },
   { id: 'file.exportImages', title: 'Export Images…', run: () => useEditor.setState({ exportDialog: 'images' }), enabled: hasSlide },
   { id: 'file.exportHandout', title: 'Export Handout PDF… (last build step of each slide)', run: async () => void (await exportPdf(undefined, true)) },

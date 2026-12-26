@@ -632,3 +632,4 @@ export * from './latex.ts';
 export * from './pdf.ts';
 export * from './instances.ts';
 export * from './scripts.ts';
+export * from './portable.ts';

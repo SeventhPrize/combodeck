@@ -267,6 +267,7 @@ function SaveMenu(): ReactElement {
           </div>
           <CmdItem id="file.save" close={close} />
           <CmdItem id="file.saveAs" close={close} />
+          <CmdItem id="file.exportPortable" close={close} />
           <hr />
           <CmdItem id="file.new" close={close} />
           <CmdItem id="file.open" close={close} />

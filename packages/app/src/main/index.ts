@@ -1,9 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type WebContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { BUNDLE_EXTENSION, DECK_FILE, parseBundle, type Deck } from '@combodeck/core';
-import { pruneSnapshots, readBundleFiles } from '@combodeck/core/node';
+import { isPortablePath, packBundle, PORTABLE_EXTENSION, pruneSnapshots, readBundleFiles, unpackBundle } from '@combodeck/core/node';
+import { createHash } from 'node:crypto';
 import { readdir, stat, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
 import { exportJobFromEnv, runExportJob } from './batch.ts';
 import { renderCut, renderPdf, renderPngs, type ImageOptions } from './exportPdf.ts';
@@ -62,6 +63,9 @@ ipcMain.handle('live:refresh', (_e, id: string) => liveFiles.refresh(id));
  */
 let bundle: OpenBundle | undefined;
 
+/** A deck on the command line: a bundle folder or a single-file deck (decision 0036). */
+const DECK_ARG = /(\.combodeck[\\/]?|\.cdk)$/i;
+
 /** Marks a process started by New: it opens an untitled deck, whatever the environment names. */
 const BLANK_ARG = '--combodeck-blank';
 
@@ -72,7 +76,7 @@ const BLANK_ARG = '--combodeck-blank';
 ipcMain.handle('app:newWindow', () => {
   const args = process.argv
     .slice(1)
-    .filter((a) => !/\.combodeck[\\/]?$/.test(a) && !a.startsWith('--inspect') && !a.startsWith('--remote-debugging') && a !== BLANK_ARG);
+    .filter((a) => !DECK_ARG.test(a) && !a.startsWith('--inspect') && !a.startsWith('--remote-debugging') && a !== BLANK_ARG);
   const env = { ...process.env };
   delete env['COMBODECK_DECK'];
   spawn(process.execPath, [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' }).unref();
@@ -93,7 +97,7 @@ function initialDeckPath(): string | null {
   const base = process.env['INIT_CWD'] ?? process.cwd();
   const fromEnv = process.env['COMBODECK_DECK'];
   if (fromEnv) return resolve(base, fromEnv);
-  const arg = process.argv.slice(1).find((a) => /\.combodeck[\\/]?$/.test(a));
+  const arg = process.argv.slice(1).find((a) => DECK_ARG.test(a));
   return arg ? resolve(base, arg) : null;
 }
 
@@ -112,9 +116,48 @@ async function pruneDeck(dir: string, closing: boolean): Promise<void> {
   }
 }
 
-async function openBundle(owner: WebContents, dir: string): Promise<{ dir: string; files: FileList }> {
+/**
+ * A single-file deck (decision 0036) being edited: it is unpacked into a working folder under the
+ * app's data folder, edited there like any bundle, and packed back after every write and on close.
+ */
+let portable: { file: string; dir: string } | null = null;
+let packTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function packNow(): Promise<void> {
+  if (packTimer) clearTimeout(packTimer);
+  packTimer = null;
+  if (!portable) return;
+  try {
+    await packBundle(portable.dir, portable.file);
+  } catch (e) {
+    console.error(`ComboDeck: could not save ${portable.file}: ${String(e)}`);
+  }
+}
+
+function packSoon(): void {
+  if (!portable) return;
+  if (packTimer) clearTimeout(packTimer);
+  packTimer = setTimeout(() => void packNow(), 800);
+}
+
+/** The folder to edit for `path`: the bundle itself, or a single-file deck's working folder. */
+async function workingDir(path: string): Promise<string> {
+  await packNow();
+  portable = null;
+  if (!isPortablePath(path)) return path;
+  const file = resolve(path);
+  const key = createHash('sha256').update(file.toLowerCase()).digest('hex').slice(0, 12);
+  const name = basename(file).slice(0, -PORTABLE_EXTENSION.length) || 'deck';
+  const dir = join(app.getPath('userData'), 'portable', key, `${name}${BUNDLE_EXTENSION}`);
+  await unpackBundle(file, dir);
+  portable = { file, dir };
+  return dir;
+}
+
+async function openBundle(owner: WebContents, path: string): Promise<{ dir: string; files: FileList }> {
   if (bundle) await pruneDeck(bundle.dir, true);
   await bundle?.close();
+  const dir = await workingDir(path);
   bundle = new OpenBundle(
     dir,
     (change) => {
@@ -172,11 +215,21 @@ function audienceDisplay(win: BrowserWindow | null): Electron.Display | null {
 
 ipcMain.handle('window:audienceScreen', (e) => AUDIENCE_SAME_SCREEN || audienceDisplay(BrowserWindow.fromWebContents(e.sender)) !== null);
 
+/**
+ * Open: a single-file deck, or a bundle folder by its `deck.json` (one dialog cannot pick both files
+ * and folders on Windows and Linux).
+ */
 ipcMain.handle('deck:chooseOpen', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
-  const options = { title: 'Open deck', properties: ['openDirectory' as const] };
+  const options = {
+    title: 'Open deck',
+    properties: ['openFile' as const],
+    filters: [{ name: `ComboDeck decks (*${PORTABLE_EXTENSION}, or deck.json in a ${BUNDLE_EXTENSION} folder)`, extensions: [PORTABLE_EXTENSION.slice(1), 'json'] }],
+  };
   const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-  return result.canceled ? null : (result.filePaths[0] ?? null);
+  const path = result.canceled ? null : (result.filePaths[0] ?? null);
+  if (!path) return null;
+  return basename(path).toLowerCase() === DECK_FILE ? dirname(path) : path;
 });
 
 ipcMain.handle('deck:chooseSaveAs', async (e, suggestedName: string) => {
@@ -228,6 +281,18 @@ ipcMain.handle('deck:create', async (e, dir: string, files: FileList, fromDir?: 
 ipcMain.handle('deck:write', async (_e, dir: string, write: FileList, remove: string[]) => {
   if (!bundle || bundle.dir !== dir) throw new Error(`deck ${dir} is not open`);
   await bundle.write(write, remove);
+  packSoon();
+});
+
+/** Save a single-file copy of the open deck (decision 0036). Returns the path, or null if cancelled. */
+ipcMain.handle('deck:exportPortable', async (e, suggestedName: string) => {
+  if (!bundle) return null;
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const options = { title: 'Save a Portable Copy', defaultPath: `${suggestedName}${PORTABLE_EXTENSION}`, filters: [{ name: 'ComboDeck single-file deck', extensions: [PORTABLE_EXTENSION.slice(1)] }] };
+  const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+  if (result.canceled || !result.filePath) return null;
+  await packBundle(bundle.dir, result.filePath);
+  return result.filePath;
 });
 
 /** Export the deck to PDF. Without `path`, asks where to save. Returns the path, or null if cancelled. */
@@ -331,6 +396,8 @@ ipcMain.handle('deck:close', async () => {
   if (bundle) await pruneDeck(bundle.dir, true);
   await bundle?.close();
   bundle = undefined;
+  await packNow();
+  portable = null;
   setDeckDir(null);
   await api?.update();
 });
@@ -513,7 +580,8 @@ app.on('before-quit', (e) => {
   if (tidied || !bundle || EXPORT_JOB) return;
   tidied = true;
   e.preventDefault();
-  const done = pruneDeck(bundle.dir, true);
+  // A single-file deck is packed last, after the tidy (decision 0036).
+  const done = pruneDeck(bundle.dir, true).then(packNow);
   void Promise.race([done, new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
 });
 
