@@ -8,6 +8,7 @@
  */
 import { mapDoc, plainText } from './richtext.ts';
 import { dataGrid } from './table.ts';
+import { slidesById } from './inherit.ts';
 import type { Deck, Merge, MergeRow, RichDoc, RichNode, Slide, SlideObject } from './schema.ts';
 
 /** `{{name}}`, `{{#}}` or `{{##}}` (spaces inside the braces are ignored). */
@@ -104,7 +105,10 @@ export function mergeObjects(objects: readonly SlideObject[], row: MergeRow): Sl
 /** The row a slide shows: its own, else the nearest one up its parent chain (a build step of a merged slide). */
 export function mergeRowOf(deck: Pick<Deck, 'slides'>, slide: Slide): MergeRow | undefined {
   const seen = new Set<string>();
-  for (let s: Slide | undefined = slide; s && !seen.has(s.id); s = s.parent === undefined ? undefined : deck.slides.find((x) => x.id === s!.parent)) {
+  if (slide.mergeRow) return slide.mergeRow;
+  if (slide.parent === undefined) return undefined;
+  const byId = slidesById(deck);
+  for (let s: Slide | undefined = slide; s && !seen.has(s.id); s = s.parent === undefined ? undefined : byId.get(s.parent)) {
     seen.add(s.id);
     if (s.mergeRow) return s.mergeRow;
   }

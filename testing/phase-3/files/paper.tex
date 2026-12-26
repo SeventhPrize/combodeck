@@ -1,0 +1,28 @@
+\documentclass{article}
+\usepackage{booktabs}
+\begin{document}
+
+Some text before the table, so the table is not the first thing in the paper.
+
+\begin{table}[t]
+  \centering
+  \caption{Three optimizers.}
+  \label{tab:main}
+  \begin{tabular}{lrr}
+    \toprule
+    Optimizer & Accuracy & Loss \\
+    \midrule
+    SGD  & 88.2 & 0.341 \\
+    Adam & 91.3 & 0.287 \\
+    Lion & 90.7 & 0.295 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% combodeck:begin update-rule
+\[
+  \theta_{t+1} = \theta_t - \eta \, \frac{\hat m_t}{\sqrt{\hat v_t} + \epsilon}
+\]
+% combodeck:end
+
+\end{document}

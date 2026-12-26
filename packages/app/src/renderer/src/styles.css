@@ -173,6 +173,8 @@ body,
   background: #fff;
   border: 1px solid var(--border);
   pointer-events: none;
+  /* A thumbnail has a fixed size, so it is laid out on its own (M27, decision 0033). */
+  contain: strict;
 }
 .thumb:hover .thumb-page {
   border-color: #9fb9bc;

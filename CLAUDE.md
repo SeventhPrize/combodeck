@@ -78,6 +78,7 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm e2e` | Build the app and run the end-to-end tests in `packages/app/e2e/` (Playwright drives Electron; `node --test`) |
 | `pnpm --filter @combodeck/app exec node scripts/smoke.mjs shot.png` | Smoke run that also saves a screenshot (build first) |
 | `pnpm sandbox <phase> [--reset]` | Build that phase's hands-on test deck (`testing/phase-<n>/`) in `~/combodeck-sandbox/phase-<n>/` and open it with `pnpm dev`. Every phase ends with one: a slide per feature area, each with numbered checks for the user |
+| `pnpm perf [--slides N] [--keep]` | Build a 100-slide deck (or N) and time the built app on it: opening, changing slides, editing, the slide show (decision 0033) |
 | `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `theme`, `commands`, `schema` (see `docs/format.md`) |
 
 Smoke mode is driven by env vars `COMBODECK_SMOKE=1` and `COMBODECK_SMOKE_SCREENSHOT=<png>`; it also

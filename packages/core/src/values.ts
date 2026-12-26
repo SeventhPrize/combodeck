@@ -31,16 +31,19 @@ export function parseValueRef(name: string): ValueRef | null {
 }
 
 const refsCache = new WeakMap<object, { symbols: unknown; refs: Map<string, ValueRef[]> }>();
+const partCache = new WeakMap<object, ValueRef[]>();
 
-/** Every value reference in the deck's slides and symbols, by source (pointers in order of first use). */
-export function valueRefs(deck: Pick<Deck, 'slides'> & { symbols?: Deck['symbols'] }): Map<string, ValueRef[]> {
-  const cached = refsCache.get(deck.slides);
-  if (cached && cached.symbols === deck.symbols) return cached.refs;
-  const out = new Map<string, ValueRef[]>();
-  refsCache.set(deck.slides, { symbols: deck.symbols, refs: out });
-  // The placeholders are in text runs, names, code and image paths: scanning the JSON finds them all.
-  const text = JSON.stringify([deck.slides, deck.symbols ?? []]);
-  for (const m of text.matchAll(PLACEHOLDER)) {
+/**
+ * The value references in one slide or the symbol list. The placeholders are in text runs, names,
+ * code and image paths: scanning the JSON finds them all. Cached per frozen part, so an edit scans
+ * only the slide it changed (M27).
+ */
+function refsIn(part: object): ValueRef[] {
+  const frozen = Object.isFrozen(part);
+  const cached = frozen ? partCache.get(part) : undefined;
+  if (cached) return cached;
+  const out: ValueRef[] = [];
+  for (const m of JSON.stringify(part).matchAll(PLACEHOLDER)) {
     let name: string;
     try {
       name = JSON.parse(`"${m[1]!}"`) as string;
@@ -48,10 +51,24 @@ export function valueRefs(deck: Pick<Deck, 'slides'> & { symbols?: Deck['symbols
       continue; // braces in two different strings
     }
     const ref = parseValueRef(name);
-    if (!ref) continue;
-    const list = out.get(ref.source) ?? [];
-    list.push(ref);
-    out.set(ref.source, list);
+    if (ref) out.push(ref);
+  }
+  if (frozen) partCache.set(part, out);
+  return out;
+}
+
+/** Every value reference in the deck's slides and symbols, by source (pointers in order of first use). */
+export function valueRefs(deck: Pick<Deck, 'slides'> & { symbols?: Deck['symbols'] }): Map<string, ValueRef[]> {
+  const cached = refsCache.get(deck.slides);
+  if (cached && cached.symbols === deck.symbols) return cached.refs;
+  const out = new Map<string, ValueRef[]>();
+  if (Object.isFrozen(deck.slides)) refsCache.set(deck.slides, { symbols: deck.symbols, refs: out });
+  for (const part of [...deck.slides, deck.symbols ?? {}]) {
+    for (const ref of refsIn(part)) {
+      const list = out.get(ref.source) ?? [];
+      list.push(ref);
+      out.set(ref.source, list);
+    }
   }
   return out;
 }

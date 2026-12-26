@@ -1012,6 +1012,7 @@ export function Ribbon(): ReactElement {
           <Group label="Start Slide Show">
             <Cmd id="show.fromStart" large />
             <Cmd id="show.fromCurrent" large />
+            <Cmd id="show.presenterView" large />
           </Group>
         )}
       </div>

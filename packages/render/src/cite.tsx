@@ -20,8 +20,18 @@ export const CitationContext = createContext<Citations | null>(null);
  * deck's own `citeStyle` (M24) wins over the project's.
  */
 export function deckCitationInfo(deck: Pick<Deck, 'slides'> & Partial<Pick<Deck, 'citeStyle'>>, bib: Bibliography, style: string | undefined): Citations {
-  return { scheme: citationScheme(deck, bib, deck.citeStyle ?? style), cited: deckCitations(deck) };
+  const cited = deckCitations(deck);
+  const name = deck.citeStyle ?? style;
+  const key = cited.join('\u0000');
+  // Most edits cite nothing new: the same object comes back, so the style is not rebuilt and the
+  // context's readers do not render again (M27).
+  if (lastInfo && lastInfo.bib === bib && lastInfo.style === name && lastInfo.key === key) return lastInfo.info;
+  const info = { scheme: citationScheme(deck, bib, name), cited };
+  lastInfo = { bib, style: name, key, info };
+  return info;
 }
+
+let lastInfo: { bib: Bibliography; style: string | undefined; key: string; info: Citations } | null = null;
 
 export function CiteView({ keys, notes = {} }: { keys: string[]; notes?: CiteNotes }): ReactElement {
   const c = useContext(CitationContext);

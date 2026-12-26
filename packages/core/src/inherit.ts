@@ -13,10 +13,11 @@ import { mergeObjects, mergeRowOf } from './merge.ts';
 
 /** The chain of parents of `slide`, nearest first. Stops at a missing parent or a cycle. */
 export function ancestors(deck: Pick<Deck, 'slides'>, slide: Slide): Slide[] {
-  const byId = new Map(deck.slides.map((s) => [s.id, s]));
+  if (slide.parent === undefined) return [];
+  const byId = slidesById(deck);
   const out: Slide[] = [];
   const seen = new Set([slide.id]);
-  let next = slide.parent;
+  let next: string | undefined = slide.parent;
   while (next !== undefined && !seen.has(next)) {
     const parent = byId.get(next);
     if (!parent) break;
@@ -25,6 +26,24 @@ export function ancestors(deck: Pick<Deck, 'slides'>, slide: Slide): Slide[] {
     next = parent.parent;
   }
   return out;
+}
+
+const byIdCache = new WeakMap<readonly Slide[], ReadonlyMap<string, Slide>>();
+
+/**
+ * The deck's slides by id. Cached per slide list once the list is frozen (every deck state the
+ * session holds is: Immer freezes what it produces), so the many per-slide lookups of a render cost
+ * one pass over the deck rather than one each (M27, decision 0033). A command's draft is not
+ * frozen and can change, so it gets a fresh map.
+ */
+export function slidesById(deck: Pick<Deck, 'slides'>): ReadonlyMap<string, Slide> {
+  const frozen = Object.isFrozen(deck.slides);
+  let m = frozen ? byIdCache.get(deck.slides) : undefined;
+  if (!m) {
+    m = new Map(deck.slides.map((s) => [s.id, s]));
+    if (frozen) byIdCache.set(deck.slides, m);
+  }
+  return m;
 }
 
 /** Why `parent` cannot be the parent of slide `id` (missing, itself, a descendant), or null. */

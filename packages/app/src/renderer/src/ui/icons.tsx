@@ -217,6 +217,13 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M10 13.5v3M7 16.5h6" />
     </>
   ),
+  'show.presenterView': (
+    <>
+      <rect x="2" y="3.5" width="10" height="7" rx="1" />
+      <rect x="13.5" y="3.5" width="4.5" height="3.5" rx="0.5" />
+      <path d="M13.5 9h4.5M13.5 11h4.5M2 13.5h10M2 16h7" />
+    </>
+  ),
   'insert.picture': (
     <>
       <rect x="2.5" y="4" width="15" height="12" rx="1" />

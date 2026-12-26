@@ -262,10 +262,23 @@ export function citeKeys(node: RichNode, out: string[] = []): string[] {
   return out;
 }
 
+const docKeys = new WeakMap<RichNode, string[]>();
+
+/** `citeKeys(doc)`, cached per frozen document, so an edit rescans only the text it changed (M27). */
+function docCiteKeys(doc: RichNode): string[] {
+  const frozen = Object.isFrozen(doc);
+  let keys = frozen ? docKeys.get(doc) : undefined;
+  if (!keys) {
+    keys = citeKeys(doc);
+    if (frozen) docKeys.set(doc, keys);
+  }
+  return keys;
+}
+
 /** Keys cited on a slide (its own and inherited objects), first citation first, no repeats. */
 export function slideCitations(deck: Pick<Deck, 'slides'>, slide: Deck['slides'][number]): string[] {
   const keys: string[] = [];
-  for (const o of walkObjects(slideObjects(deck, slide))) for (const doc of objectDocs(o)) citeKeys(doc, keys);
+  for (const o of walkObjects(slideObjects(deck, slide))) for (const doc of objectDocs(o)) keys.push(...docCiteKeys(doc));
   return [...new Set(keys)];
 }
 

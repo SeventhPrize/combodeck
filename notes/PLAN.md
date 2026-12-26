@@ -236,10 +236,10 @@ aesthetic review. pptx export and the user guide wait until after that review.
 - **M26 · Presenting tools.** *(done: decision 0031.)* Presenter view (notes with math, timer, next slide), pen, laser
   pointer, normal arrow, a rectangle highlight dragged with the mouse, erase all ink. No blackout or
   go-to-number keys (the user keeps the show's controls minimal).
-- **M27 · Performance** on a 100-slide deck.
+- **M27 · Performance** on a 100-slide deck. *(done: decision 0033; `pnpm perf`.)*
 - **M28 · Starter layouts.** *(done: decision 0032.)* Blank; title at the top; title and body; title and two columns; title and
   three columns. The TeX field strips stray `$…$` delimiters.
-- **M29 · Review deck.** A hands-on deck that walks through every ribbon tab, menu, picker and dialog,
+- **M29 · Review deck.** *(done: `pnpm sandbox 3`.)* A hands-on deck that walks through every ribbon tab, menu, picker and dialog,
   one area per slide, for the user's aesthetic review.
 
 After Phase 3: the user's aesthetic review (the visual pass: ribbon layout, icons, spacing, dialogs,

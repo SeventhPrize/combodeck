@@ -1,6 +1,6 @@
 import { ancestors, buildDepth, type Deck, type Slide, type SlideSize } from '@combodeck/core';
 import { SlideContent, slideInfo } from '@combodeck/render';
-import { memo, useMemo, useState, type DragEvent, type ReactElement } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement, type RefObject } from 'react';
 import { runAppCommand, slideListCommand } from '../editor/appCommands.ts';
 import { dispatch, setCurrentSlide, useEditor } from '../editor/store.ts';
 import { useLayout } from './layoutPrefs.ts';
@@ -20,6 +20,15 @@ interface ThumbProps {
 }
 
 /** A thumbnail redraws only when its slide, an ancestor it inherits from, or its number changes. */
+/** A deck's equation numbers as one string, once per deck state (it is compared for every thumbnail). */
+const eqKeys = new WeakMap<object, string>();
+function equationsKey(m: ReadonlyMap<string, string> | undefined): string {
+  if (!m) return '';
+  let k = eqKeys.get(m);
+  if (k === undefined) eqKeys.set(m, (k = [...m].join(';')));
+  return k;
+}
+
 function sameThumb(a: ThumbProps, b: ThumbProps): boolean {
   if (a.slide !== b.slide || a.size !== b.size || a.width !== b.width) return false;
   const ca = ancestors(a.deck, a.slide);
@@ -27,17 +36,39 @@ function sameThumb(a: ThumbProps, b: ThumbProps): boolean {
   if (ca.length !== cb.length || ca.some((s, i) => s !== cb[i])) return false;
   const ia = slideInfo(a.deck, a.slide);
   const ib = slideInfo(b.deck, b.slide);
-  const key = (i: typeof ia) => `${i.sectionIndex ?? ''}|${(i.sections ?? []).join('\u0000')}|${[...(i.equations ?? [])].join(';')}`;
+  const key = (i: typeof ia) => `${i.sectionIndex ?? ''}|${(i.sections ?? []).join('\u0000')}|${equationsKey(i.equations)}`;
   return ia.number === ib.number && ia.count === ib.count && ia.step === ib.step && ia.title === ib.title && key(ia) === key(ib);
+}
+
+/**
+ * Whether `ref` is within one slide-list height of the visible part of the list. Thumbnails draw
+ * their slide only then: a long deck's slides (each with its equations as SVG) would otherwise
+ * keep tens of thousands of elements in the page, and every slide change restyles them all (M27,
+ * decision 0033).
+ */
+function useNearView(ref: RefObject<HTMLElement | null>): boolean {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => setNear(entries.some((e) => e.isIntersecting)), { root: el.closest('.sidebar'), rootMargin: '100% 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  return near;
 }
 
 const Thumbnail = memo(function Thumbnail({ slide, size, deck, width }: ThumbProps): ReactElement {
   const scale = width / (size.width * PX_PER_PT);
+  const page = useRef<HTMLDivElement>(null);
+  const near = useNearView(page);
   return (
-    <div className="thumb-page" style={{ width, height: size.height * PX_PER_PT * scale }}>
-      <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0' }}>
-        <SlideContent slide={slide} size={size} deck={deck} />
-      </div>
+    <div className="thumb-page" ref={page} style={{ width, height: size.height * PX_PER_PT * scale }}>
+      {near && (
+        <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0' }}>
+          <SlideContent slide={slide} size={size} deck={deck} />
+        </div>
+      )}
     </div>
   );
 }, sameThumb);
