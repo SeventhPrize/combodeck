@@ -6,7 +6,7 @@ import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
 import { appCommand, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
-import { dispatch, setAutosave, setPngDpi, useEditor } from '../editor/store.ts';
+import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
 import { SizeCombo } from './Stepper.tsx';
@@ -225,24 +225,6 @@ function CiteStyleSelect(): ReactElement {
   );
 }
 
-const DPI_CHOICES = [96, 150, 192, 300];
-
-function DpiSelect(): ReactElement {
-  const dpi = useEditor((s) => s.pngDpi);
-  return (
-    <label className="menu-field">
-      <span>PNG resolution</span>
-      <select value={dpi} onChange={(e) => setPngDpi(Number(e.target.value))}>
-        {DPI_CHOICES.map((d) => (
-          <option key={d} value={d}>
-            {d} dpi
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
 /** Save with a ▾ for the rest of what the File tab held: Save As, New, Open, the folder, exports. */
 function SaveMenu(): ReactElement {
   const dir = useEditor((s) => s.dir);
@@ -263,12 +245,9 @@ function SaveMenu(): ReactElement {
           <CmdItem id="file.showFolder" close={close} />
           <hr />
           <CmdItem id="file.exportPdf" close={close} />
-          <CmdItem id="file.exportHandout" label="Export Handout PDF…" close={close} />
-          <CmdItem id="file.exportNotes" label="Export Notes PDF…" close={close} />
-          <CmdItem id="file.exportSheet" label="Export Print Sheet PDF…" close={close} />
-          <CmdItem id="file.exportPng" close={close} />
-          <DpiSelect />
-          <CmdItem id="file.exportCut" label="Export Cut File…" close={close} />
+          <CmdItem id="file.exportImages" close={close} />
+          <CmdItem id="file.exportCut" label="Export Vector File…" close={close} />
+          <CmdItem id="file.exportSheet" label="Export Print Sheet…" close={close} />
         </>
       )}
     </SplitMenu>
@@ -301,6 +280,7 @@ function QuickAccess(): ReactElement {
 function HeaderTools(): ReactElement {
   return (
     <div className="header-tools" role="toolbar" aria-label="Help and presenting">
+      <Cmd id="edit.find" iconOnly />
       <Cmd id="app.palette" iconOnly />
       <Cmd id="help.shortcuts" iconOnly />
       <SplitMenu id="show.fromCurrent" label="Present" short="Present" className="present-menu" menuLabel="Slide show">
@@ -551,6 +531,7 @@ function StyleGroup(): ReactElement {
 function AlignMenu(): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();
   const alignTo = useEditor((s) => s.alignTo);
+  const keep = useEditor((s) => s.alignKeepSpacing);
   const enabled = useEditor((s) => s.selection.length > 0);
   return (
     <div className="align-menu" ref={anchor}>
@@ -587,12 +568,17 @@ function AlignMenu(): ReactElement {
             <span>Relative to</span>
             <select
               aria-label="Align relative to"
-              value={alignTo}
+              value={keep ? 'slide' : alignTo}
+              disabled={keep}
               onChange={(e) => useEditor.setState({ alignTo: e.target.value as 'selection' | 'slide' })}
             >
               <option value="selection">Selection</option>
               <option value="slide">Slide</option>
             </select>
+          </label>
+          <label className="menu-check" title="Move the selected objects together, as one block, so they keep their places relative to each other. They align to the slide.">
+            <input type="checkbox" checked={keep} onChange={(e) => useEditor.setState({ alignKeepSpacing: e.target.checked })} />
+            Keep spacing
           </label>
         </div>
       )}

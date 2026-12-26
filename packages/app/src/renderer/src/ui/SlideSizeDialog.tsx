@@ -1,6 +1,7 @@
 import { SLIDE_SIZE_LABELS, SLIDE_SIZE_PRESETS, fromPt, toPt } from '@combodeck/core';
 import { useState, type ReactElement } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
+import { useEscape } from './useEscape.ts';
 
 /** Slide Size…: a preset or a custom size in document units. Objects keep their positions. */
 export function SlideSizeDialog(): ReactElement | null {
@@ -15,6 +16,7 @@ function SizeForm(): ReactElement {
   const [w, setW] = useState(String(Number(fromPt(size.width, units).toFixed(4))));
   const [h, setH] = useState(String(Number(fromPt(size.height, units).toFixed(4))));
   const close = () => useEditor.setState({ slideSizeDialog: false });
+  useEscape(close);
   const width = Number(w);
   const height = Number(h);
   const valid = Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;

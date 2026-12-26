@@ -1,6 +1,7 @@
 import { PAPER_SIZES, SheetSchema, fromPt, sheetLayout, toPt, type PaperName, type Sheet } from '@combodeck/core';
 import { useState, type ReactElement } from 'react';
 import { exportPdf, useEditor } from '../editor/store.ts';
+import { useEscape } from './useEscape.ts';
 
 const PAPER_NAMES: Record<PaperName, string> = { a4: 'A4', a3: 'A3', letter: 'US Letter', legal: 'US Legal', tabloid: 'Tabloid' };
 
@@ -20,19 +21,22 @@ function SheetForm(): ReactElement {
   const show = (pt: number) => String(Math.round(fromPt(pt, units) * 1000) / 1000);
   const [paper, setPaper] = useState<PaperName>('a4');
   const [landscape, setLandscape] = useState(false);
-  const [margin, setMargin] = useState(show(36));
-  const [gap, setGap] = useState(show(0));
+  const [marginX, setMarginX] = useState(show(36));
+  const [marginY, setMarginY] = useState(show(36));
+  const [gapX, setGapX] = useState(show(0));
+  const [gapY, setGapY] = useState(show(0));
   const [bleed, setBleed] = useState(show(0));
   const [marks, setMarks] = useState(true);
   const close = () => useEditor.setState({ sheetDialog: false });
-  const lengths = [margin, gap, bleed].map(Number);
+  useEscape(close);
+  const lengths = [marginX, marginY, gapX, gapY, bleed].map(Number);
   let sheet: Sheet | null = null;
   let summary: string;
   if (lengths.some((v) => !Number.isFinite(v) || v < 0)) {
-    summary = 'The margin, gap and bleed are lengths of zero or more.';
+    summary = 'The margins, gaps and bleed are lengths of zero or more.';
   } else {
-    const [m, g, b] = lengths.map((v) => toPt(v, units)) as [number, number, number];
-    const candidate = SheetSchema.parse({ paper, landscape, margin: m, gap: g, bleed: b, marks });
+    const [mx, my, gx, gy, b] = lengths.map((v) => toPt(v, units)) as [number, number, number, number, number];
+    const candidate = SheetSchema.parse({ paper, landscape, margin: { x: mx, y: my }, gap: { x: gx, y: gy }, bleed: b, marks });
     try {
       const layout = sheetLayout(size, candidate);
       sheet = candidate;
@@ -52,7 +56,10 @@ function SheetForm(): ReactElement {
         aria-label="Export Print Sheet"
         onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') close();
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            close();
+          }
         }}
         onSubmit={(e) => {
           e.preventDefault();
@@ -83,8 +90,10 @@ function SheetForm(): ReactElement {
           </label>
           {(
             [
-              ['Margin', margin, setMargin],
-              ['Gap', gap, setGap],
+              ['Left and right margins', marginX, setMarginX],
+              ['Top and bottom margins', marginY, setMarginY],
+              ['Gap between columns', gapX, setGapX],
+              ['Gap between rows', gapY, setGapY],
               ['Bleed', bleed, setBleed],
             ] as const
           ).map(([label, value, set]) => (

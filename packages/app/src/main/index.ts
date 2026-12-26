@@ -6,7 +6,7 @@ import { readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
 import { exportJobFromEnv, runExportJob } from './batch.ts';
-import { renderCut, renderPdf, renderPngs } from './exportPdf.ts';
+import { renderCut, renderPdf, renderPngs, type ImageOptions } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
 import { copyBundleMedia, handleProtocol, liveUrls, registerClipboardIpc, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
 import { registerThemeIpc } from './theme.ts';
@@ -250,32 +250,40 @@ ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: stri
 });
 
 /**
- * Export every slide as `<name>-NN.png` at `dpi`. Without `dir`, asks for a folder. Returns the
- * files written, or null if cancelled.
+ * Export slides or parts of them as images (decision 0034) at `dpi`. Without `image.names`, every
+ * visible slide as `<name>-NN.png`. One image asks for a file, several for a folder, unless `dir`
+ * (a folder) is given. Returns the files written, or null if cancelled.
  */
 ipcMain.handle(
   'deck:exportPng',
-  async (e, deckJson: string, name: string, dpi: number, dir?: string, liveIds: string[] = [], themeJson?: string) => {
+  async (e, deckJson: string, name: string, dpi: number, dir?: string, liveIds: string[] = [], themeJson?: string, image: ImageOptions & { slides?: string[]; names?: string[] } = {}) => {
+    const ext = image.format === 'jpeg' ? 'jpg' : 'png';
+    const safe = (n: string) => n.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'slide';
+    const single = image.names?.length === 1;
     let target = dir ?? null;
+    let file: string | null = null;
     if (!target) {
       const win = BrowserWindow.fromWebContents(e.sender);
-      const options: Electron.OpenDialogOptions = {
-        title: 'Export PNG — choose a folder',
-        properties: ['openDirectory', 'createDirectory'],
-      };
-      const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-      if (result.canceled || !result.filePaths[0]) return null;
-      target = result.filePaths[0];
+      if (single) {
+        const o: Electron.SaveDialogOptions = { title: 'Export Image', defaultPath: `${safe(image.names![0]!)}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] };
+        const r = win ? await dialog.showSaveDialog(win, o) : await dialog.showSaveDialog(o);
+        if (r.canceled || !r.filePath) return null;
+        file = r.filePath;
+      } else {
+        const o: Electron.OpenDialogOptions = { title: 'Export Images — choose a folder', properties: ['openDirectory', 'createDirectory'] };
+        const r = win ? await dialog.showOpenDialog(win, o) : await dialog.showOpenDialog(o);
+        if (r.canceled || !r.filePaths[0]) return null;
+        target = r.filePaths[0];
+      }
     }
     const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(JSON.parse(deckJson) as Deck)) };
-    const pngs = await renderPngs({ deck: deckJson, live, theme: themeJson, citations: citationsJson() }, dpi);
-    const digits = Math.max(2, String(pngs.length).length);
-    const safe = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'slide';
+    const images = await renderPngs({ deck: deckJson, live, theme: themeJson, citations: citationsJson(), slides: image.slides }, dpi, image);
+    const digits = Math.max(2, String(images.length).length);
     const files: string[] = [];
-    for (const [i, png] of pngs.entries()) {
-      const file = join(target, `${safe}-${String(i + 1).padStart(digits, '0')}.png`);
-      await writeFile(file, png);
-      files.push(file);
+    for (const [i, bytes] of images.entries()) {
+      const out = file ?? join(target!, `${safe(image.names?.[i] ?? `${name}-${String(i + 1).padStart(digits, '0')}`)}.${ext}`);
+      await writeFile(out, bytes);
+      files.push(out);
     }
     return files;
   },
@@ -294,12 +302,12 @@ ipcMain.handle(
     if (!path) {
       const win = BrowserWindow.fromWebContents(e.sender);
       if (slides.length === 1) {
-        const o: Electron.SaveDialogOptions = { title: 'Export Cut File', defaultPath: `${safe}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] };
+        const o: Electron.SaveDialogOptions = { title: 'Export Vector File', defaultPath: `${safe}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] };
         const r = win ? await dialog.showSaveDialog(win, o) : await dialog.showSaveDialog(o);
         if (r.canceled || !r.filePath) return null;
         path = r.filePath;
       } else {
-        const o: Electron.OpenDialogOptions = { title: 'Export Cut Files — choose a folder', properties: ['openDirectory', 'createDirectory'] };
+        const o: Electron.OpenDialogOptions = { title: 'Export Vector Files — choose a folder', properties: ['openDirectory', 'createDirectory'] };
         const r = win ? await dialog.showOpenDialog(win, o) : await dialog.showOpenDialog(o);
         if (r.canceled || !r.filePaths[0]) return null;
         path = r.filePaths[0];

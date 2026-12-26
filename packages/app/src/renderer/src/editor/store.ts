@@ -22,6 +22,9 @@ import {
   diffBundle,
   formatBundleErrors,
   lastSteps,
+  objectBounds,
+  unionBounds,
+  visibleSlides,
   mergeExternal,
   parseBundle,
   plainText,
@@ -31,6 +34,7 @@ import {
   styledObjects,
   themeFileText,
   type Deck,
+  type Slide,
   type Sheet,
   type Theme,
   type ThemeFile,
@@ -41,7 +45,7 @@ import {
   resolveTheme,
 } from '@combodeck/core';
 import { create } from 'zustand';
-import type { ExternalBundleChange } from '../../../preload/index.ts';
+import type { ExternalBundleChange, ImageExportOptions } from '../../../preload/index.ts';
 import { rebaseLiveSources } from './pictureCommands.ts';
 
 export type SaveState = 'untitled' | 'saved' | 'modified' | 'saving' | 'error';
@@ -95,6 +99,12 @@ export interface EditorState {
   lockAspect: boolean;
   /** Align/distribute relative to the selection or the slide. */
   alignTo: 'selection' | 'slide';
+  /** Align moves the selection as one block, keeping the objects' places relative to each other. */
+  alignKeepSpacing: boolean;
+  /** Which export dialog is open (decision 0034). */
+  exportDialog: 'pdf' | 'images' | null;
+  /** Find & Replace is open; `replace` shows the replace field too. */
+  findDialog: { replace: boolean } | null;
   /** Unit for stroke widths in the format panel (points by default, like PowerPoint). */
   strokeUnit: Unit;
   /** The speaker-notes pane under the slide is shown (decision 0022). */
@@ -175,6 +185,9 @@ function initialState(deck: Deck): EditorState {
     refPoint: { u: 0, v: 0 },
     lockAspect: false,
     alignTo: 'selection',
+    alignKeepSpacing: false,
+    exportDialog: null,
+    findDialog: null,
     strokeUnit: 'pt',
     // Notes start hidden (M24); View › Notes shows them.
     showNotes: false,
@@ -204,8 +217,8 @@ function initialState(deck: Deck): EditorState {
 
 /** View preferences that survive opening another deck. */
 function viewPrefs(): Partial<EditorState> {
-  const { refPoint, lockAspect, alignTo, strokeUnit } = get();
-  return { refPoint, lockAspect, alignTo, strokeUnit };
+  const { refPoint, lockAspect, alignTo, alignKeepSpacing, strokeUnit, pngDpi } = get();
+  return { refPoint, lockAspect, alignTo, alignKeepSpacing, strokeUnit, pngDpi };
 }
 
 const AUTOSAVE_KEY = 'combodeck.autosave';
@@ -721,10 +734,16 @@ export function printableDeck(deck: Deck): string {
  * (decision 0012); `notes` prints each slide with its speaker notes below (decision 0022). Asks
  * for a file unless `path` is given. With `sheet`, the slides print N-up on paper (decision 0024).
  */
-export async function exportPdf(path?: string, handout = false, notes = false, sheet?: Sheet): Promise<string | null> {
+export async function exportPdf(path?: string, handout = false, notes = false, sheet?: Sheet, only?: readonly string[]): Promise<string | null> {
   const deck = session.deck;
   try {
-    const slides = handout ? lastSteps(deck).map((s) => s.id) : undefined;
+    let slides = handout ? lastSteps(deck).map((s) => s.id) : undefined;
+    // A choice of slides (the PDF dialog's This slide or This section), kept in deck order.
+    if (only) {
+      const keep = new Set(only);
+      slides = (slides ?? visibleSlides(deck).map((s) => s.id)).filter((id) => keep.has(id));
+      if (!slides.length) slides = [...only];
+    }
     const name = `${deck.title || 'deck'}${handout ? ' (handout)' : notes ? ' (notes)' : sheet ? ' (sheet)' : ''}`;
     const out = await bridge().exportPdf(printableDeck(deck), name, path, liveIdsOf(deck), JSON.stringify(get().theme), slides, notes, sheet ? JSON.stringify(sheet) : undefined);
     if (out) notify(`Exported ${out}`);
@@ -769,6 +788,64 @@ export async function exportCut(options: { format: 'svg' | 'dxf'; hairline: bool
     return r.files;
   } catch (e) {
     set({ dialog: { title: 'Could not export the cut file', message: String(e) } });
+    return null;
+  }
+}
+
+/** What Export Images… makes (decision 0034). */
+export interface ImageExport {
+  what: 'slide' | 'all' | 'selection' | 'objects';
+  /** For the selection: crop each image to its objects, or keep the whole slide around them. */
+  crop: boolean;
+  format: 'png' | 'jpeg';
+  quality: number;
+  dpi: number;
+}
+
+/**
+ * Export images: this slide, every visible slide, the selection as one image, or each selected
+ * object as its own image. The selection's images come from copies of the slide that hold only
+ * those objects (sent to the print page, never to the document). Asks for a file or a folder.
+ */
+export async function exportImages(opts: ImageExport, dir?: string): Promise<string[] | null> {
+  const deck = session.deck;
+  const { currentSlideId, selection } = get();
+  const slide = deck.slides.find((s) => s.id === currentSlideId);
+  const title = deck.title || 'slide';
+  const visible = visibleSlides(deck);
+  let printed: Deck = deck;
+  const image: ImageExportOptions = { format: opts.format, quality: opts.quality };
+  if (opts.what === 'all') {
+    image.slides = visible.map((s) => s.id);
+  } else if (opts.what === 'slide') {
+    if (!slide) return null;
+    image.slides = [slide.id];
+    image.names = [`${title}-${visible.indexOf(slide) + 1}`];
+  } else {
+    if (!slide) return null;
+    const objects = [...walkObjects(slide.objects)].filter((o) => selection.includes(o.id));
+    if (!objects.length) return null;
+    const groups = opts.what === 'selection' ? [objects] : objects.map((o) => [o]);
+    const stamp = Date.now().toString(36);
+    const copies: Slide[] = groups.map((objs, i) => ({ ...slide, id: `export-copy-${stamp}-${i + 1}`, parent: undefined, merge: undefined, section: undefined, hidden: false, objects: objs }) as Slide);
+    printed = { ...deck, slides: [...deck.slides, ...copies] };
+    image.slides = copies.map((c) => c.id);
+    image.names = groups.map((objs) => (opts.what === 'selection' ? `${title}-selection` : `${title}-${objs[0]!.name ?? objs[0]!.id}`));
+    if (opts.crop) {
+      image.crops = groups.map((objs) => {
+        const b = unionBounds(objs.map(objectBounds));
+        // Strokes are drawn half outside an object's edge.
+        const pad = Math.max(0.5, ...objs.map((o) => ('stroke' in o && o.stroke ? o.stroke.width / 2 : 0)));
+        return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
+      });
+    }
+  }
+  try {
+    const files = await bridge().exportPng(printableDeck(printed), title, opts.dpi, dir, liveIdsOf(deck), JSON.stringify(get().theme), image);
+    if (files) notify(files.length === 1 ? `Exported ${files[0]}` : `Exported ${files.length} images`);
+    return files;
+  } catch (e) {
+    set({ dialog: { title: 'Could not export the images', message: String(e) } });
     return null;
   }
 }

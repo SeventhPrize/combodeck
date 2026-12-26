@@ -1809,3 +1809,95 @@ kbd {
 .split-open-wrap {
   display: flex;
 }
+.menu-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px 0;
+  font-size: 12px;
+  color: var(--text);
+}
+.export-dialog {
+  width: 440px;
+}
+.export-choice {
+  border: 0;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.export-choice legend {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.export-choice .check {
+  margin-bottom: 3px;
+}
+.export-note {
+  font-size: 12px;
+  margin: 6px 0 10px;
+}
+
+/* Find and Replace (decision 0034) */
+.find-panel {
+  position: fixed;
+  top: 132px;
+  right: 24px;
+  z-index: 90;
+  width: 380px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.find-row {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.find-row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 3px 6px;
+}
+.find-row button,
+.find-more {
+  font: inherit;
+  padding: 2px 8px;
+}
+.find-more {
+  margin-bottom: 6px;
+}
+.find-close {
+  border: 0;
+  background: none;
+  font-size: 16px;
+  cursor: pointer;
+}
+.find-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  align-items: center;
+}
+.find-options .field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  width: 100%;
+}
+.find-options .check {
+  margin-bottom: 2px;
+}
+.find-status {
+  margin-top: 6px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

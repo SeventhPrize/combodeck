@@ -43,3 +43,29 @@ Option 3, which the user chose to try first (they may revisit it after using it)
 
 Draw and Home must fit a 1280 px window without scrolling; group padding went from 8 to 6 px for
 that.
+
+## Second round (2026-12-26)
+
+From the review's notes on the ribbon slides:
+
+- **One dialog per export.** Save ▾ lists Export PDF…, Export Images…, Export Vector File… and
+  Export Print Sheet…; each opens a dialog rather than a file chooser straight away.
+  - *PDF:* every visible slide, this slide or this section; speaker notes under each slide; child
+    slides (build steps) as separate pages or only their last step.
+  - *Images:* this slide, every slide, the selection as one image, or each selected object as its own
+    image; cropped to the objects or the whole slide; PNG or JPG (with a quality); a resolution.
+    The selection is exported by rendering a temporary copy of the slide holding only those objects,
+    cropped in the main process, so the image looks exactly as the slide does.
+  - *Vector File* (was Cut File): states the size, always keeps fills in SVG, and the hairline box
+    is off by default. It no longer talks about lasers: the export is useful for any vector tool.
+  - *Print Sheet:* margins and gaps are set across and down apart (`margin` and `gap` accept
+    `{x, y}`; the CLI takes `a,b`).
+  - Escape and a click outside cancel every dialog.
+- **Find and Replace** is a small panel at the top right, not a modal dialog, so the slide stays
+  usable while it is open (as in Word and Excel). It searches the text of text boxes, shapes, table
+  cells, blocks and speaker notes; "Look in" picks every slide, the section or the slide (as Excel's Within). The core
+  command `text.replace` does the replacing, so the CLI and agents get it too. Equations, LaTeX
+  and code are left out: a replacement there could break the source silently.
+- **Keep spacing** in Align ▾ aligns the selection as one block against the slide, so a diagonal
+  arrangement keeps its shape (`object.align` with `keepSpacing`). Aligning objects to each other
+  with the spacing kept would leave them where they are, so the box turns Relative to into Slide.

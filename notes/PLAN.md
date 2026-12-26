@@ -248,10 +248,10 @@ per slide, notes kept).
 
 The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
 
-- **M30 · Ribbon redesign.** *(first round: decision 0034.)* No File tab or menu bar: Save ▾, the
+- **M30 · Ribbon redesign.** *(first and second rounds: decision 0034.)* No File tab or menu bar: Save ▾, the
   clipboard and Present ▾ live in the header. Tabs Home, Insert, Draw, Deck, View, plus Table.
-  Still to come: the export dialogs (PDF…, Images…, Vector…, Sheet…), Find & Replace, Keep spacing
-  for Align.
+  Second round: the export dialogs (PDF…, Images…, Vector File…, Print Sheet…), Find and Replace
+  (Ctrl+F, Ctrl+H), Keep spacing for Align. Tests wait until the look is agreed, then run in one go.
 - **M31 · Panel redesign** (the Format and Layers panels), after the ribbon.
 - The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes).
 

@@ -17,14 +17,21 @@ export const PAPER_SIZES = {
 } as const;
 export type PaperName = keyof typeof PAPER_SIZES;
 
+const XYSchema = z.strictObject({ x: z.number().nonnegative(), y: z.number().nonnegative() });
+
+/** A margin or gap as its horizontal and vertical parts. */
+export function sheetXY(v: Sheet['margin']): { x: number; y: number } {
+  return typeof v === 'number' ? { x: v, y: v } : v;
+}
+
 export const SheetSchema = z.strictObject({
   /** A paper name, or a size in points. */
   paper: z.union([z.enum(Object.keys(PAPER_SIZES) as [PaperName, ...PaperName[]]), z.strictObject({ width: z.number().positive(), height: z.number().positive() })]).default('a4'),
   landscape: z.boolean().default(false),
-  /** Blank border around the grid, in points (crop marks go in it). */
-  margin: z.number().nonnegative().default(36),
-  /** Space between neighbouring slides' bleed edges, in points. */
-  gap: z.number().nonnegative().default(0),
+  /** Blank border around the grid, in points (crop marks go in it): one value, or `{ x, y }` for the sides and the top and bottom. */
+  margin: z.union([z.number().nonnegative(), XYSchema]).default(36),
+  /** Space between neighbouring slides' bleed edges, in points: one value, or `{ x, y }` between columns and between rows. */
+  gap: z.union([z.number().nonnegative(), XYSchema]).default(0),
   /** How far each slide's drawing extends past its edges, in points (3 mm ≈ 8.5 pt is usual). */
   bleed: z.number().nonnegative().default(0),
   /** Crop marks at the slide edges, outside the grid. */
@@ -53,19 +60,21 @@ export function sheetLayout(slide: { width: number; height: number }, sheet: She
   const paper = sheet.landscape ? { width: Math.max(base.width, base.height), height: Math.min(base.width, base.height) } : { width: Math.min(base.width, base.height), height: Math.max(base.width, base.height) };
   const cellW = slide.width + 2 * sheet.bleed;
   const cellH = slide.height + 2 * sheet.bleed;
-  const availW = paper.width - 2 * sheet.margin;
-  const availH = paper.height - 2 * sheet.margin;
-  const columns = Math.floor((availW + sheet.gap + 1e-6) / (cellW + sheet.gap));
-  const rows = Math.floor((availH + sheet.gap + 1e-6) / (cellH + sheet.gap));
+  const margin = sheetXY(sheet.margin);
+  const gap = sheetXY(sheet.gap);
+  const availW = paper.width - 2 * margin.x;
+  const availH = paper.height - 2 * margin.y;
+  const columns = Math.floor((availW + gap.x + 1e-6) / (cellW + gap.x));
+  const rows = Math.floor((availH + gap.y + 1e-6) / (cellH + gap.y));
   if (columns < 1 || rows < 1) {
-    throw new Error(`a ${round(slide.width)} × ${round(slide.height)} pt slide with ${round(sheet.bleed)} pt bleed does not fit on ${round(paper.width)} × ${round(paper.height)} pt paper inside ${round(sheet.margin)} pt margins`);
+    throw new Error(`a ${round(slide.width)} × ${round(slide.height)} pt slide with ${round(sheet.bleed)} pt bleed does not fit on ${round(paper.width)} × ${round(paper.height)} pt paper inside ${round(margin.x)} × ${round(margin.y)} pt margins`);
   }
-  const gridW = columns * cellW + (columns - 1) * sheet.gap;
-  const gridH = rows * cellH + (rows - 1) * sheet.gap;
+  const gridW = columns * cellW + (columns - 1) * gap.x;
+  const gridH = rows * cellH + (rows - 1) * gap.y;
   const left = (paper.width - gridW) / 2;
   const top = (paper.height - gridH) / 2;
-  const xs = Array.from({ length: columns }, (_, c) => left + c * (cellW + sheet.gap) + sheet.bleed);
-  const ys = Array.from({ length: rows }, (_, r) => top + r * (cellH + sheet.gap) + sheet.bleed);
+  const xs = Array.from({ length: columns }, (_, c) => left + c * (cellW + gap.x) + sheet.bleed);
+  const ys = Array.from({ length: rows }, (_, r) => top + r * (cellH + gap.y) + sheet.bleed);
   const cells = ys.flatMap((y) => xs.map((x) => ({ x, y })));
   const marks: [number, number, number, number][] = [];
   if (sheet.marks) {

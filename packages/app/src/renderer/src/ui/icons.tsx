@@ -316,6 +316,13 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M3 15l4.5-4.5 3 3 2.5-2.5 4.5 4.5" />
     </>
   ),
+  'file.exportImages': (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="1" />
+      <circle cx="7" cy="8" r="1.5" />
+      <path d="M3 15l4.5-4.5 3 3 2.5-2.5 4.5 4.5" />
+    </>
+  ),
   'arrange.front': (
     <>
       <rect x="3" y="3" width="9" height="9" />
@@ -522,6 +529,8 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M5 8v-1h2M15 12v1h-2" />
     </>
   ),
+  'edit.find': <path d="M8.5 3.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM12.2 12.2l4.3 4.3" />,
+  'edit.replace': <path d="M8.5 3.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM12.2 12.2l4.3 4.3" />,
   'file.showFolder': <path d="M2.5 5.5v10h15v-8h-8l-1.5-2zM10 13.5v-4M8 11.5l2-2 2 2" />,
   'design.customSize': (
     <>

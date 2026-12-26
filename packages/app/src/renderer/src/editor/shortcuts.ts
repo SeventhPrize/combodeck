@@ -53,6 +53,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('File and app', 'app', 'Ctrl+Q', 'file.quit'),
   s('File and app', 'app', ['F1', 'Ctrl+/'], 'help.shortcuts'),
   s('File and app', 'app', 'Ctrl+Shift+P', 'app.palette'),
+  s('File and app', 'app', 'Ctrl+F', 'edit.find'),
+  s('File and app', 'app', 'Ctrl+H', 'edit.replace'),
 
   // Editing
   s('Editing', 'canvas', 'Ctrl+Z', 'edit.undo'),

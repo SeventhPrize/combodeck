@@ -2,6 +2,7 @@
 import { current, type Draft } from 'immer';
 import { z } from 'zod';
 import { CommandError, CommandRegistry, defineCommand, type CommandEnv } from './commands.ts';
+import { textReplace } from './find.ts';
 import { boxCenter, type Box } from './geometry.ts';
 import { clearParagraphAlign, isEmptyDoc, setList, stripMarks } from './richtext.ts';
 import { markdownToDoc } from './markdown.ts';
@@ -990,14 +991,15 @@ export const objectAlign = defineCommand({
   id: 'object.align',
   title: 'Align',
   description:
-    'Align objects\' bounds: `left`, `center`, `right`, `top`, `middle` or `bottom`, relative to the selection\'s combined bounds or to the slide.',
+    'Align objects\' bounds: `left`, `center`, `right`, `top`, `middle` or `bottom`, relative to the selection\'s combined bounds or to the slide. With `keepSpacing`, the objects move together as one block (their combined bounds are aligned), so they keep their places relative to each other.',
   args: z.object({
     slide: IdSchema,
     ids: IdsSchema,
     edge: z.enum(ALIGN_EDGES),
     relativeTo: z.enum(['selection', 'slide']).default('selection'),
+    keepSpacing: z.boolean().default(false),
   }),
-  run(deck, { slide: slideId, ids, edge, relativeTo }) {
+  run(deck, { slide: slideId, ids, edge, relativeTo, keepSpacing }) {
     const slide = findSlide(deck, slideId);
     const s = siblings(slide, ids);
     const indices = s.indices;
@@ -1006,8 +1008,9 @@ export const objectAlign = defineCommand({
       relativeTo === 'slide'
         ? { minX: 0, minY: 0, maxX: deck.slideSize.width, maxY: deck.slideSize.height }
         : unionBounds(bounds);
+    const block = keepSpacing ? unionBounds(bounds) : null;
     indices.forEach((i, k) => {
-      const b = bounds[k]!;
+      const b = block ?? bounds[k]!;
       let dx = 0;
       let dy = 0;
       if (edge === 'left') dx = target.minX - b.minX;
@@ -2139,6 +2142,7 @@ export const BUILTIN_COMMANDS = [
   objectUngroup,
   objectAlign,
   objectDistribute,
+  textReplace,
   textSetStyle,
   textSetList,
   imageFreeze,

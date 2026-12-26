@@ -101,7 +101,7 @@ Usage:
                                                    export a PDF (one page per visible slide;
                                                    --handout: last build step of each;
                                                    --notes: speaker notes under each slide)
-      [--sheet a4|letter|210x297mm] [--landscape] [--margin 12mm] [--gap 0] [--bleed 3mm] [--no-marks]
+      [--sheet a4|letter|210x297mm] [--landscape] [--margin 12mm[,15mm]] [--gap 0[,4mm]] [--bleed 3mm] [--no-marks]
                                                    print the slides N-up on paper at their exact
                                                    size, with bleed and crop marks (cards, badges)
       --cut svg|dxf [-o dir] [--hairline] [--no-fills]
@@ -561,8 +561,16 @@ function sheetOption(values: Values): Sheet | null {
     if (pt === null || pt < 0) throw new UsageError(`--${key} must be a length such as 9, 3mm or 0.25in`);
     return pt;
   };
-  const margin = length('margin');
-  const gap = length('gap');
+  /** A length, or two (`10mm,15mm`: across, then down). */
+  const lengths = (key: string): number | { x: number; y: number } | undefined => {
+    const v = values[key];
+    if (typeof v !== 'string' || !v.includes(',')) return length(key);
+    const [x, y] = v.split(',').map((part) => parseLength(part.trim()));
+    if (x == null || y == null || x < 0 || y < 0) throw new UsageError(`--${key} must be a length such as 3mm, or two such as 10mm,15mm (across, then down)`);
+    return { x, y };
+  };
+  const margin = lengths('margin');
+  const gap = lengths('gap');
   const bleed = length('bleed');
   return SheetSchema.parse({ paper, landscape: values['landscape'] === true, marks: values['no-marks'] !== true, ...(margin !== undefined ? { margin } : {}), ...(gap !== undefined ? { gap } : {}), ...(bleed !== undefined ? { bleed } : {}) });
 }

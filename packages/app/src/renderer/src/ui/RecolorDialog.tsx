@@ -3,6 +3,7 @@ import { useState, type ReactElement } from 'react';
 import { selectedObjects } from '../editor/drawCommands.ts';
 import { dispatch, useEditor } from '../editor/store.ts';
 import { ColorPicker } from './ColorPicker.tsx';
+import { useEscape } from './useEscape.ts';
 
 /** Recolor (decision 0027): every colour the selected objects use, each with its replacement. */
 export function RecolorDialog(): ReactElement | null {
@@ -30,6 +31,7 @@ function RecolorForm(): ReactElement {
   const [colors] = useState(selectionColors);
   const [next, setNext] = useState<Record<string, string>>({});
   const close = () => useEditor.setState({ recolorDialog: false });
+  useEscape(close);
   const changed = Object.fromEntries(Object.entries(next).filter(([from, to]) => from.toLowerCase() !== to.toLowerCase()));
   const count = Object.keys(changed).length;
   return (

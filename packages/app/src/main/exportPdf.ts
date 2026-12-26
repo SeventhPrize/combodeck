@@ -94,22 +94,44 @@ export async function renderPdf(job: PrintJob): Promise<Uint8Array> {
   });
 }
 
+/** How Export Images (decision 0034) shoots each page: a part of it, and the file format. */
+export interface ImageOptions {
+  /** Per page, the part to keep in slide points (`minX`…`maxY`); null or absent keeps the whole slide. */
+  crops?: ({ minX: number; minY: number; maxX: number; maxY: number } | null)[] | undefined;
+  format?: 'png' | 'jpeg' | undefined;
+  /** JPEG quality, 0–100. */
+  quality?: number | undefined;
+}
+
 /**
- * Render every slide to a PNG at `dpi` (96 = one pixel per CSS pixel). Uses the DevTools
+ * Render every slide to an image at `dpi` (96 = one pixel per CSS pixel). Uses the DevTools
  * screenshot with a clip and scale, so the resolution does not depend on the window or screen.
  */
-export async function renderPngs(job: PrintJob, dpi: number): Promise<Uint8Array[]> {
+export async function renderPngs(job: PrintJob, dpi: number, options: ImageOptions = {}): Promise<Uint8Array[]> {
+  const slideWidth = (JSON.parse(job.deck) as { slideSize: { width: number } }).slideSize.width;
   return withPrintPage(job, async (win) => {
-    const rects = (await win.webContents.executeJavaScript(
+    const pages = (await win.webContents.executeJavaScript(
       `[...document.querySelectorAll('.print-page')].map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }; })`,
     )) as { x: number; y: number; width: number; height: number }[];
+    const rects = pages.map((r, i) => {
+      const c = options.crops?.[i];
+      if (!c) return r;
+      const k = r.width / slideWidth;
+      const x0 = Math.max(0, c.minX) * k;
+      const y0 = Math.max(0, c.minY) * k;
+      const x1 = Math.min(r.width, c.maxX * k);
+      const y1 = Math.min(r.height, c.maxY * k);
+      return { x: r.x + x0, y: r.y + y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
+    });
+    const format = options.format ?? 'png';
     const dbg = win.webContents.debugger;
     dbg.attach('1.3');
     try {
       const out: Uint8Array[] = [];
       for (const r of rects) {
         const shot = (await dbg.sendCommand('Page.captureScreenshot', {
-          format: 'png',
+          format,
+          ...(format === 'jpeg' ? { quality: Math.round(options.quality ?? 90) } : {}),
           fromSurface: true,
           captureBeyondViewport: true,
           clip: { ...r, scale: dpi / 96 },

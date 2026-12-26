@@ -2,6 +2,7 @@ import { fromPt, toPt } from '@combodeck/core';
 import { useState, type ReactElement } from 'react';
 import { repeatSelection } from '../editor/repeat.ts';
 import { useEditor } from '../editor/store.ts';
+import { useEscape } from './useEscape.ts';
 
 /** Repeat the selection in a grid (decision 0019): rows, columns and the gaps between copies. */
 export function RepeatDialog(): ReactElement | null {
@@ -17,6 +18,7 @@ function RepeatForm(): ReactElement {
   const [gapX, setGapX] = useState(String(Math.round(fromPt(12, units) * 1000) / 1000));
   const [gapY, setGapY] = useState(String(Math.round(fromPt(12, units) * 1000) / 1000));
   const close = () => useEditor.setState({ repeatDialog: false });
+  useEscape(close);
   const r = Math.round(Number(rows));
   const c = Math.round(Number(columns));
   const gx = Number(gapX);

@@ -292,8 +292,10 @@ const isGroupSelected = (s: EditorState) =>
   [...walkObjects(s.deck.slides.find((x) => x.id === s.currentSlideId)?.objects ?? [])].some((o) => o.type === 'group' && s.selection.includes(o.id));
 
 function align(edge: string): void {
-  const { selection, alignTo } = state();
-  onSelection('object.align', { edge, relativeTo: selection.length === 1 ? 'slide' : alignTo });
+  const { selection, alignTo, alignKeepSpacing } = state();
+  // Keeping the spacing aligns the selection's combined bounds, so only the slide is a useful target.
+  if (alignKeepSpacing) onSelection('object.align', { edge, relativeTo: 'slide', keepSpacing: true });
+  else onSelection('object.align', { edge, relativeTo: selection.length === 1 ? 'slide' : alignTo });
 }
 
 function distribute(axis: 'horizontal' | 'vertical'): void {
@@ -352,12 +354,13 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.showFolder', title: 'Show Deck Folder', run: () => void window.combodeck.deck.showFolder(), enabled: (s) => s.dir !== null },
   { id: 'file.open', title: 'Open…', run: openDeck },
   { id: 'file.saveAs', title: 'Save As…', run: saveDeckAs },
-  { id: 'file.exportPdf', title: 'Export PDF…', run: async () => void (await exportPdf()) },
+  { id: 'file.exportPdf', title: 'Export PDF…', run: () => useEditor.setState({ exportDialog: 'pdf' }) },
+  { id: 'file.exportImages', title: 'Export Images…', run: () => useEditor.setState({ exportDialog: 'images' }), enabled: hasSlide },
   { id: 'file.exportHandout', title: 'Export Handout PDF… (last build step of each slide)', run: async () => void (await exportPdf(undefined, true)) },
   { id: 'file.exportNotes', title: 'Export Notes PDF… (each slide with its speaker notes)', run: async () => void (await exportPdf(undefined, false, true)) },
-  { id: 'file.exportSheet', title: 'Export Print Sheet PDF… (slides side by side on paper, with crop marks)', run: () => useEditor.setState({ sheetDialog: true }) },
-  { id: 'file.exportPng', title: 'Export PNG…', run: async () => void (await exportPng()) },
-  { id: 'file.exportCut', title: 'Export Cut File… (SVG or DXF for a laser cutter)', run: () => useEditor.setState({ cutDialog: true }), enabled: hasSlide },
+  { id: 'file.exportSheet', title: 'Export Print Sheet… (slides side by side on paper, with crop marks)', run: () => useEditor.setState({ sheetDialog: true }) },
+  { id: 'file.exportPng', title: 'Export Every Slide as PNG…', run: async () => void (await exportPng()) },
+  { id: 'file.exportCut', title: 'Export Vector File… (SVG or DXF, at the slide\'s exact size)', run: () => useEditor.setState({ cutDialog: true }), enabled: hasSlide },
   { id: 'file.save', title: 'Save', run: () => void saveNow() },
   { id: 'file.toggleAutosave', title: 'AutoSave', run: () => setAutosave(!state().autosave) },
   { id: 'edit.undo', title: 'Undo', run: undo, enabled: (s) => s.undoLabel !== undefined },
@@ -404,6 +407,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'insert.citation', title: 'Citation', run: insertCitation, enabled: isEditing },
   { id: 'file.close', title: 'Close Window', run: () => window.close() },
   { id: 'file.quit', title: 'Quit', run: () => window.close() },
+  { id: 'edit.find', title: 'Find…', run: () => useEditor.setState({ findDialog: { replace: state().findDialog?.replace ?? false } }) },
+  { id: 'edit.replace', title: 'Find and Replace…', run: () => useEditor.setState({ findDialog: { replace: true } }) },
   { id: 'help.shortcuts', title: 'Keyboard Shortcuts', run: () => useEditor.setState({ shortcutsDialog: true, palette: false }) },
   { id: 'app.palette', title: 'Command Palette', run: () => useEditor.setState({ palette: true, shortcutsDialog: false }) },
   { id: 'slide.new', title: 'New Slide', run: () => newSlide() },

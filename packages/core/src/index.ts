@@ -38,6 +38,7 @@ export * from './sheet.ts';
 export * from './values.ts';
 export * from './liveScript.ts';
 export * from './texfloat.ts';
+export * from './find.ts';
 export * from './pathfinder.ts';
 export * from './gradient.ts';
 export * from './cut.ts';

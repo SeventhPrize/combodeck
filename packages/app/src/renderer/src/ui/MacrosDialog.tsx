@@ -1,6 +1,7 @@
 import { formatMacros, parseMacros } from '@combodeck/core';
 import { useState, type ReactElement } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
+import { useEscape } from './useEscape.ts';
 
 /** Deck-wide TeX macros, one per line (`\R = \mathbb{R}`, `\norm[1] = \lVert #1 \rVert`). */
 export function MacrosDialog(): ReactElement | null {
@@ -45,6 +46,7 @@ function MacrosForm(): ReactElement {
   const [text, setText] = useState(() => formatMacros(macros));
   const parsed = parseMacros(text);
   const close = () => useEditor.setState({ macrosDialog: false });
+  useEscape(close);
   return (
     <div className="dialog-backdrop" onPointerDown={close}>
       <form

@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { LoadedProject, LoadedTheme } from '@combodeck/core/node';
 import type { LatexRenderReply, LatexRenderRequest, MathRenderReply, MathRenderRequest } from '../main/latex.ts';
 import type { ApiReply, ApiRequest } from '../main/api.ts';
+import type { ImageOptions } from '../main/exportPdf.ts';
+
+/** Export Images: which slides (ids in the deck sent), what part of each, the format and file names. */
+export type ImageExportOptions = ImageOptions & { slides?: string[]; names?: string[] };
 
 export type { ApiReply, ApiRequest };
 
@@ -89,8 +93,9 @@ const api = {
     /** Export to PDF; asks for a file unless `path` is given. Resolves to the path or null. */
     exportPdf: (deckJson: string, suggestedName: string, path?: string, liveIds?: string[], themeJson?: string, slides?: string[], notes?: boolean, sheet?: string): Promise<string | null> =>
       ipcRenderer.invoke('deck:exportPdf', deckJson, suggestedName, path, liveIds, themeJson, slides, notes, sheet),
-    exportPng: (deckJson: string, name: string, dpi: number, dir?: string, liveIds?: string[], themeJson?: string): Promise<string[] | null> =>
-      ipcRenderer.invoke('deck:exportPng', deckJson, name, dpi, dir, liveIds, themeJson),
+    /** Images of slides or of parts of them (decision 0034); see `ImageExportOptions`. */
+    exportPng: (deckJson: string, name: string, dpi: number, dir?: string, liveIds?: string[], themeJson?: string, image?: ImageExportOptions): Promise<string[] | null> =>
+      ipcRenderer.invoke('deck:exportPng', deckJson, name, dpi, dir, liveIds, themeJson, image),
     /**
      * Laser-cut files (decision 0028) of `slides`: one slide asks for a file, several for a folder,
      * unless `target` is given. Resolves to the files and what each left out, or null.

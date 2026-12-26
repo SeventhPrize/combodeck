@@ -13,6 +13,8 @@ import { RepeatDialog } from './ui/RepeatDialog.tsx';
 import { CommandPalette, ShortcutsDialog } from './ui/ShortcutsDialog.tsx';
 import { RecolorDialog } from './ui/RecolorDialog.tsx';
 import { CutDialog } from './ui/CutDialog.tsx';
+import { ExportDialogs } from './ui/ExportDialogs.tsx';
+import { FindDialog } from './ui/FindDialog.tsx';
 import { SheetDialog } from './ui/SheetDialog.tsx';
 import { ValueDialog } from './ui/ValueDialog.tsx';
 import { ThemeDialog } from './ui/ThemeDialog.tsx';
@@ -99,6 +101,8 @@ export function App(): ReactElement {
       <CommandPalette />
       <RecolorDialog />
       <CutDialog />
+      <ExportDialogs />
+      <FindDialog />
       <SheetDialog />
       <ValueDialog />
       <Presenter />

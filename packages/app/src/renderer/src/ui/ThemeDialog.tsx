@@ -13,6 +13,7 @@ const TOKEN_NAMES: Record<CodeToken, string> = { keyword: 'Keywords', string: 'S
 import { useState, type ReactElement } from 'react';
 import { dispatch, notify, useEditor } from '../editor/store.ts';
 import { ColorPicker } from './ColorPicker.tsx';
+import { useEscape } from './useEscape.ts';
 
 const bridge = () => window.combodeck.theme;
 
@@ -46,6 +47,7 @@ function ThemeForm(): ReactElement {
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const close = () => useEditor.setState({ themeDialog: false });
+  useEscape(close);
   const linked = info.status !== 'default' && info.status !== 'embedded' && info.path !== undefined;
   const embedded = info.status === 'embedded';
 

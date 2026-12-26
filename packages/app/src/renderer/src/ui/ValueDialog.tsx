@@ -2,6 +2,7 @@ import { formatValue, valueChoices, type LiveValue } from '@combodeck/core';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { dispatch, select, useEditor } from '../editor/store.ts';
 import { activeEditor } from '../text/active.ts';
+import { useEscape } from './useEscape.ts';
 
 /** Open the Insert Value dialog (decision 0025), optionally on a data file (absolute path). */
 export function openValueDialog(file: string | null = null): void {
@@ -47,6 +48,7 @@ function ValueForm({ initial }: { initial: string | null }): ReactElement {
   const [pointer, setPointer] = useState('');
   const [format, setFormat] = useState('');
   const close = () => useEditor.setState({ valueDialog: null });
+  useEscape(close);
   const load = async (abs: string) => {
     try {
       const f = await window.combodeck.table.read(abs);
