@@ -46,10 +46,12 @@ Fill opacity fades a gradient as a whole. Stop opacity (decision 0027) still set
 
 After trying it, the user asked for two changes:
 
-- **The opacity row is always shown**, also with No fill or No outline, and in the Format panel it
-  is a row of its own in the Fill and Outline sections, not only inside the picker. Fill opacity is
-  stored as usual. An object with no outline has no stroke to store it in, so the opacity is kept
-  with the remembered outline (`lastPaint.ts`, for the session) and comes back with it.
+- **Opacity has a row of its own** in the Format panel's Fill and Outline sections, not only
+  inside the picker. In the panel it shows only while there is a fill or an outline: with No fill or
+  No outline it would be dead space in a tall panel. The Draw › Style popovers always show it, as a
+  fixed part of the picker. Fill opacity is stored as usual. An object with no outline has no
+  stroke to store it in, so an opacity set there is kept with the remembered outline (`lastPaint.ts`,
+  for the session) and comes back with it.
 - **Text has an opacity too**: `style.colorOpacity` for the whole text, and `colorOpacity` on a
   run's `textStyle` mark for selected text. Both are drawn as CSS `opacity` on the text, not by
   mixing the colour, so they fade math and theme-coloured runs alike, and a faded run inside faded

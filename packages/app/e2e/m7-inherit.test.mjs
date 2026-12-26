@@ -134,16 +134,16 @@ test('a child slide is a build step: same number, indented, its own objects on t
   assert.match((await thumb.getAttribute('class')) ?? '', /child/);
   const pad = async (id) => Number.parseFloat(await ctx.page.locator(`.sidebar .thumb[data-slide-id="${id}"]`).locator('..').evaluate((el) => getComputedStyle(el).paddingLeft));
   assert.ok((await pad(step)) > (await pad(first)), 'the step is indented further than its parent');
-  // Hide an inherited object from the format panel (nothing selected: the slide's properties).
+  // Hide an inherited object from Layers, which lists the parent slide's objects (panel review).
   await clickAt(20, 520);
-  const list = ctx.page.getByRole('list', { name: 'Inherited objects' });
-  const results = list.getByRole('checkbox', { name: /Results/ });
-  assert.equal(await results.isChecked(), true);
-  await results.uncheck();
+  await ctx.page.locator('.properties').getByRole('tab', { name: 'Layers' }).click();
+  const results = ctx.page.getByTestId('parent-layers').locator('.layer-row', { hasText: 'Results' });
+  await results.getByRole('button', { name: 'Hide on this slide' }).click();
   await eventually(async () => (await slideById(step)).hide?.length === 1, { message: 'hidden on the step' });
   await eventually(async () => !/Results/.test((await inherited.textContent()) ?? ''), { message: 'Results no longer drawn' });
-  await results.check();
+  await results.getByRole('button', { name: 'Show on this slide' }).click();
   await eventually(async () => !(await slideById(step)).hide?.length, { message: 'shown again' });
+  await ctx.page.locator('.properties').getByRole('tab', { name: 'Format' }).click();
   if (process.env.COMBODECK_E2E_SHOTS) await ctx.page.screenshot({ path: join(process.env.COMBODECK_E2E_SHOTS, 'm7.png') });
 });
 

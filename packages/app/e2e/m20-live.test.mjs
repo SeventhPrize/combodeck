@@ -103,6 +103,8 @@ test('a live script makes its picture at the box size', async () => {
   await go('s1');
   await exec('object.add', { slide: 's1', object: { type: 'image', id: 'fig', x: 100, y: 100, width: 288, height: 144, live: { path: '../fig.svg', script: { command: 'node plot.js' } } } });
   await click('fig');
+  // The script fields fold under a summary line (panel review): open them.
+  await ctx.page.locator('.script-details > summary').click();
   assert.equal(await ctx.page.getByTestId('script-status').textContent(), 'Not run since the deck was opened');
   await ctx.page.getByRole('button', { name: 'Run script' }).click();
   await eventually(async () => /^Finished/.test(await ctx.page.getByTestId('script-status').textContent()), { message: 'ran', timeout: 20000 });

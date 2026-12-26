@@ -66,9 +66,9 @@ test('a build step dims or alerts what it inherits; an alert can wait for its st
   await go(b);
   await eventually(async () => (await canvas().locator('[data-object-id="claim"] .cd-alert').getAttribute('class')) === 'cd-alert on', { message: 'alerted on step 2' });
 
-  // The slide panel sets how the inherited aside looks on this step.
+  // Layers lists what the step inherits (panel review); the ⋯ menu beside the aside offers the looks.
   await blank();
-  // The ⋯ menu beside the aside's checkbox (M24) offers the looks.
+  await ctx.page.locator('.properties').getByRole('tab', { name: 'Layers' }).click();
   const look = {
     selectOption: async (name) => {
       await ctx.page.getByRole('button', { name: 'Look of An aside on this slide' }).click();
@@ -89,6 +89,7 @@ test('a build step dims or alerts what it inherits; an alert can wait for its st
   await eventually(async () => (await slideOf(b)).restyle === undefined, { message: 'back to the parent look' });
   // The parent never changed.
   assert.equal((await slideOf(a)).restyle, undefined);
+  await ctx.page.locator('.properties').getByRole('tab', { name: 'Format' }).click();
 });
 
 test('the Alert button marks text, and the panel picks the step it starts on', async () => {

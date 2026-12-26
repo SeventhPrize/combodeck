@@ -797,6 +797,7 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
     each(stroked, (o) => ({ stroke: { ...(strokeOf(o) ?? DEFAULT_STROKE), ...patch } }));
 
   const shownFill = filled[0]?.fill;
+  const hasFill = shownFill !== undefined && (shownFill !== 'none' || (filled[0] as Partial<GradientHost>).gradient !== undefined);
   const shownStroke = stroked.length ? strokeOf(stroked[0]!) : undefined;
   const allStrokesFixed = filled.length === stroked.length; // no lines: stroke may be removed
   // Gradient outlines are drawn for the shapes that take gradient fills (not lines or text boxes).
@@ -837,15 +838,15 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
                 })
               }
             />}
-          {/* Shown with no fill too: the opacity waits for a fill (panel review). */}
-          <OpacityRow
+          {/* The panel hides it with no fill; the Draw › Style popover always shows it (panel review). */}
+          {(part !== undefined || hasFill) && <OpacityRow
             label="Fill"
             className="panel-opacity"
             opacity={filled[0]!.fillOpacity ?? 1}
             onOpacity={(v, key) => {
               for (const o of filled) dispatch('object.update', { slide: slideId, id: o.id, props: { fillOpacity: v >= 1 ? undefined : v } }, { label: 'Fill opacity', coalesceKey: key });
             }}
-          />
+          />}
         </Section>
       )}
       {part !== 'fill' && stroked.length === objects.length && shownStroke !== undefined && (
@@ -854,8 +855,9 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
             <Select label={lines.length === objects.length ? 'Line type' : 'Outline type'} value={outlineKind} options={outlineKinds} labels={OUTLINE_KIND_NAMES} onChange={onOutlineKind} />
           )}
           {shownStroke?.gradient && <GradientEditor g={shownStroke.gradient} set={(gradient) => setStroke({ gradient })} />}
-          {/* Shown with no outline too: the opacity is kept for when the outline comes back. */}
-          <OpacityRow
+          {/* The panel hides it with no outline; the Draw › Style popover always shows it, keeping the
+              opacity for when the outline comes back (panel review). */}
+          {(part !== undefined || outlineKind !== 'none') && <OpacityRow
             label={lines.length === objects.length ? 'Line' : 'Outline'}
             className="panel-opacity"
             opacity={(shownStroke ?? (stroked[0] ? restoredStroke(slideId, stroked[0].id, DEFAULT_STROKE) : null))?.opacity ?? 1}
@@ -873,7 +875,7 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
               }
               if (remembered) redraw((n) => n + 1);
             }}
-          />
+          />}
           {shownStroke && (
             <>
               {!shownStroke.gradient && <ColorField
