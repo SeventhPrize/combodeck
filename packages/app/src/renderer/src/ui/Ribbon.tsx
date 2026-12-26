@@ -1101,16 +1101,16 @@ function InsertTab(): ReactElement {
 function DrawTab(): ReactElement {
   return (
     <>
-      <Group label="Position">
+      <Group label="Position & Size">
         <RibbonSizeFields />
       </Group>
       <Group label="Transform">
-        {/* Icons for Repeat, Again and Flip ▾ above the rotation field (decision 0034, eighth round). */}
+        {/* Icons for Flip ▾, Repeat and Again above the rotation field (decision 0034, eighth round). */}
         <div className="rb-stack rb-transform">
           <div className="rb-row">
+            <FlipMenu />
             <Cmd id="arrange.repeat" iconOnly />
             <Cmd id="arrange.repeatTransform" iconOnly />
-            <FlipMenu />
           </div>
           <RibbonRotation />
         </div>

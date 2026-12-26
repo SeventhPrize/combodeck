@@ -99,6 +99,7 @@ test('the Alert button marks text, and the panel picks the step it starts on', a
   await editorFocused();
   await kb().press('Control+A');
   await tab('Home');
+  await cmd('format.effects');
   await cmd('format.alert');
   const marks = async () => (await slideOf('stepA')).objects.find((o) => o.id === 'aside').content.content[0].content[0].marks;
   await eventually(async () => JSON.stringify(await marks()) === '[{"type":"alert"}]', { message: 'alert mark' });
@@ -151,7 +152,7 @@ test('sections show in the slide list, agendas and section fields', async () => 
 
   await go('eqs2');
   await blank();
-  await tab('Deck');
+  await tab('Home');
   await cmd('insert.agenda');
   await cmd('insert.sectionField');
   await eventually(async () => (await canvas().locator('.cd-agenda li').count()) === 2, { message: 'agenda drawn' });

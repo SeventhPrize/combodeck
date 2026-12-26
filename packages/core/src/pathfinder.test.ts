@@ -240,3 +240,26 @@ describe('opacity masks', () => {
     expect(() => createRegistry().run(deckWith(one), 'group.setMask', { slide: 's', id: 'h', mask: {} })).toThrow(/at least two/);
   });
 });
+
+describe('Boolean operations that polygon-clipping finds hard', () => {
+  it("outlines the stroke of a block arrow with 0.88 pt round corners (it once blanked the ribbon)", () => {
+    // The arrow from the user's deck: its tiny rounded corners made polygon-clipping throw
+    // "Unable to complete output ring"; the snapped retry in clip() works it out.
+    const arrow = SlideObjectSchema.parse({
+      type: 'shape',
+      id: 'shape-ee0ab542',
+      x: 670.0553025725138,
+      y: 87.01659481828383,
+      width: 102.54140948722375,
+      height: 53.03867403314919,
+      kind: 'blockArrow',
+      direction: 'right',
+      cornerRadius: 0.88,
+      fill: 'light',
+      stroke: { color: 'accent1', width: 1, dash: 'solid', cap: 'round', join: 'round' },
+    });
+    let area: ReturnType<typeof outlineStrokeArea> = null;
+    expect(() => (area = outlineStrokeArea(arrow))).not.toThrow();
+    expect(area!.length).toBeGreaterThan(0);
+  });
+});

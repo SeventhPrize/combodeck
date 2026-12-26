@@ -126,11 +126,10 @@ test('speaker notes are typed under the slide and kept per slide', async () => {
   await kb().press('Control+Y');
   await eventually(async () => (await slideOf('md1')).notes !== undefined, { message: 'redone' });
 
-  // View › Notes hides and shows the pane.
-  await ctx.page.getByRole('tab', { name: 'View', exact: true }).click();
-  await ctx.page.locator('[data-command="view.notes"]').click();
+  // The notes command (in the palette) hides the pane; the bar left in its place shows it again.
+  await ctx.page.evaluate(() => window.__combodeckDebug.runAppCommand('view.notes'));
   await eventually(async () => (await ctx.page.getByTestId('notes-pane').count()) === 0, { message: 'hidden' });
-  await ctx.page.locator('[data-command="view.notes"]').click();
+  await ctx.page.getByTestId('pane-bar-notes').click();
   await eventually(async () => (await ctx.page.getByTestId('notes-pane').count()) === 1, { message: 'shown' });
 });
 

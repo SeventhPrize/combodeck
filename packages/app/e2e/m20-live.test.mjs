@@ -78,7 +78,7 @@ test('live values show numbers from a data file and follow it', async () => {
   await exec('object.update', { slide: 'v1', id: 'acc', props: { x: 60 } }); // nothing selected for a new box
   await ctx.page.evaluate((p) => window.__combodeckDebug.openValueDialog(p), join(ctx.deck, 'results.json'));
   await ctx.page.getByLabel('Value', { exact: true }).selectOption('/runs/1/acc');
-  await ctx.page.getByLabel('Format').fill('.0%');
+  await ctx.page.getByRole('textbox', { name: 'Format', exact: true }).fill('.0%');
   await eventually(async () => (await ctx.page.getByTestId('value-preview').textContent()) === 'The slide shows: 95%', { message: 'preview' });
   await ctx.page.getByRole('button', { name: 'Insert', exact: true }).click();
   await eventually(async () => (await doc()).slides.find((s) => s.id === 'v1').objects.length === 2, { message: 'inserted' });

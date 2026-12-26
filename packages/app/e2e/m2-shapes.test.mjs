@@ -114,8 +114,8 @@ test('arrow keys nudge the selection', async () => {
 
 test('groups, aligns and ungroups from the ribbon', async () => {
   const slide = await ctx.page.getByTestId('slide-canvas').getAttribute('data-slide-id');
-  await ctx.page.getByRole('tab', { name: 'Home' }).click();
   await ctx.page.keyboard.press('Control+A');
+  await ctx.page.getByRole('tab', { name: 'Draw' }).click();
   await ctx.page.locator('[data-command="align.menu"]').click();
   await ctx.page.locator('[data-command="align.left"]').click();
   const objs = await objectsOn(slide);
@@ -134,15 +134,16 @@ test('groups, aligns and ungroups from the ribbon', async () => {
 
 test('builds a 25.4 × 10 mm rectangle with a 0.1 mm stroke that measures exactly in PDF', async () => {
   const slide = await newSlide();
-  await ctx.page.getByRole('tab', { name: 'Deck' }).click();
-  await ctx.page.getByLabel('Units').selectOption('mm');
+  await ctx.page.getByRole('tab', { name: 'View' }).click();
+  await ctx.page.locator('.ribbon [role=group][aria-label="Units"] select').selectOption('mm');
   await ctx.page.getByRole('tab', { name: 'Draw' }).click();
   await ctx.page.locator('[data-command="insert.rect"]').click();
   await drag(await screen(100, 100), await screen(200, 150));
-  // Transform panel, top-left reference point, values in mm.
-  await ctx.page.getByLabel('Reference 0,0', { exact: true }).click();
+  // The Format panel's Position and size, top-left reference point, values in mm (the ribbon has the same fields).
+  const panel = ctx.page.locator('.properties');
+  await panel.getByLabel('Reference 0,0', { exact: true }).click();
   const set = async (label, value) => {
-    const f = ctx.page.getByLabel(label, { exact: true });
+    const f = panel.getByLabel(label, { exact: true });
     await f.fill(String(value));
     await f.press('Enter');
   };
@@ -184,7 +185,7 @@ test('builds a 25.4 × 10 mm rectangle with a 0.1 mm stroke that measures exactl
 });
 
 test('a custom slide size is exact in PDF', async () => {
-  await ctx.page.getByRole('tab', { name: 'Deck' }).click();
+  await ctx.page.getByRole('tab', { name: 'Home' }).click();
   await ctx.page.locator('[data-command="design.slideSize"]').click();
   await ctx.page.getByLabel('Slide width').fill('841');
   await ctx.page.getByLabel('Slide height').fill('1189');

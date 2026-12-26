@@ -110,7 +110,7 @@ test('formats whole boxes from the ribbon and the edited selection while editing
   assert.equal(box.style.bold, false);
   assert.equal(box.style.fontSize, 28);
   // List indent from the format panel, in points.
-  const indent = ctx.page.getByLabel('Indent', { exact: true });
+  const indent = ctx.page.getByRole('textbox', { name: 'Indent', exact: true });
   await indent.fill('36');
   await indent.press('Enter');
   [box] = await objectsOn(slide);
@@ -140,7 +140,7 @@ test('formats whole boxes from the ribbon and the edited selection while editing
 });
 
 test('inserts an equation from the ribbon and edits macros', async () => {
-  await tab('Draw');
+  await tab('Insert');
   await cmd('insert.equation');
   const source = ctx.page.getByLabel('TeX source');
   await source.waitFor();
@@ -157,6 +157,7 @@ test('inserts an equation from the ribbon and edits macros', async () => {
     ['\\frac{a}{b} + \\E[X]'],
   );
   // An empty text box made by clicking and leaving is removed.
+  await tab('Draw');
   await cmd('insert.text');
   const at = await screen(600, 400);
   await ctx.page.mouse.click(at.x, at.y);
@@ -164,7 +165,7 @@ test('inserts an equation from the ribbon and edits macros', async () => {
   assert.equal((await objectsOn(slide)).length, 2);
 
   // Redefine \E; equations re-render with it.
-  await tab('Deck');
+  await tab('Insert');
   await cmd('design.macros');
   const macros = ctx.page.getByRole('textbox', { name: 'Macros' });
   const text = await macros.inputValue();

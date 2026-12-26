@@ -77,7 +77,7 @@ test('symbols: make, insert, re-text, redefine and detach', async () => {
   await exec('object.add', { slide: 'sy1', object: { type: 'text', id: 'label', x: 110, y: 110, width: 180, height: 30, content: 'Label' } });
   await ctx.page.keyboard.press('Control+A');
   await eventually(async () => (await state()).selection.length === 2, { message: 'both selected' });
-  await tab('Draw');
+  await tab('Insert');
   await ctx.page.locator('[data-command="symbol.make"]').click();
   await eventually(async () => (await readJson('deck.json')).symbols?.length === 1, { message: 'symbol saved' });
   const symbol = (await doc()).symbols[0].id;

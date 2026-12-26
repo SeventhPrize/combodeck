@@ -105,7 +105,7 @@ test('the properties panel edits position in document units', async () => {
   const canvas = ctx.page.locator('[data-testid=slide-canvas]');
   await canvas.locator('[data-object-id=box-a]').click();
   const x = ctx.page.getByLabel('X', { exact: true });
-  assert.equal(await x.inputValue(), '1.6667'); // 120 pt in inches, shown to 4 decimals
+  assert.equal(await x.inputValue(), '1.667'); // 120 pt in inches, shown to 3 decimals
   await x.fill('2');
   await x.press('Enter');
   await eventually(async () => (await readJson('slides/shapes.json')).objects[0].x === 144, { message: 'x saved' });

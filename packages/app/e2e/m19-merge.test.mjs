@@ -71,12 +71,14 @@ test('the Slide panel shows the merge and changes its settings', async () => {
 });
 
 test('a print sheet lays the slides out N-up on paper with crop marks', async () => {
-  // The dialog says when a slide does not fit (960 × 540 pt slides on A4).
+  // The dialog says when a slide does not fit (960 × 540 pt slides on US Letter).
   await ctx.page.evaluate(() => window.__combodeckDebug.runAppCommand('file.exportSheet'));
-  await eventually(async () => /does not fit/.test(await ctx.page.getByTestId('sheet-summary').textContent()), { message: 'too big for A4' });
+  await eventually(async () => /too small to hold one slide/.test(await ctx.page.getByTestId('sheet-summary').textContent()), { message: 'too big for Letter' });
   await ctx.page.getByLabel('Paper').selectOption('a3');
   await ctx.page.getByRole('checkbox', { name: 'Landscape' }).check();
-  await ctx.page.getByLabel('Margin').fill('0.25') // the demo deck is in inches;
+  // The demo deck is in inches.
+  await ctx.page.getByLabel('Left and right margins').fill('0.25');
+  await ctx.page.getByLabel('Top and bottom margins').fill('0.25');
   await eventually(async () => /holds one slide/.test(await ctx.page.getByTestId('sheet-summary').textContent()), { message: 'fits on A3' });
   await ctx.page.getByRole('button', { name: 'Cancel' }).click();
 

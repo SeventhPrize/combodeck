@@ -291,7 +291,7 @@ test('ruler guides and the grid snap moves; arrow keys nudge by the set distance
 });
 
 test('poster presets set the slide size', async () => {
-  await tab('Deck');
+  await tab('Home');
   await cmd('design.slideSize');
   await ctx.page.getByLabel('Size preset').selectOption('A0');
   await ctx.page.getByRole('button', { name: 'OK' }).click();

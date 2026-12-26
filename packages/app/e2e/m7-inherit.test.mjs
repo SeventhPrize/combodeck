@@ -48,9 +48,12 @@ let step;
 
 test('a master slide is hidden, badged, and holds a slide number and a placeholder', async () => {
   await ctx.page.locator('.sidebar .thumb').first().click(); // "title"
-  await ctx.page.locator('.ribbon [role=tab]', { hasText: 'Deck' }).click();
-  await ctx.page.locator('button[data-command="slide.newMaster"]').click();
-  master = await current();
+  // A master is a hidden slide (decision 0034): New Slide, then Hide.
+  await ctx.page.locator('.ribbon [role=tab]', { hasText: 'Home' }).click();
+  await ctx.page.locator('button[data-command="slide.new"]').click();
+  master = await eventually(async () => { const c = await current(); return c !== 'title' && c; }, { message: 'new slide' });
+  await ctx.page.locator('button[data-command="slide.toggleHidden"]').click();
+  await eventually(async () => (await slideById(master)).hidden === true, { message: 'hidden' });
   assert.notEqual(master, 'title');
   assert.equal((await slideById(master)).hidden, true);
   const thumb = ctx.page.locator(`.sidebar .thumb[data-slide-id="${master}"]`);

@@ -16,7 +16,11 @@ before(async () => {
 });
 after(async () => {
   // AutoSave is remembered between sessions: leave it on (which also saves, so closing does not ask).
-  await ctx?.page.getByRole('switch', { name: 'AutoSave' }).check().catch(() => {});
+  // The switch is in the Save/Export ▾ menu.
+  if (ctx && !(await ctx.page.evaluate(() => window.__combodeckDebug.state().autosave).catch(() => true))) {
+    await ctx.page.getByRole('button', { name: 'Save and export', exact: true }).click().catch(() => {});
+    await ctx.page.getByRole('switch', { name: 'AutoSave' }).check({ timeout: 2000 }).catch(() => {});
+  }
   await ctx?.close();
 });
 
@@ -208,8 +212,12 @@ test('smart guides snap a dragged object to the slide centre (Alt turns them off
 });
 
 test('with AutoSave off, changes wait for Save', async () => {
+  // The switch is in the header's Save/Export ▾ menu; the button opens and closes it.
+  const menu = ctx.page.getByRole('button', { name: 'Save and export', exact: true });
   const autosave = ctx.page.getByRole('switch', { name: 'AutoSave' });
+  await menu.click();
   await autosave.uncheck();
+  await menu.click();
   try {
   await clickAt(150, 180);
   assert.deepEqual((await state()).selection, ['box-a']);
@@ -223,7 +231,9 @@ test('with AutoSave off, changes wait for Save', async () => {
   await eventually(async () => (await readSlide()).objects[0].x === 121, { message: 'saved by Ctrl+S' });
   await eventually(async () => (await state()).save === 'saved');
   } finally {
+    if (!(await autosave.isVisible())) await menu.click();
     await autosave.check();
+    await menu.click();
   }
   await ctx.page.locator('main.canvas').focus();
   await kb().press('ArrowLeft');

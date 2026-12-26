@@ -147,7 +147,7 @@ test('text converted to outlines looks the same: letters, an equation, a bullet 
 
   await select(['t']);
   await tab('Draw');
-  await ribbon('Convert Text to Outlines').click();
+  await ctx.page.evaluate(() => window.__combodeckDebug.runAppCommand('shape.textToOutlines')); // off the ribbon (decision 0034); the palette has it
   await eventually(async () => (await objectOf('t'))?.type === 'path', { message: 'converted', timeout: 10000 });
   const p = await objectOf('t');
   assert.equal(p.fillRule, 'nonzero');
@@ -170,7 +170,7 @@ test('text converted to outlines looks the same: letters, an equation, a bullet 
   const turned = await ink(area);
   assert.ok(turned.mask.reduce((a, b) => a + b, 0) > 200, 'the rotated text has ink');
   await select(['u']);
-  await ribbon('Convert Text to Outlines').click();
+  await ctx.page.evaluate(() => window.__combodeckDebug.runAppCommand('shape.textToOutlines')); // off the ribbon (decision 0034); the palette has it
   await eventually(async () => (await objectOf('u'))?.type === 'path', { message: 'rotated converted', timeout: 10000 });
   await select([]);
   const t = compare(turned, await ink(area));
@@ -196,7 +196,7 @@ test('outline stroke, opacity mask and recolor', async () => {
   await ctx.page.getByRole('checkbox', { name: 'Invert the mask' }).check();
   await eventually(async () => (await objects())[0].mask.invert === true, { message: 'inverted' });
 
-  await ribbon('Recolor…').click();
+  await ribbon('Recolor').click();
   const dialog = ctx.page.getByRole('dialog', { name: 'Recolor' });
   await dialog.waitFor();
   assert.equal(await dialog.locator('.recolor-row[data-color="#0000ff"]').count(), 1);

@@ -22,20 +22,47 @@ const select = (ids) => page.evaluate((i) => window.__combodeckDebug.select(i), 
 const objectsOn = async (id) => (await deck()).slides.find((s) => s.id === id).objects;
 const tab = (name) => page.getByRole('tab', { name, exact: true }).click();
 
-test('the tabs are Home, Insert, Draw, Deck and View; Table joins them for a table', async () => {
-  assert.deepEqual(await page.locator('.ribbon-tabs').getByRole('tab').allTextContents(), ['Home', 'Insert', 'Draw', 'Deck', 'View']);
+const tabNames = () => page.locator('.ribbon-tabs').getByRole('tab').allTextContents();
+const activeTab = () => page.locator('.ribbon-tabs [role=tab][aria-selected=true]').textContent();
+
+test('the tabs are Home, Insert, Draw and View; Table joins them for a table', async () => {
+  assert.deepEqual(await tabNames(), ['Home', 'Insert', 'Draw', 'View']);
   assert.equal(await page.locator('.ribbon [data-command="edit.cut"]').count(), 1, 'the clipboard is in the header only');
   // The native menu bar is gone.
   const menu = await ctx.app.evaluate(({ Menu }) => Menu.getApplicationMenu());
   assert.equal(menu, null);
+
+  // A selected table adds the Table tab at the end; it goes when the table is deselected.
+  const slide = await slideId();
+  const { id } = await exec('object.add', { slide, object: { type: 'table', x: 40, y: 300, width: 200, data: [['a', 'b'], ['1', '2']] } });
+  await select([id]);
+  await eventually(async () => (await tabNames()).join() === 'Home,Insert,Draw,View,Table', { message: 'Table tab shown' });
+  await select([]);
+  await eventually(async () => (await tabNames()).join() === 'Home,Insert,Draw,View', { message: 'Table tab gone' });
+  await exec('object.delete', { slide, ids: [id] });
 });
 
-test('Save ▾ holds the file commands and Present ▾ the slide show ones', async () => {
-  await page.getByRole('button', { name: 'Save and file', exact: true }).click();
-  const items = await page.getByRole('menu', { name: 'Save and file' }).getByRole('menuitem').allTextContents();
-  for (const name of ['Save As…', 'New Window', 'Open…', 'Show Deck Folder', 'Export PDF…']) assert.ok(items.some((t) => t.startsWith(name)), `${name} in ${items}`);
+test('Ctrl+Tab and Ctrl+Shift+Tab step through the tabs, wrapping at the ends', async () => {
+  await tab('Home');
+  await page.locator('main.canvas').focus();
+  await page.keyboard.press('Control+Tab');
+  await eventually(async () => (await activeTab()) === 'Insert', { message: 'next tab' });
+  await page.keyboard.press('Control+Shift+Tab');
+  await page.keyboard.press('Control+Shift+Tab');
+  await eventually(async () => (await activeTab()) === 'View', { message: 'wrapped to the last tab' });
+  await page.keyboard.press('Control+Tab');
+  await eventually(async () => (await activeTab()) === 'Home', { message: 'wrapped to the first tab' });
+});
+
+test('Save/Export ▾ holds the file commands and Present ▾ the slide show ones', async () => {
+  await page.getByRole('button', { name: 'Save and export', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'Save and export' });
+  const items = await menu.getByRole('menuitem').allTextContents();
+  for (const name of ['Save As', 'Save a Portable Copy (.cdh)', 'New Window', 'Open', 'Show Deck Folder', 'Export PDF', 'Export Vector File', 'Export Print Sheet']) assert.ok(items.some((t) => t.startsWith(name)), `${name} in ${items}`);
+  assert.ok(!items.some((t) => t.includes('…')), `no ellipses: ${items}`);
+  assert.equal(await menu.getByRole('switch', { name: 'AutoSave' }).count(), 1);
   await page.keyboard.press('Escape');
-  await page.getByRole('menu', { name: 'Save and file' }).waitFor({ state: 'detached' });
+  await menu.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Slide show', exact: true }).click();
   const show = await page.getByRole('menu', { name: 'Slide show' }).getByRole('menuitem').allTextContents();
   assert.equal(show.length, 3);
@@ -43,7 +70,7 @@ test('Save ▾ holds the file commands and Present ▾ the slide show ones', asy
   await page.keyboard.press('Escape');
 });
 
-test('Home: Align ▾ aligns, and Style sets the fill and outline of the selection', async () => {
+test('Draw: Align ▾ aligns, and Style sets the fill and outline of the selection', async () => {
   const first = await slideId();
   await tab('Home');
   await page.getByRole('button', { name: 'New slide layouts' }).click();
@@ -54,6 +81,7 @@ test('Home: Align ▾ aligns, and Style sets the fill and outline of the selecti
   await exec('object.add', { slide, object: { type: 'rect', x: 220, y: 160, width: 40, height: 40 } });
   const [a, b] = await objectsOn(slide);
   await select([a.id, b.id]);
+  await tab('Draw');
   await page.locator('[data-command="align.menu"]').click();
   await page.getByRole('dialog', { name: 'Align and distribute' }).locator('[data-command="align.left"]').click();
   await eventually(async () => (await objectsOn(slide))[1].x === 100, { message: 'aligned left' });
@@ -92,8 +120,32 @@ test('Draw: a star takes the chosen number of points, and Release undoes a clip'
   await eventually(async () => !(await objectsOn(slide)).some((o) => o.type === 'group' && o.clip), { message: 'released' });
 });
 
-test('Deck: Slide Size… names the current preset and offers a playing card', async () => {
-  await tab('Deck');
+test('Draw: Position & Size sets the size, and Flip ▾ mirrors the selection', async () => {
+  const slide = await slideId();
+  const { id } = await exec('object.add', { slide, object: { type: 'shape', kind: 'blockArrow', x: 300, y: 300, width: 120, height: 60 } });
+  await select([id]);
+  await tab('Draw');
+  const group = page.locator('.ribbon [role=group][aria-label="Position & Size"]');
+  const w = group.getByLabel('W', { exact: true });
+  await w.fill('2');
+  await w.press('Enter');
+  await eventually(async () => Math.abs((await objectsOn(slide)).find((o) => o.id === id).width - 144) < 1e-9, { message: 'width 2 in' });
+  // Flip is the first of the Transform icons; Flip Horizontal is a setting of the shape.
+  const transform = page.locator('.ribbon [role=group][aria-label="Transform"]');
+  assert.equal(await transform.locator('button').first().getAttribute('aria-label'), 'Flip');
+  await transform.getByRole('button', { name: 'Flip', exact: true }).click();
+  await page.getByRole('menu', { name: 'Flip' }).locator('[data-command="arrange.flipH"]').click();
+  await eventually(async () => (await objectsOn(slide)).find((o) => o.id === id).flipH === true, { message: 'flipped' });
+  // The Format panel's flip button shows it pressed; pressing it flips back.
+  const panelFlip = page.locator('.properties').getByRole('button', { name: 'Flip Horizontal', exact: true });
+  assert.equal(await panelFlip.getAttribute('aria-pressed'), 'true');
+  await panelFlip.click();
+  await eventually(async () => (await objectsOn(slide)).find((o) => o.id === id).flipH === undefined, { message: 'flipped back' });
+  await exec('object.delete', { slide, ids: [id] });
+});
+
+test('Home: Slide Size names the current preset and offers a playing card', async () => {
+  await tab('Home');
   await page.locator('[data-command="design.slideSize"]').click();
   const preset = page.getByLabel('Size preset');
   assert.equal(await preset.inputValue(), '16:9');

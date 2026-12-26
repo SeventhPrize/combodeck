@@ -102,7 +102,10 @@ test('merge and split cells; undo restores them', async () => {
 });
 
 test('booktabs, header row toggle and decimal alignment', async () => {
+  // Borders are in Table › Lines ▾.
+  await ctx.page.locator('button[data-command="table.lines"]').click();
   await ctx.page.getByLabel('Table borders').selectOption('booktabs');
+  await ctx.page.locator('button[data-command="table.lines"]').click();
   assert.equal((await objectById(tableId)).style.borders, 'booktabs');
   const header = ctx.page.locator('button[data-command="table.headerRow"]');
   assert.equal(await header.getAttribute('aria-pressed'), 'true');

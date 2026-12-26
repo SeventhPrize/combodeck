@@ -82,9 +82,9 @@ test('the CLI writes a DXF with a layer per colour', async () => {
 test('the app exports the current slide from the Export Cut File dialog', async () => {
   await ctx.page.locator('.sidebar .thumb[data-slide-id="cut"]').click();
   await ctx.page.evaluate(() => window.__combodeckDebug.runAppCommand('file.exportCut'));
-  const dialog = ctx.page.getByRole('dialog', { name: 'Export Cut File' });
+  const dialog = ctx.page.getByRole('dialog', { name: 'Export Vector File' });
   await dialog.waitFor();
-  assert.match(await dialog.textContent(), /Text becomes the outlines of its letters/);
+  assert.match(await dialog.textContent(), /same size as the slide/);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   // The same export, with the file named (the dialog asks where to save).
   const target = join(tmp, 'app.svg');
