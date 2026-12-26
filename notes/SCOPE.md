@@ -298,6 +298,7 @@ an earlier row, this table wins.
 | Keyboard-shortcut scheme; visual and wording pass over the whole app | 3 |
 | Installers: AppImage, `.deb`, desktop entry | 3.5 |
 | Markdown talk draft and export; backup slides with return links; morph | 4 (stretch) |
+| Inline icons in text (mana-style symbols in card rules text, typed by name) | 4 (expected about 2027-12) |
 
 ## 7. File format (summary)
 

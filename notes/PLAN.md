@@ -297,6 +297,20 @@ image trace; Parquet live tables; Markdown talk draft → slides and Markdown ex
 (appendix) slides with jump-and-return links; morph between build steps; per-cell table borders;
 connectors routed around obstacles; `.xlsx` data-merge sources.
 
+- **Inline icons in text** (added 2026-12-26; the user expects to need it around December 2027,
+  for trading-card decks made with the data merge, decisions 0024 and 0040). Small pictures that sit
+  in a line of text like letters, such as mana or energy symbols in rules text.
+  - A new inline rich-text node, `icon` with a name, beside inline math and fields. It is drawn
+    about 1 em tall on the baseline and follows the text size.
+  - Icons are named pictures (SVG first) that the deck or the theme holds, so a set is shared by
+    every card. Multi-color icons work, which a font cannot do without color-font tooling.
+  - Typed by name: a shorthand such as `:fire:` in text, Markdown and merged CSV cells, and an Insert
+    Icon menu in the editor. Unknown names show a visible stand-in, and `check` warns.
+  - Every output draws it: editor, thumbnails, show, PDF and PNG, print sheets. Cut files outline
+    it or report it as skipped; pptx export (if it exists by then) uses a picture.
+  - Stopgap until then: an icon font in private-use code points works for one-color icons, with no
+    code, if the font is installed or named in the theme.
+
 ## 5. Week one
 
 1. ~~Create the repo~~ (done: `SeventhPrize/combodeck`); add `notes/SCOPE.md`, `notes/PLAN.md`, a
