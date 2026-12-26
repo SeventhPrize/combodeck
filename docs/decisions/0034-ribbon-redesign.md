@@ -241,3 +241,9 @@ Shapes │ Style │ Arrange │ Combine │ Path │ Clip and Mask │ Transfor
 - Transform is now two rows: icons for Flip ▾, Repeat and Again above the rotation field. Flip ▾
   is the flip icon with a small caret, and it opens Flip Horizontal and Flip Vertical.
 - The 9-point picker is a little larger: 9 px cells, up from 7 px.
+
+### Ninth round: tab order
+
+The tabs are now Home, Draw, Insert, View (Table still joins at the end while a table is
+selected). Draw comes right after Home because it holds the controls used most after Home's:
+position and size, style, arrange.

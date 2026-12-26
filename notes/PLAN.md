@@ -249,7 +249,7 @@ per slide, notes kept).
 The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
 
 - **M30 · Ribbon redesign.** *(five rounds: decisions 0034 and 0035.)* No File tab or menu bar: Save ▾, the
-  clipboard and Present ▾ live in the header. Tabs Home, Insert, Draw, View, plus Table while a
+  clipboard and Present ▾ live in the header. Tabs Home, Draw, Insert, View, plus Table while a
   table is selected.
   Second round: the export dialogs (PDF…, Images…, Vector File…, Print Sheet…), Find and Replace
   (Ctrl+F, Ctrl+H), Keep spacing for Align. Third round: Save/Export ▾ with AutoSave inside, Format

@@ -100,3 +100,33 @@ test('a print sheet lays the slides out N-up on paper with crop marks', async ()
   assert.ok(marks.length > 0, 'crop marks drawn');
   for (const m of marks) assert.ok(m.y + m.h <= 92.5 || m.y >= 1207.5 || m.x + m.w <= 72.5 || m.x >= 2027.5, `mark ${JSON.stringify(m)} outside the grid`);
 });
+
+test('theme: columns give each card its own colors, in the editor and the thumbnails (decision 0040)', async () => {
+  await writeFile(join(ctx.deck, 'cards.csv'), 'name,theme:accent1,theme:background\nFire,#c0392b,#fdebd0\nWater,#2471a3,\n');
+  await exec('slide.add', { id: 'tc' });
+  await exec('object.add', { slide: 'tc', object: { type: 'rect', id: 'banner', x: 100, y: 100, width: 300, height: 80, fill: 'accent1' } });
+  await exec('slide.merge', { id: 'tc', source: 'cards.csv', key: 'name' });
+  const cards = async () => (await doc()).slides.filter((s) => s.parent === 'tc' && s.mergeRow).map((s) => s.id);
+  await eventually(async () => (await cards()).join() === 'tc-fire,tc-water', { message: 'cards made' });
+
+  const bannerFill = (root) => root.locator('[data-object-id="banner"] rect').first().getAttribute('fill');
+  const background = (root) => root.locator('.cd-slide').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  const canvas = ctx.page.getByTestId('slide-canvas');
+  const thumb = (id) => ctx.page.locator(`.sidebar .thumb[data-slide-id="${id}"]`);
+
+  await go('tc-fire');
+  await eventually(async () => (await bannerFill(canvas)) === '#c0392b', { message: 'the Fire banner is red' });
+  assert.equal(await background(canvas), 'rgb(253, 235, 208)', 'the Fire card background');
+  assert.equal(await bannerFill(thumb('tc-fire')), '#c0392b', 'the thumbnail follows');
+  await go('tc-water');
+  await eventually(async () => (await bannerFill(canvas)) === '#2471a3', { message: 'the Water banner is blue' });
+  // An empty cell keeps the theme's background; the template keeps the theme's colors.
+  const themeBackground = await background(thumb('tc'));
+  assert.equal(await background(canvas), themeBackground);
+  assert.notEqual(await bannerFill(thumb('tc')), '#2471a3');
+
+  // Editing the file recolors the cards.
+  await writeFile(join(ctx.deck, 'cards.csv'), 'name,theme:accent1,theme:background\nFire,#1e8449,#fdebd0\nWater,#2471a3,\n');
+  await go('tc-fire');
+  await eventually(async () => (await bannerFill(canvas)) === '#1e8449', { message: 'recolored from the file', timeout: 10000 });
+});

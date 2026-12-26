@@ -32,7 +32,7 @@ import { rememberFill, rememberStroke, rememberStrokeOpacity, restoredStroke } f
 import { Icon } from './icons.tsx';
 import { shortcutLabel } from '../editor/shortcuts.ts';
 
-const TABS = ['Home', 'Insert', 'Draw', 'View', 'Table'] as const;
+const TABS = ['Home', 'Draw', 'Insert', 'View', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
 

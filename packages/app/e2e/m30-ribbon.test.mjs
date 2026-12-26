@@ -25,8 +25,8 @@ const tab = (name) => page.getByRole('tab', { name, exact: true }).click();
 const tabNames = () => page.locator('.ribbon-tabs').getByRole('tab').allTextContents();
 const activeTab = () => page.locator('.ribbon-tabs [role=tab][aria-selected=true]').textContent();
 
-test('the tabs are Home, Insert, Draw and View; Table joins them for a table', async () => {
-  assert.deepEqual(await tabNames(), ['Home', 'Insert', 'Draw', 'View']);
+test('the tabs are Home, Draw, Insert and View; Table joins them for a table', async () => {
+  assert.deepEqual(await tabNames(), ['Home', 'Draw', 'Insert', 'View']);
   assert.equal(await page.locator('.ribbon [data-command="edit.cut"]').count(), 1, 'the clipboard is in the header only');
   // The native menu bar is gone.
   const menu = await ctx.app.evaluate(({ Menu }) => Menu.getApplicationMenu());
@@ -36,9 +36,9 @@ test('the tabs are Home, Insert, Draw and View; Table joins them for a table', a
   const slide = await slideId();
   const { id } = await exec('object.add', { slide, object: { type: 'table', x: 40, y: 300, width: 200, data: [['a', 'b'], ['1', '2']] } });
   await select([id]);
-  await eventually(async () => (await tabNames()).join() === 'Home,Insert,Draw,View,Table', { message: 'Table tab shown' });
+  await eventually(async () => (await tabNames()).join() === 'Home,Draw,Insert,View,Table', { message: 'Table tab shown' });
   await select([]);
-  await eventually(async () => (await tabNames()).join() === 'Home,Insert,Draw,View', { message: 'Table tab gone' });
+  await eventually(async () => (await tabNames()).join() === 'Home,Draw,Insert,View', { message: 'Table tab gone' });
   await exec('object.delete', { slide, ids: [id] });
 });
 

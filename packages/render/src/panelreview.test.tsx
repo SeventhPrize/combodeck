@@ -76,3 +76,30 @@ describe('panel review drawing', () => {
     expect(full).not.toMatch(/[^-]opacity:1[;"]/);
   });
 });
+
+describe('per-card theme colors (decision 0040)', () => {
+  const template = { id: 'card', hidden: true, objects: [parse({ type: 'rect', id: 'frame', x: 0, y: 0, width: 100, height: 40, fill: 'accent1' })] } as unknown as Slide;
+  const card = (values: Record<string, string>, id = 'card-1') => ({ id, parent: 'card', mergeRow: { values, number: 1, total: 1 }, objects: [] }) as unknown as Slide;
+  const drawCard = (slide: Slide, slides: Slide[] = [template, slide]) =>
+    renderToStaticMarkup(<SlideContent slide={slide} size={size} deck={{ title: 'T', slides }} />);
+
+  it('draws a card in the colors its row sets: objects and background', () => {
+    const html = drawCard(card({ 'theme:accent1': '#c0392b', 'theme:background': '#fdebd0' }));
+    expect(html).toContain('fill="#c0392b"');
+    expect(html).toMatch(/class="cd-slide"[^>]*background:#fdebd0/);
+  });
+
+  it('draws the template and a card without theme columns in the deck theme', () => {
+    const plain = drawCard(card({ name: 'Ada' }));
+    const tmpl = drawCard(template, [template]);
+    expect(plain).not.toContain('#c0392b');
+    expect(plain).toMatch(/data-object-id="frame"[\s\S]*fill="(#[0-9a-f]{6})"/);
+    expect(/fill="(#[0-9a-f]{6})"/.exec(plain)?.[1]).toBe(/fill="(#[0-9a-f]{6})"/.exec(tmpl)?.[1]);
+  });
+
+  it('gives a build step of a card the card colors', () => {
+    const c = card({ 'theme:accent1': '#2471a3' });
+    const step = { id: 'step', parent: c.id, objects: [] } as unknown as Slide;
+    expect(drawCard(step, [template, c, step])).toContain('fill="#2471a3"');
+  });
+});
