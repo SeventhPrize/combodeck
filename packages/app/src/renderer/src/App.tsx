@@ -7,6 +7,7 @@ import { NotesPane } from './ui/NotesPane.tsx';
 import { Dialog } from './ui/Dialog.tsx';
 import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
+import { ErrorBoundary } from './ui/ErrorBoundary.tsx';
 import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
 import { FooterDialog } from './ui/FooterDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
@@ -92,11 +93,27 @@ export function App(): ReactElement {
     <LatexContext value={latexResolve}>
     <CitationContext value={citations}>
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px minmax(0, 1fr) ${panelWidth}px` }}>
-      <Ribbon />
-      {sidebarOpen ? <SlideSorter /> : <PaneBar pane="sidebar" />}
-      <Canvas />
+      <ErrorBoundary name="ribbon" area="ribbon">
+        <Ribbon />
+      </ErrorBoundary>
+      {sidebarOpen ? (
+        <ErrorBoundary name="slide list" area="sidebar">
+          <SlideSorter />
+        </ErrorBoundary>
+      ) : (
+        <PaneBar pane="sidebar" />
+      )}
+      <ErrorBoundary name="slide" area="canvas">
+        <Canvas />
+      </ErrorBoundary>
       {notesOpen ? <NotesPane /> : !presenting && <PaneBar pane="notes" />}
-      {panelOpen ? <PropertiesPanel /> : <PaneBar pane="properties" />}
+      {panelOpen ? (
+        <ErrorBoundary name="Format panel" area="properties">
+          <PropertiesPanel />
+        </ErrorBoundary>
+      ) : (
+        <PaneBar pane="properties" />
+      )}
       <Splitters />
       <StatusBar />
       <SlideSizeDialog />

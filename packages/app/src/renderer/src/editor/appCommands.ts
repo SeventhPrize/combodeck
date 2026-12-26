@@ -620,15 +620,29 @@ export function appCommand(id: string): AppCommand {
   return c;
 }
 
+/**
+ * Whether `c` can run now. An enabled check that fails counts as disabled: the ribbon asks on every
+ * change, so an error here must never take the window down.
+ */
+export function isEnabled(c: AppCommand, s: EditorState): boolean {
+  if (!c.enabled) return true;
+  try {
+    return c.enabled(s);
+  } catch (e) {
+    console.error(`ComboDeck: checking "${c.id}" failed`, e);
+    return false;
+  }
+}
+
 export function runAppCommand(id: string): void {
   const c = appCommand(id);
-  if (c.enabled && !c.enabled(state())) return;
+  if (!isEnabled(c, state())) return;
   void c.run();
 }
 
 setCommandRunner((id) => {
   const c = byId.get(id);
-  if (!c || (c.enabled && !c.enabled(state()))) return false;
+  if (!c || !isEnabled(c, state())) return false;
   void c.run();
   return true;
 });

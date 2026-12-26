@@ -3,7 +3,7 @@
  * the one shortcut table (M25, decision 0030).
  */
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { APP_COMMANDS, appCommand, runAppCommand } from '../editor/appCommands.ts';
+import { APP_COMMANDS, appCommand, isEnabled, runAppCommand } from '../editor/appCommands.ts';
 import { SHORTCUTS, SHORTCUT_GROUPS, displayKey, shortcutLabel, type Shortcut } from '../editor/shortcuts.ts';
 import { useEditor } from '../editor/store.ts';
 
@@ -102,10 +102,7 @@ function Palette(): ReactElement {
     close();
     runAppCommand(id);
   };
-  const enabled = (id: string) => {
-    const c = appCommand(id);
-    return !c.enabled || c.enabled(state);
-  };
+  const enabled = (id: string) => isEnabled(appCommand(id), state);
   return (
     <div className="dialog-backdrop palette-backdrop" onPointerDown={close}>
       <div className="dialog palette" role="dialog" aria-label="Command palette" onPointerDown={(e) => e.stopPropagation()}>

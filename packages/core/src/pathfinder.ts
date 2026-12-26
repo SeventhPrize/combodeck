@@ -4,7 +4,8 @@
  * Pure: no DOM. Curves become polygons finer than `TOLERANCE` points, so the results are exact to
  * well under a printer's dot.
  */
-import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping';
+import polygonClipping, { type Geom, type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping';
+import { CommandError } from './commands.ts';
 import { rotatePoint, type Point } from './geometry.ts';
 import { pathCorners, smoothSegments, simplifyPoints, toPathObject } from './paths.ts';
 import { dashArray, type Arrowhead, type Ellipse, type PathObject, type PathPoint, type Rect, type ShapeObject, type SlideObject, type Stroke } from './schema.ts';
@@ -94,6 +95,67 @@ const ring = (pts: readonly Point[]): Ring => {
   return r;
 };
 
+/** Grids (pt) that coordinates are snapped to when a Boolean operation fails on the exact ones. */
+const SNAP_GRIDS = [1 / 1024, 1 / 128, 1 / 16];
+
+/** A ring on a grid, without repeated points; null when fewer than three distinct points are left. */
+function snapRing(r: Ring, grid: number): Ring | null {
+  const out: Ring = [];
+  for (const [x, y] of r) {
+    const p: [number, number] = [Math.round(x / grid) * grid, Math.round(y / grid) * grid];
+    const last = out[out.length - 1];
+    if (!last || last[0] !== p[0] || last[1] !== p[1]) out.push(p);
+  }
+  const first = out[0];
+  const last = out[out.length - 1];
+  if (first && last && out.length > 1 && first[0] === last[0] && first[1] === last[1]) out.pop();
+  if (out.length < 3) return null;
+  out.push([out[0]![0], out[0]![1]]);
+  return out;
+}
+
+function snapPolygon(p: Polygon, grid: number): Polygon | null {
+  const outer = p[0] ? snapRing(p[0], grid) : null;
+  if (!outer) return null;
+  const holes: Ring[] = [];
+  for (const h of p.slice(1)) {
+    const s = snapRing(h, grid);
+    if (s) holes.push(s);
+  }
+  return [outer, ...holes];
+}
+
+function snapGeom(g: Geom, grid: number): MultiPolygon {
+  const polygons = (typeof g[0]?.[0]?.[0] === 'number' ? [g] : g) as MultiPolygon;
+  const out: MultiPolygon = [];
+  for (const p of polygons) {
+    const s = snapPolygon(p, grid);
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+/**
+ * A Boolean operation on areas. polygon-clipping can fail on floating-point near misses (tiny
+ * edges that almost overlap, as round corners a fraction of a point wide make); the operation is
+ * then retried with every coordinate snapped to a finer-than-visible grid, then coarser ones. If
+ * all fail, the command stops with a message rather than an unexplained error.
+ */
+function clip(op: 'union' | 'intersection' | 'difference' | 'xor', first: Geom, ...rest: Geom[]): MultiPolygon {
+  try {
+    return polygonClipping[op](first, ...rest);
+  } catch {
+    for (const grid of SNAP_GRIDS) {
+      try {
+        return polygonClipping[op](snapGeom(first, grid), ...rest.map((g) => snapGeom(g, grid)));
+      } catch {
+        // try the next, coarser grid
+      }
+    }
+  }
+  throw new CommandError('This outline is too intricate to work out. Simplify the shape and try again.');
+}
+
 /** A closed shape's area as polygons (an open path is closed, as its fill is). */
 export function shapePolygons(o: FillShape, tol = TOLERANCE): MultiPolygon {
   const p = o.type === 'path' ? o : toPathObject(o);
@@ -101,7 +163,7 @@ export function shapePolygons(o: FillShape, tol = TOLERANCE): MultiPolygon {
   if (!rings.length) return [];
   if (p.type === 'path' && p.fillRule === 'nonzero') return nonzeroArea(rings);
   // Even-odd: XOR of the outlines (a ring inside another is a hole).
-  return rings.slice(1).reduce<MultiPolygon>((acc, r) => polygonClipping.xor(acc, [ring(r)]), [[ring(rings[0]!)]]);
+  return rings.slice(1).reduce<MultiPolygon>((acc, r) => clip('xor', acc, [ring(r)]), [[ring(rings[0]!)]]);
 }
 
 /**
@@ -114,8 +176,8 @@ function nonzeroArea(rings: readonly Point[][]): MultiPolygon {
   const main = areas.reduce((best, a) => (Math.abs(a) > Math.abs(best) ? a : best), 0);
   const filled = rings.filter((_, i) => Math.sign(areas[i]!) === Math.sign(main)).map((r) => [ring(r)] as Polygon);
   const holes = rings.filter((_, i) => Math.sign(areas[i]!) !== Math.sign(main)).map((r) => [ring(r)] as Polygon);
-  const body = polygonClipping.union(filled[0]!, ...filled.slice(1));
-  return holes.length ? polygonClipping.difference(body, ...holes) : body;
+  const body = clip('union', filled[0]!, ...filled.slice(1));
+  return holes.length ? clip('difference', body, ...holes) : body;
 }
 
 // --- pathfinder ----------------------------------------------------------------------------------
@@ -134,13 +196,13 @@ export function combineAreas(op: PathfinderOp, areas: readonly MultiPolygon[]): 
   if (!rest.length) return first;
   switch (op) {
     case 'unite':
-      return polygonClipping.union(first, ...rest);
+      return clip('union', first, ...rest);
     case 'intersect':
-      return polygonClipping.intersection(first, ...rest);
+      return clip('intersection', first, ...rest);
     case 'subtract':
-      return polygonClipping.difference(first, ...rest);
+      return clip('difference', first, ...rest);
     case 'exclude':
-      return polygonClipping.xor(first, ...rest);
+      return clip('xor', first, ...rest);
   }
 }
 
@@ -278,7 +340,7 @@ export function strokeArea(pts: readonly Point[], closed: boolean, stroke: Pick<
     }
   }
   if (!polys.length) return [];
-  return polygonClipping.union(polys[0]!, ...polys.slice(1));
+  return clip('union', polys[0]!, ...polys.slice(1));
 }
 
 /** The area of an arrowhead at `tip` pointing along unit vector `u`. */
@@ -366,7 +428,7 @@ export function outlineStrokeArea(o: SlideObject): MultiPolygon | null {
   }
   const parts = [strokeArea(flattenPoints(body, closed, smooth), closed, stroke), ...extra, ...ends.map((e) => arrowArea(e.kind, e.tip, e.u, w, scale))].filter((a) => a.length);
   if (!parts.length) return [];
-  return parts.length === 1 ? parts[0]! : polygonClipping.union(parts[0]!, ...parts.slice(1));
+  return parts.length === 1 ? parts[0]! : clip('union', parts[0]!, ...parts.slice(1));
 }
 
 // --- SVG path data --------------------------------------------------------------------------------

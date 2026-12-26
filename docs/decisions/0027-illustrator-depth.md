@@ -95,3 +95,17 @@ Shapes (Unite, Intersect, Subtract, Exclude), Convert (Outline Stroke, Text to O
 and the masks. The Format panel's Fill section has a fill type (solid, linear or radial
 gradient), the angle or centre and radius, and the colour stops. The group section has the
 opacity mask, what the others show, and invert.
+
+## Later: when polygon-clipping fails
+
+polygon-clipping can throw on floating-point near misses ("Unable to complete output ring"), for
+example on the stroke of a block arrow with 0.88 pt round corners, whose tiny edges nearly overlap.
+Every Boolean operation in `core/pathfinder.ts` now goes through `clip()`. It retries with every
+coordinate snapped to a grid of 1/1024 pt, then 1/128 pt, then 1/16 pt, all far below what can be
+seen. If every grid fails, the command stops with a message instead of an unexplained error.
+
+The app's side of the same bug: Outline Stroke's enabled check computed the whole outline, so the
+error escaped while the Draw tab was drawn and blanked the ribbon. Enabled checks are now cheap
+(types and strokes only), every check runs through `isEnabled`, which treats a failure as disabled,
+and the ribbon, slide list, slide and Format panel each sit in an error boundary. A part that fails
+shows a one-line message with Try Again, and the rest of the window keeps working.

@@ -2247,3 +2247,19 @@ body.painting [data-testid='slide-canvas'] * {
 .spacing-pop .field-suffix {
   min-width: 30px;
 }
+
+/* A part of the window that hit an error while drawing (ui/ErrorBoundary.tsx). */
+.error-boundary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px;
+  background: var(--panel-bg, #fff);
+  color: var(--text, #1f2328);
+  font-size: 13px;
+  border: 1px solid var(--border, #d0d7de);
+}
+.error-boundary span {
+  overflow-wrap: anywhere;
+}

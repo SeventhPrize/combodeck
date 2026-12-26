@@ -2,7 +2,7 @@
  * Illustrator-style drawing commands (decision 0027): pathfinder, outline stroke, opacity masks and
  * recolor. Each runs a document command on the selection.
  */
-import { isFillShape, outlineStrokeArea, walkObjects, type PathfinderOp, type SlideObject } from '@combodeck/core';
+import { isFillShape, walkObjects, type PathfinderOp, type SlideObject } from '@combodeck/core';
 import { dispatch, select, useEditor, type EditorState } from './store.ts';
 
 /** The selected objects on the current slide (inside an isolated group, its selected children). */
@@ -31,10 +31,16 @@ export function combineShapes(op: PathfinderOp): void {
   if (r) select([r.id]);
 }
 
-/** Every selected object has an outline to convert. */
+/** Objects whose stroke Outline Stroke can turn into a filled shape. */
+const STROKED_TYPES: ReadonlySet<SlideObject['type']> = new Set(['line', 'connector', 'path', 'rect', 'ellipse', 'shape']);
+
+/**
+ * Every selected object has a stroke to convert. A cheap check on types and strokes: it runs on
+ * every change while the button shows, so it must not work out the outline itself.
+ */
 export const canOutlineStroke = (s: EditorState) => {
   const objects = selectedObjects(s);
-  return objects.length > 0 && objects.every((o) => 'stroke' in o && o.stroke !== null && o.stroke.width > 0 && outlineStrokeArea(o) !== null);
+  return objects.length > 0 && objects.every((o) => STROKED_TYPES.has(o.type) && 'stroke' in o && o.stroke !== null && o.stroke.width > 0);
 };
 
 export function outlineStroke(): void {

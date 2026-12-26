@@ -6,7 +6,7 @@
 import { canHoldText, walkObjects, SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type SlideObject, type Stroke, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
-import { appCommand, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
+import { appCommand, isEnabled, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
@@ -58,7 +58,7 @@ function Cmd({
   className?: string;
 }): ReactElement {
   const command = appCommand(id);
-  const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
+  const enabled = useEditor((s) => isEnabled(command, s));
   const toolPressed = useEditor((s) => (TOOL_COMMANDS.has(id) ? s.tool === id.slice('insert.'.length) : undefined));
   const pressed = pressedProp ?? toolPressed;
   const undoLabel = useEditor((s) => (id === 'edit.undo' ? s.undoLabel : id === 'edit.redo' ? s.redoLabel : undefined));
@@ -120,7 +120,7 @@ function useMenu(): { open: boolean; setOpen: (open: boolean) => void; anchor: R
 /** A menu item that runs an app command, with its keys on the right; `checked` makes it a check item. */
 function CmdItem({ id, label, close, checked }: { id: string; label?: string; close: () => void; checked?: boolean }): ReactElement {
   const command = appCommand(id);
-  const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
+  const enabled = useEditor((s) => isEnabled(command, s));
   const keys = shortcutLabel(id);
   return (
     <button
@@ -215,7 +215,7 @@ function UnitsSelect(): ReactElement {
 function BigSplit({ id, label, menuLabel, title, className, children }: { id: string; label: string; menuLabel: string; title: string; className?: string; children: (close: () => void) => ReactNode }): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();
   const command = appCommand(id);
-  const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
+  const enabled = useEditor((s) => isEnabled(command, s));
   const keys = shortcutLabel(id);
   return (
     <div className={['new-slide', className ?? ''].join(' ').trim()} ref={anchor}>
