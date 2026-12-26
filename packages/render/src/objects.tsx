@@ -30,6 +30,8 @@ import {
   arrowSize,
   arrowInset,
   compoundPathData,
+  ellipseOutline,
+  isPlainEllipse,
   resolveGradient,
   type Gradient,
   type GradientBox,
@@ -145,10 +147,26 @@ function PresetShape({ o }: { o: ShapeObject }): ReactElement {
   );
 }
 
+/** A ring, pie slice or thick arc as SVG path data, unrotated (decision 0037). */
+function ellipseData(o: Ellipse): string {
+  const { points, contours } = ellipseOutline(o);
+  return compoundPathData({ points, closed: true, smooth: false, ...(contours ? { contours } : {}) });
+}
+
 function EllipseShape({ o }: { o: Ellipse }): ReactElement {
   const theme = useTheme();
   const geometry = { cx: o.x + o.width / 2, cy: o.y + o.height / 2, rx: o.width / 2, ry: o.height / 2 };
   const paint = useFill(o, { x: o.x, y: o.y, width: o.width, height: o.height });
+  if (!isPlainEllipse(o)) {
+    const d = ellipseData(o);
+    return (
+      <g transform={rotation(o)}>
+        {paint.defs}
+        <path d={d} fillRule="evenodd" fill={paint.fill} {...strokeProps(o.stroke, theme)} style={{ pointerEvents: 'visiblePainted' }} />
+        {!filled(o) && <HitOutline>{<path d={d} />}</HitOutline>}
+      </g>
+    );
+  }
   return (
     <g transform={rotation(o)}>
       {paint.defs}
@@ -466,6 +484,7 @@ function SymbolShape({ o }: { o: SymbolInstance }): ReactElement {
 
 /** The outline of a clipping-mask shape (others clip to their bounds). */
 function MaskGeometry({ o }: { o: SlideObject }): ReactElement {
+  if (o.type === 'ellipse' && !isPlainEllipse(o)) return <path d={ellipseData(o)} clipRule="evenodd" transform={rotation(o)} />;
   if (o.type === 'ellipse') return <ellipse cx={o.x + o.width / 2} cy={o.y + o.height / 2} rx={o.width / 2} ry={o.height / 2} transform={rotation(o)} />;
   if (o.type === 'path') return <path d={o.contours?.length ? compoundPathData({ ...o, closed: true }) : pathData(o.points, true, o.smooth)} clipRule={o.fillRule === 'nonzero' ? 'nonzero' : 'evenodd'} />;
   if (o.type === 'shape') return <path d={shapeData(o)} />;

@@ -2557,6 +2557,17 @@
             }
           ]
         },
+        "hole": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.95
+        },
+        "startAngle": {
+          "type": "number"
+        },
+        "endAngle": {
+          "type": "number"
+        },
         "text": {
           "$ref": "#/$defs/ShapeText"
         }

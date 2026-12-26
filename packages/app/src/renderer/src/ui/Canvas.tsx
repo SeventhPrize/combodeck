@@ -28,6 +28,10 @@ import {
   resizeAbout,
   rotatePoint,
   adjustShape,
+  dragEllipseHandle,
+  ellipseHandles,
+  type Ellipse,
+  type EllipseHandleId,
   cornerHandle,
   cornerRadiusAt,
   insertPathPoint,
@@ -324,6 +328,7 @@ type Gesture =
   | { kind: 'resize'; u: number; v: number; start: Box; single: boolean; applied: Box; key: string }
   | { kind: 'radius'; object: Rect; key: string }
   | { kind: 'adjust'; object: ShapeObject; handle: ShapeHandleId; key: string }
+  | { kind: 'oval'; object: Ellipse; handle: EllipseHandleId; key: string }
   | { kind: 'column'; table: TableObject; index: number; start: Point; key: string }
   | { kind: 'row'; table: TableObject; index: number; start: Point; key: string }
   | { kind: 'rotate'; center: Point; startAngle: number; single: BoxObject | null; applied: number; key: string }
@@ -755,6 +760,30 @@ function HandlesOverlay({
         </polygon>
       );
     });
+  // An oval's yellow diamonds (decision 0037): one makes a hole (a ring), the others cut a slice.
+  const OVAL_TITLES: Record<EllipseHandleId, string> = {
+    hole: 'Drag this handle out from the center to make a hole: a ring.',
+    start: 'Drag this handle around the edge to cut a slice (Shift: 15° steps).',
+    end: 'Drag this handle around the edge to change the slice (Shift: 15° steps).',
+  };
+  const ovalHandles = (o: Ellipse) =>
+    ellipseHandles(o).map((h) => {
+      const p = px(h.point);
+      const s = HANDLE / 2 + 1;
+      return (
+        <polygon
+          key={h.id}
+          data-handle={`oval:${h.id}`}
+          points={`${p.x},${p.y - s} ${p.x + s},${p.y} ${p.x},${p.y + s} ${p.x - s},${p.y}`}
+          fill={RADIUS_HANDLE}
+          stroke="#6b5500"
+          strokeWidth={1}
+          style={{ pointerEvents: 'all', cursor: 'pointer' }}
+        >
+          <title>{OVAL_TITLES[h.id]}</title>
+        </polygon>
+      );
+    });
   // A table's inner column lines: drag one to move width between the two columns beside it.
   const columnHandles = (t: TableObject) => {
     const c = boxCenter(t);
@@ -821,6 +850,7 @@ function HandlesOverlay({
         {selected.kind === 'box' && selected.object.type === 'rect' && radiusHandle(selected.object)}
         {selected.kind === 'box' && selected.object.type === 'table' && columnHandles(selected.object)}
         {selected.kind === 'box' && selected.object.type === 'shape' && adjustHandles(selected.object)}
+        {selected.kind === 'box' && selected.object.type === 'ellipse' && ovalHandles(selected.object)}
       </g>
     );
   }
@@ -1256,6 +1286,8 @@ export function Canvas(): ReactElement {
         begin({ kind: 'radius', object: selected.object, key }, e);
       } else if (handle.startsWith('adjust:') && selected.kind === 'box' && selected.object.type === 'shape') {
         begin({ kind: 'adjust', object: selected.object, handle: handle.slice(7) as ShapeHandleId, key }, e);
+      } else if (handle.startsWith('oval:') && selected.kind === 'box' && selected.object.type === 'ellipse') {
+        begin({ kind: 'oval', object: selected.object, handle: handle.slice(5) as EllipseHandleId, key }, e);
       } else if (handle.startsWith('col:') && selected.kind === 'box' && selected.object.type === 'table') {
         const t = selected.object;
         begin({ kind: 'column', table: t, index: Number(handle.slice(4)), start: rotatePoint(p, boxCenter(t), -t.rotation), key }, e);
@@ -1503,6 +1535,11 @@ export function Canvas(): ReactElement {
         const local = rotatePoint(p, boxCenter(o), -o.rotation);
         const r = Math.min(Math.max(local.x - o.x, 0), Math.min(o.width, o.height) / 2);
         dispatch('object.update', { slide: slideId, id: o.id, props: { cornerRadius: Math.round(r * 100) / 100 } }, { coalesceKey: g.key });
+        return;
+      }
+      case 'oval': {
+        const props = dragEllipseHandle(g.object, g.handle, p, e.shiftKey);
+        dispatch('object.update', { slide: slideId, id: g.object.id, props }, { coalesceKey: g.key, label: g.handle === 'hole' ? 'Ring' : 'Slice' });
         return;
       }
       case 'adjust': {

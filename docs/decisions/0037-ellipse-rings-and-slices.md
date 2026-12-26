@@ -1,0 +1,42 @@
+# 0037 — Rings, pie slices and thick arcs from an ellipse
+
+## Context
+
+The user asked for yellow handles on an oval: one inside that opens a hole in the middle, one outside
+that cuts an arc or a pie slice. PowerPoint has separate Donut, Pie, Block Arc and Arc shapes for
+this; Illustrator has the Ellipse tool's pie widget.
+
+## Options
+
+- Separate shape kinds (`donut`, `pie`, `blockArc`) under `shape`. This would match PowerPoint, but
+  turning one into another would mean changing the object's kind.
+- Optional fields on `ellipse`. One object goes from oval to ring to slice and back by dragging, and
+  an oval without the fields stays exactly what it was.
+
+## Choice
+
+- `ellipse` gains three optional fields:
+  - `hole`: the inner radius as a fraction of the outer one, 0 to 0.95;
+  - `startAngle` and `endAngle`: the slice in degrees, clockwise from the right, measured on the
+    unstretched circle, so a quarter slice is still a quarter on a wide oval.
+- The fields combine into four shapes:
+  - no hole and no slice: a plain oval;
+  - a hole and no slice: a ring;
+  - a slice and no hole: a pie slice;
+  - both: a thick arc.
+- Leaving out a field is the plain case. The sweep is taken modulo 360°, so a slice that goes past
+  the right edge needs no special case.
+- The outline comes from `ellipseOutline` in `core/paths.ts`, built from cubic Béziers of at most 90°
+  each. A ring is the outer ellipse plus the reversed inner ellipse as a second contour, drawn with
+  `evenodd`. The same outline feeds rendering, masks, cutting, Outline Stroke and conversion to a
+  path.
+- The handles are yellow diamonds, like the block arrow's:
+  - the hole handle sits on the inner edge, at the middle of the slice (or at −135° on a whole oval);
+  - the start and end handles sit on the outer edge, at the ends of the slice;
+  - on a whole oval there is a single slice handle at −45°, and the direction you drag it decides
+    which end moves.
+- Each drag is one undo step: "Ring" or "Slice".
+- Shift snaps the angles to 15°. A hole dragged below 3% of the radius goes away. A slice dragged
+  shut (under 2°) or open (over 358°) goes away, leaving a whole oval.
+- An open arc (a stroke only, no fill) is not part of this. A thin thick arc, or a path, covers it for
+  now.

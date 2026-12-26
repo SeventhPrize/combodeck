@@ -102,7 +102,7 @@ theme's named styles (see [Themes](#themes), decision 0023).
 | `type` | Fields (default) |
 |---|---|
 | `rect` | `x y width height`, `rotation` (0), `cornerRadius` (0), `fill` (`"light"`, or `"none"`), `stroke` (null), `text` (none) |
-| `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null), `text` (none) |
+| `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null), `text` (none), `hole` (none: the inner radius as a fraction of the outer, up to 0.95, makes a ring), `startAngle` / `endAngle` (none: degrees clockwise from the right on the unstretched circle, make a pie slice, or a thick arc with a hole; decision 0037) |
 | `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt, colour `text`), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
 | `text` | `x y width height`, `rotation`, `autoHeight` (true), `autofit` / `fontScale` (none), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content`, `placeholder` (none: a prompt shown in the editor while empty) |
 | `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`, `cover` or `fill`); `focus` (none); `crop` (none) |

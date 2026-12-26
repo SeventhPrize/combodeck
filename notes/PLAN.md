@@ -259,12 +259,13 @@ The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
   Spacing ▾, the table groups folded into Insert, Escape to the slide list, no "…" on labels.
   Fifth round: tabs by purpose (Home slides and words, Insert media, Draw everything
   Illustrator-like, View with Units), the Table tab only while a table is selected, paragraph
-  space before and after, justified table cells.
+  space before and after, justified table cells. Sixth round: one up/down/▾ style in Spacing ▾,
+  Table between Pictures and Math in Insert, the shapes on a five-column grid, and yellow handles
+  on ovals for rings, pie slices and thick arcs (decision 0037).
   Tests wait until the look is agreed, then run in one go.
 - **M31 · Panel redesign** (the Format and Layers panels), after the ribbon.
-- The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes), and ellipse
-  handles: a yellow handle from the center makes a hole (a ring), one on the edge makes an arc or a
-  pie slice.
+- The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes). *(Ellipse
+  handles for rings and slices landed in M30, decision 0037.)*
 
 ### Phase 3.5 — Installers
 

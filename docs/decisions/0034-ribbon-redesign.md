@@ -183,3 +183,18 @@ Justified table cells followed: `justify` is a column (and cell) alignment, set 
 Column** on the Table tab between Right and Decimal. Each wrapped line reaches both edges and the
 last line stays left. No table export maps column alignment yet; a later Markdown or PowerPoint
 export will need to (Markdown has no justify and will fall back to left).
+
+### Sixth round
+
+- Draw: polygon and star sit in plain buttons, not tinted pills. A hover lights the shape and its
+  count together, which shows that they belong together.
+- Draw's shapes are a five-column grid with three rows:
+  - text, rectangle, ellipse, line, arrow;
+  - connector, elbow, pen, freeform, scribble;
+  - polygon with its count, star with its count, block arrow.
+  Each count's ▾ is the small filled triangle used elsewhere, close to the number, so a shape and its
+  count fill two columns.
+- Insert: Table moves between Pictures and Math and Code.
+- Spacing ▾: every field has the same up/down arrows and ▾ presets. Indent and Hanging gain presets
+  (0, 9, 18, 27, 36, 54 pt in the current unit), and the suffixes share one width so the boxes line up.
+- Ovals get yellow handles for rings, pie slices and thick arcs (decision 0037).

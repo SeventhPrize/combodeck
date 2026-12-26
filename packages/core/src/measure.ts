@@ -5,7 +5,7 @@
  */
 import type { Point } from './geometry.ts';
 import { flattenPoints, isFillShape, shapePolygons } from './pathfinder.ts';
-import { toPathObject } from './paths.ts';
+import { isPlainEllipse, toPathObject } from './paths.ts';
 import type { SlideObject } from './schema.ts';
 
 /** Largest distance (points) between a curve and the polygon measured in its place. */
@@ -53,7 +53,7 @@ export function measureObject(o: SlideObject): Measurement | null {
   if (o.type === 'line') return { kind: 'open', length: Math.hypot(o.x2 - o.x1, o.y2 - o.y1) };
   if (o.type === 'connector') return { kind: 'open', length: polylineLength(o.points) };
   if (o.type === 'path' && !o.closed) return { kind: 'open', length: polylineLength(flattenPoints(o.points, false, o.smooth, MEASURE_TOLERANCE)) };
-  if (o.type === 'ellipse') {
+  if (o.type === 'ellipse' && isPlainEllipse(o)) {
     // The true ellipse (exports draw it with four Bézier arcs, within 0.03% of it).
     const a = o.width / 2;
     const b = o.height / 2;

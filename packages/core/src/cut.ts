@@ -186,7 +186,8 @@ export function cutDrawing(deck: Deck, slide: Slide, theme: Theme): CutDrawing {
       case 'ellipse':
       case 'shape': {
         const p = toPathObject(o);
-        const outline = [{ points: flattenPoints(p.points as PathPoint[], true, p.smooth, TOL), closed: true }];
+        // A ring's hole is a second contour (decision 0037).
+        const outline = [p.points, ...(p.contours ?? [])].map((ring) => ({ points: flattenPoints(ring as PathPoint[], true, p.smooth, TOL), closed: true }));
         item(fillOf(o), outline, stroke ? strokeLines(outline, stroke) : []);
         return;
       }

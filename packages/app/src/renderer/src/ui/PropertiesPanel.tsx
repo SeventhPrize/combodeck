@@ -1031,6 +1031,8 @@ function AlertStepField(): ReactElement | null {
 
 const LINE_SPACINGS = [1, 1.15, 1.2, 1.5, 2, 2.5, 3] as const;
 const PARAGRAPH_SPACES = [0, 3, 6, 12, 18, 24] as const;
+/** Indent and hanging presets, in pt (shown in the panel's unit). */
+const INDENT_PRESETS_PT = [0, 9, 18, 27, 36, 54] as const;
 
 /**
  * Line spacing of the boxes, and the indent and hanging of their lists: the Format panel's Text
@@ -1051,6 +1053,7 @@ export function ParagraphFields({ slideId, boxes, note = false }: { slideId: str
   };
   const lists = listLayout(first.content);
   const indentStep = STROKE_STEP[strokeUnit] * 4;
+  const indentPresets = INDENT_PRESETS_PT.map((pt) => Math.round(fromPt(pt, strokeUnit) * 1000) / 1000);
   return (
     <>
       <div className="field-row insets">
@@ -1063,6 +1066,8 @@ export function ParagraphFields({ slideId, boxes, note = false }: { slideId: str
         presets={{ label: 'Line spacing', values: LINE_SPACINGS }}
         onCommit={(lineHeight) => dispatch('text.setStyle', { slide: slideId, ids: boxes.map((o) => o.id), lineHeight })}
       />
+      {/* An empty partner keeps the field as wide as the paired ones below. */}
+      <span className="field" aria-hidden="true" />
       </div>
       <div className="field-row insets">
         <NumberField
@@ -1092,6 +1097,7 @@ export function ParagraphFields({ slideId, boxes, note = false }: { slideId: str
             suffix={strokeUnit}
             min={0}
             step={indentStep}
+            presets={{ label: 'Indent', values: indentPresets }}
             onCommit={(v) => each((f) => ({ content: setListLayout(f.content, { indent: toPt(v, strokeUnit) }) }))}
           />
           <NumberField
@@ -1100,6 +1106,7 @@ export function ParagraphFields({ slideId, boxes, note = false }: { slideId: str
             suffix={strokeUnit}
             min={0}
             step={indentStep}
+            presets={{ label: 'Hanging', values: indentPresets }}
             onCommit={(v) => each((f) => ({ content: setListLayout(f.content, { hanging: toPt(v, strokeUnit) }) }))}
           />
         </div>

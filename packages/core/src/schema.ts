@@ -464,6 +464,15 @@ export const EllipseSchema = z.strictObject({
   /** A gradient drawn instead of `fill` (decision 0027). */
   gradient: GradientSchema.optional(),
   stroke: StrokeSchema.nullable().default(null),
+  /** A hole in the middle, as a fraction of the oval's size (0 to 0.95): a ring. */
+  hole: z.number().min(0).max(0.95).optional(),
+  /**
+   * A slice: the oval runs clockwise from `startAngle` to `endAngle`, in degrees clockwise from
+   * the right, measured on the circle the oval is stretched from. Without a hole it closes through
+   * the center (a pie slice); with one it is a thick arc. Both absent: the whole oval.
+   */
+  startAngle: z.number().optional(),
+  endAngle: z.number().optional(),
   /** Text inside the oval (laid out in its inscribed rectangle). */
   text: ShapeTextSchema.optional(),
 });

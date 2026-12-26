@@ -1016,6 +1016,10 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.livePicture" large />
         <Cmd id="insert.video" large />
       </Group>
+      <Group label="Table">
+        <TablePicker />
+        <Cmd id="insert.liveTable" large />
+      </Group>
       <Group label="Math and Code">
         <Cmd id="insert.equation" short="Equation" large />
         <Cmd id="insert.latex" large />
@@ -1039,10 +1043,6 @@ function InsertTab(): ReactElement {
           <Cmd id="symbol.detach" short="Detach" />
         </div>
       </Group>
-      <Group label="Table">
-        <TablePicker />
-        <Cmd id="insert.liveTable" large />
-      </Group>
       <Group label="Citations">
         <ReferencesButton />
       </Group>
@@ -1062,7 +1062,6 @@ function DrawTab(): ReactElement {
             <Cmd id="insert.ellipse" iconOnly />
             <Cmd id="insert.line" iconOnly />
             <Cmd id="insert.arrow" iconOnly />
-            <Cmd id="insert.blockArrow" iconOnly />
           </div>
           <div className="rb-row">
             <Cmd id="insert.connector" iconOnly />
@@ -1080,6 +1079,7 @@ function DrawTab(): ReactElement {
               <Cmd id="insert.star" iconOnly />
               <CountSelect kind="points" />
             </span>
+            <Cmd id="insert.blockArrow" iconOnly />
           </div>
         </div>
       </Group>

@@ -336,6 +336,7 @@ export function outlineStrokeArea(o: SlideObject): MultiPolygon | null {
     points = p.points;
     closed = true;
     stroke = o.stroke;
+    if (o.stroke && p.contours) extra = p.contours.map((c) => strokeArea(flattenPoints(c, true, false), true, o.stroke!));
   } else return null;
   if (!stroke || stroke.width <= 0) return null;
   const w = stroke.width;

@@ -2187,3 +2187,63 @@ body.painting [data-testid='slide-canvas'] * {
   max-width: calc(100vw - 40px);
   box-sizing: border-box;
 }
+/* Fields inside a popover keep their own arrows and ▾: the menu-button style does not apply. */
+.block-menu-pop .step-arrows button {
+  width: 16px;
+  height: 11px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: #fff;
+  font-size: 7px;
+  line-height: 9px;
+  text-align: center;
+  color: #444;
+}
+.block-menu-pop .step-arrows button + button {
+  border-top: none;
+}
+.block-menu-pop .field-spin .size-combo-open {
+  width: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-left: none;
+  background: #fff;
+  font-size: 10px;
+  text-align: center;
+}
+.block-menu-pop .step-arrows button:hover:not(:disabled),
+.block-menu-pop .field-spin .size-combo-open:hover {
+  background: #e8f0f1;
+}
+/* Draw › Shapes, round six: one five-column grid. Polygon and star with their counts take two
+   columns each, the block arrow the fifth. The count is a plain number with the small ▾ beside it. */
+.rb-stack.rb-shapes {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  justify-content: start;
+  align-items: center;
+  gap: 1px 1px;
+}
+.rb-shapes .rb-row {
+  display: contents;
+}
+.rb-shapes .rb-with-count {
+  grid-column: span 2;
+  margin-right: 0;
+  justify-self: start;
+}
+.rb-shapes .rb-count {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4'%3E%3Cpath d='M0 0h7L3.5 4z' fill='%23444'/%3E%3C/svg%3E") no-repeat right 1px center;
+  padding: 1px 10px 1px 2px;
+  margin: 0;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+/* Spacing ▾: one suffix width ("lines", "pt"), so every box and its arrows line up. */
+.spacing-pop .field-suffix {
+  min-width: 30px;
+}

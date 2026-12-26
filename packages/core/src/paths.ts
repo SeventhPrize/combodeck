@@ -613,6 +613,147 @@ export function adjustShape(s: ShapeObject, id: ShapeHandleId, p: Point): Partia
 /** Bézier handle length for a quarter of a circle of radius 1. */
 const KAPPA = 0.5522847498307936;
 
+/** Whether an oval is whole: no hole and no slice. */
+export function isPlainEllipse(o: Pick<Ellipse, 'hole' | 'startAngle' | 'endAngle'>): boolean {
+  return !(o.hole && o.hole > 0) && ellipseSweep(o) === null;
+}
+
+/** The slice of an oval in degrees, `[start, sweep]` with sweep in (0, 360), or null for all of it. */
+export function ellipseSweep(o: Pick<Ellipse, 'startAngle' | 'endAngle'>): [number, number] | null {
+  if (o.startAngle === undefined || o.endAngle === undefined) return null;
+  const sweep = (((o.endAngle - o.startAngle) % 360) + 360) % 360;
+  return sweep < 1e-6 ? null : [o.startAngle, sweep];
+}
+
+/**
+ * Points of an elliptical arc around `c` with radii `a`, `b`, clockwise from `t0` through `sweep`
+ * radians, as cubic Béziers of at most a quarter turn each.
+ */
+function arcPoints(c: Point, a: number, b: number, t0: number, sweep: number): PathPoint[] {
+  const n = Math.max(1, Math.ceil(sweep / (Math.PI / 2) - 1e-9));
+  const step = sweep / n;
+  const k = (4 / 3) * Math.tan(step / 4);
+  const at = (t: number) => ({ x: c.x + a * Math.cos(t), y: c.y + b * Math.sin(t) });
+  const d = (t: number) => ({ x: -a * Math.sin(t), y: b * Math.cos(t) });
+  const pts: PathPoint[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = t0 + i * step;
+    const p = at(t);
+    const v = d(t);
+    pts.push({
+      ...p,
+      ...(i > 0 ? { in: { x: p.x - k * v.x, y: p.y - k * v.y } } : {}),
+      ...(i < n ? { out: { x: p.x + k * v.x, y: p.y + k * v.y } } : {}),
+    });
+  }
+  return pts;
+}
+
+/** The same points walked the other way. */
+function reversed(pts: readonly PathPoint[]): PathPoint[] {
+  return [...pts].reverse().map(({ in: i, out, ...p }) => ({ ...p, ...(out ? { in: out } : {}), ...(i ? { out: i } : {}) }));
+}
+
+/**
+ * An oval's outline, unrotated: the whole oval, a ring (`hole`), a pie slice or a thick arc
+ * (`startAngle`, `endAngle`). A ring's hole is a second contour, filled even-odd.
+ */
+export function ellipseOutline(o: Pick<Ellipse, 'x' | 'y' | 'width' | 'height' | 'hole' | 'startAngle' | 'endAngle'>): { points: PathPoint[]; contours?: PathPoint[][] } {
+  const c = { x: o.x + o.width / 2, y: o.y + o.height / 2 };
+  const a = o.width / 2;
+  const b = o.height / 2;
+  const h = o.hole && o.hole > 0 ? Math.min(o.hole, 0.95) : 0;
+  const slice = ellipseSweep(o);
+  const rad = Math.PI / 180;
+  if (!slice) {
+    const outer = arcPoints(c, a, b, -Math.PI / 2, 2 * Math.PI);
+    // Close the loop on its first point: it takes the last point's incoming handle.
+    const last = outer.pop()!;
+    outer[0] = { ...outer[0]!, ...(last.in ? { in: last.in } : {}) };
+    if (!h) return { points: outer };
+    const inner = arcPoints(c, a * h, b * h, -Math.PI / 2, 2 * Math.PI);
+    const end = inner.pop()!;
+    inner[0] = { ...inner[0]!, ...(end.in ? { in: end.in } : {}) };
+    return { points: outer, contours: [reversed(inner)] };
+  }
+  const [start, sweep] = slice;
+  const outer = arcPoints(c, a, b, start * rad, sweep * rad);
+  if (!h) return { points: [...outer, { x: c.x, y: c.y }] };
+  return { points: [...outer, ...reversed(arcPoints(c, a * h, b * h, start * rad, sweep * rad))] };
+}
+
+/** Where a whole oval's slice handle sits (upper right), and its hole handle (upper left), in degrees. */
+const SLICE_HANDLE_ANGLE = -45;
+const HOLE_HANDLE_ANGLE = -135;
+/** Below this a hole is dropped (a ring thinner than this reads as a whole oval). */
+const MIN_HOLE = 0.03;
+
+/** An angle in degrees, in (-180, 180]. */
+const wrapDegrees = (d: number): number => {
+  const w = ((((d + 180) % 360) + 360) % 360) - 180;
+  return w === -180 ? 180 : w;
+};
+
+export type EllipseHandleId = 'hole' | 'start' | 'end';
+
+/**
+ * The yellow handles of an oval (decision 0037), in slide points with its rotation: `hole` sets the
+ * ring's hole (at the center while there is none), `start` and `end` the ends of a slice. A whole
+ * oval has one slice handle on its upper right edge; dragging it cuts a slice.
+ */
+export function ellipseHandles(o: Ellipse): { id: EllipseHandleId; point: Point }[] {
+  const c = boxCenter(o);
+  const a = o.width / 2;
+  const b = o.height / 2;
+  const rad = Math.PI / 180;
+  const on = (deg: number, s: number): Point => {
+    const p = { x: c.x + a * s * Math.cos(deg * rad), y: c.y + b * s * Math.sin(deg * rad) };
+    return o.rotation ? rotatePoint(p, c, o.rotation) : p;
+  };
+  const slice = ellipseSweep(o);
+  const h = o.hole && o.hole > 0 ? o.hole : 0;
+  const holeAngle = slice ? slice[0] + slice[1] / 2 : HOLE_HANDLE_ANGLE;
+  const handles: { id: EllipseHandleId; point: Point }[] = [{ id: 'hole', point: on(holeAngle, h) }];
+  if (slice) handles.push({ id: 'start', point: on(slice[0], 1) }, { id: 'end', point: on(slice[0] + slice[1], 1) });
+  else handles.push({ id: 'start', point: on(SLICE_HANDLE_ANGLE, 1) });
+  return handles;
+}
+
+/**
+ * The oval's new `hole`, `startAngle` and `endAngle` as handle `id` is dragged to `p` (slide
+ * points). `snap` rounds angles to 15°. A slice dragged shut, or a hole dragged to the center,
+ * goes away (`undefined`).
+ */
+export function dragEllipseHandle(o: Ellipse, id: EllipseHandleId, p: Point, snap = false): Partial<Pick<Ellipse, 'hole' | 'startAngle' | 'endAngle'>> {
+  const c = boxCenter(o);
+  const local = o.rotation ? rotatePoint(p, c, -o.rotation) : p;
+  const qx = (local.x - c.x) / (o.width / 2 || 1);
+  const qy = (local.y - c.y) / (o.height / 2 || 1);
+  if (id === 'hole') {
+    const h = Math.min(Math.hypot(qx, qy), 0.95);
+    return { hole: h < MIN_HOLE ? undefined : Math.round(h * 1000) / 1000 };
+  }
+  let t = (Math.atan2(qy, qx) * 180) / Math.PI;
+  if (snap) t = Math.round(t / 15) * 15;
+  t = Math.round(wrapDegrees(t) * 10) / 10;
+  const slice = ellipseSweep(o);
+  let start: number;
+  let end: number;
+  if (!slice) {
+    // A whole oval: the wedge between the handle's place and the pointer is cut away, whichever
+    // way the handle is dragged.
+    const clockwise = wrapDegrees(t - SLICE_HANDLE_ANGLE) >= 0;
+    start = clockwise ? t : SLICE_HANDLE_ANGLE;
+    end = clockwise ? SLICE_HANDLE_ANGLE : t;
+  } else {
+    start = id === 'start' ? t : wrapDegrees(slice[0]);
+    end = id === 'end' ? t : wrapDegrees(slice[0] + slice[1]);
+  }
+  const sweep = (((end - start) % 360) + 360) % 360;
+  if (sweep < 2 || sweep > 358) return { startAngle: undefined, endAngle: undefined };
+  return { startAngle: start, endAngle: end };
+}
+
 /**
  * A path with the same outline as a preset shape, rectangle or oval, keeping its look, text and
  * id (`object.convertToPath`). Its points can then be edited one by one.
@@ -621,6 +762,7 @@ export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
   const c = boxCenter(o);
   const turn = (p: Point) => (o.rotation ? rotatePoint(p, c, o.rotation) : p);
   let points: PathPoint[];
+  let contours: PathPoint[][] | undefined;
   if (o.type === 'shape') points = shapePoints(o);
   else if (o.type === 'rect') {
     const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
@@ -630,6 +772,11 @@ export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
       { x: o.x + o.width, y: o.y + o.height },
       { x: o.x, y: o.y + o.height },
     ].map((p) => ({ ...turn(p), ...(r > 0 ? { r } : {}) }));
+  } else if (!isPlainEllipse(o)) {
+    const outline = ellipseOutline(o);
+    const turned = (p: PathPoint): PathPoint => ({ ...p, ...turn(p), ...(p.in ? { in: turn(p.in) } : {}), ...(p.out ? { out: turn(p.out) } : {}) });
+    points = outline.points.map(turned);
+    contours = outline.contours?.map((ring) => ring.map(turned));
   } else {
     // Four points with Bézier handles: the usual cubic approximation of an ellipse.
     const rx = o.width / 2;
@@ -653,6 +800,7 @@ export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
     ...(o.locked ? { locked: true } : {}),
     ...(o.owner ? { owner: o.owner } : {}),
     points,
+    ...(contours?.length ? { contours, fillRule: 'evenodd' as const } : {}),
     closed: true,
     smooth: false,
     fill: o.fill,
