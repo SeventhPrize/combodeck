@@ -1009,9 +1009,11 @@ body,
 .inherited-look { flex: none; }
 .look-button { width: 22px; height: 18px; padding: 0; line-height: 1; font-size: 13px; border: 1px solid transparent; border-radius: 3px; background: none; color: var(--muted); cursor: pointer; }
 .look-button:hover:not(:disabled), .look-button[aria-expanded='true'] { border-color: var(--border); background: #fff; }
-.look-button.changed { color: var(--accent); font-weight: 700; }
+/* A changed look stands out: a box in the accent colour around the ⋯ (panel review). */
+.look-button.changed { color: var(--accent); font-weight: 700; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, #fff); }
+.look-button.changed:hover:not(:disabled), .look-button.changed[aria-expanded='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, #fff); }
 .look-button:disabled { opacity: 0.4; cursor: default; }
-.look-menu { z-index: 50; margin: 0; padding: 2px 0; list-style: none; min-width: 120px; background: #fff; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); font-size: 12px; }
+.look-menu { font-style: normal; z-index: 50; margin: 0; padding: 2px 0; list-style: none; min-width: 120px; background: #fff; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); font-size: 12px; }
 .look-menu li { display: flex; align-items: center; gap: 4px; padding: 3px 10px 3px 4px; cursor: pointer; }
 .look-menu li:hover:not([aria-disabled='true']) { background: #e8f0f1; }
 .look-menu li[aria-disabled='true'] { color: #aaa; cursor: default; }
