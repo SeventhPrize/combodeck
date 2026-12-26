@@ -18,6 +18,8 @@ import {
   type ConnectorObject,
   pathData,
   shapeData,
+  toPathObject,
+  objectOutline,
   type ShapeObject,
   objectBounds,
   type TableObject,
@@ -458,19 +460,40 @@ function MaskedGroup({ o, id }: { o: Group; id: string }): ReactElement {
           )}
         </mask>
       </defs>
-      <g mask={`url(#${id})`} data-mask={m.id}>
+      {/* Chromium hit-tests shapes under a mask as if it were not there: the hit area below takes the clicks instead. */}
+      <g mask={`url(#${id})`} data-mask={m.id} className="cd-masked">
         {o.children.slice(0, -1).filter((c) => !c.hidden).map((c) => (
           <ObjectShape key={c.id} object={c} />
         ))}
       </g>
-      {/* As for clipping masks: the masked objects' shapes, unpainted, take the clicks. */}
-      <g className="cd-clip-hit" fill="none" stroke="none" pointerEvents="fill">
+      {/*
+        As for clipping masks: the masked objects' shapes, unpainted, take the clicks, but only
+        where the mask can show them: inside the mask's shape, or outside it when inverted. A
+        click in a spotlight's hole reaches what is under it.
+      */}
+      <defs>
+        <clipPath id={`${id}-hit`} clipPathUnits="userSpaceOnUse">
+          <path d={invert ? `M${-pad} ${-pad}H${pad}V${pad}H${-pad}Z${maskAreaData(m)}` : maskAreaData(m)} clipRule="evenodd" />
+        </clipPath>
+      </defs>
+      <g className="cd-clip-hit" fill="none" stroke="none" pointerEvents="fill" clipPath={`url(#${id}-hit)`}>
         {o.children.slice(0, -1).filter((c) => !c.hidden).map((c) => (
           <MaskGeometry key={c.id} o={c} />
         ))}
       </g>
     </>
   );
+}
+
+/** The area an opacity mask's object covers, as path data in slide coordinates (for hit testing). */
+function maskAreaData(o: SlideObject): string {
+  if (o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape') {
+    const p = toPathObject(o);
+    return p.contours?.length ? compoundPathData(p) : pathData(p.points, true, p.smooth);
+  }
+  if (o.type === 'path') return o.contours?.length ? compoundPathData({ ...o, closed: true }) : pathData(o.points, true, o.smooth);
+  const c = objectOutline(o);
+  return c.length > 2 ? `M${c.map((p) => `${p.x} ${p.y}`).join('L')}Z` : '';
 }
 
 /** What an opacity mask is made of: the object as SVG (pictures as SVG images). */

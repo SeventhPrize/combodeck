@@ -157,6 +157,8 @@ export const TEXT_CSS = `
 .cd-agenda.empty { color: #8a8a8a; font-style: italic; }
 .cd-math-source { color: #b3261e; }
 .cd-placeholder { color: #8a8a8a; pointer-events: none; }
+/* What an opacity mask fades takes no clicks: the browser would ignore the mask (objects.tsx). */
+.cd-masked, .cd-masked * { pointer-events: none !important; }
 .cd-placeholder-edge { position: absolute; inset: 0; border: 1px dashed #a8a8a8; pointer-events: none; }
 .cd-math { display: inline; }
 .cd-text mjx-container[display="true"] { margin: 0.25em 0 !important; }

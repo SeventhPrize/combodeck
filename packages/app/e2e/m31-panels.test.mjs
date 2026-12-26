@@ -97,6 +97,31 @@ test('a picture inside an opacity mask is selected and dragged by clicking it', 
   );
 });
 
+test('a click in the hole of an inverted mask reaches the picture under it', async () => {
+  await exec('slide.add', { id: 'p2' });
+  await ctx.page.locator('.sidebar .thumb[data-slide-id="p2"]').click();
+  await eventually(async () => (await state()).current === 'p2', { message: 'slide p2 shown' });
+  await exec('object.add', { slide: 'p2', object: { type: 'image', id: 'lit', x: 100, y: 100, width: 300, height: 200, src: 'assets/square.svg' } });
+  await exec('object.add', {
+    slide: 'p2',
+    object: {
+      type: 'group',
+      id: 'spot',
+      mask: { mode: 'luminance', invert: true },
+      children: [
+        { type: 'rect', id: 'spot-dark', x: 100, y: 100, width: 300, height: 200, fill: '#000000', fillOpacity: 0.7 },
+        { type: 'ellipse', id: 'spot-hole', x: 175, y: 140, width: 150, height: 120, fill: '#ffffff' },
+      ],
+    },
+  });
+  await clickAt(40, 500);
+  await eventually(async () => (await state()).selection.length === 0, { message: 'nothing selected' });
+  await clickAt(250, 200); // the middle of the hole
+  await eventually(async () => (await state()).selection.join() === 'lit', { message: 'the picture under the hole is selected' });
+  await clickAt(110, 110); // the dark corner
+  await eventually(async () => (await state()).selection.join() === 'spot', { message: 'the overlay is selected outside the hole' });
+});
+
 test('Ctrl+C with text selected in the Format panel copies that text', async () => {
   const probe = `combodeck-probe-${Date.now()}`;
   await ctx.app.evaluate(({ clipboard }, p) => clipboard.writeText(p), probe);
