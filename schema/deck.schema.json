@@ -440,6 +440,10 @@
       "type": "string",
       "minLength": 1
     },
+    "citeStyle": {
+      "type": "string",
+      "minLength": 1
+    },
     "guides": {
       "type": "object",
       "properties": {
@@ -2600,6 +2604,9 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "regular": {
+          "type": "boolean"
         },
         "cornerRadius": {
           "default": 0,

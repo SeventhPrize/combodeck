@@ -20,6 +20,10 @@ import { startApi, type RunningApi } from './api.ts';
 import { registerTableIpc } from './liveTables.ts';
 import { registerScriptIpc } from './liveScripts.ts';
 
+// A run with its own state folder (tests, probes, a second profile) also keeps Chromium's storage
+// there, so window-layout and recent-color preferences (localStorage) never leak into the user's own.
+if (process.env['COMBODECK_STATE_DIR']) app.setPath('userData', join(process.env['COMBODECK_STATE_DIR'], 'electron'));
+
 registerScheme();
 registerPictureIpc();
 registerClipboardIpc();

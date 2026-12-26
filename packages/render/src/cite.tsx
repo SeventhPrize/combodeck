@@ -15,9 +15,12 @@ export interface Citations {
 
 export const CitationContext = createContext<Citations | null>(null);
 
-/** What `CitationContext` needs for a deck, its bibliography and a style name. */
-export function deckCitationInfo(deck: Pick<Deck, 'slides'>, bib: Bibliography, style: string | undefined): Citations {
-  return { scheme: citationScheme(deck, bib, style), cited: deckCitations(deck) };
+/**
+ * What `CitationContext` needs for a deck, its bibliography and the project's style name. The
+ * deck's own `citeStyle` (M24) wins over the project's.
+ */
+export function deckCitationInfo(deck: Pick<Deck, 'slides'> & Partial<Pick<Deck, 'citeStyle'>>, bib: Bibliography, style: string | undefined): Citations {
+  return { scheme: citationScheme(deck, bib, deck.citeStyle ?? style), cited: deckCitations(deck) };
 }
 
 export function CiteView({ keys, notes = {} }: { keys: string[]; notes?: CiteNotes }): ReactElement {

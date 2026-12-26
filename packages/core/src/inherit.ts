@@ -157,6 +157,26 @@ export function slideDepth(deck: Pick<Deck, 'slides'>, slide: Slide): number {
   return ancestors(deck, slide).length;
 }
 
+/**
+ * How deep `slide` sits among build steps, as the slide list indents it (M24): ancestors that are
+ * masters (hidden slides) do not count, so a master's slides sit at the left edge.
+ */
+export function buildDepth(deck: Pick<Deck, 'slides'>, slide: Slide): number {
+  return ancestors(deck, slide).filter((a) => !a.hidden).length;
+}
+
+/** `id` and the run of its descendants that follows it in the deck (a slide's family). */
+export function slideFamily(deck: Pick<Deck, 'slides'>, id: string): string[] {
+  const at = deck.slides.findIndex((s) => s.id === id);
+  if (at < 0) return [];
+  const out = [id];
+  for (const s of deck.slides.slice(at + 1)) {
+    if (!ancestors(deck, s).some((a) => a.id === id)) break;
+    out.push(s.id);
+  }
+  return out;
+}
+
 /** Child slides of `id`, in deck order. */
 export function childSlides(deck: Pick<Deck, 'slides'>, id: string): Slide[] {
   return deck.slides.filter((s) => s.parent === id);

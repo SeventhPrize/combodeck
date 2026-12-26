@@ -209,6 +209,15 @@ through MCP that needed no manual fixing.
   advanced masks.
 - **M23 · SVG/DXF laser-cut export.** *(done: decision 0028, `packages/app/e2e/m23-cut.test.mjs`.)* Exact mm, hairline option,
   text as outlines, one layer per colour.
+- **M24 · Phase 2 sandbox feedback.** *(done: decision 0029.)* Fixes from the hands-on deck: panel
+  fields that covered their labels, an equation alone on its line, the font-size box, dragging
+  inside an isolated group, the block arrow's rounding handle, the Repeat dialog, the measure
+  readout, the inherited-objects list. New: regular polygons and stars, No fill as a fill type, one
+  color picker everywhere (recent colors, theme dialog), a citation style menu with IEEE, MLA,
+  Chicago, ACM and Nature added, Child Slide making siblings with Promote/Demote (Shift+Tab/Tab),
+  resizable slide list, panel and notes, a steady ribbon height, installed fonts in the font menu,
+  collapsible panel sections, and a measure tool that gives a shape's area and perimeter or a
+  line's length. `THIRD_PARTY_NOTICES.md` lists every outside work and its license.
 
 ### Phase 3 — Aesthetic and polish (the project is complete after Phases 3 and 3.5)
 

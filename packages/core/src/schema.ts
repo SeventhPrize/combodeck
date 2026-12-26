@@ -421,6 +421,12 @@ export const ShapeSchema = z.strictObject({
   head: z.number().nonnegative().optional(),
   /** Star: the inner radius as a share of the outer radius, 0–1 (default 0.5). */
   inner: z.number().min(0).max(1).optional(),
+  /**
+   * Polygon and star: keep the shape regular (default true), so the app keeps the box in the
+   * shape's natural proportions when it is drawn, resized or given more sides. `false` lets the
+   * shape stretch to any box.
+   */
+  regular: z.boolean().optional(),
   /** Corner radius in points, on every corner (limited by the edges). */
   cornerRadius: z.number().nonnegative().default(0),
   fill: FillSchema.default('light'),
@@ -981,6 +987,12 @@ const deckSettings = {
    * absolute. Without one, a `project.toml` beside the bundle or up to three folders above is used.
    */
   project: z.string().min(1).optional(),
+  /**
+   * Citation style for this deck (M24): a built-in style's name (`apa`, `mla`, `chicago`, `ieee`,
+   * `acm`, `vancouver`, `harvard1`, `nature`, `numeric`, `author-year-footer`). It overrides the
+   * project's `cite_style`; without it the project's style applies.
+   */
+  citeStyle: z.string().min(1).optional(),
   /** Editing aids (never drawn in slides or exports): ruler guides, the grid, the arrow-key step. */
   guides: GuidesSchema.optional(),
   grid: GridSchema.optional(),

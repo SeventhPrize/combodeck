@@ -19,6 +19,7 @@ import {
   type Point,
   type SlideObject,
   type Theme,
+  regularAspect,
 } from '@combodeck/core';
 
 export type PathTool = 'polygon' | 'star' | 'blockArrow' | 'scribble' | 'connector' | 'elbow';
@@ -47,6 +48,17 @@ function dragBox(a: Point, b: Point, moved: boolean, constrain: boolean): Box {
     h = Math.sign(h || 1) * s;
   }
   return { x: Math.min(a.x, a.x + w), y: Math.min(a.y, a.y + h), width: Math.max(Math.abs(w), 1), height: Math.max(Math.abs(h), 1), rotation: 0 };
+}
+
+/**
+ * The box of a regular polygon or star dragged from `a` to `b`: the larger of the two drag
+ * extents sets the size, and the box keeps the shape's natural proportions `aspect` (M24).
+ */
+function regularBox(a: Point, b: Point, moved: boolean, aspect: number): Box {
+  if (!moved) return { x: a.x - 54, y: a.y - 54 / aspect, width: 108, height: 108 / aspect, rotation: 0 };
+  const w = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y) * aspect, 1);
+  const h = w / aspect;
+  return { x: b.x >= a.x ? a.x : a.x - w, y: b.y >= a.y ? a.y : a.y - h, width: w, height: h, rotation: 0 };
 }
 
 /** Where a connector end lands: an object and its anchor nearest the point. */
@@ -88,9 +100,9 @@ export interface ToolExtras {
 export function pathToolObject(tool: PathTool, a: Point, b: Point, moved: boolean, constrain: boolean, theme: Theme, x: ToolExtras = {}): Record<string, unknown> | null {
   switch (tool) {
     case 'polygon':
-      return { type: 'shape', kind: 'polygon', sides: x.sides ?? 6, ...dragBox(a, b, moved, constrain), ...shapeStyle(theme) };
+      return { type: 'shape', kind: 'polygon', sides: x.sides ?? 6, ...regularBox(a, b, moved, regularAspect(x.sides ?? 6)), ...shapeStyle(theme) };
     case 'star':
-      return { type: 'shape', kind: 'star', sides: 5, ...dragBox(a, b, moved, constrain), ...shapeStyle(theme) };
+      return { type: 'shape', kind: 'star', sides: 5, ...regularBox(a, b, moved, regularAspect(5)), ...shapeStyle(theme) };
     case 'blockArrow': {
       const box = dragBox(a, b, moved, constrain);
       const dx = b.x - a.x;

@@ -95,9 +95,9 @@ const ring = (pts: readonly Point[]): Ring => {
 };
 
 /** A closed shape's area as polygons (an open path is closed, as its fill is). */
-export function shapePolygons(o: FillShape): MultiPolygon {
+export function shapePolygons(o: FillShape, tol = TOLERANCE): MultiPolygon {
   const p = o.type === 'path' ? o : toPathObject(o);
-  const rings = [flattenPoints(p.points, true, p.smooth), ...(p.contours ?? []).map((c) => flattenPoints(c, true, false))].filter((r) => r.length >= 3);
+  const rings = [flattenPoints(p.points, true, p.smooth, tol), ...(p.contours ?? []).map((c) => flattenPoints(c, true, false, tol))].filter((r) => r.length >= 3);
   if (!rings.length) return [];
   if (p.type === 'path' && p.fillRule === 'nonzero') return nonzeroArea(rings);
   // Even-odd: XOR of the outlines (a ring inside another is a hole).

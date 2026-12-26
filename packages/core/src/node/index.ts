@@ -20,7 +20,8 @@ import { pdfPageToSvg } from './pdf.ts';
 import { createRegistry } from '../builtins.ts';
 import { MacrosSchema, type Macros } from '../schema.ts';
 import { PROJECT_FILE, macrosFromPreamble, parseProject, type Project } from '../project.ts';
-import { deckCitations, isKnownCiteStyle, parseBib, type Bibliography } from '../bib.ts';
+import { CITE_STYLES, deckCitations, isKnownCiteStyle, parseBib, type Bibliography } from '../bib.ts';
+import { CSL_STYLE_NAMES } from '../csl.ts';
 import { svgSize } from '../latex.ts';
 import { valueRefs } from '../values.ts';
 import { expandInputs, findFloat, floatDocument, paperParts } from '../texfloat.ts';
@@ -465,7 +466,7 @@ export async function loadProject(dir: string | null, deck: { project?: string |
       citeStyle = 'author-year-footer';
     } else citeStyle = xml;
   } else if (!isKnownCiteStyle(citeStyle)) {
-    warnings.push(`cite_style "${citeStyle}" is not built in (author-year-footer, numeric, apa, vancouver, harvard1) nor a .csl file; using author-year-footer`);
+    warnings.push(`cite_style "${citeStyle}" is not built in (${[...CITE_STYLES, ...CSL_STYLE_NAMES].join(', ')}) nor a .csl file; using author-year-footer`);
   }
   let paper: LoadedProject['paper'];
   if (parsed.project.tex_root) {

@@ -2184,6 +2184,9 @@
           "minimum": 0,
           "maximum": 1
         },
+        "regular": {
+          "type": "boolean"
+        },
         "cornerRadius": {
           "default": 0,
           "type": "number",

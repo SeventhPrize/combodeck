@@ -27,6 +27,8 @@ import { MathSvg } from './text/MathSvg.tsx';
 import { setMacros } from './text/mathjax.ts';
 import { SlideSorter } from './ui/SlideSorter.tsx';
 import { StatusBar } from './ui/StatusBar.tsx';
+import { Splitters } from './ui/Splitters.tsx';
+import { useLayout } from './ui/layoutPrefs.ts';
 
 declare global {
   interface Window {
@@ -43,6 +45,8 @@ export function App(): ReactElement {
   const deck = useEditor((s) => s.deck);
   const dir = useEditor((s) => s.dir);
   const theme = useEditor((s) => s.theme);
+  const sidebarWidth = useLayout((s) => s.sidebar);
+  const panelWidth = useLayout((s) => s.properties);
   const pictures = usePictures();
   const frames = useFrames();
   const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures, frames), [pictures, frames]);
@@ -79,12 +83,13 @@ export function App(): ReactElement {
     <PictureContext value={pictureSource}>
     <LatexContext value={latexResolve}>
     <CitationContext value={citations}>
-    <div className="app">
+    <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px minmax(0, 1fr) ${panelWidth}px` }}>
       <Ribbon />
       <SlideSorter />
       <Canvas />
       <NotesPane />
       <PropertiesPanel />
+      <Splitters />
       <StatusBar />
       <SlideSizeDialog />
       <MacrosDialog />

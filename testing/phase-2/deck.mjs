@@ -1,5 +1,5 @@
 /**
- * The Phase 2 test deck (M13–M23): one slide per feature area, each with the objects to try and a
+ * The Phase 2 test deck (M13–M24): one slide per feature area, each with the objects to try and a
  * panel of numbered checks. `pnpm sandbox 2` builds it in ~/combodeck-sandbox/phase-2 from the
  * files beside this script and opens it in the app.
  */
@@ -200,7 +200,7 @@ export function steps({ root }) {
     [
       '**14.5** Select the small blue square and press Ctrl+D. Move the copy a little to the right and turn it with its rotation handle. Press Ctrl+D a few more times: each new copy should sit the same distance and angle from the one before.',
       '**14.6** Select the orange square, drag it down a little, and press F4 (Home › Again) twice. The square should move the same distance each time.',
-      '**14.7** Select the green dot and choose Repeat… on the Home tab. Ask for 3 rows and 5 columns with gaps of 6 pt. The copies should form a grid.',
+      '**14.7** Select the green dot and choose Repeat on the Home tab. Ask for 3 rows and 5 columns with gaps of 6 pt. The copies should form a grid.',
       '**14.8** Double-click the group at the right. The rest of the slide should fade, and you can now select one shape inside the group. Press Escape to leave the group.',
       '**14.9** Choose View › Measure and drag between two shapes. The readout should show the length, the horizontal and vertical distances and the angle.',
     ].join('\n'),
@@ -522,7 +522,7 @@ export function steps({ root }) {
     [
       '**22.4** Select the text box at the top left and choose Shape Format › Text to Outlines. The letters, the bullet, the underline and the equation should look exactly the same, but the result is a path and its text can no longer be edited.',
       '**22.5** Select the group of colored shapes and choose Recolor… on the Shape Format tab. The dialog should list each color. Change one color and apply the change.',
-      '**22.6** Select the four stripes and the gradient rectangle on top of them, and choose Shape Format › Opacity Mask. The stripes should fade from left to right. In the Group panel, set "The others show" to the other option and tick "Invert the mask".',
+      '**22.6** Drag the gradient rectangle on the right onto the four stripes so that it covers them. Select the stripes and the gradient rectangle, and choose Shape Format › Opacity Mask. The stripes should fade from left to right. In the Group panel, set "The others show" to the other option and tick "Invert the mask".',
     ].join('\n'),
   );
   add('m22-convert', {
@@ -555,14 +555,14 @@ export function steps({ root }) {
   add('m22-convert', { type: 'shape', id: 'm22-r3', kind: 'star', x: 520, y: 90, width: 60, height: 60, fill: '#009e73', stroke: { color: 'accent1', width: 2 } });
   s.push({ command: 'object.group', args: { slide: 'm22-convert', ids: ['m22-r1', 'm22-r2', 'm22-r3'], id: 'm22-colors', name: 'Colored shapes' } });
   ['accent1', 'accent2', 'accent3', 'accent5'].forEach((c, i) =>
-    add('m22-convert', { type: 'rect', id: `m22-stripe${i + 1}`, x: 40, y: 250 + i * 50, width: 500, height: 40, fill: c }),
+    add('m22-convert', { type: 'rect', id: `m22-stripe${i + 1}`, x: 40, y: 250 + i * 50, width: 250, height: 40, fill: c }),
   );
   add('m22-convert', {
     type: 'rect',
     id: 'm22-fade',
-    x: 40,
+    x: 310,
     y: 250,
-    width: 500,
+    width: 250,
     height: 190,
     gradient: { kind: 'linear', angle: 0, stops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#000000' }] },
   });
@@ -588,6 +588,77 @@ export function steps({ root }) {
   add('m23-plate', { type: 'text', id: 'm23-label', x: 120, y: 200, width: 300, height: 50, style: { fontSize: 36, bold: true, color: '#0000ff' }, content: 'ComboDeck' });
   add('m23-plate', { type: 'line', id: 'm23-score', x1: 120, y1: 300, x2: 400, y2: 300, stroke: { color: '#00a000', width: 1, dash: 'dash' } });
   add('m23-plate', { type: 'image', id: 'm23-picture', x: 660, y: 80, width: 220, height: 120, src: 'assets/landscape.svg' });
+
+  // ---- M24: fixes from the Phase 2 feedback
+  page(
+    'm24-panels',
+    'M24 · Panes, ribbon and fonts',
+    [
+      '**24.1** Drag the border between the slide list and the slide to the right: the list and its thumbnails should grow. Drag the left border of the properties panel too. Show the notes with View › Notes (they now start hidden) and drag the top of the notes pane. Double-click a border to restore its size. The sizes should be kept after you close and reopen the app.',
+      '**24.2** Click through the ribbon tabs and rest the pointer on a few buttons. The slide should not move up or down.',
+      '**24.3** Select the text box at the left. No label in the properties panel should be covered by its field, and the panel should not scroll sideways. Click the heading "Position and size" to fold that section, and click it again to open it.',
+      '**24.4** Click into the text box at the left and select a word. Open the font size list with the small arrow beside the size, and pick 40. The up and down arrows beside the size should step it by 1 pt. The font menu should end with a group named "Fonts on this computer".',
+    ].join('\n'),
+    'M24 · Feedback fixes',
+  );
+  text('m24-panels', 'm24-text', 36, 110, 280, 'Select a word in this sentence and change its size.', { fontSize: 20 });
+
+  page(
+    'm24-colors',
+    'M24 · Fill, outline and colors',
+    [
+      '**24.5** Select the outlined rectangle. In the Outline section, the Width field should have up and down arrows.',
+      '**24.6** In the Fill section of the rectangle, set Fill type to "No fill". The fill color field should go away, and the rectangle should show only its outline.',
+      '**24.7** Open the rectangle\'s outline color. The picker should offer theme colors, standard colors, recent colors (after you have picked a few), colors used in this deck, an eyedropper and More colors. Open Design › Theme… and click the swatch beside a palette color: the same picker should open.',
+    ].join('\n'),
+  );
+  add('m24-colors', { type: 'rect', id: 'm24-box', x: 360, y: 110, width: 180, height: 120, fill: 'accent6', stroke: { color: 'accent1', width: 3 } });
+
+  page(
+    'm24-shapes',
+    'M24 · Shapes and measuring',
+    [
+      '**24.8** Choose Insert › Polygon and drag out a wide box. The hexagon should have six equal sides. Resize it on a side handle and on a corner handle: it should stay regular. Set Sides to 5 in its panel: the pentagon should be regular too. Untick "Keep the polygon regular" and stretch it.',
+      '**24.9** Select the block arrow and drag its yellow rounding handle: the corners should round. Rest the pointer on each yellow handle to read what it does.',
+      '**24.10** Choose View › Measure. Click the red circle: the readout should give an area of 3.14159 in² and a perimeter of 6.28 in. Click the black line: its length should be 3 in. Click the blue curve to see its length. Drag between two points to measure a distance, as before. A readout near the right edge should stay on the slide.',
+      '**24.11** Double-click the group at the bottom left to edit inside it, and drag its oval. The oval should follow the pointer and stay where you drop it.',
+      '**24.12** Select the circle and choose Repeat on the Home tab. The dialog should be titled "Repeat", and no field should cover its label.',
+    ].join('\n'),
+  );
+  add('m24-shapes', { type: 'shape', id: 'm24-arrow', kind: 'blockArrow', x: 36, y: 100, width: 200, height: 80, fill: 'accent1' });
+  add('m24-shapes', { type: 'ellipse', id: 'm24-circle', x: 300, y: 90, width: 144, height: 144, fill: '#e03c31' });
+  add('m24-shapes', { type: 'line', id: 'm24-line', x1: 36, y1: 260, x2: 252, y2: 260, stroke: { color: '#000000', width: 3 } });
+  add('m24-shapes', {
+    type: 'path',
+    id: 'm24-curve',
+    closed: false,
+    smooth: true,
+    points: [
+      { x: 300, y: 300 },
+      { x: 380, y: 250 },
+      { x: 460, y: 320 },
+      { x: 540, y: 260 },
+    ],
+    fill: 'none',
+    stroke: { color: 'accent1', width: 3 },
+  });
+  add('m24-shapes', { type: 'rect', id: 'm24-g-rect', x: 36, y: 330, width: 160, height: 110, fill: 'light' });
+  add('m24-shapes', { type: 'ellipse', id: 'm24-g-oval', x: 70, y: 360, width: 90, height: 50, fill: 'accent2' });
+  s.push({ command: 'object.group', args: { slide: 'm24-shapes', ids: ['m24-g-rect', 'm24-g-oval'], id: 'm24-group', name: 'Group to edit' } });
+
+  page(
+    'm24-slides',
+    'M24 · Child slides, citations and text',
+    [
+      '**24.13** Slides on the master are no longer indented in the slide list. Select this slide and click Child Slide twice. The second click, made on the new child, should add a second child of this slide rather than a grandchild.',
+      '**24.14** Click the second child in the slide list and press Tab: it should nest under the first child and move to the right. Press Shift+Tab to lift it back. Promote and Demote are also on the Home tab.',
+      '**24.15** Go to the slide m16-equations, which cites three references. On the Insert tab, set Citation style to IEEE, then to Nature, then to "From the project". The citations and the reference list should follow each time.',
+      '**24.16** With nothing selected on a child slide, the slide panel lists the inherited objects. Each should take one line.',
+      '**24.17** In the text box below, put the cursor at the end of the equation line, press Enter and type a sentence. While you type, the equation should stay centered on its own line with the sentence below it.',
+      '**24.18** Go to the slide m22-convert. The four stripes should now be visible beside the gradient rectangle.',
+    ].join('\n'),
+  );
+  text('m24-slides', 'm24-eq', 36, 110, 520, 'An equation alone on its line:\n\n$e^{i\\pi} + 1 = 0$', { fontSize: 20 });
 
   // ---- Feedback
   page(

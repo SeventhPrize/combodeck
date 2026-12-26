@@ -46,6 +46,18 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M12 10.5v4M10 12.5h4" />
     </>
   ),
+  'slide.promote': (
+    <>
+      <rect x="8.5" y="4.5" width="9" height="7" rx="1" />
+      <path d="M14 14.5H4.5M7.5 11.5l-3 3 3 3" />
+    </>
+  ),
+  'slide.demote': (
+    <>
+      <rect x="2.5" y="4.5" width="9" height="7" rx="1" />
+      <path d="M6 14.5h9.5M12.5 11.5l3 3-3 3" />
+    </>
+  ),
   'slide.newMaster': (
     <>
       <rect x="2.5" y="4.5" width="15" height="11" rx="1" />

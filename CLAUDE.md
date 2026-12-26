@@ -48,6 +48,9 @@ notes/            SCOPE.md, PLAN.md
 - The deck format is documented in `docs/format.md`; the JSON Schemas in `schema/` are generated
   (`pnpm combodeck schema --write schema`) and a core test checks they are current.
 - Record any non-obvious design decision in `docs/decisions/NNNN-title.md` (context, options, choice).
+- Every package, font, style or other outside work the project uses is listed with its license in
+  `THIRD_PARTY_NOTICES.md`. Update it in the same change that adds, removes or upgrades one, reading
+  the license from the installed package.
 
 ## Development environment
 

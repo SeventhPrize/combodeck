@@ -29,24 +29,26 @@ export async function launchOnDemo() {
 /**
  * Launch the app on a deck folder and wait for the canvas. The local API's discovery files go to a
  * temp folder unless `env` names one. The speaker-notes pane starts hidden (most tests measure the
- * canvas at the zoom it had before the pane existed) unless `notes` is true.
+ * canvas at the zoom it had before the pane existed) unless `notes` is true. Each launch starts
+ * with a fresh browser profile in the state folder, so no window layout or recent colors carry over.
  */
 export async function launchOn(deck, env = {}, { notes = false } = {}) {
+  const stateDir = env.COMBODECK_STATE_DIR ?? join(tmpdir(), 'combodeck-e2e-state');
+  await rm(join(stateDir, 'electron'), { recursive: true, force: true });
   const app = await _electron.launch({
     executablePath: electronPath,
     args: ['.'],
     cwd: APP_DIR,
-    env: { ...process.env, COMBODECK_STATE_DIR: join(tmpdir(), 'combodeck-e2e-state'), COMBODECK_DECK: deck, ...env },
+    env: { ...process.env, COMBODECK_STATE_DIR: stateDir, COMBODECK_DECK: deck, ...env },
   });
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid=slide-canvas]');
-  if (!notes) {
-    await page.evaluate(() => {
-      const d = window.__combodeckDebug;
-      if (d.state().showNotes) d.runAppCommand('view.notes');
-    });
-    await page.waitForSelector('[data-testid=notes-pane]', { state: 'detached' });
-  }
+  // Notes start hidden (M24); a test that needs them asks for `notes: true`.
+  await page.evaluate((want) => {
+    const d = window.__combodeckDebug;
+    if (d.state().showNotes !== want) d.runAppCommand('view.notes');
+  }, Boolean(notes));
+  await page.waitForSelector('[data-testid=notes-pane]', { state: notes ? 'attached' : 'detached' });
   return { app, page };
 }
 

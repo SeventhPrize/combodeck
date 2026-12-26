@@ -180,7 +180,7 @@ function ThemeForm(): ReactElement {
         <div className="theme-colors">
           {Object.entries(draft.colors).map(([name, hex]) => (
             <div className="theme-color" key={name} data-theme-color={name}>
-              <input type="color" aria-label={`${name} color`} value={hex.slice(0, 7)} onChange={(e) => setColor(name, e.target.value)} />
+              <ColorPicker label={`${name} color`} compact literal theme={draft} value={hex} onChange={(c) => setColor(name, c)} />
               <code>{name}</code>
               <input
                 className="hex"
@@ -224,11 +224,11 @@ function ThemeForm(): ReactElement {
         <h3>New objects</h3>
         <div className="field">
           <span className="field-label wide">Shape fill</span>
-          <ColorPicker label="Default shape fill" value={defaults.shape.fill} none="No fill" onChange={(fill) => setDefaults({ shape: { ...defaults.shape, fill } })} />
+          <ColorPicker theme={draft} label="Default shape fill" value={defaults.shape.fill} none="No fill" onChange={(fill) => setDefaults({ shape: { ...defaults.shape, fill } })} />
         </div>
         <div className="field">
           <span className="field-label wide">Shape outline</span>
-          <ColorPicker
+          <ColorPicker theme={draft}
             label="Default shape outline"
             value={defaults.shape.stroke?.color ?? 'none'}
             none="No outline"
@@ -250,7 +250,7 @@ function ThemeForm(): ReactElement {
         </div>
         <div className="field">
           <span className="field-label wide">Line</span>
-          <ColorPicker label="Default line color" value={defaults.line.color} onChange={(color) => setDefaults({ line: { ...defaults.line, color } })} />
+          <ColorPicker theme={draft} label="Default line color" value={defaults.line.color} onChange={(color) => setDefaults({ line: { ...defaults.line, color } })} />
           <input
             type="number"
             className="narrow"
@@ -263,7 +263,7 @@ function ThemeForm(): ReactElement {
         </div>
         <div className="field">
           <span className="field-label wide">Text</span>
-          <ColorPicker label="Default text color" value={defaults.text.color} onChange={(color) => setDefaults({ text: { ...defaults.text, color } })} />
+          <ColorPicker theme={draft} label="Default text color" value={defaults.text.color} onChange={(color) => setDefaults({ text: { ...defaults.text, color } })} />
           <input
             type="number"
             className="narrow"
@@ -291,13 +291,13 @@ function ThemeForm(): ReactElement {
           {CODE_TOKENS.map((t) => (
             <div className="field" key={t}>
               <span className="field-label wide">{TOKEN_NAMES[t]}</span>
-              <ColorPicker label={`Code ${TOKEN_NAMES[t].toLowerCase()} color`} value={draft.code[t]} onChange={(c) => setDraft((d) => ({ ...d, code: { ...d.code, [t]: c } }))} />
+              <ColorPicker theme={draft} label={`Code ${TOKEN_NAMES[t].toLowerCase()} color`} value={draft.code[t]} onChange={(c) => setDraft((d) => ({ ...d, code: { ...d.code, [t]: c } }))} />
             </div>
           ))}
           {BLOCK_KINDS.filter((k) => k !== 'proof').map((k) => (
             <div className="field" key={k}>
               <span className="field-label wide">{BLOCK_NAMES[k]}</span>
-              <ColorPicker
+              <ColorPicker theme={draft}
                 label={`${BLOCK_NAMES[k]} heading color`}
                 value={draft.blocks[k] ?? 'none'}
                 none="Text colour"

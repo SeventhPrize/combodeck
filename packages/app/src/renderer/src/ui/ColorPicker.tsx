@@ -1,10 +1,12 @@
 /**
- * The colour picker: the theme's colours (stored by name, so they follow the theme file), a grid
- * of standard colours, the colours already used in the deck, and the system picker for anything
- * else. Optionally "No fill" / "No outline".
+ * The colour picker, the one used everywhere (M24): the theme's colours (stored by name, so they
+ * follow the theme file), a grid of standard colours, the colours picked recently, the colours
+ * already used in the deck, an eyedropper, and the system picker for anything else. Optionally
+ * "No fill" / "No outline".
  */
-import { deckColors, isThemeColor, resolveColor } from '@combodeck/core';
+import { deckColors, isThemeColor, resolveColor, type Theme } from '@combodeck/core';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { create } from 'zustand';
 import { useEditor } from '../editor/store.ts';
 
 /** PowerPoint's standard row, plus greys. */
@@ -14,6 +16,30 @@ const STANDARD = [
 ];
 /** How many of the deck's own colours to offer. */
 const USED_MAX = 10;
+/** How many recently picked colours to remember (across decks, in localStorage). */
+const RECENT_MAX = 10;
+const RECENT_KEY = 'combodeck.recentColors';
+
+const useRecent = create<{ colors: string[] }>(() => {
+  try {
+    const saved: unknown = JSON.parse(globalThis.localStorage?.getItem(RECENT_KEY) ?? '[]');
+    return { colors: Array.isArray(saved) ? saved.filter((c): c is string => typeof c === 'string').slice(0, RECENT_MAX) : [] };
+  } catch {
+    return { colors: [] };
+  }
+});
+
+/** Remember a picked colour (literal or theme name) at the front of the recent list. */
+function remember(color: string): void {
+  if (color === 'none') return;
+  const colors = [color, ...useRecent.getState().colors.filter((c) => c.toLowerCase() !== color.toLowerCase())].slice(0, RECENT_MAX);
+  useRecent.setState({ colors });
+  try {
+    globalThis.localStorage?.setItem(RECENT_KEY, JSON.stringify(colors));
+  } catch {
+    // A full or missing localStorage only loses the list.
+  }
+}
 
 function Swatch({
   color,
@@ -57,6 +83,8 @@ export function ColorPicker({
   none,
   disabled = false,
   compact = false,
+  theme: themeOverride,
+  literal = false,
 }: {
   label: string;
   /** A theme colour name, `#rrggbb`, or `none`. */
@@ -67,8 +95,14 @@ export function ColorPicker({
   disabled?: boolean;
   /** Just the swatch button (for the ribbon). */
   compact?: boolean;
+  /** The theme whose colours to offer, when not the deck's (the theme dialog's draft). */
+  theme?: Theme | undefined;
+  /** Pick literal `#rrggbb` only: theme swatches give their hex (for defining a theme colour). */
+  literal?: boolean;
 }): ReactElement {
-  const theme = useEditor((s) => s.theme);
+  const deckTheme = useEditor((s) => s.theme);
+  const theme = themeOverride ?? deckTheme;
+  const recentAll = useRecent((s) => s.colors);
   const deck = useEditor((s) => s.deck);
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<CSSProperties>({ position: 'fixed', visibility: 'hidden' });
@@ -112,10 +146,15 @@ export function ColorPicker({
     setPlace({ position: 'fixed', top, left: Math.max(4, Math.min(r.left, window.innerWidth - width - 4)), width });
   }, [open]);
 
-  const pick = (v: string) => {
+  const change = (v: string) => {
+    remember(v);
     onChange(v);
+  };
+  const pick = (v: string) => {
+    change(v);
     setOpen(false);
   };
+  const recent = recentAll.filter((c) => (literal ? !isThemeColor(c) : !isThemeColor(c) || c in theme.colors));
   const used = deckColors(deck)
     .map((u) => u.color)
     .filter((c) => !isThemeColor(c) && !STANDARD.includes(c.toLowerCase()))
@@ -147,7 +186,7 @@ export function ColorPicker({
           <div className="color-heading">Theme colors</div>
           <div className="color-grid">
             {Object.entries(theme.colors).map(([name, hex]) => (
-              <Swatch key={name} color={hex} value={name} title={`${name} (${hex})`} selected={value === name} onPick={pick} />
+              <Swatch key={name} color={hex} value={literal ? hex : name} title={`${name} (${hex})`} selected={literal ? lower === hex.toLowerCase() : value === name} onPick={pick} />
             ))}
           </div>
           <div className="color-heading">Standard colors</div>
@@ -156,6 +195,23 @@ export function ColorPicker({
               <Swatch key={c} color={c} value={c} title={c} selected={lower === c} onPick={pick} />
             ))}
           </div>
+          {recent.length > 0 && (
+            <>
+              <div className="color-heading">Recent colors</div>
+              <div className="color-grid" data-testid="recent-colors">
+                {recent.map((c) => (
+                  <Swatch
+                    key={c}
+                    color={resolveColor(theme, c)}
+                    value={c}
+                    title={isThemeColor(c) ? `${c} (${resolveColor(theme, c)})` : c}
+                    selected={lower === c.toLowerCase()}
+                    onPick={pick}
+                  />
+                ))}
+              </div>
+            </>
+          )}
           {used.length > 0 && (
             <>
               <div className="color-heading">Used in this deck</div>
@@ -176,13 +232,13 @@ export function ColorPicker({
               <button
                 type="button"
                 className="color-eyedropper"
-                title="Pick a colour from the screen"
+                title="Pick a color from anywhere on the screen."
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   setOpen(false);
                   void eyeDropper()
                     .open()
-                    .then((r) => onChange(r.sRGBHex.toLowerCase()))
+                    .then((r) => change(r.sRGBHex.toLowerCase()))
                     .catch(() => undefined); // Escape cancels.
                 }}
               >
@@ -191,7 +247,7 @@ export function ColorPicker({
             )}
             <label className="color-more">
               More colors…
-              <input type="color" value={shown?.slice(0, 7) ?? '#000000'} onChange={(e) => onChange(e.target.value)} />
+              <input type="color" value={shown?.slice(0, 7) ?? '#000000'} onChange={(e) => onChange(e.target.value)} onBlur={(e) => remember(e.target.value)} />
             </label>
           </div>
         </div>

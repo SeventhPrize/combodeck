@@ -103,12 +103,38 @@ function newSlide(): void {
   if (r) setCurrentSlide(r.id);
 }
 
-/** A build step: a slide right after the current one that shows everything on it, plus its own objects. */
+/**
+ * A build step: a slide that shows everything on its parent, plus its own objects, added at the end
+ * of the parent's family. On a slide that is itself a build step, the new slide is its sibling (a
+ * child of the same parent), so steps stay one level deep (M24); Tab in the slide list nests them.
+ */
 function newChildSlide(): void {
+  const { deck } = state();
   const cur = currentSlide();
   if (!cur) return;
-  const r = dispatch<{ id: string }>('slide.add', { after: childInsertPoint(state().deck, cur.id), parent: cur.id }, { label: 'New Child Slide' });
+  const parentSlide = deck.slides.find((s) => s.id === cur.parent);
+  const parent = parentSlide && !parentSlide.hidden ? parentSlide.id : cur.id;
+  const r = dispatch<{ id: string }>('slide.add', { after: childInsertPoint(deck, parent), parent }, { label: 'New Child Slide' });
   if (r) setCurrentSlide(r.id);
+}
+
+/** Whether the current slide has a parent that is not a master (so it can be promoted). */
+function canPromote(s: EditorState): boolean {
+  const cur = currentSlide(s);
+  const parent = cur ? s.deck.slides.find((x) => x.id === cur.parent) : undefined;
+  return parent !== undefined && !parent.hidden;
+}
+
+/** Whether the current slide has an earlier sibling to become a child of. */
+function canDemote(s: EditorState): boolean {
+  const cur = currentSlide(s);
+  if (!cur) return false;
+  for (let i = s.deck.slides.indexOf(cur) - 1; i >= 0; i--) {
+    const x = s.deck.slides[i]!;
+    if (x.id === cur.parent) return false;
+    if (x.parent === cur.parent && !x.hidden) return true;
+  }
+  return false;
 }
 
 /** A hidden slide to build other slides on (header, footer, slide number, placeholders). */
@@ -355,6 +381,24 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'slide.duplicate', title: 'Duplicate Slide', run: duplicateSlide, enabled: hasSlide },
   { id: 'slide.delete', title: 'Delete Slide', run: deleteSlide, enabled: hasSlide },
   { id: 'slide.newChild', title: 'New Child Slide', run: newChildSlide, enabled: hasSlide },
+  {
+    id: 'slide.promote',
+    title: 'Promote Slide',
+    run: () => {
+      const id = state().currentSlideId;
+      if (id) dispatch('slide.promote', { id }, { label: 'Promote Slide' });
+    },
+    enabled: canPromote,
+  },
+  {
+    id: 'slide.demote',
+    title: 'Demote Slide',
+    run: () => {
+      const id = state().currentSlideId;
+      if (id) dispatch('slide.demote', { id }, { label: 'Demote Slide' });
+    },
+    enabled: canDemote,
+  },
   { id: 'slide.newMaster', title: 'New Master Slide', run: newMasterSlide },
   { id: 'slide.toggleHidden', title: 'Hide Slide', run: toggleHidden, enabled: hasSlide },
   { id: 'slide.detach', title: 'Detach from Parent', run: detachSlide, enabled: (s) => currentSlide(s)?.parent !== undefined },
@@ -454,7 +498,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'shape.outlineStroke', title: 'Outline Stroke', run: outlineStroke, enabled: canOutlineStroke },
   { id: 'shape.textToOutlines', title: 'Convert Text to Outlines', run: () => void convertTextToOutlines(), enabled: (s) => selectedTextBoxes(s).length > 0 },
   { id: 'shape.recolor', title: 'Recolor…', run: () => useEditor.setState({ recolorDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
-  { id: 'arrange.repeat', title: 'Repeat…', run: () => useEditor.setState({ repeatDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
+  { id: 'arrange.repeat', title: 'Repeat', run: () => useEditor.setState({ repeatDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
   { id: 'arrange.repeatTransform', title: 'Repeat Transform', run: repeatTransform, enabled: canRepeatTransform },
   { id: 'arrange.ungroup', title: 'Ungroup', run: ungroup, enabled: isGroupSelected },
   { id: 'align.left', title: 'Align Left', run: () => align('left'), enabled: hasSelection },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from './builtins.ts';
 import { pathBounds, rotatePoint } from './geometry.ts';
-import { adjustShape, cornerHandle, cornerPathPoint, cornerRadiusAt, movePathControl, movePathPoint, pathData, shapeHandles, shapePoints, smoothPathPoint, toPathObject } from './paths.ts';
+import { adjustShape, keptAspect, regularAspect, cornerHandle, cornerPathPoint, cornerRadiusAt, movePathControl, movePathPoint, pathData, shapeHandles, shapePoints, smoothPathPoint, toPathObject } from './paths.ts';
 import { createDeck, SlideObjectSchema, type Deck, type PathObject, type ShapeObject, type SlideObject } from './schema.ts';
 import { mapObject, objectBounds, rotateObject, translateObject } from './transform.ts';
 import { canHoldText, textArea } from './textHost.ts';
@@ -83,6 +83,14 @@ describe('preset shapes', () => {
     const rounded = { ...square, cornerRadius: r };
     const moved = shapeHandles(rounded).find((x) => x.id === 'radius')!;
     expect(Math.hypot(moved.point.x - h.point.x, moved.point.y - h.point.y)).toBeCloseTo(10, 2);
+
+    // A block arrow rounds the tail's lower corner (vertex 6, whose edge runs to vertex 5).
+    const arrow = shape({ kind: 'blockArrow' });
+    const ah = shapeHandles(arrow).find((x) => x.id === 'radius')!;
+    const ar = adjustShape(arrow, 'radius', { x: ah.point.x + ah.along!.x * 10, y: ah.point.y + ah.along!.y * 10 }).cornerRadius!;
+    expect(ar).toBeCloseTo(10, 2);
+    const arMoved = shapeHandles({ ...arrow, cornerRadius: ar }).find((x) => x.id === 'radius')!;
+    expect(Math.hypot(arMoved.point.x - ah.point.x, arMoved.point.y - ah.point.y)).toBeCloseTo(10, 2);
   });
 
   it('holds text in its box and moves, rotates and scales as a box', () => {
@@ -243,5 +251,27 @@ describe('measuring', () => {
     expect(m.length).toBe(50);
     expect(m.angle).toBeCloseTo(53.13, 2);
     expect(measureBetween({ x: 0, y: 0 }, { x: -10, y: 0 }).angle).toBe(180);
+  });
+});
+
+describe('regular polygons and stars (M24)', () => {
+  it('knows the natural proportions of a regular polygon', () => {
+    expect(regularAspect(4)).toBeCloseTo(1, 9);
+    expect(regularAspect(6)).toBeCloseTo(Math.sqrt(3) / 2, 9);
+    // A pentagon, point up: width 2 sin 72°, height 1 + cos 36°.
+    expect(regularAspect(5)).toBeCloseTo((2 * Math.sin((72 * Math.PI) / 180)) / (1 + Math.cos((36 * Math.PI) / 180)), 9);
+  });
+  it('keeps the proportions of regular polygons and stars only', () => {
+    const shape = (p: Partial<ShapeObject>) => SlideObjectSchema.parse({ type: 'shape', id: 's', x: 0, y: 0, width: 10, height: 10, kind: 'polygon', ...p });
+    expect(keptAspect(shape({}))).toBeCloseTo(Math.sqrt(3) / 2, 9);
+    expect(keptAspect(shape({ kind: 'star' }))).toBeCloseTo(regularAspect(5), 9);
+    expect(keptAspect(shape({ regular: false }))).toBeNull();
+    expect(keptAspect(shape({ kind: 'blockArrow' }))).toBeNull();
+  });
+  it('fills the box of its natural proportions with equal sides', () => {
+    const h = 100 / regularAspect(6);
+    const pts = shapePoints(SlideObjectSchema.parse({ type: 'shape', id: 's', x: 0, y: 0, width: 100, height: h, kind: 'polygon' }) as ShapeObject);
+    const sides = pts.map((p, i) => Math.hypot(pts[(i + 1) % pts.length]!.x - p.x, pts[(i + 1) % pts.length]!.y - p.y));
+    for (const s of sides) expect(s).toBeCloseTo(sides[0]!, 9);
   });
 });

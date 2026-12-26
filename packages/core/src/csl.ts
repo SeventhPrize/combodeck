@@ -1,18 +1,35 @@
 /// <reference path="./citeproc.d.ts" />
 /**
  * CSL citation styles (decision 0021): citeproc-js formats citations and references in any
- * Citation Style Language style. Three styles come built in (APA, Vancouver and Harvard, from
- * `@citation-js/plugin-csl`); a project can name any `.csl` file. The bibliography is the BibTeX
- * read by `bib.ts`, converted to CSL-JSON here.
+ * Citation Style Language style. Eight styles come built in: APA, Vancouver and Harvard from
+ * `@citation-js/plugin-csl`, and IEEE, MLA, Chicago (author-date), ACM and Nature from the CSL
+ * project's style repository (M24, `csl-styles.json`; each style's XML carries its CC BY-SA 3.0
+ * notice). A project can name any `.csl` file. The bibliography is the BibTeX read by `bib.ts`,
+ * converted to CSL-JSON here.
  */
 import CSL from 'citeproc';
 import bundledLocales from '@citation-js/plugin-csl/lib-mjs/locales.json' with { type: 'json' };
 import bundledStyles from '@citation-js/plugin-csl/lib-mjs/styles.json' with { type: 'json' };
+import moreStyles from './csl-styles.json' with { type: 'json' };
 import type { BibEntry, Bibliography } from './bib.ts';
 
 /** CSL styles built in by name (besides ComboDeck's own `author-year-footer` and `numeric`). */
-export const CSL_STYLE_NAMES = ['apa', 'vancouver', 'harvard1'] as const;
-const STYLES = bundledStyles as Record<string, string>;
+export const CSL_STYLE_NAMES = ['apa', 'mla', 'chicago', 'ieee', 'acm', 'vancouver', 'harvard1', 'nature'] as const;
+const STYLES = { ...(bundledStyles as Record<string, string>), ...(moreStyles as Record<string, string>) };
+
+/** What the style menu calls each built-in style (M24). */
+export const CITE_STYLE_LABELS: Record<string, string> = {
+  'author-year-footer': 'Author–year, with a footer',
+  numeric: 'Numbered',
+  apa: 'APA',
+  mla: 'MLA',
+  chicago: 'Chicago (author–date)',
+  ieee: 'IEEE',
+  acm: 'ACM',
+  vancouver: 'Vancouver',
+  harvard1: 'Harvard',
+  nature: 'Nature',
+};
 const LOCALES = bundledLocales as Record<string, string>;
 
 /** The CSL XML for a style name or the XML itself; undefined for ComboDeck's own styles. */
@@ -149,6 +166,13 @@ interface Engine {
 
 const cache = new WeakMap<Bibliography, Map<string, { engine: Engine; cited: string; refs: Map<string, string>; order: string[] }>>();
 
+const SUPERSCRIPT: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻', '–': '⁻' };
+
+/** Digits and dashes as Unicode superscripts (other characters unchanged). */
+export function superscript(text: string): string {
+  return [...text].map((c) => SUPERSCRIPT[c] ?? c).join('');
+}
+
 /** Flatten citeproc's entry HTML: drop the wrapping div; margin and body divs become inline. */
 function entryHtml(html: string): string {
   return html
@@ -200,6 +224,8 @@ export function cslFormatter(xml: string, bib: Bibliography, cited: readonly str
     }
   }
   const numeric = /citation-format="(numeric|label)"/.test(xml);
+  // A style that raises its citation numbers (Nature): the inline label is text, so use superscript digits.
+  const raised = /<citation[\s\S]*?<layout[^>]*vertical-align="sup"/.test(xml);
   return {
     numeric,
     cite(items) {
@@ -209,7 +235,8 @@ export function cslFormatter(xml: string, bib: Bibliography, cited: readonly str
         return { id: it.key, ...(loc ?? {}), ...(it.prefix ? { prefix: `${it.prefix} ` } : {}) };
       });
       try {
-        return e.engine.makeCitationCluster(list);
+        const text = e.engine.makeCitationCluster(list);
+        return raised ? superscript(text) : text;
       } catch {
         return `(${items.map((i) => i.key).join('; ')})`;
       }

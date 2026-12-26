@@ -41,6 +41,10 @@ import {
   textFields,
   textScale,
   walkObjects,
+  keptAspect,
+  measureObject,
+  toPathObject,
+  type Measurement,
   type TextFields,
   unionBounds,
   type Bounds,
@@ -163,7 +167,7 @@ function shown(pt: number, unit: Unit): string {
 }
 
 /** The measure tool's line, end ticks and readout (length, horizontal and vertical distances, angle). */
-function MeasureOverlay({ a, b, zoom, unit }: { a: Point; b: Point; zoom: number; unit: Unit }): ReactElement {
+function MeasureOverlay({ a, b, zoom, unit, size }: { a: Point; b: Point; zoom: number; unit: Unit; size: { width: number; height: number } }): ReactElement {
   const k = PX_PER_PT * zoom;
   const m = measureBetween(a, b);
   const ax = a.x * k;
@@ -184,7 +188,15 @@ function MeasureOverlay({ a, b, zoom, unit }: { a: Point; b: Point; zoom: number
           {tick(bx, by)}
         </g>
       </svg>
-      <div className="measure-label" data-testid="measure-label" style={{ left: (ax + bx) / 2, top: (ay + by) / 2 }}>
+      <div
+        className="measure-label"
+        data-testid="measure-label"
+        style={{
+          left: (ax + bx) / 2,
+          top: (ay + by) / 2,
+          transform: readoutShift((ax + bx) / 2, (ay + by) / 2, size, k),
+        }}
+      >
         <strong>
           {shown(m.length, unit)} {unit}
         </strong>
@@ -196,11 +208,58 @@ function MeasureOverlay({ a, b, zoom, unit }: { a: Point; b: Point; zoom: number
   );
 }
 
+/** Where a measure readout sits by its anchor: below right, or on the side with room near the slide's right and bottom edges. */
+function readoutShift(x: number, y: number, size: { width: number; height: number }, k: number): string {
+  return `translate(${x > size.width * k * 0.6 ? 'calc(-100% - 10px)' : '10px'}, ${y > size.height * k * 0.8 ? 'calc(-100% - 10px)' : '10px'})`;
+}
+
+/** The measured object's outline and its area and perimeter, or its length (M24). */
+function ObjectMeasureOverlay({
+  view,
+  zoom,
+  unit,
+  size,
+}: {
+  view: Extract<MeasureView, { kind: 'object' }>;
+  zoom: number;
+  unit: Unit;
+  size: { width: number; height: number };
+}): ReactElement {
+  const k = PX_PER_PT * zoom;
+  const x = view.at.x * k;
+  const y = view.at.y * k;
+  const perUnit = fromPt(1, unit);
+  const area = String(Number((view.m.kind === 'closed' ? view.m.area * perUnit * perUnit : 0).toPrecision(6)));
+  return (
+    <>
+      <svg className="measure-overlay" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} width={1} height={1}>
+        <path d={view.outline} transform={`scale(${k})`} fill="rgba(217, 72, 15, 0.08)" stroke="#d9480f" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeDasharray="6 3" />
+      </svg>
+      <div className="measure-label" data-testid="measure-label" style={{ left: x, top: y, transform: readoutShift(x, y, size, k) }}>
+        {view.m.kind === 'closed' ? (
+          <>
+            <strong>
+              Area {area} {unit}²
+            </strong>
+            <span>
+              Perimeter {shown(view.m.perimeter, unit)} {unit}
+            </span>
+          </>
+        ) : (
+          <strong>
+            Length {shown(view.m.length, unit)} {unit}
+          </strong>
+        )}
+      </div>
+    </>
+  );
+}
+
 /** A hint for the active drawing tool, shown at the top of the canvas. */
 const TOOL_HINTS: Partial<Record<DrawTool, string>> = {
   pen: 'Click to add a corner point. Drag to add a curved point. Click the first point to close the shape. Press Enter to finish an open path.',
   freeform: 'Click to add each corner point. Click the first point to close the shape. Press Enter or double-click to finish an open path.',
-  measure: 'Drag between two points to measure the distance. The ends snap to the corners, edges and centres of objects. Hold Shift to keep the angle to steps of 45°. Press Escape to finish.',
+  measure: 'Drag between two points to measure the distance. The ends snap to the corners, edges and centers of objects. Click a shape to see its area and perimeter. Click a line or curve to see its length. Press Escape to finish.',
 };
 
 function constrain45(from: Point, p: Point): Point {
@@ -272,7 +331,49 @@ type Gesture =
   | { kind: 'cend'; connector: ConnectorObject; end: 0 | 1; key: string; to: Attachment | null }
   | { kind: 'marquee'; start: Point; additive: boolean; base: string[]; moved: boolean }
   | { kind: 'pan'; x: number; y: number; left: number; top: number }
-  | { kind: 'measure'; start: Point };
+  | { kind: 'measure'; start: Point; client: Point };
+
+/** What the measure tool shows: a distance dragged out, or the object clicked (M24). */
+type MeasureView = { kind: 'distance'; a: Point; b: Point } | { kind: 'object'; id: string; m: Measurement; outline: string; at: Point };
+
+/** SVG path data, in points, for the outline the measure tool highlights. */
+function measureOutline(o: SlideObject): string {
+  switch (o.type) {
+    case 'line':
+      return `M${o.x1} ${o.y1}L${o.x2} ${o.y2}`;
+    case 'connector':
+      return o.points.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('');
+    case 'path':
+      return [pathData(o.points, o.closed, o.smooth), ...(o.contours ?? []).map((c) => pathData(c, true, false))].join(' ');
+    case 'rect':
+    case 'ellipse':
+    case 'shape': {
+      const p = toPathObject(o);
+      return [pathData(p.points, true, p.smooth), ...(p.contours ?? []).map((c) => pathData(c, true, false))].join(' ');
+    }
+    default:
+      return '';
+  }
+}
+
+/**
+ * The innermost object under the window point that the measure tool can measure: a shape, line or
+ * path, inside a group too, or an inherited one. A shape's text counts as the shape.
+ */
+function measurableAt(x: number, y: number, lookup: ReadonlyMap<string, SlideObject>): SlideObject | undefined {
+  for (const el of document.elementsFromPoint(x, y)) {
+    const textOf = el.closest<HTMLElement>('[data-text-of]')?.dataset['textOf'];
+    const host = textOf ? lookup.get(textOf) : undefined;
+    if (host && measureObject(host)) return host;
+    let node = el.closest<HTMLElement>('.cd-object');
+    while (node) {
+      const o = lookup.get(node.dataset['objectId'] ?? '');
+      if (o && measureObject(o)) return o;
+      node = node.parentElement?.closest<HTMLElement>('.cd-object') ?? null;
+    }
+  }
+  return undefined;
+}
 
 let gestureCounter = 0;
 const nextKey = () => `gesture-${++gestureCounter}`;
@@ -614,7 +715,12 @@ function HandlesOverlay({
     );
   };
   // A preset shape's yellow diamonds (decision 0019): the radius one is kept clear of its corner.
-  const HANDLE_TITLES: Record<ShapeHandleId, string> = { shaft: 'Shaft thickness', head: 'Head length', inner: 'Depth of the points', radius: 'Corner radius' };
+  const HANDLE_TITLES: Record<ShapeHandleId, string> = {
+    shaft: 'Drag this handle to change the thickness of the shaft.',
+    head: 'Drag this handle to change the length of the head.',
+    inner: 'Drag this handle to change the depth of the points.',
+    radius: 'Drag this handle along the edge to round the corners.',
+  };
   const adjustHandles = (o: ShapeObject) =>
     shapeHandles(o).map((h) => {
       let at = h.point;
@@ -873,7 +979,7 @@ export function Canvas(): ReactElement {
   const zoomAnchor = useRef<{ slide: Point; client: Point } | null>(null);
   const [marquee, setMarquee] = useState<{ a: Point; b: Point } | null>(null);
   // The measure tool's last measurement; it stays until the tool is put away or the slide changes.
-  const [measure, setMeasure] = useState<{ a: Point; b: Point } | null>(null);
+  const [measure, setMeasure] = useState<MeasureView | null>(null);
   useEffect(() => setMeasure(null), [tool, slide?.id]);
   const [preview, setPreview] = useState<SlideObject | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
@@ -1073,8 +1179,8 @@ export function Canvas(): ReactElement {
     if (tool) {
       if (tool === 'measure') {
         const a = snapToKeyPoint(p);
-        setMeasure({ a, b: a });
-        begin({ kind: 'measure', start: a }, e);
+        setMeasure({ kind: 'distance', a, b: a });
+        begin({ kind: 'measure', start: a, client: { x: e.clientX, y: e.clientY } }, e);
         return;
       }
       if (tool === 'pen') {
@@ -1230,7 +1336,8 @@ export function Canvas(): ReactElement {
       case 'measure': {
         // Shift: steps of 45°. Otherwise the end snaps to the key points of objects (Alt: off).
         const b = e.shiftKey ? constrain45(g.start, p) : snapping ? snapToKeyPoint(p) : p;
-        setMeasure({ a: g.start, b });
+        if (Math.hypot(e.clientX - g.client.x, e.clientY - g.client.y) < 3) return; // a click, so far
+        setMeasure({ kind: 'distance', a: g.start, b });
         return;
       }
       case 'move': {
@@ -1288,7 +1395,17 @@ export function Canvas(): ReactElement {
         };
         let w = extent(g.u, b0.x, b0.width, local.x, c0.x);
         let h = extent(g.v, b0.y, b0.height, local.y, c0.y);
-        if (e.shiftKey && g.u !== 0.5 && g.v !== 0.5 && b0.width > 0 && b0.height > 0) {
+        // A regular polygon or star keeps its natural proportions on every handle (M24).
+        const singleObject = g.single ? [...walkObjects(objects)].find((o) => o.id === sel[0]) : undefined;
+        const aspect = singleObject ? keptAspect(singleObject) : null;
+        if (aspect) {
+          if (g.u === 0.5) w = h * aspect;
+          else if (g.v === 0.5) h = w / aspect;
+          else {
+            w = Math.max(w, h * aspect);
+            h = w / aspect;
+          }
+        } else if (e.shiftKey && g.u !== 0.5 && g.v !== 0.5 && b0.width > 0 && b0.height > 0) {
           const s = Math.max(w / b0.width, h / b0.height);
           w = b0.width * s;
           h = b0.height * s;
@@ -1296,7 +1413,7 @@ export function Canvas(): ReactElement {
         w = Math.max(w, MIN_SIZE);
         h = Math.max(h, MIN_SIZE);
         const ref = fromCenter ? CENTER : { u: 1 - g.u, v: 1 - g.v };
-        const next = resizeAbout(b0, ref, g.u === 0.5 ? b0.width : w, g.v === 0.5 ? b0.height : h);
+        const next = resizeAbout(b0, ref, g.u === 0.5 && !aspect ? b0.width : w, g.v === 0.5 && !aspect ? b0.height : h);
         if (g.single) {
           dispatch(
             'object.setFrame',
@@ -1449,6 +1566,14 @@ export function Canvas(): ReactElement {
     if (!g || !slide) return;
     if (g.kind === 'pen') {
       if (g.closing) finishFreeform(true);
+      return;
+    }
+    if (g.kind === 'measure' && Math.hypot(e.clientX - g.client.x, e.clientY - g.client.y) < 3) {
+      // A click: measure the shape, line or curve under it.
+      const lookup = new Map([...walkObjects(inherited), ...walkObjects(objects)].map((o) => [o.id, o] as const));
+      const o = measurableAt(e.clientX, e.clientY, lookup);
+      const m = o ? measureObject(o) : null;
+      setMeasure(o && m ? { kind: 'object', id: o.id, m, outline: measureOutline(o), at: g.start } : null);
       return;
     }
     if (g.kind === 'marquee' && !g.moved && !g.additive) select([]);
@@ -1734,7 +1859,8 @@ export function Canvas(): ReactElement {
               height={heightPx}
               pathVertex={pathVertex}
             />
-            {measure && tool === 'measure' && <MeasureOverlay a={measure.a} b={measure.b} zoom={zoom} unit={deck.units} />}
+            {measure?.kind === 'distance' && tool === 'measure' && <MeasureOverlay a={measure.a} b={measure.b} zoom={zoom} unit={deck.units} size={size} />}
+            {measure?.kind === 'object' && tool === 'measure' && <ObjectMeasureOverlay view={measure} zoom={zoom} unit={deck.units} size={size} />}
           </div>
         ) : (
           <div className="canvas-empty">No slides. Use New Slide on the Home tab.</div>

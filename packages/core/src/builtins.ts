@@ -52,7 +52,8 @@ import {
   unionBounds,
 } from './transform.ts';
 import { canHoldText, emptyShapeText, expandShorthand, expandUpdateShorthand, isShapeTextHost, textFields, type TextHost } from './textHost.ts';
-import { inheritableIds, inheritedObjects, parentProblem } from './inherit.ts';
+import { isKnownCiteStyle } from './bib.ts';
+import { inheritableIds, inheritedObjects, parentProblem, slideFamily } from './inherit.ts';
 import {
   deleteColumns,
   deleteRows,
@@ -157,6 +158,19 @@ export const deckSetUnits = defineCommand({
   args: z.object({ units: z.enum(UNITS) }),
   run(deck, { units }) {
     deck.units = units;
+  },
+});
+
+export const deckSetCiteStyle = defineCommand({
+  id: 'deck.setCiteStyle',
+  title: 'Change citation style',
+  description:
+    "Format this deck's citations and references in a built-in style (`apa`, `mla`, `chicago`, `ieee`, `acm`, `vancouver`, `harvard1`, `nature`, `numeric` or `author-year-footer`), overriding the project's cite_style. `null` goes back to the project's style.",
+  args: z.object({ style: z.string().nullable() }),
+  run(deck, { style }) {
+    if (style === null) delete deck.citeStyle;
+    else if (!isKnownCiteStyle(style)) throw new CommandError(`"${style}" is not a built-in citation style.`);
+    else deck.citeStyle = style;
   },
 });
 
@@ -355,6 +369,58 @@ export const slideSetParent = defineCommand({
     slide.parent = parent;
     delete slide.hide;
     delete slide.restyle;
+  },
+});
+
+/** Re-parent `slide` the way `slide.setParent` does: a new parent's objects may differ, so hide lists and restyles go. */
+function reparent(slide: Slide, parent: string | undefined): void {
+  if (slide.parent === parent) return;
+  if (parent === undefined) delete slide.parent;
+  else slide.parent = parent;
+  delete slide.hide;
+  delete slide.restyle;
+}
+
+export const slidePromote = defineCommand({
+  id: 'slide.promote',
+  title: 'Promote slide',
+  description:
+    'Move slide `id` one level up among build steps: it becomes a sibling of its parent (inheriting from the parent\'s parent, or from nothing) and moves, with its own children, to just after the parent\'s family. A slide whose parent is a master (hidden) is already at the top level, and is left alone.',
+  args: z.object({ id: IdSchema }),
+  run(deck, { id }) {
+    const slide = findSlide(deck, id);
+    const parent = deck.slides.find((s) => s.id === slide.parent);
+    if (!parent || parent.hidden) return;
+    const plain = current(deck) as Deck;
+    const moving = new Set(slideFamily(plain, id));
+    const parentFamily = slideFamily(plain, parent.id).filter((s) => !moving.has(s));
+    reparent(slide, parent.parent);
+    const picked = deck.slides.filter((s) => moving.has(s.id));
+    const rest = deck.slides.filter((s) => !moving.has(s.id));
+    const at = rest.findIndex((s) => s.id === parentFamily[parentFamily.length - 1]) + 1;
+    deck.slides = [...rest.slice(0, at), ...picked, ...rest.slice(at)];
+  },
+});
+
+export const slideDemote = defineCommand({
+  id: 'slide.demote',
+  title: 'Demote slide',
+  description:
+    'Move slide `id` one level down among build steps: it becomes the last child of the slide before it at its level (its previous sibling), and inherits from that slide. It stays where it is in the deck. A slide with no previous sibling is left alone.',
+  args: z.object({ id: IdSchema }),
+  run(deck, { id }) {
+    const slide = findSlide(deck, id);
+    // The nearest earlier slide with the same parent, not looking past the parent itself.
+    let before: Slide | undefined;
+    for (let i = deck.slides.indexOf(slide) - 1; i >= 0 && !before; i--) {
+      const s = deck.slides[i]!;
+      if (s.id === slide.parent) break;
+      if (s.parent === slide.parent && !s.hidden) before = s;
+    }
+    if (!before) return;
+    const problem = parentProblem(current(deck) as Deck, id, before.id);
+    if (problem) throw new CommandError(problem);
+    reparent(slide, before.id);
   },
 });
 
@@ -1562,7 +1628,7 @@ export const pathCombine = defineCommand({
     const objects = order.map((i) => current(s.list[i]!) as SlideObject);
     const shapes = objects.filter(isFillShape);
     if (shapes.length !== objects.length) throw new CommandError(`pathfinder combines rectangles, ovals, preset shapes and paths only ("${objects.find((o) => !isFillShape(o))!.id}" is a ${objects.find((o) => !isFillShape(o))!.type})`);
-    const area = areaToPath(combineAreas(op, shapes.map(shapePolygons)));
+    const area = areaToPath(combineAreas(op, shapes.map((s) => shapePolygons(s))));
     if (!area) throw new CommandError(op === 'intersect' ? 'The shapes do not all overlap, so nothing is left.' : 'Nothing is left of the shapes.');
     const style = op === 'subtract' ? shapes[0]! : shapes[shapes.length - 1]!;
     const path = areaPath(style.id, area, style);
@@ -2039,6 +2105,7 @@ export const slideUnmerge = defineCommand({
 export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
+  deckSetCiteStyle,
   deckSetSlideSize,
   deckSetMacros,
   deckSetTheme,
@@ -2048,6 +2115,8 @@ export const BUILTIN_COMMANDS = [
   slideDelete,
   slideMove,
   slideSetParent,
+  slidePromote,
+  slideDemote,
   slideSetHidden,
   slideSetSection,
   slideSetNotes,

@@ -52,7 +52,9 @@ names the TeX project file (see [The TeX environment](#the-tex-environment)); wi
 nearest `project.toml` beside the bundle or up to three folders above is used. Macros support an
 optional first argument as `[body, number of arguments, default]`. `symbols` (optional) holds the
 deck's symbols (see [Symbols](#symbols)). `values` (optional) keeps the live values last read
-(see [Live values](#live-values)).
+(see [Live values](#live-values)). `citeStyle` (optional) is the deck's citation style, one of the
+built-in names below; it overrides the project's `cite_style` (see
+[Citations and references](#citations-and-references)).
 
 Editing aids (decision 0015), all optional and never drawn in slides or exports:
 
@@ -102,7 +104,7 @@ theme's named styles (see [Themes](#themes), decision 0023).
 | `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt, colour `text`), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
 | `text` | `x y width height`, `rotation`, `autoHeight` (true), `autofit` / `fontScale` (none), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content`, `placeholder` (none: a prompt shown in the editor while empty) |
 | `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`, `cover` or `fill`); `focus` (none); `crop` (none) |
-| `shape` | `x y width height`, `rotation` (0), `kind` (`blockArrow`, `polygon` or `star`), `direction` (`right`), `shaft` (0.5), `head` (0.5), `sides` (6 for a polygon, 5 for a star), `inner` (0.5), `cornerRadius` (0), `fill` (`"light"`), `stroke` (null), `text` (none) |
+| `shape` | `x y width height`, `rotation` (0), `kind` (`blockArrow`, `polygon` or `star`), `direction` (`right`), `shaft` (0.5), `head` (0.5), `sides` (6 for a polygon, 5 for a star), `inner` (0.5), `regular` (true), `cornerRadius` (0), `fill` (`"light"`), `stroke` (null), `text` (none) |
 | `path` | `points` (at least 2 `{x, y}`, optional `r`: corner radius, optional `in` / `out`: Bézier control points), `closed` (true), `smooth` (false), `fill` (`"none"`), `stroke` (1.5 pt, `text`), `startArrow` / `endArrow` (open paths) |
 | `connector` | `from` / `to` (`{object, anchor}`, optional), `routing` (`straight` or `elbow`), `points`, `stroke`, `startArrow` (`none`), `endArrow` (`triangle`) |
 | `group` | `children`: objects (in slide coordinates) that move together; `clip` (false): a clipping mask |
@@ -257,6 +259,10 @@ star tools:
   of the box's thickness, so stretching the arrow lengthens the shaft and keeps the head.
 - `polygon`: a regular polygon with `sides` sides (3 to 64), stretched to fill the box.
 - `star`: `sides` points; `inner` is the inner radius as a fraction of the outer one.
+- `regular` (polygons and stars, default true): the app keeps the box in the shape's natural
+  proportions when the shape is drawn, resized or given more sides, so its sides stay equal.
+  `false` lets it stretch to any box. A file may give any box either way; the flag only steers the
+  app.
 
 `cornerRadius` rounds every corner. `object.convertToPath` turns a shape, rectangle or oval into a
 plain `path` with the same outline.
@@ -487,9 +493,13 @@ It lists every cited entry (alphabetically for author-year, by number for numeri
 `fontFamily` (`body`) and `color` (`text`). The cited entries are kept in
 `snapshots/project.json`, so citations render without the `.bib`.
 
-`cite_style` may also be a CSL style (decision 0021): `apa`, `vancouver` and `harvard1` are
-built in, or give the path of a `.csl` file. Author-date CSL styles get the slide footer; numeric
-ones (Vancouver) list their references in a `references` object.
+`cite_style` may also be a CSL style (decision 0021): `apa`, `mla`, `chicago` (author-date), `ieee`,
+`acm`, `vancouver`, `harvard1` and `nature` are built in (decision 0029), or give the path of a
+`.csl` file. Author-date CSL styles get the slide footer; numeric ones (IEEE, ACM, Vancouver,
+Nature) list their references in a `references` object. Nature's citation numbers are raised.
+
+A deck can choose its own style with `citeStyle` in `deck.json` (the Citation style menu on the
+Insert tab, command `deck.setCiteStyle`); without it the project's `cite_style` applies.
 
 Notes follow natbib: `\cite[p. 3]{key}` adds a locator, `\cite[see][ch. 2]{key}` a prefix and a
 locator. They are kept on the node as `locator` and `prefix`.
@@ -512,7 +522,7 @@ tex_root = "main.tex"
 preamble = ["macros.tex"]      # a file or a list; paths relative to this file
 bib = "refs.bib"               # a file or a list
 engine = "pdflatex"            # or xelatex, lualatex
-cite_style = "author-year-footer"   # or numeric, apa, vancouver, harvard1, or a .csl file
+cite_style = "author-year-footer"   # or numeric, apa, mla, chicago, ieee, acm, vancouver, harvard1, nature, or a .csl file
 shell_escape = false
 ```
 
@@ -552,7 +562,9 @@ One mechanism covers build steps and masters (decision 0012):
   term up on the second step of the frame without restyling anything.
 
 Commands: `slide.add` (`parent`, `hidden`), `slide.setParent` (`flatten: true` copies the
-inherited objects in when detaching), `slide.setHidden`, `slide.hideInherited`, `slide.restyle`,
+inherited objects in when detaching), `slide.promote` (a build step becomes its parent's sibling,
+after the parent's family; Shift+Tab in the slide list), `slide.demote` (a slide becomes the last
+child of its previous sibling; Tab in the slide list), `slide.setHidden`, `slide.hideInherited`, `slide.restyle`,
 `slide.fillPlaceholder`. Deleting a parent keeps its children's look: they get copies of what they
 showed from it and move up to its parent.
 

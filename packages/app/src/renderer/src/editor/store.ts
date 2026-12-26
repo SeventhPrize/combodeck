@@ -166,7 +166,8 @@ function initialState(deck: Deck): EditorState {
     lockAspect: false,
     alignTo: 'selection',
     strokeUnit: 'pt',
-    showNotes: true,
+    // Notes start hidden (M24); View › Notes shows them.
+    showNotes: false,
     slideSizeDialog: false,
     macrosDialog: false,
     repeatDialog: false,
@@ -239,7 +240,8 @@ session.subscribe((change) => {
   const index = deck.slides.findIndex((s) => s.id === current);
   if (index >= 0) lastSlideIndex = index;
   else current = deck.slides[Math.min(lastSlideIndex, deck.slides.length - 1)]?.id ?? null;
-  const objects = new Set(deck.slides.find((s) => s.id === current)?.objects.map((o) => o.id));
+  // Objects inside groups count: an isolated group's children are selected and edited by id.
+  const objects = new Set([...walkObjects(deck.slides.find((s) => s.id === current)?.objects ?? [])].map((o) => o.id));
   const { editingId } = get();
   set({
     deck,

@@ -195,3 +195,25 @@ test('the measure tool reads the distance between snapped points', async () => {
   assert.equal((await state()).tool, null);
   await eventually(async () => (await label.count()) === 0, { message: 'the measurement goes with the tool' });
 });
+
+test('the measure tool gives a clicked shape its area and perimeter, and a line its length (M24)', async () => {
+  await newSlide();
+  await addObject(rect(100, 100, 200, 100));
+  await addObject({ type: 'line', x1: 100, y1: 300, x2: 400, y2: 300, stroke: { color: '#000000', width: 4 } });
+  await tab('View');
+  await cmd('view.measure');
+  const units = (await doc()).units;
+  const per = PT_PER_UNIT[units];
+  const label = ctx.page.getByTestId('measure-label');
+  await click(200, 150);
+  const area = String(Number(((200 * 100) / (per * per)).toPrecision(6)));
+  const perimeter = String(Number((600 / per).toFixed(2)));
+  await eventually(async () => (await label.count()) === 1, { message: 'a readout for the rectangle' });
+  const text = await label.innerText();
+  assert.ok(text.includes(`Area ${area} ${units}²`), `the area reads ${area}: ${text}`);
+  assert.ok(text.includes(`Perimeter ${perimeter} ${units}`), `the perimeter reads ${perimeter}: ${text}`);
+  await click(250, 300);
+  const length = String(Number((300 / per).toFixed(2)));
+  await eventually(async () => (await label.innerText()).includes(`Length ${length} ${units}`), { message: `the line's length reads ${length}` });
+  await ctx.page.keyboard.press('Escape');
+});

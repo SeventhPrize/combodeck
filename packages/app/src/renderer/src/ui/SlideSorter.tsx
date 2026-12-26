@@ -1,10 +1,12 @@
-import { ancestors, slideDepth, type Deck, type Slide, type SlideSize } from '@combodeck/core';
+import { ancestors, buildDepth, type Deck, type Slide, type SlideSize } from '@combodeck/core';
 import { SlideContent, slideInfo } from '@combodeck/render';
 import { memo, useMemo, useState, type DragEvent, type ReactElement } from 'react';
 import { runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setCurrentSlide, useEditor } from '../editor/store.ts';
+import { useLayout } from './layoutPrefs.ts';
 
-const THUMB_WIDTH_PX = 132;
+/** Room the slide number and the padding take beside a thumbnail, CSS px. */
+const THUMB_GUTTER_PX = 44;
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
 
@@ -48,14 +50,17 @@ export function SlideSorter(): ReactElement {
   const slides = useEditor((s) => s.deck.slides);
   const title = useEditor((s) => s.deck.title);
   const deck = useMemo(() => ({ slides, title }), [slides, title]);
-  const indentOf = (slide: Slide) => Math.min(slideDepth(deck, slide), MAX_INDENT) * INDENT_PX;
+  /** Build steps are indented under their parent; slides on a master are not (M24). */
+  const indentOf = (slide: Slide) => Math.min(buildDepth(deck, slide), MAX_INDENT) * INDENT_PX;
   const size = useEditor((s) => s.deck.slideSize);
   const current = useEditor((s) => s.currentSlideId);
+  /** Thumbnails fill the slide list, which the user can widen (M24). */
+  const thumbWidth = useLayout((s) => s.sidebar) - THUMB_GUTTER_PX;
   const [dragging, setDragging] = useState<string | null>(null);
-  /** The position (1-based) in the slide list of a child slide's parent, or null. */
+  /** The position (1-based) in the slide list of a build step's parent, or null (none, or a master). */
   const parentNumber = (slide: Slide): number | null => {
     const i = slide.parent === undefined ? -1 : slides.findIndex((s) => s.id === slide.parent);
-    return i < 0 ? null : i + 1;
+    return i < 0 || slides[i]!.hidden ? null : i + 1;
   };
   const [dropAt, setDropAt] = useState<number | null>(null);
 
@@ -77,7 +82,18 @@ export function SlideSorter(): ReactElement {
   };
 
   return (
-    <aside className="sidebar" aria-label="Slides" onDrop={onDrop} onDragOver={(e) => dragging && e.preventDefault()}>
+    <aside
+      className="sidebar"
+      aria-label="Slides"
+      onDrop={onDrop}
+      onDragOver={(e) => dragging && e.preventDefault()}
+      onKeyDown={(e) => {
+        // Tab nests the current slide under the slide before it; Shift+Tab lifts it a level (M24).
+        if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+        e.preventDefault();
+        runAppCommand(e.shiftKey ? 'slide.promote' : 'slide.demote');
+      }}
+    >
       {slides.map((slide, index) => (
         <div key={slide.id} style={{ paddingLeft: indentOf(slide) }}>
           {slide.section !== undefined && (
@@ -113,7 +129,7 @@ export function SlideSorter(): ReactElement {
               )}
             </span>
             {slide.hidden && <span className="thumb-badge">Hidden</span>}
-            <Thumbnail slide={slide} size={size} deck={deck} width={THUMB_WIDTH_PX - indentOf(slide)} />
+            <Thumbnail slide={slide} size={size} deck={deck} width={thumbWidth - indentOf(slide)} />
           </button>
           {dropAt === slides.length && index === slides.length - 1 && <div className="drop-line" />}
         </div>

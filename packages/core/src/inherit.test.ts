@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from './builtins.ts';
 import { parseBundle, serializeDeck } from './bundle.ts';
-import { childInsertPoint, inheritedObjects, lastSteps, slideNumbers, slideObjects, visibleSlides } from './inherit.ts';
+import { buildDepth, childInsertPoint, inheritedObjects, lastSteps, slideNumbers, slideObjects, visibleSlides } from './inherit.ts';
 import { createDeck, type Deck } from './schema.ts';
 import { DocumentSession } from './session.ts';
 
@@ -108,5 +108,53 @@ describe('where a new child slide goes', () => {
   it('goes right after a slide with no children, and ignores children moved elsewhere', () => {
     const d = deck([{ id: 'p' }, { id: 'other' }, { id: 'far', parent: 'p' }]);
     expect(childInsertPoint(d, 'p')).toBe('p');
+  });
+});
+
+describe('promoting and demoting build steps (M24)', () => {
+  // master (hidden) › a › a1 › a11, a › a2; master › b
+  const make = () => {
+    const s = new DocumentSession({ ...createDeck(), slides: [] } as Deck, createRegistry());
+    let last: string | undefined;
+    const add = (id: string, parent?: string, hidden?: boolean) => {
+      s.execute('slide.add', { id, ...(last ? { after: last } : {}), ...(parent ? { parent } : {}), ...(hidden ? { hidden } : {}) });
+      last = id;
+    };
+    add('m', undefined, true);
+    add('a', 'm');
+    add('a1', 'a');
+    add('a11', 'a1');
+    add('a2', 'a');
+    add('b', 'm');
+    return { deck: () => s.deck, run: (id: string, args: unknown) => s.execute(id, args) };
+  };
+  const order = (d: Deck) => d.slides.map((s) => `${s.id}<${s.parent ?? ''}`).join(' ');
+
+  it('indents by build steps only, not by masters', () => {
+    const { deck } = make();
+    const depth = (id: string) => buildDepth(deck(), deck().slides.find((s) => s.id === id)!);
+    expect([depth('m'), depth('a'), depth('a1'), depth('a11'), depth('b')]).toEqual([0, 0, 1, 2, 0]);
+  });
+  it('promotes a step to follow its parent family, with its own children', () => {
+    const t = make();
+    t.run('slide.promote', { id: 'a1' });
+    expect(order(t.deck())).toBe('m< a<m a2<a a1<m a11<a1 b<m');
+  });
+  it('leaves a slide on a master alone', () => {
+    const t = make();
+    const before = t.deck();
+    t.run('slide.promote', { id: 'b' });
+    expect(t.deck()).toBe(before);
+  });
+  it('demotes a step under its previous sibling', () => {
+    const t = make();
+    t.run('slide.demote', { id: 'a2' });
+    expect(order(t.deck())).toBe('m< a<m a1<a a11<a1 a2<a1 b<m');
+    t.run('slide.demote', { id: 'b' });
+    expect(t.deck().slides.find((s) => s.id === 'b')!.parent).toBe('a');
+    // The first child has no previous sibling.
+    const d = t.deck();
+    t.run('slide.demote', { id: 'a1' });
+    expect(t.deck()).toBe(d);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { citationScheme, citeLabel, footerCitations, parseBib, referencesHtml } from './bib.ts';
+import { citationScheme, citeLabel, footerCitations, isKnownCiteStyle, parseBib, referencesHtml } from './bib.ts';
 import { bibToCsl, citeStyleTitle, parseLocator } from './csl.ts';
 import { markdownToDoc } from './markdown.ts';
 import { plainText } from './richtext.ts';
@@ -73,5 +73,34 @@ describe('CSL styles (decision 0021)', () => {
   it('names a style by its title', () => {
     expect(citeStyleTitle('numeric')).toBe('numeric');
     expect(citeStyleTitle('<style><info><title>My Style</title></info></style>')).toBe('My Style');
+  });
+});
+
+describe('more built-in styles (M24)', () => {
+  const d = deck('\\cite{knuth84} then \\cite{smith2020}');
+  const label = (style: string, notes = {}) => citeLabel(['smith2020'], citationScheme(d, bib, style), notes);
+  const refs = (style: string) => referencesHtml(citationScheme(d, bib, style), ['knuth84', 'smith2020']);
+  it('IEEE numbers in brackets and quotes article titles', () => {
+    expect(label('ieee')).toBe('[2]');
+    expect(refs('ieee')[1]!.html).toMatch(/J\. Smith and A\. Lee, “Deep Learning for OR,”/);
+  });
+  it('MLA: author and page', () => {
+    expect(label('mla', { locator: 'p. 3' })).toBe('(Smith and Lee 3)');
+    expect(refs('mla').find((r) => r.key === 'smith2020')!.html).toContain('Smith, John, and Ann Lee.');
+  });
+  it('Chicago author-date', () => {
+    expect(label('chicago', { locator: 'p. 3' })).toBe('(Smith and Lee 2020, 3)');
+  });
+  it('ACM numbers in brackets', () => {
+    expect(label('acm')).toBe('[2]');
+    expect(refs('acm')[1]!.html).toContain('John Smith and Ann Lee. 2020.');
+  });
+  it('Nature raises its citation numbers', () => {
+    expect(label('nature')).toBe('²');
+    expect(footerCitations(citationScheme(d, bib, 'nature'))).toBe(false);
+  });
+  it('a deck can choose its own style over the project', () => {
+    expect(isKnownCiteStyle('ieee')).toBe(true);
+    expect(isKnownCiteStyle('ieeee')).toBe(false);
   });
 });

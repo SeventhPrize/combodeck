@@ -153,6 +153,31 @@ export function simplifyPoints(points: readonly Point[], tolerance: number): Poi
   return points.filter((_, i) => keep[i]).map((p) => ({ x: p.x, y: p.y }));
 }
 
+/**
+ * Width over height of the box a regular polygon with `sides` vertices fills (first vertex at the
+ * top). A star's outer points make the same polygon, so it shares the ratio.
+ */
+export function regularAspect(sides: number): number {
+  const n = Math.max(3, Math.round(sides));
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    xs.push(Math.cos(a));
+    ys.push(Math.sin(a));
+  }
+  return (Math.max(...xs) - Math.min(...xs)) / (Math.max(...ys) - Math.min(...ys));
+}
+
+/**
+ * The width-over-height ratio `o` keeps when it is drawn or resized: a polygon or star that is
+ * regular (the default) keeps its natural proportions. Null for every other object.
+ */
+export function keptAspect(o: SlideObject | Pick<ShapeObject, 'type' | 'kind' | 'sides' | 'regular'>): number | null {
+  if (o.type !== 'shape' || (o.kind !== 'polygon' && o.kind !== 'star') || o.regular === false) return null;
+  return regularAspect(o.sides ?? (o.kind === 'star' ? SHAPE_DEFAULTS.starPoints : SHAPE_DEFAULTS.polygonSides));
+}
+
 /** A regular polygon with `sides` vertices inscribed in `box` (stretched to it), first vertex at the top. */
 export function regularPolygon(sides: number, box: Box, radius = 0): PathPoint[] {
   const n = Math.max(3, Math.round(sides));
@@ -524,7 +549,7 @@ export function shapeHandles(s: ShapeObject): { id: ShapeHandleId; point: Point;
   if (s.kind === 'star') out.push({ id: 'inner', point: turn(pts[1]!) });
   const [v, w] = radiusEdge(s, pts.length);
   const n = pts.length;
-  const p = pts[(v - 1 + n) % n]!;
+  const p = pts[otherNeighbour(v, w, n)]!;
   const at = pts[v]!;
   const q = pts[w]!;
   const len = Math.hypot(q.x - at.x, q.y - at.y) || 1;
@@ -533,6 +558,11 @@ export function shapeHandles(s: ShapeObject): { id: ShapeHandleId; point: Point;
   const rotDir = s.rotation ? rotatePoint(dir, { x: 0, y: 0 }, s.rotation) : dir;
   out.push({ id: 'radius', point: turn({ x: at.x + dir.x * t, y: at.y + dir.y * t }), along: rotDir, from: turn(at) });
   return out;
+}
+
+/** The neighbour of vertex `v` (of `n`) that is not `w`. */
+function otherNeighbour(v: number, w: number, n: number): number {
+  return w === (v + 1) % n ? (v - 1 + n) % n : (v + 1) % n;
 }
 
 /** The vertex whose rounding the radius handle shows, and the neighbour its edge runs to. */
@@ -563,7 +593,7 @@ export function adjustShape(s: ShapeObject, id: ShapeHandleId, p: Point): Partia
     const pts = unrotatedShapePoints(s, box);
     const n = pts.length;
     const [v, w] = radiusEdge(s, n);
-    const prev = pts[(v - 1 + n) % n]!;
+    const prev = pts[otherNeighbour(v, w, n)]!;
     const at = pts[v]!;
     const to = pts[w]!;
     const reach = cornerReach(prev, at, to, 0);

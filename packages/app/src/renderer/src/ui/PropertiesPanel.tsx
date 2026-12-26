@@ -60,6 +60,7 @@ import {
   smoothPathPoint,
   ARROW_DIRECTIONS,
   SHAPE_DEFAULTS,
+  keptAspect,
   type ConnectorObject,
   type Group as GroupObject,
   type Block,
@@ -77,6 +78,8 @@ import { CODE_LANGUAGES } from '@combodeck/render';
 import { mergeWatchId, refreshLiveTable, useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
+import { Section } from './Section.tsx';
+import { StepArrows, stepped } from './Stepper.tsx';
 import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { pictureFileUrl, usePictures, type PictureStatus } from '../picture/pictures.ts';
@@ -94,18 +97,24 @@ let editCounter = 0;
 /** One undo step for an edit that touches several objects. */
 const editKey = () => `panel-${++editCounter}`;
 
+/** How far one click of a stroke-width arrow moves, per unit. */
+const STROKE_STEP: Record<Unit, number> = { pt: 0.25, px: 0.5, in: 0.005, mm: 0.1, cm: 0.01 };
+
 /** A number field that commits on Enter or blur and reverts on Escape or bad input. */
 function NumberField({
   label,
   value,
   suffix,
   min,
+  step,
   onCommit,
 }: {
   label: string;
   value: number;
   suffix?: ReactNode;
   min?: number;
+  /** When given, up/down arrows (and the arrow keys) move the value by this much (M24). */
+  step?: number;
   onCommit: (value: number) => void;
 }): ReactElement {
   const [text, setText] = useState(format(value));
@@ -115,20 +124,39 @@ function NumberField({
     if (text.trim() !== '' && Number.isFinite(v) && (min === undefined || v >= min) && format(v) !== format(value)) onCommit(v);
     else setText(format(value));
   };
+  const stepBy = (d: 1 | -1) => {
+    if (step === undefined) return;
+    const v = stepped(value, step, d, min ?? -Infinity);
+    if (format(v) !== format(value)) onCommit(v);
+  };
+  const input = (
+    <input
+      value={text}
+      inputMode="decimal"
+      aria-label={label}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') setText(format(value));
+        if (step !== undefined && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault();
+          stepBy(e.key === 'ArrowUp' ? 1 : -1);
+        }
+      }}
+    />
+  );
   return (
     <label className="field">
       <span className={label.length > 2 ? 'field-label wide' : 'field-label'}>{label}</span>
-      <input
-        value={text}
-        inputMode="decimal"
-        aria-label={label}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') setText(format(value));
-        }}
-      />
+      {step === undefined ? (
+        input
+      ) : (
+        <span className="field-spin">
+          {input}
+          <StepArrows label={label.toLowerCase()} onStep={stepBy} />
+        </span>
+      )}
       {suffix !== undefined && <span className="field-suffix">{suffix}</span>}
     </label>
   );
@@ -183,8 +211,8 @@ function ColorField({
 
 /** Objects whose fill may be a gradient (decision 0027). */
 type GradientHost = Rect | Ellipse | ShapeObject | TextBox | PathObject;
-const FILL_KINDS = ['solid', 'linear', 'radial'] as const;
-const FILL_KIND_NAMES = { solid: 'Solid color', linear: 'Linear gradient', radial: 'Radial gradient' } as const;
+const FILL_KINDS = ['none', 'solid', 'linear', 'radial'] as const;
+const FILL_KIND_NAMES = { none: 'No fill', solid: 'Solid color', linear: 'Linear gradient', radial: 'Radial gradient' } as const;
 
 /** The fill type and, for a gradient, its direction or centre and its color stops. */
 function GradientFields({ slideId, objects }: { slideId: string; objects: GradientHost[] }): ReactElement {
@@ -194,9 +222,17 @@ function GradientFields({ slideId, objects }: { slideId: string; objects: Gradie
     dispatch('shape.setGradient', { slide: slideId, ids: objects.map((o) => o.id), gradient }, { label });
   const change = (patch: Partial<Gradient>) => g && set({ ...g, ...patch });
   const setStop = (i: number, patch: Partial<Gradient['stops'][number]>) => g && change({ stops: g.stops.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
-  const kind = g ? g.kind : 'solid';
+  const kind = g ? g.kind : first.fill === 'none' ? 'none' : 'solid';
   const onKind = (k: (typeof FILL_KINDS)[number]) => {
-    if (k === 'solid') return set(null, 'Solid fill');
+    if (k === 'none' || k === 'solid') {
+      // Drop any gradient and set the plain fill, as one undo step.
+      const key = editKey();
+      const label = k === 'none' ? 'No fill' : 'Solid fill';
+      if (g) dispatch('shape.setGradient', { slide: slideId, ids: objects.map((o) => o.id), gradient: null }, { label, coalesceKey: key });
+      const fill = k === 'none' ? 'none' : first.fill === 'none' ? 'accent1' : first.fill;
+      for (const o of objects) if (o.fill !== fill) dispatch('object.update', { slide: slideId, id: o.id, props: { fill } }, { label, coalesceKey: key });
+      return;
+    }
     const from = first.fill === 'none' ? 'accent1' : first.fill;
     set(g ? { ...g, kind: k } : { kind: k, angle: 0, stops: [{ offset: 0, color: from }, { offset: 1, color: '#ffffff' }] });
   };
@@ -309,12 +345,13 @@ function BoxTransform({
     }
   };
   const resize = (w: number, h: number) => apply(resizeAbout(box, ref, w, h));
+  /** A regular polygon or star keeps its natural proportions (M24). */
+  const aspect = only ? keptAspect(only) : null;
   const len = (pt: number) => fromPt(pt, units);
   const pt = (v: number) => toPt(v, units);
 
   return (
-    <section>
-      <h3>Position and size</h3>
+    <Section title="Position and size">
       <div className="transform">
         <RefPicker />
         <div className="field-grid">
@@ -325,14 +362,14 @@ function BoxTransform({
             value={len(box.width)}
             suffix={units}
             min={0}
-            onCommit={(v) => resize(pt(v), lockAspect && box.width > 0 ? (box.height * pt(v)) / box.width : box.height)}
+            onCommit={(v) => resize(pt(v), aspect ? pt(v) / aspect : lockAspect && box.width > 0 ? (box.height * pt(v)) / box.width : box.height)}
           />
           <NumberField
             label="H"
             value={len(box.height)}
             suffix={units}
             min={0}
-            onCommit={(v) => resize(lockAspect && box.height > 0 ? (box.width * pt(v)) / box.height : box.width, pt(v))}
+            onCommit={(v) => resize(aspect ? pt(v) * aspect : lockAspect && box.height > 0 ? (box.width * pt(v)) / box.height : box.width, pt(v))}
           />
         </div>
       </div>
@@ -361,7 +398,7 @@ function BoxTransform({
           Lock aspect ratio
         </label>
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -409,8 +446,7 @@ function BlockSection({ slideId, box }: { slideId: string; box: TextBox }): Reac
     setBlock(next);
   };
   return (
-    <section className="block-section">
-      <h3>Block</h3>
+    <Section className="block-section" title="Block">
       <label className="field">
         <span className="field-label wide">Style</span>
         <select
@@ -443,7 +479,7 @@ function BlockSection({ slideId, box }: { slideId: string; box: TextBox }): Reac
           )}
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -455,8 +491,7 @@ function PathSection({ slideId, path, units }: { slideId: string; path: PathObje
   const radii = vertex !== null ? [path.points[vertex]?.r ?? 0] : path.points.map((p) => p.r ?? 0);
   const shown = radii.every((r) => r === radii[0]) ? radii[0]! : 0;
   return (
-    <section className="path-section">
-      <h3>Path</h3>
+    <Section className="path-section" title="Path">
       <label className="check">
         <input type="checkbox" checked={path.closed} onChange={(e) => set({ closed: e.target.checked })} /> Closed
       </label>
@@ -502,7 +537,7 @@ function PathSection({ slideId, path, units }: { slideId: string; path: PathObje
             ? `This path has ${path.points.length} points. Click Edit points to move, add or delete them. Double-click the path to type text in it.`
             : `This path has ${path.points.length} points. Double-click the path, or click Edit points, to move, add or delete them.`}
       </p>
-    </section>
+    </Section>
   );
 }
 
@@ -515,9 +550,14 @@ const percent = (v: number) => Math.round(v * 1000) / 10;
 /** A preset shape's settings (decision 0019), and Edit points, which turns it into a path. */
 function ShapeSection({ slideId, shape }: { slideId: string; shape: ShapeObject }): ReactElement {
   const set = (props: Partial<ShapeObject>) => dispatch('object.update', { slide: slideId, id: shape.id, props }, { label: 'Adjust shape' });
+  /** Apply `props`; a regular shape's box then takes its natural proportions about its centre. */
+  const setKeepingRegular = (props: Partial<ShapeObject>) => {
+    const aspect = keptAspect({ ...shape, ...props });
+    const height = aspect ? shape.width / aspect : shape.height;
+    set(Math.abs(height - shape.height) > 1e-6 ? { ...props, height, y: shape.y + (shape.height - height) / 2 } : props);
+  };
   return (
-    <section className="shape-section">
-      <h3>{SHAPE_NAMES[shape.kind]}</h3>
+    <Section className="shape-section" title={SHAPE_NAMES[shape.kind]}>
       {shape.kind === 'blockArrow' && (
         <>
           <label className="field">
@@ -542,12 +582,19 @@ function ShapeSection({ slideId, shape }: { slideId: string; shape: ShapeObject 
             label={shape.kind === 'star' ? 'Points' : 'Sides'}
             value={shape.sides ?? (shape.kind === 'star' ? SHAPE_DEFAULTS.starPoints : SHAPE_DEFAULTS.polygonSides)}
             min={3}
-            onCommit={(v) => set({ sides: Math.min(Math.round(v), 64) })}
+            step={1}
+            onCommit={(v) => setKeepingRegular({ sides: Math.min(Math.round(v), 64) })}
           />
           {shape.kind === 'star' && (
             <NumberField label="Inner radius" value={percent(shape.inner ?? SHAPE_DEFAULTS.inner)} suffix="%" min={0} onCommit={(v) => set({ inner: Math.min(v, 100) / 100 })} />
           )}
         </div>
+      )}
+      {shape.kind !== 'blockArrow' && (
+        <label className="check" title="A regular shape has equal sides and angles. It keeps its proportions when you resize it.">
+          <input type="checkbox" checked={shape.regular !== false} onChange={(e) => setKeepingRegular({ regular: e.target.checked })} />
+          Keep the {shape.kind === 'star' ? 'star' : 'polygon'} regular
+        </label>
       )}
       <EditPointsButton slideId={slideId} id={shape.id} />
       <p className="muted">
@@ -558,7 +605,7 @@ function ShapeSection({ slideId, shape }: { slideId: string; shape: ShapeObject 
             : 'Drag the yellow handle on the polygon to round its corners.'}{' '}
         Edit points turns the shape into a path, so the settings above no longer apply to it.
       </p>
-    </section>
+    </Section>
   );
 }
 
@@ -582,8 +629,7 @@ function EditPointsButton({ slideId, id }: { slideId: string; id: string }): Rea
 function ConnectorSection({ slideId, connector }: { slideId: string; connector: ConnectorObject }): ReactElement {
   const end = (e: ConnectorObject['from']) => (e ? `${e.object} (${e.anchor})` : 'not attached');
   return (
-    <section className="connector-section">
-      <h3>Connector</h3>
+    <Section className="connector-section" title="Connector">
       <Select
         label="Routing"
         value={connector.routing}
@@ -593,7 +639,7 @@ function ConnectorSection({ slideId, connector }: { slideId: string; connector: 
       <p className="muted">
         From {end(connector.from)}, to {end(connector.to)}. Drag an end onto a shape to attach it.
       </p>
-    </section>
+    </Section>
   );
 }
 
@@ -602,17 +648,16 @@ function CodeSection({ slideId, code }: { slideId: string; code: CodeObject }): 
   const set = (p: Partial<Pick<CodeObject, 'language' | 'fontSize' | 'lineNumbers'>>) => dispatch('code.set', { slide: slideId, id: code.id, ...p }, { label: 'Edit code' });
   const languages = CODE_LANGUAGES.includes(code.language) ? CODE_LANGUAGES : [code.language, ...CODE_LANGUAGES];
   return (
-    <section className="code-section">
-      <h3>Code</h3>
+    <Section className="code-section" title="Code">
       <Select label="Language" value={code.language} options={languages} onChange={(language) => set({ language })} />
       <div className="field-grid">
-        <NumberField label="Size" value={code.fontSize} suffix="pt" min={1} onCommit={(fontSize) => set({ fontSize })} />
+        <NumberField label="Size" value={code.fontSize} suffix="pt" min={1} step={1} onCommit={(fontSize) => set({ fontSize })} />
       </div>
       <label className="field">
         <input type="checkbox" checked={code.lineNumbers} onChange={(e) => set({ lineNumbers: e.target.checked })} /> Line numbers
       </label>
       <p className="muted">Double-click the listing to edit it.</p>
-    </section>
+    </Section>
   );
 }
 
@@ -620,15 +665,14 @@ function CodeSection({ slideId, code }: { slideId: string; code: CodeObject }): 
 function ReferencesSection({ slideId, box }: { slideId: string; box: ReferencesObject }): ReactElement {
   const project = useEditor((s) => s.project);
   return (
-    <section>
-      <h3>References</h3>
+    <Section title="References">
       <div className="field-grid">
-        <NumberField label="Size" value={box.fontSize} suffix="pt" min={1} onCommit={(v) => dispatch('object.update', { slide: slideId, id: box.id, props: { fontSize: v } })} />
+        <NumberField label="Size" value={box.fontSize} suffix="pt" min={1} step={1} onCommit={(v) => dispatch('object.update', { slide: slideId, id: box.id, props: { fontSize: v } })} />
       </div>
       <p className="muted">
         {project?.status === 'ok' ? `From ${project.project?.bib.join(', ') || 'no .bib'} (${citeStyleTitle(project.citeStyle)}).` : 'No project bibliography: showing the copy saved with the deck.'} Cite with \cite{'{'}key{'}'} in a text box.
       </p>
-    </section>
+    </Section>
   );
 }
 
@@ -640,8 +684,7 @@ function LineTransform({ slideId, line, units }: { slideId: string; line: Line; 
   const length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
   const angle = (Math.atan2(line.y2 - line.y1, line.x2 - line.x1) * 180) / Math.PI;
   return (
-    <section>
-      <h3>Line</h3>
+    <Section title="Line">
       <div className="field-grid">
         {field('x1', 'X1')}
         {field('y1', 'Y1')}
@@ -670,7 +713,7 @@ function LineTransform({ slideId, line, units }: { slideId: string; line: Line; 
           }}
         />
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -700,8 +743,7 @@ function NamedStyleSection({ slideId, objects }: { slideId: string; objects: Sli
     }
   };
   return (
-    <section className="named-style-section">
-      <h3>Style</h3>
+    <Section className="named-style-section" title="Style">
       <label className="field">
         <span className="field-label wide">Named style</span>
         <select
@@ -733,7 +775,7 @@ function NamedStyleSection({ slideId, objects }: { slideId: string; objects: Sli
           ? `This object follows the style "${value}". Editing the style in the theme restyles it; changing its fill, outline or text style here unlinks it.`
           : 'Save style stores the look of the selected object in the theme under a new name.'}
       </p>
-    </section>
+    </Section>
   );
 }
 
@@ -742,17 +784,15 @@ function SymbolSection({ slideId, instance }: { slideId: string; instance: Symbo
   const def = useEditor((s) => s.deck.symbols?.find((d) => d.id === instance.symbol));
   if (!def) {
     return (
-      <section>
-        <h3>Symbol</h3>
+      <Section title="Symbol">
         <p className="error-text">The deck has no symbol "{instance.symbol}". Delete this instance or restore the symbol in deck.json.</p>
-      </section>
+      </Section>
     );
   }
   const children = [...walkObjects(def.objects)];
   const textIds = symbolTextIds(def);
   return (
-    <section className="symbol-section">
-      <h3>Symbol</h3>
+    <Section className="symbol-section" title="Symbol">
       <TextField label="Symbol name" value={def.name} onCommit={(v) => v && dispatch('symbol.rename', { symbol: def.id, name: v }, { label: 'Rename Symbol' })} />
       {textIds.map((id) => {
         const child = children.find((c) => c.id === id)!;
@@ -772,7 +812,7 @@ function SymbolSection({ slideId, instance }: { slideId: string; instance: Symbo
         Detach from the symbol
       </button>
       <p className="muted">Every instance of the symbol "{def.name}" updates when the symbol is redefined (Insert › Symbols › Redefine). Text typed here belongs to this instance only.</p>
-    </section>
+    </Section>
   );
 }
 
@@ -822,10 +862,9 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
   return (
     <>
       {filled.length === objects.length && shownFill !== undefined && (
-        <section>
-          <h3>Fill</h3>
+        <Section title="Fill">
           {filled.every((o): o is GradientHost => o.type !== 'code') && <GradientFields slideId={slideId} objects={filled as GradientHost[]} />}
-          {!(filled[0] as Partial<GradientHost>).gradient && <ColorField label="Fill color" value={shownFill} none="No fill" onChange={(c) => each(filled, () => ({ fill: c }))} />}
+          {!(filled[0] as Partial<GradientHost>).gradient && !(shownFill === 'none' && filled.every((o) => o.type !== 'code')) && <ColorField label="Fill color" value={shownFill} none="No fill" onChange={(c) => each(filled, () => ({ fill: c }))} />}
           {filled.every((o) => o.type === 'rect' || o.type === 'shape') && (
             <NumberField
               label="Corner radius"
@@ -835,11 +874,10 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
               onCommit={(v) => each(filled, () => ({ cornerRadius: toPt(v, strokeUnit) }))}
             />
           )}
-        </section>
+        </Section>
       )}
       {stroked.length === objects.length && shownStroke !== undefined && (
-        <section>
-          <h3>{lines.length === objects.length ? 'Line style' : 'Outline'}</h3>
+        <Section title={lines.length === objects.length ? 'Line style' : 'Outline'}>
           {allStrokesFixed && (
             <label className="check">
               <input
@@ -858,6 +896,7 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
                   label="Width"
                   value={fromPt(shownStroke.width, strokeUnit)}
                   min={0}
+                  step={STROKE_STEP[strokeUnit]}
                   onCommit={(v) => setStroke({ width: toPt(v, strokeUnit) })}
                 />
                 <select
@@ -898,10 +937,9 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
               />
             </>
           )}
-        </section>
+        </Section>
       )}
-      <section>
-        <h3>Opacity</h3>
+      <Section title="Opacity">
         <NumberField
           label="Opacity"
           value={first.opacity * 100}
@@ -909,7 +947,7 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
           min={0}
           onCommit={(v) => each(objects, () => ({ opacity: Math.min(100, v) / 100 }))}
         />
-      </section>
+      </Section>
     </>
   );
 }
@@ -978,8 +1016,7 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
     />
   );
   return (
-    <section>
-      <h3>{allBoxes ? 'Text box' : 'Text'}</h3>
+    <Section title={allBoxes ? 'Text box' : 'Text'}>
       {allBoxes && boxes.length === 1 && host.type === 'text' && <PlaceholderField slideId={slideId} box={host} />}
       <AlertStepField />
       <Select
@@ -1033,7 +1070,7 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
         {pad('top', 'Top')}
         {pad('bottom', 'Bottom')}
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -1091,7 +1128,7 @@ const LOOK_PROPS: Record<Exclude<Look, 'custom'>, Record<string, unknown> | null
 };
 
 /** How an inherited object looks on this build step (decision 0021): as the parent shows it, dimmed, or alerted. */
-function InheritedLook({ slide, object: o }: { slide: Slide; object: SlideObject }): ReactElement {
+function InheritedLook({ slide, object: o, disabled = false }: { slide: Slide; object: SlideObject; disabled?: boolean }): ReactElement {
   const r = slide.restyle?.[o.id];
   const keys = Object.keys(r ?? {});
   const look: Look = !r
@@ -1106,6 +1143,7 @@ function InheritedLook({ slide, object: o }: { slide: Slide; object: SlideObject
     <select
       className="inherited-look"
       aria-label={`Look of ${objectLabel(o)} on this slide`}
+      disabled={disabled}
       value={look}
       onChange={(e) => {
         const next = e.target.value as Look;
@@ -1171,17 +1209,16 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
           ) : (
             <ul className="inherited-list" aria-label="Inherited objects">
               {inheritable.map((o) => (
-                <li key={o.id}>
+                <li key={o.id} title={`${TYPE_NAMES[o.type]}: ${objectLabel(o)}`}>
                   <label>
                     <input
                       type="checkbox"
                       checked={!hidden.has(o.id)}
                       onChange={(e) => dispatch('slide.hideInherited', { slide: slide.id, ids: [o.id], hidden: !e.target.checked })}
                     />
-                    {objectLabel(o)}
-                    <span className="muted">{TYPE_NAMES[o.type]}</span>
+                    <span className="inherited-name">{objectLabel(o)}</span>
                   </label>
-                  {!hidden.has(o.id) && <InheritedLook slide={slide} object={o} />}
+                  <InheritedLook slide={slide} object={o} disabled={hidden.has(o.id)} />
                 </li>
               ))}
             </ul>
@@ -1323,8 +1360,7 @@ function TableSection({ slideId, table: t, units }: { slideId: string; table: Ta
   const col = Math.min(cursor?.col ?? 0, t.columns.length - 1);
   const column = t.columns[col]!;
   return (
-    <section>
-      <h3>Table</h3>
+    <Section title="Table">
       <label className="field">
         <span className="field-label wide">Borders</span>
         <select aria-label="Borders" value={t.style.borders} onChange={(e) => setStyle({ borders: e.target.value })}>
@@ -1341,7 +1377,7 @@ function TableSection({ slideId, table: t, units }: { slideId: string; table: Ta
           {k === 'headerRow' ? 'Header row' : k === 'firstColumn' ? 'First column' : 'Banded rows'}
         </label>
       ))}
-      <NumberField label="Font size" value={t.style.fontSize} min={1} onCommit={(fontSize) => setStyle({ fontSize })} />
+      <NumberField label="Font size" value={t.style.fontSize} min={1} step={1} onCommit={(fontSize) => setStyle({ fontSize })} />
       <ColorField label="Text color" value={t.style.color} onChange={(color) => setStyle({ color })} />
       <ColorField label="Border color" value={t.style.borderColor} onChange={(borderColor) => setStyle({ borderColor })} />
       <NumberField label="Border width" value={fromPt(t.style.borderWidth, strokeUnit)} suffix={strokeUnit} min={0} onCommit={(v) => setStyle({ borderWidth: toPt(v, strokeUnit) })} />
@@ -1380,7 +1416,7 @@ function TableSection({ slideId, table: t, units }: { slideId: string; table: Ta
           <LiveSettings slideId={slideId} table={t} />
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -1447,7 +1483,7 @@ function CropFields({ slideId, picture }: { slideId: string; picture: ImageObjec
     />
   );
   return (
-    <div className="field-grid crop-fields">
+    <div className="field-grid pairs crop-fields">
       {field('left', 'Crop left')}
       {field('right', 'Crop right')}
       {field('top', 'Crop top')}
@@ -1459,8 +1495,7 @@ function CropFields({ slideId, picture }: { slideId: string; picture: ImageObjec
 /** A group: plain, or a clipping mask (its topmost object clips the rest). */
 function GroupSection({ slideId, group }: { slideId: string; group: GroupObject }): ReactElement {
   return (
-    <section className="group-section">
-      <h3>Group</h3>
+    <Section className="group-section" title="Group">
       <label className="check">
         <input
           type="checkbox"
@@ -1509,7 +1544,7 @@ function GroupSection({ slideId, group }: { slideId: string; group: GroupObject 
         Edit inside the group
       </button>
       <p className="muted">Double-click the group to change the objects inside it without ungrouping them.</p>
-    </section>
+    </Section>
   );
 }
 
@@ -1520,8 +1555,7 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
   const mediaKind = pictureMediaKind(picture);
   const noun = mediaKind === 'video' ? 'video' : 'picture';
   return (
-    <section>
-      <h3>{live ? `Live ${noun}` : mediaKind === 'video' ? 'Video' : 'Picture'}</h3>
+    <Section title={live ? `Live ${noun}` : mediaKind === 'video' ? 'Video' : 'Picture'}>
       <dl className="picture-info">
         <dt>Source</dt>
         <dd>
@@ -1575,7 +1609,7 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
       )}
       {!picture.crop && <PictureFit slideId={slideId} picture={picture} />}
       <CropFields slideId={slideId} picture={picture} />
-    </section>
+    </Section>
   );
 }
 
@@ -1740,10 +1774,10 @@ function PictureFit({ slideId, picture }: { slideId: string; picture: ImageObjec
     <div className="field-grid">
       <Select label="Fit" value={picture.fit} options={['contain', 'cover', 'fill'] as const} labels={PICTURE_FIT_LABELS} onChange={(fit) => set({ fit }, 'Picture fit')} />
       {picture.fit === 'cover' && (
-        <>
+        <div className="field-row">
           <NumberField label="Keep in view across" value={Math.round(focus.x * 100)} min={0} suffix="%" onCommit={(v) => set({ focus: { ...focus, x: Math.min(1, Math.max(0, v / 100)) } }, 'Picture focus')} />
           <NumberField label="Keep in view down" value={Math.round(focus.y * 100)} min={0} suffix="%" onCommit={(v) => set({ focus: { ...focus, y: Math.min(1, Math.max(0, v / 100)) } }, 'Picture focus')} />
-        </>
+        </div>
       )}
     </div>
   );

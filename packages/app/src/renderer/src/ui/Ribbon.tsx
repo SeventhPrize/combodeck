@@ -1,10 +1,12 @@
-import { COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
+import { CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
 import { appCommand, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, setPngDpi, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
+import { SizeCombo } from './Stepper.tsx';
+import { loadSystemFonts, useSystemFonts } from './systemFonts.ts';
 import {
   FONT_FAMILIES,
   FONT_SIZES,
@@ -82,6 +84,30 @@ function UnitsSelect(): ReactElement {
         {UNITS.map((u) => (
           <option key={u} value={u}>
             {u}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The deck's citation style (M24): a built-in style, or the project's `cite_style`. */
+function CiteStyleSelect(): ReactElement {
+  const style = useEditor((s) => s.deck.citeStyle);
+  const projectStyle = useEditor((s) => s.project?.citeStyle);
+  const fromProject = projectStyle ? (CITE_STYLE_LABELS[projectStyle] ?? citeStyleTitle(projectStyle)) : CITE_STYLE_LABELS['author-year-footer'];
+  return (
+    <label className="rb-field" title="Choose how citations and reference lists in this deck are formatted.">
+      <span>Citation style</span>
+      <select
+        aria-label="Citation style"
+        value={style ?? ''}
+        onChange={(e) => dispatch('deck.setCiteStyle', { style: e.target.value || null }, { label: 'Citation style' })}
+      >
+        <option value="">{`From the project: ${fromProject}`}</option>
+        {[...CSL_STYLE_NAMES, ...CITE_STYLES].map((name) => (
+          <option key={name} value={name}>
+            {CITE_STYLE_LABELS[name] ?? name}
           </option>
         ))}
       </select>
@@ -189,6 +215,10 @@ function HomeTab(): ReactElement {
           <Cmd id="slide.delete" />
           <HideSlideCmd />
         </div>
+        <div className="rb-stack">
+          <Cmd id="slide.promote" short="Promote" />
+          <Cmd id="slide.demote" short="Demote" />
+        </div>
       </Group>
       <Group label="Arrange">
         <div className="rb-stack">
@@ -236,15 +266,10 @@ const ROLE_NAMES: Record<(typeof FONT_ROLES)[number], string> = { body: 'Body', 
 function FontGroup(): ReactElement {
   const t = useTextState();
   const fonts = useEditor((s) => s.theme.fonts);
-  const known = [...FONT_ROLES, ...FONT_FAMILIES] as readonly string[];
-  const [size, setSize] = useState('');
-  const shownSize = t ? String(Number(t.fontSize.toFixed(1))) : '';
-  useEffect(() => setSize(shownSize), [shownSize]);
-  const commitSize = () => {
-    const v = Number(size);
-    if (t && Number.isFinite(v) && v > 0 && v <= 1000 && String(v) !== shownSize) setFontSize(v);
-    else setSize(shownSize);
-  };
+  const systemFonts = useSystemFonts((s) => s.families);
+  const known = [...FONT_ROLES, ...FONT_FAMILIES, ...systemFonts] as readonly string[];
+  // Electron grants local-font access without a gesture, so the list is read when the ribbon opens.
+  useEffect(() => loadSystemFonts([...FONT_FAMILIES, ...Object.values(fonts)]), [fonts]);
   return (
     <Group label="Font">
       <div className="rb-stack">
@@ -264,32 +289,24 @@ function FontGroup(): ReactElement {
                 </option>
               ))}
             </optgroup>
-            <optgroup label="All fonts">
-            {FONT_FAMILIES.map((f) => (
-              <option key={f} value={f} style={{ fontFamily: f }}>
-                {f}
-              </option>
-            ))}
+            <optgroup label="Fonts that travel with the deck">
+              {FONT_FAMILIES.map((f) => (
+                <option key={f} value={f} style={{ fontFamily: f }}>
+                  {f}
+                </option>
+              ))}
             </optgroup>
+            {systemFonts.length > 0 && (
+              <optgroup label="Fonts on this computer">
+                {systemFonts.map((f) => (
+                  <option key={f} value={f} style={{ fontFamily: f }}>
+                    {f}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
-          <input
-            aria-label="Font size"
-            className="rb-size"
-            list="cd-font-sizes"
-            disabled={!t}
-            value={size}
-            onChange={(e) => setSize(e.target.value)}
-            onBlur={commitSize}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') commitSize();
-              else if (e.key === 'Escape') setSize(shownSize);
-            }}
-          />
-          <datalist id="cd-font-sizes">
-            {FONT_SIZES.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
+          <SizeCombo value={t?.fontSize ?? null} sizes={FONT_SIZES} disabled={!t} onCommit={setFontSize} />
           <Cmd id="format.growFont" iconOnly />
           <Cmd id="format.shrinkFont" iconOnly />
         </div>
@@ -522,7 +539,6 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.displayEquation" large />
         <Cmd id="insert.latex" large />
         <Cmd id="insert.paperFloat" label="Paper Float" large />
-        <Cmd id="insert.references" large />
         <BlockMenu />
         <Cmd id="insert.code" large />
         <Cmd id="insert.slideNumber" large />
@@ -531,6 +547,10 @@ function InsertTab(): ReactElement {
           <Cmd id="insert.sectionField" />
           <Cmd id="insert.value" label="Value" />
         </div>
+      </Group>
+      <Group label="Citations">
+        <Cmd id="insert.references" large />
+        <CiteStyleSelect />
       </Group>
       <Group label="Shapes">
         <Cmd id="insert.rect" large />

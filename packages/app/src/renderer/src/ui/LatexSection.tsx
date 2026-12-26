@@ -3,6 +3,7 @@ import { paperLabels, paperParts, paperRegions, type LatexFloat, type LatexObjec
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { dispatch, useEditor } from '../editor/store.ts';
 import { recompileLatex, useLatexBoxes } from '../latex/latexBoxes.ts';
+import { Section } from './Section.tsx';
 
 export function LatexSection({ slideId, box }: { slideId: string; box: LatexObject }): ReactElement {
   const st = useLatexBoxes((s) => s[box.id]);
@@ -26,8 +27,7 @@ export function LatexSection({ slideId, box }: { slideId: string; box: LatexObje
           ? st.error?.message
           : `Error${st.error?.line !== undefined ? ` on line ${st.error.line}` : ''}: ${st.error?.message ?? ''}${st.url ? ' (showing the last good render)' : ''}`;
   return (
-    <section className="latex-section">
-      <h3>{box.float ? 'LaTeX from the paper' : 'LaTeX'}</h3>
+    <Section className="latex-section" title={box.float ? 'LaTeX from the paper' : 'LaTeX'}>
       <PaperFloat slideId={slideId} box={box} />
       {box.float ? (
         <details className="latex-float-source">
@@ -67,7 +67,7 @@ export function LatexSection({ slideId, box }: { slideId: string; box: LatexObje
       <button type="button" onClick={() => recompileLatex(box.id)}>
         Compile again
       </button>
-    </section>
+    </Section>
   );
 }
 

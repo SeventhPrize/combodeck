@@ -266,12 +266,6 @@ body,
   width: 18px;
   color: var(--muted);
 }
-.field-grid .field:last-child {
-  grid-column: span 2;
-}
-.field-grid .field:last-child .field-label {
-  width: auto;
-}
 .field input:not([type='color']) {
   width: 100%;
   min-width: 0;
@@ -419,12 +413,6 @@ body,
 .transform .field-grid {
   flex: 1;
 }
-.field-grid .field:last-child {
-  grid-column: auto;
-}
-.field-grid .field:last-child .field-label {
-  width: 18px;
-}
 .field-row {
   display: flex;
   gap: 8px;
@@ -433,10 +421,6 @@ body,
 }
 .field {
   margin-bottom: 6px;
-}
-.field-label.wide {
-  width: 84px;
-  flex: none;
 }
 .field-row .field {
   flex: 1;
@@ -503,6 +487,13 @@ body,
 }
 .cd-textbox .ProseMirror {
   caret-color: currentColor;
+}
+/* An equation alone on its line (decision 0020): ProseMirror's caret helpers around the math node
+   (a separator image and a trailing line break) would add a blank line while editing, so the text
+   below would jump when the editor closes. */
+.ProseMirror p.cd-auto-display > img.ProseMirror-separator,
+.ProseMirror p.cd-auto-display > br.ProseMirror-trailingBreak {
+  display: none !important; /* ProseMirror's own sheet forces the separator inline */
 }
 .math-node {
   cursor: pointer;
@@ -586,17 +577,16 @@ body,
   color: #b3261e;
   font-size: 12px;
 }
-.field-row.insets .field-label.wide {
-  width: 44px;
-}
 .ribbon {
   min-width: 0;
 }
 .ribbon-body {
   overflow-x: auto;
   overflow-y: hidden;
-  height: auto;
-  min-height: 84px;
+  /* One height for every tab, scroll bar included, so switching tabs never moves the slide (M24). */
+  box-sizing: border-box;
+  height: 96px;
+  min-height: 96px;
   scrollbar-width: thin;
 }
 .rb-stack .rb span {
@@ -866,11 +856,12 @@ body,
 .canvas-page .cd-inherited .cd-textbox:has(.cd-placeholder) { cursor: text; outline: 1px dashed #b0b7bf; outline-offset: -1px; }
 .cd-field.selected { outline: 2px solid var(--accent, #1a73e8); border-radius: 2px; }
 .inherited-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
-.inherited-list label { display: flex; gap: 6px; align-items: center; font-size: 12px; padding: 1px 0; }
-.inherited-list .muted { margin-left: auto; }
+.inherited-list label { display: flex; gap: 6px; align-items: center; font-size: 12px; padding: 1px 0; white-space: nowrap; }
+/* One line per object (M24): ticking a box never moves the other rows. */
+.inherited-list .inherited-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .inherited-list li { display: flex; align-items: center; gap: 6px; }
 .inherited-list li > label { flex: 1 1 auto; min-width: 0; }
-.inherited-look { font-size: 11px; max-width: 110px; }
+.inherited-look { font-size: 11px; flex: none; width: 96px; }
 .thumb.child .thumb-number { width: auto; min-width: 16px; white-space: nowrap; }
 /* A child slide shows its parent's number under its own (e.g. ↳3). */
 .thumb-number { display: flex; flex-direction: column; align-items: flex-end; }
@@ -1194,3 +1185,240 @@ input.layer-name {
 .recolor-row { display: flex; align-items: center; gap: 8px; }
 .recolor-from { width: 20px; height: 20px; border: 1px solid #888; border-radius: 3px; flex: none; }
 .recolor-name { min-width: 7em; font-family: 'Source Code Pro', monospace; font-size: 12px; }
+
+/* --- M24: panel and dialog fields ----------------------------------------------------------------
+   A field is a grid: a label column that wraps long labels instead of hiding them under the input,
+   the input, and an optional unit. Paired fields (a .field-row) put their labels above the inputs.
+   Nothing in the panel scrolls sideways. */
+.properties {
+  overflow-x: hidden;
+}
+.field {
+  display: grid;
+  grid-template-columns: minmax(64px, 38%) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+}
+.field > .field-label {
+  width: auto;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.field > input,
+.field > select,
+.field > textarea,
+.field > .color-picker {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+/* X, Y, W and H: one letter, so a narrow label column. */
+.transform .field {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+}
+.field-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.field-row > .field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.field-row > .field,
+.field-grid.pairs > .field {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label label' 'input suffix';
+  row-gap: 2px;
+}
+.field-row > .field > .field-label,
+.field-grid.pairs > .field > .field-label {
+  grid-area: label;
+  font-size: 0.92em;
+}
+.field-row > .field > :not(.field-label):not(.field-suffix),
+.field-grid.pairs > .field > :not(.field-label):not(.field-suffix) {
+  grid-area: input;
+}
+.field-row > .field > .field-suffix,
+.field-grid.pairs > .field > .field-suffix {
+  grid-area: suffix;
+}
+.field-row > button {
+  flex: none;
+}
+.check {
+  white-space: normal;
+  align-items: flex-start;
+  line-height: 1.3;
+}
+.check > input {
+  flex: none;
+  margin: 2px 0 0;
+}
+/* Dialog grids: two fields side by side, each with room for its label. In the narrow panel, one
+   field per line, except X/Y/W/H and pairs (label above the input). */
+.field-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.properties .field-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 10px;
+  margin-bottom: 4px;
+}
+.properties .transform .field-grid,
+.properties .field-grid.pairs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.properties .field-grid.pairs > .field {
+  margin-bottom: 0;
+}
+/* Section headings fold their section (layoutPrefs.ts). */
+.properties h3 .section-toggle {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.properties h3 .section-toggle::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  transition: transform 0.1s;
+}
+.properties section.folded h3 .section-toggle::before {
+  transform: rotate(-90deg);
+}
+.properties h3 .section-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.properties section.folded {
+  padding-bottom: 4px;
+}
+.properties section.folded h3 {
+  margin-bottom: 0;
+}
+
+/* Pane dividers (Splitters.tsx): thin hit areas over the pane edges. */
+.app > .splitter {
+  z-index: 5;
+  background: transparent;
+  transition: background 0.1s;
+}
+.app > .splitter:hover,
+.app > .splitter.dragging {
+  background: var(--accent);
+  opacity: 0.5;
+}
+.app > .splitter-sidebar,
+.app > .splitter-properties {
+  grid-row: 2 / span 2;
+  width: 6px;
+  cursor: col-resize;
+}
+.app > .splitter-sidebar {
+  grid-column: 1;
+  justify-self: end;
+  margin-right: -3px;
+}
+.app > .splitter-properties {
+  grid-column: 3;
+  justify-self: start;
+  margin-left: -3px;
+}
+.app > .splitter-notes {
+  grid-area: notes;
+  align-self: start;
+  height: 6px;
+  margin-top: -3px;
+  cursor: row-resize;
+}
+.notes-pane {
+  box-sizing: border-box;
+}
+
+/* M24: number steppers and the font-size box */
+.step-arrows {
+  display: inline-flex;
+  flex-direction: column;
+  flex: none;
+  margin-left: 1px;
+}
+.step-arrows button {
+  width: 16px;
+  height: 11px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: #fff;
+  font-size: 7px;
+  line-height: 9px;
+  color: #444;
+  cursor: pointer;
+}
+.step-arrows button + button {
+  border-top: none;
+}
+.step-arrows button:hover:not(:disabled) {
+  background: #e8f0f1;
+}
+.step-arrows button:disabled {
+  color: #bbb;
+  cursor: default;
+}
+.field-spin {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.field-spin input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.size-combo {
+  display: inline-flex;
+  align-items: center;
+}
+.size-combo .rb-size {
+  width: 38px;
+}
+.size-combo-open {
+  width: 16px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-left: none;
+  background: #fff;
+  font-size: 10px;
+  cursor: pointer;
+}
+.size-combo-list {
+  z-index: 50;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  min-width: 56px;
+  background: #fff;
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.size-combo-list li {
+  padding: 2px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.size-combo-list li:hover,
+.size-combo-list li[aria-selected='true'] {
+  background: #e8f0f1;
+}

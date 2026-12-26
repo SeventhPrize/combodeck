@@ -220,3 +220,32 @@ test('a new child slide goes after its siblings; the slide list marks hidden and
   const parentThumb = ctx.page.locator(`.sidebar .thumb[data-slide-id="${parent}"]`);
   await eventually(async () => (await parentThumb.locator('.thumb-badge').textContent()) === 'Hidden', { message: 'Hidden badge' });
 });
+
+test('Child Slide on a build step adds a sibling; Tab and Shift+Tab nest and lift steps (M24)', async () => {
+  await newSlide();
+  const parent = slide;
+  await run('slide.newChild');
+  const first = (await state()).current;
+  // On the build step, Child Slide makes a second step of the same parent, at the end of the family.
+  await run('slide.newChild');
+  const second = (await state()).current;
+  const parentOf = async (id) => (await doc()).slides.find((s) => s.id === id).parent;
+  assert.equal(await parentOf(second), parent);
+  let ids = (await doc()).slides.map((s) => s.id);
+  assert.deepEqual(ids.slice(ids.indexOf(parent), ids.indexOf(parent) + 3), [parent, first, second]);
+  // Tab in the slide list nests the second step under the first; Shift+Tab lifts it back.
+  const thumb = ctx.page.locator(`.sidebar .thumb[data-slide-id="${second}"]`);
+  await thumb.click();
+  await ctx.page.keyboard.press('Tab');
+  await eventually(async () => (await parentOf(second)) === first, { message: 'demoted under the first step' });
+  const pad = async (id) => Number.parseFloat(await ctx.page.locator(`.sidebar .thumb[data-slide-id="${id}"]`).locator('..').evaluate((el) => getComputedStyle(el).paddingLeft));
+  assert.ok((await pad(second)) > (await pad(first)), 'the nested step is indented further');
+  await ctx.page.keyboard.press('Shift+Tab');
+  await eventually(async () => (await parentOf(second)) === parent, { message: 'promoted back' });
+  // Promoting the first step makes it the parent's sibling, after the parent's family.
+  await ctx.page.locator(`.sidebar .thumb[data-slide-id="${first}"]`).click();
+  await ctx.page.keyboard.press('Shift+Tab');
+  await eventually(async () => (await parentOf(first)) === (await parentOf(parent)), { message: 'first step promoted' });
+  ids = (await doc()).slides.map((s) => s.id);
+  assert.deepEqual(ids.slice(ids.indexOf(parent), ids.indexOf(parent) + 3), [parent, second, first]);
+});
