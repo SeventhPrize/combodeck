@@ -58,7 +58,7 @@ describe('M22 Illustrator depth', () => {
     const html = draw(group);
     expect(html).toMatch(/<mask id="([^"]+)" maskUnits="userSpaceOnUse"[^>]*style="mask-type:luminance"/);
     const id = /<mask id="([^"]+)"/.exec(html)![1]!;
-    expect(html).toContain(`<g mask="url(#${id})" data-mask="m">`);
+    expect(html).toContain(`<g mask="url(#${id})" data-mask="m" class="cd-masked">`);
     expect(html).toContain(`filter="url(#${id}-inv)"`);
     // The masked rectangle is drawn once, outside the mask.
     expect(html.split('#ff0000').length - 1).toBe(1);
