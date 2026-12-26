@@ -97,6 +97,15 @@ describe('object transforms', () => {
     expect(objectBounds(g)).toEqual({ minX: 0, minY: 0, maxX: 300, maxY: 200 });
   });
 
+  it('bounds a mask group by what it shows: inside the mask, or outside it when inverted', () => {
+    const overlay = rect({ id: 'dark', x: 0, y: 0, width: 300, height: 200 });
+    const hole = rect({ id: 'hole', x: 100, y: 50, width: 100, height: 100 });
+    const g: Group = { type: 'group', id: 'g', opacity: 1, mask: { mode: 'luminance', invert: false }, children: [overlay, hole] };
+    expect(objectBounds(g)).toEqual({ minX: 100, minY: 50, maxX: 200, maxY: 150 });
+    expect(objectBounds({ ...g, mask: { mode: 'luminance', invert: true } })).toEqual({ minX: 0, minY: 0, maxX: 300, maxY: 200 });
+    expect(objectBounds({ ...g, mask: undefined, clip: true })).toEqual({ minX: 100, minY: 50, maxX: 200, maxY: 150 });
+  });
+
   it('translates every kind of object', () => {
     const g: Group = { type: 'group', id: 'g', opacity: 1, children: [rect(), line] };
     const t = translateObject(g, 5, -5);

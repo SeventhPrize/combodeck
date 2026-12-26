@@ -231,9 +231,9 @@ describe('opacity masks', () => {
     const g = r.deck.slides[0]!.objects[0] as Group;
     expect(g.mask).toEqual({ mode: 'luminance', invert: true });
     expect(g.clip).toBeUndefined();
-    // The mask child bounds the group.
+    // Inverted, the group shows its other objects outside the mask: they bound it.
     const b = objectBounds(g);
-    expect([b.maxX - b.minX, b.maxY - b.minY]).toEqual([5, 5]);
+    expect([b.maxX - b.minX, b.maxY - b.minY]).toEqual([10, 10]);
     const off = createRegistry().run(r.deck, 'group.setMask', { slide: 's', id: 'g', mask: null });
     expect((off.deck.slides[0]!.objects[0] as Group).mask).toBeUndefined();
     const one = obj({ type: 'group', id: 'h', children: [rect('a', 0, 0, 10, 10)] });

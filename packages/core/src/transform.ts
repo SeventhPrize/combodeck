@@ -94,8 +94,10 @@ export function objectBounds(o: SlideObject): Bounds {
     case 'connector':
       return boundsOfPoints(o.points);
     case 'group':
-      // A clipping mask shows only inside its topmost child.
-      if ((o.clip || o.mask) && o.children.length > 1) return objectBounds(o.children[o.children.length - 1]!);
+      // A clipping mask, and an opacity mask, show only inside the topmost child.
+      if ((o.clip || (o.mask && !o.mask.invert)) && o.children.length > 1) return objectBounds(o.children[o.children.length - 1]!);
+      // An inverted mask shows the others outside it: they are what is seen (a spotlight's overlay).
+      if (o.mask?.invert && o.children.length > 1) return unionBounds(o.children.slice(0, -1).map(objectBounds));
       return unionBounds(o.children.map(objectBounds));
   }
 }

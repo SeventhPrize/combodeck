@@ -150,6 +150,16 @@ test('a picture masked by a group, inverted, can still be clicked', async () => 
   await eventually(async () => (await state()).selection.join() === 'nested', { message: 'the masked group is selected' });
 });
 
+test('a picture masked by an inverted mask group can be clicked at its corners', async () => {
+  // The spotlight slide again, with the outer mask's Invert off: the inner (inverted) group shows its
+  // whole overlay, so the whole picture takes clicks, not only the overlay's hole.
+  await exec('object.update', { slide: 'p2', id: 'nested', props: { mask: { mode: 'luminance', invert: false } } });
+  await clickAt(40, 500);
+  await eventually(async () => (await state()).selection.length === 0, { message: 'nothing selected' });
+  await clickAt(510, 110); // a corner, far from the hole
+  await eventually(async () => (await state()).selection.join() === 'nested', { message: 'the masked group is selected at its corner' });
+});
+
 test('Ctrl+C with text selected in the Format panel copies that text', async () => {
   const probe = `combodeck-probe-${Date.now()}`;
   await ctx.app.evaluate(({ clipboard }, p) => clipboard.writeText(p), probe);
