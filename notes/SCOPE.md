@@ -313,7 +313,7 @@ talk.combodeck/
   cache/             # rendered math and LaTeX (safe to delete; git-ignore)
 ```
 
-A zipped single-file form (`.cdk`) is used for sending a deck to someone.
+A zipped single-file form (`.cdh`) is used for sending a deck to someone.
 
 ## 8. Success criteria
 

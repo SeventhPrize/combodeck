@@ -191,7 +191,7 @@ function SheetForm(): ReactElement {
             Cancel
           </button>
           <button type="submit" disabled={!sheet}>
-            Export…
+            Export
           </button>
         </div>
       </form>

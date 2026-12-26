@@ -67,7 +67,7 @@ function CutForm(): ReactElement {
             Cancel
           </button>
           <button type="submit" disabled={!slides.length}>
-            Export…
+            Export
           </button>
         </div>
       </form>

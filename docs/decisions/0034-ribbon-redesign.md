@@ -111,3 +111,39 @@ Fixes found in the same notes:
   nearest text.
 - Ctrl+Z inside a text box undid only that box's typing. When the last change was something else
   (a ribbon command such as Detach from Parent), it now undoes that.
+
+## Fourth round (2026-12-26)
+
+From the "ribbon re-evaluate" notes of the review deck:
+
+- **Header.** Save has its own icon before **Save/Export ▾**. The menu shows the deck's folder at
+  the top, then AutoSave, Save, Save As, **Save a Portable Copy (.cdh)** (decision 0036), New, Open,
+  the folder and the exports. Opening a deck while this window holds one opens it in a new window.
+- **No "…" on any visible label or menu item** unless the text is really cut off.
+- **Home › Slides.** **Inherit** is a big button like New Slide: the icon adds a slide that inherits
+  from this one (a build step), Inherit ▾ holds that, Detach from Parent, Promote and Demote.
+  Duplicate, Delete and Hide stack beside it. **Masters are gone as a word and a command**: a
+  hidden slide can still be a parent, the panel's checkbox says "Hidden", and lists mark such
+  slides "(hidden)".
+- **Home › Font.** Clear Formatting is its own button again; the text colour is in Font as well as
+  in Style.
+- **Home › Paragraph** is two rows: lists, list level and **Spacing ▾**; then horizontal and
+  vertical alignment. Spacing ▾ holds line spacing (with presets and arrows) and the indent and
+  hanging of lists, the same fields as the Format panel's Text section.
+- **Style** (Home and Draw) is three rows: Fill; Outline and its weight in pt; Text colour.
+- **Insert.** Code and Block stack in two rows. The Table tab is gone: its groups follow Table and
+  Live Table at the end of Insert, greyed until a table is selected, with shorter row and column
+  labels and Lines ▾ holding the three line menus. Header and Footer moves to Deck as
+  **Header & Footer**, with Agenda and Section Name; the Slide Number button is dropped (the dialog
+  covers it).
+- **Draw.** Pen, Freeform and Scribble join the second row; Polygon and Star with their counts sit
+  on tinted pills in the third. Text to Outlines leaves the ribbon (vector export still uses it,
+  and the command palette has it).
+- **Dialogs.** Header and Footer puts Slide number first and drops the placeholders and the
+  sentence about fonts; the checkboxes are shorter. Export PDF and Export Images lose their
+  explanations; the image choices are "Every visible slide, each as one image", "Selected objects,
+  as a single image", "Selected objects, each as one image", "Just the objects (cropped to edges)",
+  "Whole slide", PNG and JPG.
+- **Keys.** Escape clears in turn the tool, the text editing, the selection and the isolated group;
+  one more Escape moves the focus to the slide list, where the arrow keys change slides. **A** picks
+  the arrow tool.

@@ -1,15 +1,16 @@
 /**
  * The ribbon (decision 0034): a header row with quick access, the tabs and the Present button, and
- * the tabs Home, Insert, Draw, Deck and View, plus Table while a table is selected.
+ * the tabs Home, Insert, Draw, Deck and View. Insert holds the table groups, greyed until a table is
+ * selected.
  */
-import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type SlideObject, type Stroke, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
+import { canHoldText, walkObjects, SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type SlideObject, type Stroke, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
 import { appCommand, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
-import { BORDER_NAMES } from './PropertiesPanel.tsx';
+import { BORDER_NAMES, ParagraphFields } from './PropertiesPanel.tsx';
 import { SizeCombo } from './Stepper.tsx';
 import { loadSystemFonts, useSystemFonts } from './systemFonts.ts';
 import {
@@ -29,12 +30,13 @@ import { rememberFill, rememberStroke, restoredStroke } from './lastPaint.ts';
 import { Icon } from './icons.tsx';
 import { shortcutLabel } from '../editor/shortcuts.ts';
 
-const TABS = ['Home', 'Insert', 'Draw', 'Deck', 'View', 'Table'] as const;
+const TABS = ['Home', 'Insert', 'Draw', 'Deck', 'View'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
 
 /** A label without a trailing "…": the ribbon and its menus leave it off (decision 0034). */
-const plain = (text: string): string => text.replace(/\s*…$/, '');
+/** A command's title as shown: no ellipsis (a title may still carry one from older decks' scripts). */
+const plain = (text: string): string => text.replace(/…/g, '');
 
 /** A ribbon button bound to an app command; disabled when the command is. */
 function Cmd({
@@ -232,8 +234,8 @@ function CiteStyleSelect(): ReactElement {
 }
 
 /**
- * Save/Export ▾: what the File tab held. AutoSave, Save and Save As, New, Open and the folder, and
- * the exports, in one menu (the header keeps one button for all of it).
+ * Save/Export ▾: what the File tab held. The deck's file, AutoSave, Save As, New, Open and the
+ * folder, and the exports, in one menu. Save itself has its own button beside it (Ctrl+S).
  */
 function SaveMenu(): ReactElement {
   const dir = useEditor((s) => s.dir);
@@ -245,29 +247,28 @@ function SaveMenu(): ReactElement {
       <button
         type="button"
         className="rb save-button"
-        title="Save, open and export the deck"
+        title="Save as, open, export"
         aria-label="Save and export"
         aria-haspopup="menu"
         aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen(!open)}
       >
-        <Icon name="file.save" />
         <span>Save/Export ▾</span>
       </button>
       {open && (
         <div className="block-menu-pop" role="menu" aria-label="Save and export" style={popStyle}>
-          <label className="menu-check autosave" title={dir === null ? 'AutoSave starts once the deck is saved (Save As…)' : 'Save every change as it is made'}>
+          <div className="menu-note menu-path" title={dir ?? undefined}>
+            {dir ? <code>{dir}</code> : 'Not saved yet'}
+          </div>
+          <label className="menu-check autosave" title={dir === null ? 'AutoSave starts once the deck is saved' : 'Save every change as it is made'}>
             <input type="checkbox" role="switch" checked={autosave} onChange={(e) => setAutosave(e.target.checked)} aria-label="AutoSave" />
             AutoSave
           </label>
-          <div className="menu-note" title={dir ?? undefined}>
-            {dir ? (autosave ? 'Every change is saved to ' : 'AutoSave is off. Save (Ctrl+S) writes your changes to ') : 'This deck has not been saved yet. Save As… chooses a folder for it.'}
-            {dir && <code>{dir}</code>}
-          </div>
+          <hr />
           <CmdItem id="file.save" close={close} />
           <CmdItem id="file.saveAs" close={close} />
-          <CmdItem id="file.exportPortable" close={close} />
+          <CmdItem id="file.exportPortable" label="Save a Portable Copy (.cdh)" close={close} />
           <hr />
           <CmdItem id="file.new" close={close} />
           <CmdItem id="file.open" close={close} />
@@ -275,8 +276,8 @@ function SaveMenu(): ReactElement {
           <hr />
           <CmdItem id="file.exportPdf" close={close} />
           <CmdItem id="file.exportImages" close={close} />
-          <CmdItem id="file.exportCut" label="Export Vector File…" close={close} />
-          <CmdItem id="file.exportSheet" label="Export Print Sheet…" close={close} />
+          <CmdItem id="file.exportCut" label="Export Vector File" close={close} />
+          <CmdItem id="file.exportSheet" label="Export Print Sheet" close={close} />
         </div>
       )}
     </div>
@@ -284,13 +285,14 @@ function SaveMenu(): ReactElement {
 }
 
 /**
- * The header's left end: Save/Export ▾, then Undo and Redo, then Cut, Copy and Paste (in the order
+ * The header's left end: Save and Save/Export ▾, then Undo and Redo, then Cut, Copy and Paste (in the order
  * of X, C and V on the keyboard), Duplicate and the Format Painter.
  */
 function QuickAccess(): ReactElement {
   const painting = useEditor((s) => s.painter !== null);
   return (
     <div className="quick-access" role="toolbar" aria-label="Quick access">
+      <Cmd id="file.save" iconOnly />
       <SaveMenu />
       <Cmd id="edit.undo" iconOnly />
       <Cmd id="edit.redo" iconOnly />
@@ -341,20 +343,11 @@ function HomeTab(): ReactElement {
     <>
       <Group label="Slides">
         <NewSlideButton />
-        <div className="rb-grid2">
+        <InheritButton />
+        <div className="rb-stack">
           <Cmd id="slide.duplicate" short="Duplicate" />
           <Cmd id="slide.delete" short="Delete" />
           <HideSlideCmd />
-          <SplitMenu id="slide.newChild" short="Child" menuLabel="Child slides">
-            {(close) => (
-              <>
-                <CmdItem id="slide.newChild" close={close} />
-                <CmdItem id="slide.detach" close={close} />
-              </>
-            )}
-          </SplitMenu>
-          <Cmd id="slide.promote" short="Promote" />
-          <Cmd id="slide.demote" short="Demote" />
         </div>
       </Group>
       <FontGroup />
@@ -440,6 +433,8 @@ function FontGroup(): ReactElement {
           <Cmd id="format.italic" iconOnly pressed={t?.marks.italic ?? false} />
           <Cmd id="format.underline" iconOnly pressed={t?.marks.underline ?? false} />
           <EffectsMenu t={t} />
+          <Cmd id="format.clear" iconOnly />
+          <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
         </div>
       </div>
     </Group>
@@ -447,8 +442,8 @@ function FontGroup(): ReactElement {
 }
 
 /**
- * Font › Effects ▾: the text styles used less often (strikethrough, subscript, superscript, alert)
- * and Clear Formatting. The button shows as pressed while the text has one of them.
+ * Font › Effects ▾: the text styles used less often (strikethrough, subscript, superscript, alert).
+ * The button shows as pressed while the text has one of them.
  */
 function EffectsMenu({ t }: { t: TextState | null }): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();
@@ -460,7 +455,7 @@ function EffectsMenu({ t }: { t: TextState | null }): ReactElement {
         type="button"
         className={any ? 'rb pressed' : 'rb'}
         disabled={!t}
-        title="Strikethrough, subscript, superscript, alert and clear formatting"
+        title="Strikethrough, subscript, superscript and alert"
         aria-label="Text effects"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -476,8 +471,6 @@ function EffectsMenu({ t }: { t: TextState | null }): ReactElement {
           <CmdItem id="format.subscript" checked={t?.marks.subscript ?? false} close={close} />
           <CmdItem id="format.superscript" checked={t?.marks.superscript ?? false} close={close} />
           <CmdItem id="format.alert" checked={t?.marks.alert ?? false} close={close} />
-          <hr />
-          <CmdItem id="format.clear" close={close} />
         </div>
       )}
     </div>
@@ -489,26 +482,68 @@ function ParagraphGroup(): ReactElement {
   const v = useEditor(verticalAlignOf);
   return (
     <Group label="Paragraph">
-      <div className="rb-stack">
+      <div className="rb-stack rb-paragraph">
         <div className="rb-row">
           <Cmd id="format.bullets" iconOnly pressed={t?.list === 'bullet'} />
           <Cmd id="format.numbering" iconOnly pressed={t?.list === 'ordered'} />
           <Cmd id="format.outdent" iconOnly />
           <Cmd id="format.indent" iconOnly />
+          <span className="rb-sep" />
+          <SpacingMenu />
         </div>
         <div className="rb-row">
           <Cmd id="format.alignLeft" iconOnly pressed={t?.align === 'left'} />
           <Cmd id="format.alignCenter" iconOnly pressed={t?.align === 'center'} />
           <Cmd id="format.alignRight" iconOnly pressed={t?.align === 'right'} />
           <Cmd id="format.justify" iconOnly pressed={t?.align === 'justify'} />
+          <span className="rb-sep" />
+          <Cmd id="format.valignTop" iconOnly pressed={v === 'top'} />
+          <Cmd id="format.valignMiddle" iconOnly pressed={v === 'middle'} />
+          <Cmd id="format.valignBottom" iconOnly pressed={v === 'bottom'} />
         </div>
       </div>
-      <div className="rb-stack rb-valign">
-        <Cmd id="format.valignTop" iconOnly pressed={v === 'top'} />
-        <Cmd id="format.valignMiddle" iconOnly pressed={v === 'middle'} />
-        <Cmd id="format.valignBottom" iconOnly pressed={v === 'bottom'} />
-      </div>
     </Group>
+  );
+}
+
+/**
+ * Paragraph › Spacing ▾: line spacing, and the indent and hanging of lists, for the selected text
+ * (or the text being edited), as in PowerPoint's Paragraph dialog.
+ */
+function SpacingMenu(): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const deck = useEditor((s) => s.deck);
+  const selection = useEditor((s) => s.selection);
+  const editingId = useEditor((s) => s.editingId);
+  const slideId = useEditor((s) => s.currentSlideId);
+  const hosts = useMemo(() => {
+    const slide = deck.slides.find((x) => x.id === slideId);
+    if (!slide) return [];
+    const ids = editingId ? [editingId] : selection;
+    return [...walkObjects(slide.objects)].filter((o) => ids.includes(o.id)).filter(canHoldText);
+  }, [deck, selection, editingId, slideId]);
+  return (
+    <div className="spacing-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb"
+        disabled={hosts.length === 0}
+        title="Line spacing, and the indent of bulleted and numbered lists"
+        aria-label="Paragraph spacing"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-command="format.spacing"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <span>Spacing ▾</span>
+      </button>
+      {open && slideId && hosts.length > 0 && (
+        <div className="block-menu-pop spacing-pop" role="dialog" aria-label="Paragraph spacing" style={popStyle}>
+          <ParagraphFields slideId={slideId} boxes={hosts} note />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -578,8 +613,6 @@ function StyleGroup(): ReactElement {
             value={fill ?? 'none'}
             onChange={setFill}
           />
-          <span className="rb-style-label rb-style-label-2">Text</span>
-          <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
         </div>
         <div className="rb-row">
           <span className="rb-style-label">Outline</span>
@@ -600,6 +633,10 @@ function StyleGroup(): ReactElement {
             onCommit={(w) => setStroke({ width: Math.max(0, w) }, 'Outline weight')}
           />
           <span className="muted rb-unit">pt</span>
+        </div>
+        <div className="rb-row">
+          <span className="rb-style-label">Text</span>
+          <ColorPicker label="Text color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
         </div>
       </div>
     </Group>
@@ -706,7 +743,7 @@ function LayoutThumb({ layout }: { layout: SlideLayout }): ReactElement {
 
 /**
  * New Slide as in PowerPoint: the icon adds a blank slide; the label below it, the larger part,
- * opens the starter layouts (M28) and New Master.
+ * opens the starter layouts (M28).
  */
 function NewSlideButton(): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();
@@ -755,8 +792,55 @@ function NewSlideButton(): ReactElement {
               {SLIDE_LAYOUT_NAMES[layout]}
             </button>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Inherit, built like New Slide: the icon adds a slide that inherits from this one (a build step);
+ * Inherit ▾ holds that, Detach from Parent, Promote and Demote.
+ */
+function InheritButton(): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const command = appCommand('slide.newChild');
+  const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
+  const keys = shortcutLabel('slide.newChild');
+  const close = () => setOpen(false);
+  return (
+    <div className="new-slide inherit-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb new-slide-top"
+        disabled={!enabled}
+        title={command.title + (keys ? ` (${keys})` : '')}
+        aria-label={command.title}
+        data-command="slide.newChild"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => runAppCommand('slide.newChild')}
+      >
+        <Icon name="slide.newChild" />
+      </button>
+      <button
+        type="button"
+        className="rb new-slide-bottom"
+        title="Inherit, detach, promote or demote this slide"
+        aria-label="Inheritance"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <span>Inherit ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label="Inheritance" style={popStyle}>
+          <CmdItem id="slide.newChild" close={close} />
+          <CmdItem id="slide.detach" close={close} />
           <hr />
-          <CmdItem id="slide.newMaster" label="New Master (a hidden slide other slides build on)" close={() => setOpen(false)} />
+          <CmdItem id="slide.promote" close={close} />
+          <CmdItem id="slide.demote" close={close} />
         </div>
       )}
     </div>
@@ -786,7 +870,7 @@ function BlockMenu(): ReactElement {
     <div className="block-menu" ref={anchor}>
       <button
         type="button"
-        className="rb rb-large"
+        className="rb"
         disabled={!enabled}
         title="Insert a theorem, proof or algorithm block"
         aria-label="Block"
@@ -879,10 +963,6 @@ function SymbolMenu({ kind }: { kind: 'insert' | 'redefine' }): ReactElement {
 function InsertTab(): ReactElement {
   return (
     <>
-      <Group label="Tables">
-        <TablePicker />
-        <Cmd id="insert.liveTable" large />
-      </Group>
       <Group label="Pictures">
         <Cmd id="insert.picture" large />
         <Cmd id="insert.livePicture" large />
@@ -891,8 +971,10 @@ function InsertTab(): ReactElement {
       <Group label="Math and Code">
         <Cmd id="insert.equation" short="Equation" large />
         <Cmd id="insert.latex" large />
-        <Cmd id="insert.code" large />
-        <BlockMenu />
+        <div className="rb-stack">
+          <Cmd id="insert.code" />
+          <BlockMenu />
+        </div>
         <div className="rb-stack">
           <Cmd id="insert.paperFloat" label="Paper Float" />
           <Cmd id="insert.value" label="Value" />
@@ -908,14 +990,7 @@ function InsertTab(): ReactElement {
           <Cmd id="symbol.detach" short="Detach" />
         </div>
       </Group>
-      <Group label="Header and Footer">
-        <Cmd id="design.footer" short="Header and Footer" large />
-        <div className="rb-stack">
-          <Cmd id="insert.slideNumber" />
-          <Cmd id="insert.agenda" />
-          <Cmd id="insert.sectionField" />
-        </div>
-      </Group>
+      <TableGroups />
     </>
   );
 }
@@ -937,15 +1012,19 @@ function DrawTab(): ReactElement {
           <div className="rb-row">
             <Cmd id="insert.connector" iconOnly />
             <Cmd id="insert.elbow" iconOnly />
-            <Cmd id="insert.polygon" iconOnly />
-            <CountSelect kind="sides" />
-            <Cmd id="insert.star" iconOnly />
-            <CountSelect kind="points" />
-          </div>
-          <div className="rb-row">
             <Cmd id="insert.pen" iconOnly />
             <Cmd id="insert.freeform" iconOnly />
             <Cmd id="insert.scribble" iconOnly />
+          </div>
+          <div className="rb-row">
+            <span className="rb-with-count">
+              <Cmd id="insert.polygon" iconOnly />
+              <CountSelect kind="sides" />
+            </span>
+            <span className="rb-with-count">
+              <Cmd id="insert.star" iconOnly />
+              <CountSelect kind="points" />
+            </span>
           </div>
         </div>
       </Group>
@@ -972,7 +1051,6 @@ function DrawTab(): ReactElement {
       <Group label="Convert">
         <div className="rb-stack">
           <Cmd id="shape.outlineStroke" />
-          <Cmd id="shape.textToOutlines" short="Text to Outlines" />
           <Cmd id="shape.recolor" />
         </div>
       </Group>
@@ -996,6 +1074,13 @@ function DeckTab(): ReactElement {
       </Group>
       <Group label="Look">
         <Cmd id="design.theme" label="Theme" large />
+      </Group>
+      <Group label="Header and Footer">
+        <Cmd id="design.footer" short="Header & Footer" large />
+        <div className="rb-stack">
+          <Cmd id="insert.agenda" />
+          <Cmd id="insert.sectionField" />
+        </div>
       </Group>
       <Group label="Math">
         <Cmd id="design.macros" label="Macros" large />
@@ -1145,11 +1230,44 @@ function ColumnRuleSelect({ disabled = false }: { disabled?: boolean }): ReactEl
   );
 }
 
+/** Table Style › Lines ▾: the border preset, vertical lines and the cursor column's lines. */
+function LinesMenu({ disabled }: { disabled: boolean }): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  return (
+    <div className="lines-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb rb-large"
+        disabled={disabled}
+        title="Borders and lines of the table"
+        aria-label="Table lines"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-command="table.lines"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="table.lines" />
+        <span>Lines ▾</span>
+      </button>
+      {open && !disabled && (
+        <div className="block-menu-pop lines-pop" role="dialog" aria-label="Table lines" style={popStyle}>
+          <div className="rb-form">
+            <BordersSelect />
+            <VerticalsSelect />
+            <ColumnRuleSelect />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
- * The Table tab (decision 0034): always on the ribbon, so no tab appears and disappears; its
- * buttons are greyed until a table is selected.
+ * Insert's table groups (decision 0034, fourth round): the Table picker and Live Table, then what
+ * the Table tab held, greyed until a table is selected.
  */
-function TableTab(): ReactElement {
+function TableGroups(): ReactElement {
   const table = useEditor(hasTable);
   const style = useEditor((s) => selectedTable(s)?.style);
   const live = useEditor((s) => selectedTable(s)?.live !== undefined);
@@ -1160,16 +1278,20 @@ function TableTab(): ReactElement {
   });
   return (
     <>
+      <Group label="Table">
+        <TablePicker />
+        <Cmd id="insert.liveTable" large />
+      </Group>
       <Group label="Rows and Columns">
         <div className="rb-stack">
-          <Cmd id="table.insertRowAbove" short="Row Above" />
-          <Cmd id="table.insertRowBelow" short="Row Below" />
-          <Cmd id="table.deleteRows" />
+          <Cmd id="table.insertRowAbove" short="Above" />
+          <Cmd id="table.insertRowBelow" short="Below" />
+          <Cmd id="table.deleteRows" short="Delete" />
         </div>
         <div className="rb-stack">
-          <Cmd id="table.insertColumnLeft" short="Column Left" />
-          <Cmd id="table.insertColumnRight" short="Column Right" />
-          <Cmd id="table.deleteColumns" />
+          <Cmd id="table.insertColumnLeft" short="Left" />
+          <Cmd id="table.insertColumnRight" short="Right" />
+          <Cmd id="table.deleteColumns" short="Delete" />
         </div>
         <div className="rb-stack">
           <Cmd id="table.mergeCells" short="Merge" />
@@ -1191,19 +1313,13 @@ function TableTab(): ReactElement {
           </div>
         </div>
       </Group>
-      <Group label="Style">
+      <Group label="Table Style">
         <div className="rb-stack">
           <Cmd id="table.headerRow" pressed={style?.headerRow ?? false} />
           <Cmd id="table.firstColumn" pressed={style?.firstColumn ?? false} />
           <Cmd id="table.bandedRows" pressed={style?.bandedRows ?? false} />
         </div>
-      </Group>
-      <Group label="Lines">
-        <div className="rb-form" aria-disabled={!table}>
-          <BordersSelect disabled={!table} />
-          <VerticalsSelect disabled={!table} />
-          <ColumnRuleSelect disabled={!table} />
-        </div>
+        <LinesMenu disabled={!table} />
       </Group>
       {live && (
         <Group label="Live">
@@ -1287,22 +1403,19 @@ function ViewTab(): ReactElement {
 }
 
 export function Ribbon(): ReactElement {
-  const [chosen, setTab] = useState<Tab>('Home');
-  const tableSelected = useEditor(hasTable);
-  const tab: Tab = chosen;
-  const tabs = TABS;
+  const [tab, setTab] = useState<Tab>('Home');
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
         <span className="brand">ComboDeck</span>
         <QuickAccess />
-        {tabs.map((name) => (
+        {TABS.map((name) => (
           <button
             key={name}
             type="button"
             role="tab"
             aria-selected={tab === name}
-            className={[tab === name ? 'tab active' : 'tab', name === 'Table' && !tableSelected ? 'idle' : ''].join(' ').trim()}
+            className={tab === name ? 'tab active' : 'tab'}
             onClick={() => setTab(name)}
           >
             {name}
@@ -1317,7 +1430,6 @@ export function Ribbon(): ReactElement {
         {tab === 'Draw' && <DrawTab />}
         {tab === 'Deck' && <DeckTab />}
         {tab === 'View' && <ViewTab />}
-        {tab === 'Table' && <TableTab />}
       </div>
     </header>
   );

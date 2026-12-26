@@ -99,5 +99,5 @@ export function latexSource(o: LatexObject, st: LatexBoxState | undefined): Pict
     const where = st.error?.line !== undefined ? ` (line ${st.error.line})` : '';
     return { url: st.url, badge: st.missingTool ? 'No TeX' : 'Error', title: `${st.error?.message ?? 'LaTeX failed'}${where}` };
   }
-  return { url: st.url, title: st.status === 'compiling' ? 'Compiling…' : o.source };
+  return { url: st.url, title: st.status === 'compiling' ? 'Compiling' : o.source };
 }

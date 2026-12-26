@@ -2091,3 +2091,53 @@ body.painting [data-testid='slide-canvas'] * {
 .pane-bar-sidebar > span,
 .pane-bar-properties > span { display: inline-block; writing-mode: vertical-rl; letter-spacing: 0.04em; }
 .pane-bar-notes { grid-area: notes; height: 16px; border-top: 1px solid var(--border); text-align: left; padding-left: 10px; }
+
+/* Home, round four: Inherit beside New Slide; Paragraph in two rows with Spacing ▾; Style in three. */
+.rb-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 3px 3px;
+  background: var(--border, #d0d4da);
+}
+.rb-paragraph .rb-row > .rb {
+  padding: 1px 4px;
+}
+.spacing-menu .rb {
+  font-size: 12px;
+  padding: 2px 5px;
+}
+.spacing-pop {
+  padding: 8px 10px;
+  width: 300px;
+  box-sizing: border-box;
+}
+.spacing-pop .muted {
+  max-width: 240px;
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.rb-style .rb-row + .rb-row {
+  margin-top: 0;
+}
+.rb-style .rb {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+/* Draw › Shapes: polygon and star sit on a tinted pill with their count, so the two read as one. */
+.rb-with-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 3px 0 0;
+  margin-right: 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+}
+.rb-with-count .rb-count {
+  margin-right: 0;
+  border: none;
+  background: transparent;
+}
+.lines-pop {
+  padding: 8px 10px;
+}

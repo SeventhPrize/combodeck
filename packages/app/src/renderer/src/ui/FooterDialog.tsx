@@ -55,39 +55,37 @@ function FooterForm(): ReactElement {
       >
         <h2>Header and Footer</h2>
         <p className="muted">
-          These show on every slide, in the theme's body font. Text may include {'{section}'}, {'{title}'}, {'{slideNumber}'} and{' '}
-          {'{slideCount}'}.
+          Text may include {'{section}'}, {'{title}'}, {'{slideNumber}'} and {'{slideCount}'}.
         </p>
         <div className="footer-fields">
           <label className="field">
-            <span className="field-label wide">Footer text</span>
-            <input aria-label="Footer text" autoFocus placeholder="Bottom left, e.g. a talk's venue and date" value={text} onChange={(e) => setText(e.target.value)} />
-          </label>
-          <label className="field">
             <span className="field-label wide">Slide number</span>
-            <select aria-label="Slide number" value={number} onChange={(e) => setNumber(e.target.value as typeof number)}>
+            <select aria-label="Slide number" autoFocus value={number} onChange={(e) => setNumber(e.target.value as typeof number)}>
               <option value="none">None</option>
               <option value="number">3 (bottom right)</option>
               <option value="numberOfCount">3 / 12 (bottom right)</option>
             </select>
           </label>
           <label className="field">
+            <span className="field-label wide">Footer text</span>
+            <input aria-label="Footer text" value={text} onChange={(e) => setText(e.target.value)} />
+          </label>
+          <label className="field">
             <span className="field-label wide">Header text</span>
-            <input aria-label="Header text" placeholder="Top right (optional)" value={header} onChange={(e) => setHeader(e.target.value)} />
+            <input aria-label="Header text" value={header} onChange={(e) => setHeader(e.target.value)} />
           </label>
         </div>
         <label className="check">
           <input type="checkbox" checked={section} onChange={(e) => setSection(e.target.checked)} /> Show the section name (bottom center)
         </label>
         <label className="check">
-          <input type="checkbox" checked={countHidden} onChange={(e) => setCountHidden(e.target.checked)} /> Count hidden slides, so hiding a slide keeps the other
-          slides' numbers (masters are never counted)
+          <input type="checkbox" checked={countHidden} onChange={(e) => setCountHidden(e.target.checked)} /> Count hidden slides in slide number
         </label>
         <label className="check">
-          <input type="checkbox" checked={skipFirst} onChange={(e) => setSkipFirst(e.target.checked)} /> Leave the footer off the first slide (a title slide)
+          <input type="checkbox" checked={skipFirst} onChange={(e) => setSkipFirst(e.target.checked)} /> Leave footer/header off first slide
         </label>
         <label className="check">
-          <input type="checkbox" checked={here} disabled={!slideId} onChange={(e) => setHere(e.target.checked)} /> Show the footer on this slide
+          <input type="checkbox" checked={here} disabled={!slideId} onChange={(e) => setHere(e.target.checked)} /> Show footer/header on this slide
         </label>
         <div className="dialog-buttons">
           <button type="button" onClick={close}>

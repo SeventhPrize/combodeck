@@ -1,6 +1,6 @@
 # ComboDeck launcher for Windows (throwaway until the Phase 3.5 installers; decision 0036).
 # Starts the built app, rebuilding it first if the sources are newer than the build.
-# Usage: launch.ps1 [deck]   (a .combodeck folder or a .cdk file)
+# Usage: launch.ps1 [deck]   (a .combodeck folder or a .cdh file)
 param([string]$Deck)
 
 $ErrorActionPreference = 'Stop'

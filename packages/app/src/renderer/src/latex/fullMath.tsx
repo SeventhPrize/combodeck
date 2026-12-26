@@ -60,7 +60,7 @@ export function FullMath({ latex, display, fallback }: { latex: string; display:
   }, [latex, display, preamble]);
   if (st?.status !== 'ok') {
     return (
-      <span className="cd-full-math-fallback" data-full-math={st?.status ?? 'pending'} title={st?.status === 'error' ? `Full LaTeX failed: ${st.error.message}` : 'Rendering with LaTeX…'}>
+      <span className="cd-full-math-fallback" data-full-math={st?.status ?? 'pending'} title={st?.status === 'error' ? `Full LaTeX failed: ${st.error.message}` : 'Rendering with LaTeX'}>
         {fallback}
       </span>
     );

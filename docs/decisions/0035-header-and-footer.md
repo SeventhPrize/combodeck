@@ -30,4 +30,8 @@ Slide ▾), since the footer covered their main use. They remain the way to shar
 logo or a layout among some slides (several masters can coexist, each slide building on one), and
 child slides (build steps) use the same mechanism.
 
+The fourth round of decision 0034 drops the word: there is no New Master command. A master is just a
+hidden slide that others inherit from (tick Hidden, then pick it as their Parent), which the file
+format always allowed.
+
 Commands: `deck.setFooter`, `slide.setFooter`.

@@ -25,7 +25,7 @@ export async function insertPicture(live: boolean, absPath?: string, at?: Point,
   const s = state();
   if (!s.currentSlideId) return undefined;
   if (!s.dir) {
-    notify('Save the deck first (Save ▾ › Save As…, at the top left), so pictures can be stored with it.', 'error');
+    notify('Save the deck first (Save/Export ▾ › Save As, at the top left), so pictures can be stored with it.', 'error');
     return undefined;
   }
   try {
@@ -152,7 +152,7 @@ export async function insertWebImage(url: string, at: Point): Promise<boolean> {
   const s = state();
   if (!s.currentSlideId) return false;
   if (!s.dir) {
-    notify('Save the deck first (Save ▾ › Save As…, at the top left), so pictures can be stored with it.', 'error');
+    notify('Save the deck first (Save/Export ▾ › Save As, at the top left), so pictures can be stored with it.', 'error');
     return true;
   }
   const slideId = s.currentSlideId;

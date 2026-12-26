@@ -36,7 +36,7 @@ const STATUS: Record<string, string> = {
   ok: 'From the theme file:',
   missing: 'The theme file is missing; showing the copy kept in the deck. File:',
   invalid: 'The theme file has an error; showing the last good version. File:',
-  loading: 'Loading the theme file…',
+  loading: 'Loading the theme file',
 };
 
 function ThemeForm(): ReactElement {
@@ -150,7 +150,7 @@ function ThemeForm(): ReactElement {
         {info.error && <p className="error-text">{info.error}</p>}
         <div className="button-row">
           <button type="button" disabled={busy} onClick={() => void linkExisting()}>
-            Use a theme file…
+            Use a theme file
           </button>
           {linked && (
             <button type="button" disabled={busy} onClick={() => void run(async () => (await link(null), close()))}>
@@ -168,7 +168,7 @@ function ThemeForm(): ReactElement {
             </button>
           )}
           <button type="button" disabled={busy} onClick={() => void exportMpl()}>
-            Export matplotlib style…
+            Export matplotlib style
           </button>
         </div>
 
@@ -343,11 +343,11 @@ function ThemeForm(): ReactElement {
           </button>
           {!linked && (
             <button type="button" disabled={busy} onClick={() => void (embedded ? save(true) : embed())}>
-              {embedded ? 'Save as a theme file…' : 'Save in this deck'}
+              {embedded ? 'Save as a theme file' : 'Save in this deck'}
             </button>
           )}
           <button type="submit" disabled={busy}>
-            {linked || embedded ? 'Save theme' : 'Save as a theme file…'}
+            {linked || embedded ? 'Save theme' : 'Save as a theme file'}
           </button>
         </div>
       </form>

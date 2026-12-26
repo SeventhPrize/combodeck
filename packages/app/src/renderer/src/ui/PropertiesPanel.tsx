@@ -1029,6 +1029,66 @@ function AlertStepField(): ReactElement | null {
   );
 }
 
+const LINE_SPACINGS = [1, 1.15, 1.2, 1.5, 2, 2.5, 3] as const;
+
+/**
+ * Line spacing of the boxes, and the indent and hanging of their lists: the Format panel's Text
+ * section and the ribbon's Paragraph ▾ both show these.
+ */
+export function ParagraphFields({ slideId, boxes, note = false }: { slideId: string; boxes: TextHost[]; note?: boolean }): ReactElement | null {
+  const strokeUnit = useEditor((s) => s.strokeUnit);
+  const host = boxes[0];
+  if (!host) return null;
+  const first = fieldsOf(host);
+  const each = (patch: (f: TextFields) => Partial<TextFields>) => {
+    const key = editKey();
+    for (const o of boxes) {
+      const { autoHeight, ...rest } = patch(fieldsOf(o));
+      const props = o.type === 'text' ? { ...rest, ...(autoHeight !== undefined ? { autoHeight } : {}) } : textProps(o, rest);
+      dispatch('object.update', { slide: slideId, id: o.id, props }, { coalesceKey: key });
+    }
+  };
+  const lists = listLayout(first.content);
+  const indentStep = STROKE_STEP[strokeUnit] * 4;
+  return (
+    <>
+      <div className="field-row insets">
+      <NumberField
+        label="Line spacing"
+        value={first.style.lineHeight}
+        min={0.5}
+        step={0.05}
+        suffix="lines"
+        presets={{ label: 'Line spacing', values: LINE_SPACINGS }}
+        onCommit={(lineHeight) => dispatch('text.setStyle', { slide: slideId, ids: boxes.map((o) => o.id), lineHeight })}
+      />
+      </div>
+      {lists ? (
+        <div className="field-row insets">
+          <NumberField
+            label="Indent"
+            value={fromPt(lists.indent ?? first.style.fontSize * 1.1, strokeUnit)}
+            suffix={strokeUnit}
+            min={0}
+            step={indentStep}
+            onCommit={(v) => each((f) => ({ content: setListLayout(f.content, { indent: toPt(v, strokeUnit) }) }))}
+          />
+          <NumberField
+            label="Hanging"
+            value={fromPt(lists.hanging ?? first.style.fontSize * 0.8, strokeUnit)}
+            suffix={strokeUnit}
+            min={0}
+            step={indentStep}
+            onCommit={(v) => each((f) => ({ content: setListLayout(f.content, { hanging: toPt(v, strokeUnit) }) }))}
+          />
+        </div>
+      ) : (
+        note && <p className="muted">The indent and the gap after the bullet can be set once the text has a bulleted or numbered list.</p>
+      )}
+    </>
+  );
+}
+
 function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] }): ReactElement | null {
   const strokeUnit = useEditor((s) => s.strokeUnit);
   const host = boxes[0];
@@ -1044,7 +1104,6 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
       dispatch('object.update', { slide: slideId, id: o.id, props }, { coalesceKey: key });
     }
   };
-  const lists = listLayout(first.content);
   const pad = (side: keyof TextBox['padding'], label: string) => (
     <NumberField
       label={label}
@@ -1076,30 +1135,7 @@ function TextSection({ slideId, boxes }: { slideId: string; boxes: TextHost[] })
           onChange={(verticalAlign) => each(() => ({ verticalAlign }))}
         />
       )}
-      <NumberField
-        label="Line spacing"
-        value={first.style.lineHeight}
-        min={0.5}
-        onCommit={(lineHeight) => dispatch('text.setStyle', { slide: slideId, ids: boxes.map((o) => o.id), lineHeight })}
-      />
-      {lists && (
-        <div className="field-row insets">
-          <NumberField
-            label="Indent"
-            value={fromPt(lists.indent ?? first.style.fontSize * 1.1, strokeUnit)}
-            suffix={strokeUnit}
-            min={0}
-            onCommit={(v) => each((f) => ({ content: setListLayout(f.content, { indent: toPt(v, strokeUnit) }) }))}
-          />
-          <NumberField
-            label="Hanging"
-            value={fromPt(lists.hanging ?? first.style.fontSize * 0.8, strokeUnit)}
-            suffix={strokeUnit}
-            min={0}
-            onCommit={(v) => each((f) => ({ content: setListLayout(f.content, { hanging: toPt(v, strokeUnit) }) }))}
-          />
-        </div>
-      )}
+      <ParagraphFields slideId={slideId} boxes={boxes} />
       <h4 className="subhead">Insets</h4>
       <div className="field-row insets">
         {pad('left', 'Left')}
@@ -1123,7 +1159,7 @@ function PlaceholderField({ slideId, box }: { slideId: string; box: TextBox }): 
     dispatch('object.update', { slide: slideId, id: box.id, props: { placeholder: v === '' ? undefined : v } });
   };
   return (
-    <label className="field" title="Prompt shown while the box is empty; on a master, slides click it to fill it in">
+    <label className="field" title="Prompt shown while the box is empty; on a hidden slide, the slides that inherit from it click it to fill it in">
       <span className="field-label wide">Placeholder</span>
       <input
         aria-label="Placeholder prompt"
@@ -1140,7 +1176,7 @@ function PlaceholderField({ slideId, box }: { slideId: string; box: TextBox }): 
   );
 }
 
-/** A short name for a slide in lists: its number, a hint of its text, and whether it is a master. */
+/** A short name for a slide in lists: its number, a hint of its text, and whether it is hidden. */
 export function slideLabel(deck: Pick<Deck, 'slides'>, slide: Slide): string {
   const index = deck.slides.indexOf(slide) + 1;
   const text = slide.objects
@@ -1149,7 +1185,7 @@ export function slideLabel(deck: Pick<Deck, 'slides'>, slide: Slide): string {
     ?.trim()
     .split('\n')[0];
   const hint = text ? ` · ${text.length > 28 ? `${text.slice(0, 27)}…` : text}` : '';
-  return `${index}${slide.hidden ? ' (master)' : ''}${hint}`;
+  return `${index}${slide.hidden ? ' (hidden)' : ''}${hint}`;
 }
 
 function objectLabel(o: SlideObject): string {
@@ -1293,9 +1329,9 @@ function SlideSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
           {slide.parent !== undefined && !parent && <option value={slide.parent}>{`${slide.parent} (missing)`}</option>}
         </select>
       </label>
-      <label className="check" title="A hidden slide is not presented or exported: use it as a master for other slides">
+      <label className="check" title="A hidden slide is not presented or exported; other slides can still inherit from it">
         <input type="checkbox" checked={slide.hidden === true} onChange={(e) => dispatch('slide.setHidden', { ids: [slide.id], hidden: e.target.checked })} />
-        Hidden (master)
+        Hidden
       </label>
       <TextField
         label="Starts section"
@@ -1387,7 +1423,7 @@ function MergeSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
         <p className="muted">A data merge makes one copy of this slide for each row of a CSV or TSV file. Write {'{{column}}'} in the slide's text to show a column's value.</p>
         <div className="button-row">
           <button type="button" onClick={() => void choose()}>
-            Merge data from a file…
+            Merge data from a file
           </button>
         </div>
       </>
@@ -1431,7 +1467,7 @@ function MergeSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
           Refresh merge
         </button>
         <button type="button" onClick={() => void choose()}>
-          Change data file…
+          Change data file
         </button>
         <button type="button" onClick={() => dispatch('slide.unmerge', { id: slide.id }, { label: 'Remove Merge' })}>
           Remove merge
@@ -1442,7 +1478,7 @@ function MergeSection({ deck, slide }: { deck: Deck; slide: Slide }): ReactEleme
 }
 
 const MERGE_STATUS: Record<LiveTableStatus, string> = {
-  loading: 'Loading…',
+  loading: 'Loading',
   ok: 'Up to date',
   frozen: 'Frozen',
   missing: 'The data file is missing. The merged slides show the last rows that were read.',
@@ -1523,7 +1559,7 @@ function TableSection({ slideId, table: t, units }: { slideId: string; table: Ta
 }
 
 const TABLE_STATUS: Record<LiveTableStatus, string> = {
-  loading: 'Loading…',
+  loading: 'Loading',
   ok: 'Up to date',
   frozen: 'Frozen',
   missing: 'Source file missing — showing the last rows',
@@ -1741,7 +1777,7 @@ function ScriptFields({ slideId, picture }: { slideId: string; picture: ImageObj
           </p>
           <dl className="picture-info">
             <dt>Last run</dt>
-            <dd data-testid="script-status">{run ? (run.status === 'running' ? 'Running…' : run.status === 'ok' ? `Finished in ${format((run.ms ?? 0) / 1000)} s` : 'Failed') : 'Not run since the deck was opened'}</dd>
+            <dd data-testid="script-status">{run ? (run.status === 'running' ? 'Running' : run.status === 'ok' ? `Finished in ${format((run.ms ?? 0) / 1000)} s` : 'Failed') : 'Not run since the deck was opened'}</dd>
           </dl>
           {run?.status === 'failed' && run.output && <pre className="script-output" data-testid="script-output">{run.output}</pre>}
           <div className="button-row">
@@ -1886,7 +1922,7 @@ function PictureFit({ slideId, picture }: { slideId: string; picture: ImageObjec
 }
 
 const STATUS_TEXT: Record<PictureStatus, string> = {
-  loading: 'Loading…',
+  loading: 'Loading',
   ok: 'Up to date',
   frozen: 'Frozen',
   missing: 'Source file missing — showing the last good version',

@@ -129,11 +129,11 @@ function newChildSlide(): void {
   if (!cur) return;
   const parentSlide = deck.slides.find((s) => s.id === cur.parent);
   const parent = parentSlide && !parentSlide.hidden ? parentSlide.id : cur.id;
-  const r = dispatch<{ id: string }>('slide.add', { after: childInsertPoint(deck, parent), parent }, { label: 'New Child Slide' });
+  const r = dispatch<{ id: string }>('slide.add', { after: childInsertPoint(deck, parent), parent }, { label: 'New Inheriting Slide' });
   if (r) setCurrentSlide(r.id);
 }
 
-/** Whether the current slide has a parent that is not a master (so it can be promoted). */
+/** Whether the current slide has a parent that is not hidden (so it can be promoted). */
 function canPromote(s: EditorState): boolean {
   const cur = currentSlide(s);
   const parent = cur ? s.deck.slides.find((x) => x.id === cur.parent) : undefined;
@@ -152,20 +152,13 @@ function canDemote(s: EditorState): boolean {
   return false;
 }
 
-/** A hidden slide to build other slides on (header, footer, slide number, placeholders). */
-function newMasterSlide(): void {
-  const cur = currentSlide();
-  const r = dispatch<{ id: string }>('slide.add', { ...(cur ? { after: cur.id } : {}), hidden: true }, { label: 'New Master Slide' });
-  if (r) setCurrentSlide(r.id);
-}
-
 function toggleHidden(): void {
   const cur = currentSlide();
   if (cur) dispatch('slide.setHidden', { ids: [cur.id], hidden: !cur.hidden });
 }
 
 /** Stop inheriting but keep the look: the inherited objects become the slide's own. */
-/** Save the deck as one `.cdk` file (decision 0036), after writing any unsaved changes. */
+/** Save the deck as one `.cdh` file (decision 0036), after writing any unsaved changes. */
 async function exportPortable(): Promise<void> {
   await saveNow();
   const path = await window.combodeck.deck.exportPortable(state().deck.title || 'deck');
@@ -178,10 +171,10 @@ function detachSlide(): void {
   stopEditing();
   const slides = state().deck.slides;
   const i = slides.findIndex((s) => s.id === cur.parent);
-  const parent = slides[i]?.hidden ? 'its master' : `slide ${i + 1}`;
+  const parent = `slide ${i + 1}${slides[i]?.hidden ? ' (a hidden slide)' : ''}`;
   dispatch('slide.setParent', { id: cur.id, parent: null, flatten: true }, { label: 'Detach from Parent' });
   if (currentSlide()?.parent === undefined) {
-    notify(`This slide no longer builds on ${parent}: what it showed from there is now its own, and changes there no longer reach it. Ctrl+Z undoes this.`);
+    notify(`This slide no longer inherits from ${parent}: what it showed from there is now its own, and changes there no longer reach it. Ctrl+Z undoes this.`);
   }
 }
 
@@ -359,8 +352,10 @@ function addGuide(axis: 'x' | 'y'): void {
 function escape(): void {
   if (state().tool) setTool(null);
   else if (state().editingId) stopEditing(); // an Escape the editor did not get (typed as it opened)
-  else if (state().selection.length === 0 && state().isolated) leaveIsolation();
-  else select([]);
+  else if (state().selection.length > 0) select([]);
+  else if (state().isolated) leaveIsolation();
+  // With nothing left to clear, the slide list takes the keys: the arrow keys change slides.
+  else document.querySelector<HTMLElement>('.sidebar .thumb.active')?.focus();
 }
 
 function selectAll(): void {
@@ -376,16 +371,16 @@ function selectAll(): void {
 export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.new', title: 'New Window', run: () => void window.combodeck.window.newWindow() },
   { id: 'file.showFolder', title: 'Show Deck Folder', run: () => void window.combodeck.deck.showFolder(), enabled: (s) => s.dir !== null },
-  { id: 'file.open', title: 'Open…', run: openDeck },
-  { id: 'file.saveAs', title: 'Save As…', run: saveDeckAs },
-  { id: 'file.exportPortable', title: 'Save a Portable Copy… (the whole deck as one .cdk file)', run: exportPortable, enabled: (s) => s.dir !== null },
-  { id: 'file.exportPdf', title: 'Export PDF…', run: () => useEditor.setState({ exportDialog: 'pdf' }) },
-  { id: 'file.exportImages', title: 'Export Images…', run: () => useEditor.setState({ exportDialog: 'images' }), enabled: hasSlide },
-  { id: 'file.exportHandout', title: 'Export Handout PDF… (last build step of each slide)', run: async () => void (await exportPdf(undefined, true)) },
-  { id: 'file.exportNotes', title: 'Export Notes PDF… (each slide with its speaker notes)', run: async () => void (await exportPdf(undefined, false, true)) },
-  { id: 'file.exportSheet', title: 'Export Print Sheet… (slides side by side on paper, with crop marks)', run: () => useEditor.setState({ sheetDialog: true }) },
-  { id: 'file.exportPng', title: 'Export Every Slide as PNG…', run: async () => void (await exportPng()) },
-  { id: 'file.exportCut', title: 'Export Vector File… (SVG or DXF, at the slide\'s exact size)', run: () => useEditor.setState({ cutDialog: true }), enabled: hasSlide },
+  { id: 'file.open', title: 'Open', run: openDeck },
+  { id: 'file.saveAs', title: 'Save As', run: saveDeckAs },
+  { id: 'file.exportPortable', title: 'Save a Portable Copy (the whole deck as one .cdh file)', run: exportPortable, enabled: (s) => s.dir !== null },
+  { id: 'file.exportPdf', title: 'Export PDF', run: () => useEditor.setState({ exportDialog: 'pdf' }) },
+  { id: 'file.exportImages', title: 'Export Images', run: () => useEditor.setState({ exportDialog: 'images' }), enabled: hasSlide },
+  { id: 'file.exportHandout', title: 'Export Handout PDF (last build step of each slide)', run: async () => void (await exportPdf(undefined, true)) },
+  { id: 'file.exportNotes', title: 'Export Notes PDF (each slide with its speaker notes)', run: async () => void (await exportPdf(undefined, false, true)) },
+  { id: 'file.exportSheet', title: 'Export Print Sheet (slides side by side on paper, with crop marks)', run: () => useEditor.setState({ sheetDialog: true }) },
+  { id: 'file.exportPng', title: 'Export Every Slide as PNG', run: async () => void (await exportPng()) },
+  { id: 'file.exportCut', title: 'Export Vector File (SVG or DXF, at the slide\'s exact size)', run: () => useEditor.setState({ cutDialog: true }), enabled: hasSlide },
   { id: 'file.save', title: 'Save', run: () => void saveNow() },
   { id: 'file.toggleAutosave', title: 'AutoSave', run: () => setAutosave(!state().autosave) },
   { id: 'edit.undo', title: 'Undo', run: undo, enabled: (s) => s.undoLabel !== undefined },
@@ -433,15 +428,15 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'insert.citation', title: 'Citation', run: insertCitation, enabled: isEditing },
   { id: 'file.close', title: 'Close Window', run: () => window.close() },
   { id: 'file.quit', title: 'Quit', run: () => window.close() },
-  { id: 'edit.find', title: 'Find…', run: () => useEditor.setState({ findDialog: { replace: state().findDialog?.replace ?? false } }) },
-  { id: 'edit.replace', title: 'Find and Replace…', run: () => useEditor.setState({ findDialog: { replace: true } }) },
+  { id: 'edit.find', title: 'Find', run: () => useEditor.setState({ findDialog: { replace: state().findDialog?.replace ?? false } }) },
+  { id: 'edit.replace', title: 'Find and Replace', run: () => useEditor.setState({ findDialog: { replace: true } }) },
   { id: 'help.shortcuts', title: 'Keyboard Shortcuts', run: () => useEditor.setState({ shortcutsDialog: true, palette: false }) },
   { id: 'app.palette', title: 'Command Palette', run: () => useEditor.setState({ palette: true, shortcutsDialog: false }) },
   { id: 'slide.new', title: 'New Slide', run: () => newSlide() },
   ...SLIDE_LAYOUTS.map((layout) => ({ id: `slide.layout.${layout}`, title: `New Slide: ${SLIDE_LAYOUT_NAMES[layout]}`, run: () => newSlide(layout) })),
   { id: 'slide.duplicate', title: 'Duplicate Slide', run: duplicateSlide, enabled: hasSlide },
   { id: 'slide.delete', title: 'Delete Slide', run: deleteSlide, enabled: hasSlide },
-  { id: 'slide.newChild', title: 'New Child Slide', run: newChildSlide, enabled: hasSlide },
+  { id: 'slide.newChild', title: 'New Slide Inheriting This One', run: newChildSlide, enabled: hasSlide },
   {
     id: 'slide.promote',
     title: 'Promote Slide',
@@ -460,11 +455,10 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     },
     enabled: canDemote,
   },
-  { id: 'slide.newMaster', title: 'New Master Slide', run: newMasterSlide },
   { id: 'slide.toggleHidden', title: 'Hide Slide', run: toggleHidden, enabled: hasSlide },
   { id: 'slide.detach', title: 'Detach from Parent', run: detachSlide, enabled: (s) => currentSlide(s)?.parent !== undefined },
   { id: 'insert.slideNumber', title: 'Slide Number', run: insertSlideNumber, enabled: hasSlide },
-  { id: 'insert.value', title: 'Value… (a live number from a data file)', run: () => openValueDialog(), enabled: hasSlide },
+  { id: 'insert.value', title: 'Value (a live number from a data file)', run: () => openValueDialog(), enabled: hasSlide },
   { id: 'insert.sectionField', title: 'Section Name', run: insertSectionField, enabled: hasSlide },
   { id: 'insert.agenda', title: 'Agenda', run: insertAgenda, enabled: hasSlide },
   { id: 'insert.table', title: 'Table', run: () => insertTable(3, 3), enabled: hasSlide },
@@ -517,7 +511,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'picture.freeze', title: 'Freeze', run: () => freezeSelected(true), enabled: hasLivePicture },
   { id: 'picture.unfreeze', title: 'Follow file', run: () => freezeSelected(false), enabled: hasLivePicture },
   { id: 'picture.makeStatic', title: 'Convert to Static', run: () => void makeStaticSelected(), enabled: hasLivePicture },
-  { id: 'picture.changeSource', title: 'Change Source…', run: () => void changeSource(), enabled: (s) => selectedPictures(s).length === 1 },
+  { id: 'picture.changeSource', title: 'Change Source', run: () => void changeSource(), enabled: (s) => selectedPictures(s).length === 1 },
   { id: 'picture.crop', title: 'Crop', run: cropPicture, enabled: (s) => selectedPictures(s).length === 1 },
   { id: 'insert.equation', title: 'Equation', run: () => insertEquation(false), enabled: hasSlide },
   { id: 'insert.displayEquation', title: 'Display Equation', run: () => insertEquation(true), enabled: hasSlide },
@@ -567,7 +561,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'shape.exclude', title: 'Exclude Overlap', run: () => combineShapes('exclude'), enabled: canCombine },
   { id: 'shape.outlineStroke', title: 'Outline Stroke', run: outlineStroke, enabled: canOutlineStroke },
   { id: 'shape.textToOutlines', title: 'Convert Text to Outlines', run: () => void convertTextToOutlines(), enabled: (s) => selectedTextBoxes(s).length > 0 },
-  { id: 'shape.recolor', title: 'Recolor…', run: () => useEditor.setState({ recolorDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
+  { id: 'shape.recolor', title: 'Recolor', run: () => useEditor.setState({ recolorDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
   { id: 'arrange.repeat', title: 'Repeat', run: () => useEditor.setState({ repeatDialog: true }), enabled: (s) => s.selection.length > 0 && s.editingId === null },
   { id: 'arrange.repeatTransform', title: 'Repeat Transform', run: repeatTransform, enabled: canRepeatTransform },
   { id: 'arrange.ungroup', title: 'Ungroup', run: ungroup, enabled: isGroupSelected },
@@ -606,11 +600,11 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     title: 'Standard (4:3)',
     run: () => void dispatch('deck.setSlideSize', SLIDE_SIZE_PRESETS['4:3']),
   },
-  { id: 'design.slideSize', title: 'Slide Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
-  { id: 'design.footer', title: 'Header and Footer…', run: () => useEditor.setState({ footerDialog: true }) },
-  { id: 'design.customSize', title: 'Custom Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
-  { id: 'design.macros', title: 'Math Macros…', run: () => useEditor.setState({ macrosDialog: true }) },
-  { id: 'design.theme', title: 'Theme…', run: () => useEditor.setState({ themeDialog: true }) },
+  { id: 'design.slideSize', title: 'Slide Size', run: () => useEditor.setState({ slideSizeDialog: true }) },
+  { id: 'design.footer', title: 'Header and Footer', run: () => useEditor.setState({ footerDialog: true }) },
+  { id: 'design.customSize', title: 'Custom Size', run: () => useEditor.setState({ slideSizeDialog: true }) },
+  { id: 'design.macros', title: 'Math Macros', run: () => useEditor.setState({ macrosDialog: true }) },
+  { id: 'design.theme', title: 'Theme', run: () => useEditor.setState({ themeDialog: true }) },
 ];
 
 const byId = new Map(APP_COMMANDS.map((c) => [c.id, c]));

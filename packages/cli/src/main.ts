@@ -115,8 +115,8 @@ Usage:
                                                    0.01 mm lines; --no-fills: SVG without fills
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh] [--run-scripts]
                                                    render visible slides to <slide id>.png
-  combodeck pack <deck> [out.cdk]                  zip a deck folder into one portable file
-  combodeck unpack <file.cdk> [deck]               unzip a portable file into a deck folder
+  combodeck pack <deck> [out.cdh]                  zip a deck folder into one portable file
+  combodeck unpack <file.cdh> [deck]               unzip a portable file into a deck folder
   combodeck outline <deck> [--slide id]            print the deck's outline as JSON (or one slide)
   combodeck commands [--json]                      list commands and their arguments
   combodeck schema [--write <dir>]                 print or write the JSON Schemas
@@ -286,7 +286,7 @@ async function cmdNew(argv: string[], io: Io): Promise<number> {
   return 0;
 }
 
-/** `pack`: a deck folder as one `.cdk` file (decision 0036). */
+/** `pack`: a deck folder as one `.cdh` file (decision 0036). */
 async function cmdPack(argv: string[], io: Io): Promise<number> {
   const { positionals } = parse(argv, {});
   const dir = deckDir(positionals[0]);
@@ -298,7 +298,7 @@ async function cmdPack(argv: string[], io: Io): Promise<number> {
   return 0;
 }
 
-/** `unpack`: a `.cdk` file back into a deck folder (beside it by default; never over one). */
+/** `unpack`: a `.cdh` file back into a deck folder (beside it by default; never over one). */
 async function cmdUnpack(argv: string[], io: Io): Promise<number> {
   const { positionals } = parse(argv, {});
   const file = positionals[0];

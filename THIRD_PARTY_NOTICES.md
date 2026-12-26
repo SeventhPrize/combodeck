@@ -16,7 +16,7 @@ These are runtime dependencies, so their code (or data) is part of what ComboDec
 | [citeproc](https://github.com/juris-m/citeproc-js) (citeproc-js) | 2.5.0 | CPAL-1.0 OR AGPL-1.0 | core | Formats citations and reference lists in CSL styles |
 | [@citation-js/plugin-csl](https://citation.js.org/) | 0.9.0 | MIT (code); see the CSL row below for its styles and locales | core | Built-in APA, Vancouver and Harvard styles and the CSL locales |
 | [immer](https://github.com/immerjs/immer) | 11.2.26 | MIT | core | Undo through patches |
-| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | core | Packs and unpacks single-file decks (`.cdk`) |
+| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | core | Packs and unpacks single-file decks (`.cdh`) |
 | [polygon-clipping](https://github.com/mfogel/polygon-clipping) | 0.15.7 | MIT | core | Pathfinder (unite, intersect, subtract, exclude) and outline stroke |
 | [smol-toml](https://github.com/squirrelchat/smol-toml) | 1.9.1 | BSD-3-Clause | core | Reads `project.toml` |
 | [zod](https://zod.dev) | 4.6.7 | MIT | core, cli | Deck schema and command arguments |

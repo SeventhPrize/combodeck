@@ -1,7 +1,7 @@
-# Put a "ComboDeck" shortcut on the desktop and in the Start menu, and open .cdk files with
+# Put a "ComboDeck" shortcut on the desktop and in the Start menu, and open .cdh files with
 # ComboDeck when double-clicked (decision 0036). Run it once from PowerShell:
 #   powershell -ExecutionPolicy Bypass -File scripts\windows\install-launcher.ps1
-# -NoAssociate leaves .cdk files alone. uninstall-launcher.ps1 removes all of it.
+# -NoAssociate leaves .cdh files alone. uninstall-launcher.ps1 removes all of it.
 param([switch]$NoAssociate)
 
 $ErrorActionPreference = 'Stop'
@@ -30,8 +30,8 @@ foreach ($place in $places) {
 
 if (-not $NoAssociate) {
   $classes = 'HKCU:\Software\Classes'
-  New-Item -Path "$classes\.cdk" -Force | Out-Null
-  Set-ItemProperty -Path "$classes\.cdk" -Name '(default)' -Value 'ComboDeck.Deck'
+  New-Item -Path "$classes\.cdh" -Force | Out-Null
+  Set-ItemProperty -Path "$classes\.cdh" -Name '(default)' -Value 'ComboDeck.Deck'
   New-Item -Path "$classes\ComboDeck.Deck\shell\open\command" -Force | Out-Null
   Set-ItemProperty -Path "$classes\ComboDeck.Deck" -Name '(default)' -Value 'ComboDeck deck'
   if (Test-Path $icon) {
@@ -39,5 +39,5 @@ if (-not $NoAssociate) {
     Set-ItemProperty -Path "$classes\ComboDeck.Deck\DefaultIcon" -Name '(default)' -Value "`"$icon`",0"
   }
   Set-ItemProperty -Path "$classes\ComboDeck.Deck\shell\open\command" -Name '(default)' -Value "`"$ps`" $run `"%1`""
-  Write-Output '.cdk files now open with ComboDeck.'
+  Write-Output '.cdh files now open with ComboDeck.'
 }

@@ -90,7 +90,7 @@ const api = {
     close: (): Promise<void> => ipcRenderer.invoke('deck:close'),
     /** Open the deck's folder in the file manager; false when there is none. */
     showFolder: (): Promise<boolean> => ipcRenderer.invoke('deck:showFolder'),
-    /** Save the open deck as one `.cdk` file (decision 0036). Resolves to the path or null. */
+    /** Save the open deck as one `.cdh` file (decision 0036). Resolves to the path or null. */
     exportPortable: (suggestedName: string): Promise<string | null> => ipcRenderer.invoke('deck:exportPortable', suggestedName),
     /** Export to PDF; asks for a file unless `path` is given. Resolves to the path or null. */
     exportPdf: (deckJson: string, suggestedName: string, path?: string, liveIds?: string[], themeJson?: string, slides?: string[], notes?: boolean, sheet?: string): Promise<string | null> =>
@@ -109,7 +109,8 @@ const api = {
   },
   window: {
     /** A new window with an untitled deck. */
-    newWindow: (): Promise<void> => ipcRenderer.invoke('app:newWindow'),
+    /** A new window: an untitled deck, or the deck at `deck` (a folder or a .cdh file). */
+    newWindow: (deck?: string): Promise<void> => ipcRenderer.invoke('app:newWindow', deck),
     setFullScreen: (on: boolean): Promise<void> => ipcRenderer.invoke('window:setFullScreen', on),
     /** Whether a second screen can take the audience window of presenter view (M26). */
     audienceScreen: (): Promise<boolean> => ipcRenderer.invoke('window:audienceScreen'),

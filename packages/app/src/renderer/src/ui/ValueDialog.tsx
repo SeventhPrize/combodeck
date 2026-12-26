@@ -106,7 +106,7 @@ function ValueForm({ initial }: { initial: string | null }): ReactElement {
             <span className="field-label wide">Data file</span>
             <code className="value-file">{file?.path ?? 'No file chosen'}</code>
             <button type="button" onClick={() => void choose()}>
-              Choose…
+              Choose
             </button>
           </div>
           {choices.length > 0 && (

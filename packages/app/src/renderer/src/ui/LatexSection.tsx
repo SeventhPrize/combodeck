@@ -18,9 +18,9 @@ export function LatexSection({ slideId, box }: { slideId: string; box: LatexObje
     dispatch('latex.setSource', { slide: slideId, id: box.id, source, preamble }, { label: 'Edit LaTeX' });
   };
   const status = !st
-    ? 'Waiting for the project…'
+    ? 'Waiting for the project'
     : st.status === 'compiling'
-      ? `Compiling with ${engine}…`
+      ? `Compiling with ${engine}`
       : st.status === 'ok'
         ? `Compiled with ${engine}`
         : st.missingTool

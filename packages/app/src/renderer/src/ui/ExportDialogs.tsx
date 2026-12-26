@@ -2,7 +2,7 @@
  * Export PDF… and Export Images… (decision 0034): one dialog each, in place of the separate
  * handout, notes and PNG exports.
  */
-import { slideSections, visibleSlides } from '@combodeck/core';
+import { slideSections } from '@combodeck/core';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { exportImages, exportPdf, setPngDpi, useEditor, type ImageExport } from '../editor/store.ts';
 import { useEscape } from './useEscape.ts';
@@ -45,7 +45,7 @@ function ExportForm({ label, onSubmit, children, canSubmit = true }: { label: st
             Cancel
           </button>
           <button type="submit" disabled={!canSubmit} autoFocus>
-            Export…
+            Export
           </button>
         </div>
       </form>
@@ -92,12 +92,11 @@ function PdfForm(): ReactElement {
         ]}
       />
       <label className="check">
-        <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} /> Export speaker notes (each slide with its notes below it)
+        <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} /> Export speaker notes
       </label>
       <label className="check" title={hasChildren ? undefined : 'This deck has no child slides.'}>
         <input type="checkbox" checked={steps} onChange={(e) => setSteps(e.target.checked)} /> Export child slides as separate pages
       </label>
-      {!steps && <p className="muted export-note">Each slide and its child slides become one page: the last child slide, which shows everything.</p>}
     </ExportForm>
   );
 }
@@ -107,7 +106,6 @@ const DPIS = [72, 96, 150, 192, 300, 600];
 function ImagesForm(): ReactElement {
   const selected = useEditor((s) => s.selection.length);
   const size = useEditor((s) => s.deck.slideSize);
-  const count = useEditor((s) => visibleSlides(s.deck).length);
   const dpi = useEditor((s) => s.pngDpi);
   const [what, setWhat] = useState<ImageExport['what']>(selected > 0 ? 'selection' : 'slide');
   const [crop, setCrop] = useState(true);
@@ -123,9 +121,9 @@ function ImagesForm(): ReactElement {
         onChange={setWhat}
         options={[
           ['slide', 'This slide'],
-          ['all', `Every visible slide, one image each (${count})`],
-          ['selection', 'The selected objects, as one image', selected === 0],
-          ['objects', selected > 1 ? `Each selected object as its own image (${selected})` : 'Each selected object as its own image', selected === 0],
+          ['all', 'Every visible slide, each as one image'],
+          ['selection', 'Selected objects, as a single image', selected === 0],
+          ['objects', 'Selected objects, each as one image', selected === 0],
         ]}
       />
       {fromSelection && (
@@ -134,8 +132,8 @@ function ImagesForm(): ReactElement {
           value={crop ? 'crop' : 'slide'}
           onChange={(v) => setCrop(v === 'crop')}
           options={[
-            ['crop', 'Just the objects (cropped to their edges)'],
-            ['slide', 'The whole slide, with only these objects on it'],
+            ['crop', 'Just the objects (cropped to edges)'],
+            ['slide', 'Whole slide'],
           ]}
         />
       )}
@@ -144,8 +142,8 @@ function ImagesForm(): ReactElement {
         value={format}
         onChange={setFormat}
         options={[
-          ['png', 'PNG (sharp edges, no loss of detail)'],
-          ['jpeg', 'JPG (smaller files, best for photos)'],
+          ['png', 'PNG'],
+          ['jpeg', 'JPG'],
         ]}
       />
       <div className="field-grid">

@@ -69,7 +69,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('Editing', 'canvas', 'F4', 'arrange.repeatTransform', 'Repeat the last move'),
   s('Editing', 'canvas', ['Delete', 'Backspace'], 'edit.delete'),
   s('Editing', 'canvas', 'Ctrl+A', 'edit.selectAll'),
-  s('Editing', 'canvas', 'Escape', 'edit.deselect', 'Deselect, leave a group or end a tool'),
+  s('Editing', 'canvas', 'Escape', 'edit.deselect', 'Deselect, leave a group or end a tool; with nothing selected, go to the slide list'),
 
   // Objects
   s('Objects', 'canvas', 'Tab', 'edit.selectNext'),
@@ -138,6 +138,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('Slides', 'slides', 'Ctrl+ArrowUp', 'slide.moveUp'),
   s('Slides', 'slides', 'Ctrl+ArrowDown', 'slide.moveDown'),
   s('Slides', 'slides', 'Delete', 'slide.delete'),
+  s('Slides', 'slides', ['ArrowDown', 'ArrowRight'], 'slide.next'),
+  s('Slides', 'slides', ['ArrowUp', 'ArrowLeft'], 'slide.previous'),
 
   // View
   s('View', 'canvas', 'Ctrl+=', 'view.zoomIn'),
@@ -154,6 +156,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('Tools', 'tools', 'R', 'insert.rect'),
   s('Tools', 'tools', 'O', 'insert.ellipse'),
   s('Tools', 'tools', 'L', 'insert.line'),
+  s('Tools', 'tools', 'A', 'insert.arrow'),
   s('Tools', 'tools', 'C', 'insert.connector'),
   s('Tools', 'tools', 'P', 'insert.pen'),
   s('Tools', 'tools', 'F', 'insert.freeform'),

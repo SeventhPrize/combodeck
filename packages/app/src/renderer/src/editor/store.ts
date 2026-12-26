@@ -681,9 +681,16 @@ export async function openDeckAt(dir: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * Open: in this window when it holds only an untouched new deck, otherwise in a new window (as
+ * New does), so the deck open here stays open.
+ */
 export async function openDeck(): Promise<void> {
   const dir = await bridge().chooseOpen();
-  if (dir) await openDeckAt(dir);
+  if (!dir) return;
+  const blank = get().dir === null && session.undoLabel === undefined;
+  if (blank) await openDeckAt(dir);
+  else await window.combodeck.window.newWindow(dir);
 }
 
 export async function newDeck(): Promise<void> {

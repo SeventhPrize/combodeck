@@ -248,7 +248,7 @@ export function ColorPicker({
               </button>
             )}
             <label className="color-more">
-              More colors…
+              More colors
               <input type="color" value={shown?.slice(0, 7) ?? '#000000'} onChange={(e) => onChange(e.target.value)} onBlur={(e) => remember(e.target.value)} />
             </label>
           </div>

@@ -81,19 +81,26 @@ export function SlideSorter(): ReactElement {
   const slides = useEditor((s) => s.deck.slides);
   const title = useEditor((s) => s.deck.title);
   const deck = useMemo(() => ({ slides, title }), [slides, title]);
-  /** Build steps are indented under their parent; slides on a master are not (M24). */
+  /** Build steps are indented under their parent; slides inheriting from a hidden slide are not (M24). */
   const indentOf = (slide: Slide) => Math.min(buildDepth(deck, slide), MAX_INDENT) * INDENT_PX;
   const size = useEditor((s) => s.deck.slideSize);
   const current = useEditor((s) => s.currentSlideId);
   /** Thumbnails fill the slide list, which the user can widen (M24). */
   const thumbWidth = useLayout((s) => s.sidebar) - THUMB_GUTTER_PX;
   const [dragging, setDragging] = useState<string | null>(null);
-  /** The position (1-based) in the slide list of a build step's parent, or null (none, or a master). */
+  /** The position (1-based) in the slide list of a build step's parent, or null (none, or hidden). */
   const parentNumber = (slide: Slide): number | null => {
     const i = slide.parent === undefined ? -1 : slides.findIndex((s) => s.id === slide.parent);
     return i < 0 || slides[i]!.hidden ? null : i + 1;
   };
   const [dropAt, setDropAt] = useState<number | null>(null);
+  // While the slide list has the keyboard, the focus follows the current slide (arrow keys, Escape).
+  const listRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !current || !list.contains(document.activeElement)) return;
+    list.querySelector<HTMLElement>(`[data-slide-id="${current}"]`)?.focus();
+  }, [current]);
 
   const onDragOver = (e: DragEvent, index: number) => {
     if (!dragging) return;
@@ -114,6 +121,7 @@ export function SlideSorter(): ReactElement {
 
   return (
     <aside
+      ref={listRef}
       className="sidebar"
       aria-label="Slides"
       onDrop={onDrop}
@@ -138,7 +146,7 @@ export function SlideSorter(): ReactElement {
           <button
             type="button"
             className={['thumb', slide.id === current ? 'active' : '', slide.hidden ? 'hidden-slide' : '', slide.parent !== undefined ? 'child' : ''].join(' ').replace(/\s+/g, ' ').trim()}
-            title={slide.hidden ? 'This slide is hidden: it is not presented or exported. Other slides can build on it, as on a master.' : undefined}
+            title={slide.hidden ? 'This slide is hidden: it is not presented or exported. Other slides can still inherit from it.' : undefined}
             data-slide-id={slide.id}
             draggable
             onDragStart={(e) => {
@@ -156,7 +164,7 @@ export function SlideSorter(): ReactElement {
             <span className="thumb-number">
               {index + 1}
               {parentNumber(slide) !== null && (
-                <span className="thumb-parent" title={`This slide builds on slide ${parentNumber(slide)}.`}>
+                <span className="thumb-parent" title={`This slide inherits from slide ${parentNumber(slide)}.`}>
                   ↳{parentNumber(slide)}
                 </span>
               )}

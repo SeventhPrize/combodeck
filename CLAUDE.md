@@ -80,7 +80,7 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm sandbox <phase> [--reset]` | Build that phase's hands-on test deck (`testing/phase-<n>/`) in `~/combodeck-sandbox/phase-<n>/` and open it with `pnpm dev`. Every phase ends with one: a slide per feature area, each with numbered checks for the user |
 | `pnpm perf [--slides N] [--keep]` | Build a 100-slide deck (or N) and time the built app on it: opening, changing slides, editing, the slide show (decision 0033) |
 | `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `pack`, `unpack`, `theme`, `commands`, `schema` (see `docs/format.md`) |
-| `scripts\windows\install-launcher.ps1` | Desktop and Start-menu shortcuts that start the built app (`launch.ps1` rebuilds it when stale), and `.cdk` files opening on a double-click (decision 0036) |
+| `scripts\windows\install-launcher.ps1` | Desktop and Start-menu shortcuts that start the built app (`launch.ps1` rebuilds it when stale), and `.cdh` files opening on a double-click (decision 0036) |
 
 Smoke mode is driven by env vars `COMBODECK_SMOKE=1` and `COMBODECK_SMOKE_SCREENSHOT=<png>`; it also
 works with `pnpm dev`. Use a screenshot to check UI changes visually.

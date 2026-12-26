@@ -64,22 +64,25 @@ ipcMain.handle('live:refresh', (_e, id: string) => liveFiles.refresh(id));
 let bundle: OpenBundle | undefined;
 
 /** A deck on the command line: a bundle folder or a single-file deck (decision 0036). */
-const DECK_ARG = /(\.combodeck[\\/]?|\.cdk)$/i;
+const DECK_ARG = /(\.combodeck[\\/]?|\.cdh)$/i;
 
 /** Marks a process started by New: it opens an untitled deck, whatever the environment names. */
 const BLANK_ARG = '--combodeck-blank';
 
 /**
- * New (decision 0034) opens a second window with an untitled deck. The main process holds one deck
+ * New (decision 0034) opens a second window with an untitled deck; Open does too, with its deck,
+ * unless this window holds only an untouched new deck. The main process holds one deck
  * (its files, watchers and local API), so the new window is a second copy of the app.
  */
-ipcMain.handle('app:newWindow', () => {
+ipcMain.handle('app:newWindow', (_e, deck?: string) => {
   const args = process.argv
     .slice(1)
     .filter((a) => !DECK_ARG.test(a) && !a.startsWith('--inspect') && !a.startsWith('--remote-debugging') && a !== BLANK_ARG);
   const env = { ...process.env };
   delete env['COMBODECK_DECK'];
-  spawn(process.execPath, [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' }).unref();
+  // Open (decision 0034, third round) hands its deck over by the environment: any folder works there.
+  if (typeof deck === 'string') env['COMBODECK_DECK'] = resolve(deck);
+  spawn(process.execPath, typeof deck === 'string' ? args : [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' }).unref();
 });
 
 /** Open the deck's folder in the file manager. */

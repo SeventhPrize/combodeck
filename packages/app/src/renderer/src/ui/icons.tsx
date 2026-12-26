@@ -58,13 +58,6 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M6 14.5h9.5M12.5 11.5l3 3-3 3" />
     </>
   ),
-  'slide.newMaster': (
-    <>
-      <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
-      <path d="M2.5 12.5h15M5 14h3" />
-      <path d="M5 7h10" strokeDasharray="1.5 1.5" />
-    </>
-  ),
   'slide.toggleHidden': (
     <>
       <rect x="2.5" y="4.5" width="15" height="11" rx="1" strokeDasharray="2 1.5" />
@@ -146,6 +139,12 @@ const PATHS: Record<string, ReactElement> = {
     <>
       {glyph('U', {})}
       <path d="M5.5 17.5h9" />
+    </>
+  ),
+  'format.clear': (
+    <>
+      {glyph('A', {})}
+      <path d="M11.5 17.5l3.5-3.5 2.5 2.5-1 1z" />
     </>
   ),
   'format.strike': (
@@ -698,6 +697,13 @@ const PATHS: Record<string, ReactElement> = {
     <>
       <rect x="2.5" y="4" width="15" height="12" />
       <path d="M10 4v12M8.5 10h-4M6.5 8l-2 2 2 2M11.5 10h4M13.5 8l2 2-2 2" />
+    </>
+  ),
+  'table.lines': (
+    <>
+      <path d="M3 4.5h14M3 15.5h14" strokeWidth="2" />
+      <path d="M3 8.5h14" />
+      <path d="M10 10.5v3.5" strokeDasharray="1.2 1.2" />
     </>
   ),
   'table.headerRow': (

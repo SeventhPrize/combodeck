@@ -248,20 +248,37 @@ per slide, notes kept).
 
 The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
 
-- **M30 · Ribbon redesign.** *(three rounds: decisions 0034 and 0035.)* No File tab or menu bar: Save ▾, the
-  clipboard and Present ▾ live in the header. Tabs Home, Insert, Draw, Deck, View, plus Table.
+- **M30 · Ribbon redesign.** *(four rounds: decisions 0034 and 0035.)* No File tab or menu bar: Save ▾, the
+  clipboard and Present ▾ live in the header. Tabs Home, Insert, Draw, Deck, View.
   Second round: the export dialogs (PDF…, Images…, Vector File…, Print Sheet…), Find and Replace
   (Ctrl+F, Ctrl+H), Keep spacing for Align. Third round: Save/Export ▾ with AutoSave inside, Format
   Painter, Find ▾ in the header, Effects ▾, vertical alignment, Header and Footer (decision 0035),
   the Table tab always shown, row heights by dragging, panes that close to a bar, print-sheet
-  columns and rows and crop-mark styles. Tests wait until the look is agreed, then run in one go.
+  columns and rows and crop-mark styles. Fourth round: Inherit ▾ in place of Child and masters,
+  Spacing ▾, the table groups folded into Insert, Escape to the slide list, no "…" on labels.
+  Tests wait until the look is agreed, then run in one go.
 - **M31 · Panel redesign** (the Format and Layers panels), after the ribbon.
-- The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes).
+- The rest of the review's notes (bugs, slide-show ink, color pickers, small fixes), and ellipse
+  handles: a yellow handle from the center makes a hole (a ring), one on the edge makes an arc or a
+  pie slice.
 
 ### Phase 3.5 — Installers
 
 AppImage and `.deb` builds (CI on tagged releases), desktop entry, application icon, opening
 `*.combodeck` folders from the file manager.
+
+- **Finish single-file decks and the launcher** (decision 0036; today's versions are throwaway).
+  Speed: open a `.cdh` without unpacking every file first, pack in the background and only what
+  changed, notice a `.cdh` changed by another program, show the file (not the working folder) in the
+  status bar. Start faster: no rebuild check on launch, a packaged app instead of `electron.cmd`,
+  New and Open windows that do not start a second cold app. Replace the Windows scripts with the
+  installers' shortcuts and file associations, on Linux too (`.cdh` MIME type, desktop entry).
+- **Storage housekeeping**, a few seconds after the app starts:
+  - delete `.cdh` working folders (`<user data>/portable/`) unused for a week and not open elsewhere;
+  - cap the Chromium web cache (`--disk-cache-size`, about 50 MB) and clear it and the code cache
+    when they pass that (now about 500 MB, mostly from `pnpm dev`);
+  - delete `combodeck-*` folders in the temp folder older than a day (left by tests and probes);
+  - keep any future log files to the last few runs.
 
 ### Phase 4 — Stretch (if time permits)
 

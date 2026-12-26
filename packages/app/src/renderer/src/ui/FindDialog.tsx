@@ -128,7 +128,7 @@ function FindPanel({ replace }: { replace: boolean }): ReactElement {
         </div>
       ) : (
         <button type="button" className="find-more" onClick={() => useEditor.setState({ findDialog: { replace: true } })}>
-          Replace…
+          Replace
         </button>
       )}
       <div className="find-options">

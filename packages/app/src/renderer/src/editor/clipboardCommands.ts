@@ -151,7 +151,7 @@ async function pasteImage(): Promise<boolean> {
   const s = state();
   if (!s.currentSlideId) return false;
   if (!s.dir) {
-    notify('Save the deck first (Save ▾ › Save As…, at the top left), so pasted pictures can be stored with it.', 'error');
+    notify('Save the deck first (Save/Export ▾ › Save As, at the top left), so pasted pictures can be stored with it.', 'error');
     return true;
   }
   const image = await window.combodeck.picture.importClipboard();

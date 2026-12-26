@@ -1,5 +1,5 @@
 /**
- * Single-file decks (`.cdk`, decision 0036): a deck bundle folder zipped, for sending and
+ * Single-file decks (`.cdh`, decision 0036): a deck bundle folder zipped, for sending and
  * carrying a deck as one file. The app unpacks one into a working folder, edits the folder as usual
  * and packs it back after every save.
  */
@@ -9,7 +9,7 @@ import { unzipSync, zipSync, type Zippable } from 'fflate';
 import { DECK_FILE } from '../bundle.ts';
 import { writeFileAtomic } from './index.ts';
 
-export const PORTABLE_EXTENSION = '.cdk';
+export const PORTABLE_EXTENSION = '.cdh';
 
 export function isPortablePath(path: string): boolean {
   return path.toLowerCase().endsWith(PORTABLE_EXTENSION);
