@@ -27,3 +27,12 @@ export function rememberStroke(slide: string, id: string, stroke: Stroke | null)
 export function restoredStroke(slide: string, id: string, fallback: Stroke): Stroke {
   return strokes.get(key(slide, id)) ?? fallback;
 }
+
+/**
+ * Outline opacity set while an object has no outline: kept with the remembered outline, so it
+ * applies when the outline is turned back on.
+ */
+export function rememberStrokeOpacity(slide: string, id: string, opacity: number, fallback: Stroke): void {
+  const { opacity: _old, ...rest } = restoredStroke(slide, id, fallback);
+  strokes.set(key(slide, id), opacity >= 1 ? rest : { ...rest, opacity });
+}

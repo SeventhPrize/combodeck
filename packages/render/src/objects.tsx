@@ -463,6 +463,12 @@ function MaskedGroup({ o, id }: { o: Group; id: string }): ReactElement {
           <ObjectShape key={c.id} object={c} />
         ))}
       </g>
+      {/* As for clipping masks: the masked objects' shapes, unpainted, take the clicks. */}
+      <g className="cd-clip-hit" fill="none" stroke="none" pointerEvents="fill">
+        {o.children.slice(0, -1).filter((c) => !c.hidden).map((c) => (
+          <MaskGeometry key={c.id} o={c} />
+        ))}
+      </g>
     </>
   );
 }

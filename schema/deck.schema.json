@@ -833,7 +833,7 @@
                 "headerRow": true,
                 "firstColumn": false,
                 "bandedRows": false,
-                "borders": "horizontal",
+                "borders": "all",
                 "borderColor": "text",
                 "borderWidth": 0.75,
                 "headerFill": "none",
@@ -879,7 +879,7 @@
                   "type": "boolean"
                 },
                 "borders": {
-                  "default": "horizontal",
+                  "default": "all",
                   "type": "string",
                   "enum": [
                     "all",
@@ -2513,6 +2513,11 @@
         "color": {
           "default": "text",
           "$ref": "#/$defs/Color"
+        },
+        "colorOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         },
         "bold": {
           "default": false,

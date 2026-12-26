@@ -239,7 +239,7 @@ export type ConnectorObject = z.infer<typeof ConnectorSchema>;
  * in pt), `listItem`, `text` (with `marks`), `hardBreak`, `inlineMath` and `displayMath`
  * (attrs.latex), and `field` (attrs.kind: `slideNumber`, `slideCount` or `title`, filled in when
  * drawn). Marks: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`,
- * `superscript`, `textStyle` (attrs.color, attrs.fontSize like "24pt", attrs.fontFamily).
+ * `superscript`, `textStyle` (attrs.color, attrs.colorOpacity 0–1, attrs.fontSize like "24pt", attrs.fontFamily).
  * Validation here is structural; the editor's schema decides what it can show.
  */
 export interface RichMark {
@@ -286,6 +286,8 @@ export const TextStyleSchema = z.strictObject({
   /** Points. */
   fontSize: z.number().positive().default(20),
   color: ColorSchema.default('text'),
+  /** How opaque the text is, 0–1 (absent: opaque); runs may set their own (textStyle attrs.colorOpacity). */
+  colorOpacity: z.number().min(0).max(1).optional(),
   bold: z.boolean().default(false),
   italic: z.boolean().default(false),
   align: z.enum(TEXT_ALIGNS).default('left'),
@@ -683,7 +685,7 @@ export const TableStyleSchema = z.strictObject({
   firstColumn: z.boolean().default(false),
   /** Every other body row filled with `bandFill`. */
   bandedRows: z.boolean().default(false),
-  borders: z.enum(TABLE_BORDERS).default('horizontal'),
+  borders: z.enum(TABLE_BORDERS).default('all'),
   /** Vertical lines, overriding the preset's (`all` has them inside and out, `outer` at the edges, the others none). */
   verticals: z.enum(TABLE_VERTICALS).optional(),
   borderColor: ColorSchema.default('text'),

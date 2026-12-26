@@ -18,6 +18,7 @@ import {
   FONT_FAMILIES,
   FONT_SIZES,
   setColor,
+  setColorOpacity,
   setFontFamily,
   setFontSize,
   textState,
@@ -27,7 +28,7 @@ import {
 import { useTextEditor } from '../text/active.ts';
 import { hasTable, insertTable, selectedTable, setBorders, setColumnRule, setVerticals } from '../editor/tableCommands.ts';
 import { selectedObjects } from '../editor/drawCommands.ts';
-import { rememberFill, rememberStroke, restoredStroke } from './lastPaint.ts';
+import { rememberFill, rememberStroke, rememberStrokeOpacity, restoredStroke } from './lastPaint.ts';
 import { Icon } from './icons.tsx';
 import { shortcutLabel } from '../editor/shortcuts.ts';
 
@@ -522,7 +523,7 @@ function FontControls(): ReactElement {
           <Cmd id="format.underline" iconOnly pressed={t?.marks.underline ?? false} />
           <EffectsMenu t={t} />
           <Cmd id="format.clear" iconOnly />
-          <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
+          <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} opacity={t?.colorOpacity} onOpacity={setColorOpacity} />
         </div>
       </div>
   );
@@ -746,7 +747,11 @@ function StyleGroup(): ReactElement {
   const setStrokeOpacity = (v: number, key: string) => {
     for (const o of stroked) {
       const s = o.stroke;
-      if (!s) continue;
+      if (!s) {
+        // No outline: keep the opacity for when it comes back (lastPaint.ts).
+        if (slideId) rememberStrokeOpacity(slideId, o.id, v, DEFAULT_STROKE);
+        continue;
+      }
       const { opacity: _old, ...rest } = s;
       dispatch('object.update', { slide: slideId!, id: o.id, props: { stroke: v >= 1 ? rest : { ...rest, opacity: v } } }, { label: 'Outline opacity', coalesceKey: key });
     }
@@ -784,7 +789,7 @@ function StyleGroup(): ReactElement {
             {...(mayDropStroke ? { none: 'No outline' } : {})}
             disabled={stroke === undefined}
             value={stroke ? stroke.color : 'none'}
-            opacity={stroke?.opacity}
+            opacity={stroke ? stroke.opacity : stroked[0] && slideId ? restoredStroke(slideId, stroked[0].id, DEFAULT_STROKE).opacity : undefined}
             onOpacity={setStrokeOpacity}
             onChange={(c) => setStroke(c === 'none' ? null : { color: c }, c === 'none' ? 'No outline' : 'Outline color')}
           />
@@ -802,7 +807,7 @@ function StyleGroup(): ReactElement {
           <StylePop icon="style.text" label="Font settings" title="Font: the typeface, size, bold, italic, underline and effects" disabled={!t}>
             <FontControls />
           </StylePop>
-          <ColorPicker label="Text color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
+          <ColorPicker label="Text color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} opacity={t?.colorOpacity} onOpacity={setColorOpacity} />
           <SizeCombo value={t?.fontSize ?? null} sizes={FONT_SIZES} label="Font size" disabled={!t} onCommit={setFontSize} />
           <span className="muted rb-unit">pt</span>
         </div>
@@ -1357,7 +1362,7 @@ function TablePicker(): ReactElement {
 }
 
 function BordersSelect({ disabled = false }: { disabled?: boolean }): ReactElement {
-  const borders = useEditor((s) => selectedTable(s)?.style.borders ?? 'horizontal');
+  const borders = useEditor((s) => selectedTable(s)?.style.borders ?? 'all');
   return (
     <label className="rb-field">
       <span>Borders</span>

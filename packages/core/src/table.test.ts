@@ -26,7 +26,7 @@ describe('tables', () => {
       ['SGD', '0.1'],
       ['Adam', ''],
     ]);
-    expect(t.style.borders).toBe('horizontal');
+    expect(t.style.borders).toBe('all');
     // A bad grid is refused.
     expect(() => s.execute('object.update', { slide: 's', id: 't', props: { rows: [{ height: 20, cells: [null, null] }] } })).toThrow(/null but no merged cell/);
   });

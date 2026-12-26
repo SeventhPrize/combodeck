@@ -62,6 +62,41 @@ test('a picture inside a clipping mask is selected by clicking it', async () => 
   await eventually(async () => (await state()).selection.length === 0, { message: 'a click outside the mask selects nothing' });
 });
 
+test('a picture inside an opacity mask is selected and dragged by clicking it', async () => {
+  await exec('object.add', {
+    slide: 'p1',
+    object: {
+      type: 'group',
+      id: 'faded',
+      mask: { mode: 'luminance', invert: false },
+      children: [
+        { type: 'image', id: 'faded-picture', x: 500, y: 110, width: 200, height: 140, src: 'assets/square.svg' },
+        { type: 'rect', id: 'faded-mask', x: 500, y: 110, width: 200, height: 140, fill: '#ffffff', gradient: { kind: 'linear', angle: 0, stops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#000000' }] } },
+      ],
+    },
+  });
+  await clickAt(40, 500);
+  await eventually(async () => (await state()).selection.length === 0, { message: 'nothing selected' });
+  await clickAt(560, 180);
+  await eventually(async () => (await state()).selection.join() === 'faded', { message: 'the masked group is selected' });
+  // Drag it 40 pt to the right.
+  const box = await ctx.page.getByTestId('slide-canvas').locator('.cd-slide').first().boundingBox();
+  const { slideSize } = await ctx.page.evaluate(() => window.__combodeckDebug.session.deck);
+  const k = box.width / slideSize.width;
+  await ctx.page.mouse.move(box.x + 560 * k, box.y + 180 * k);
+  await ctx.page.mouse.down();
+  await ctx.page.mouse.move(box.x + 580 * k, box.y + 180 * k, { steps: 4 });
+  await ctx.page.mouse.move(box.x + 600 * k, box.y + 180 * k, { steps: 4 });
+  await ctx.page.mouse.up();
+  await eventually(
+    async () => {
+      const x = await ctx.page.evaluate(() => window.__combodeckDebug.session.deck.slides.find((s) => s.id === 'p1').objects.find((o) => o.id === 'faded').children[0].x);
+      return Math.abs(x - 540) < 2;
+    },
+    { message: 'the masked group moved 40 pt' },
+  );
+});
+
 test('Ctrl+C with text selected in the Format panel copies that text', async () => {
   const probe = `combodeck-probe-${Date.now()}`;
   await ctx.app.evaluate(({ clipboard }, p) => clipboard.writeText(p), probe);

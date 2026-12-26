@@ -44,6 +44,7 @@ import {
   type SymbolInstance,
   type LiveValue,
   type Merge,
+  type TextStyle,
 } from './schema.ts';
 import {
   boundsToBox,
@@ -1132,13 +1133,14 @@ export const textSetStyle = defineCommand({
   id: 'text.setStyle',
   title: 'Format text',
   description:
-    'Set box-level text style on text boxes, rectangles and ovals (`fontFamily` — a family or a theme role `body`/`heading`/`mono` —, `fontSize` in pt, `color` — `#rrggbb` or a theme colour name —, `bold`, `italic`, `align`, `lineHeight`, and `spaceBefore` / `spaceAfter` in pt around each paragraph). The whole text takes it: matching run-level formatting is removed. A shape without text gets empty text with that style. Other objects are skipped.',
+    'Set box-level text style on text boxes, rectangles and ovals (`fontFamily` — a family or a theme role `body`/`heading`/`mono` —, `fontSize` in pt, `color` — `#rrggbb` or a theme colour name —, `colorOpacity` 0–1 (`null`: opaque), `bold`, `italic`, `align`, `lineHeight`, and `spaceBefore` / `spaceAfter` in pt around each paragraph). The whole text takes it: matching run-level formatting is removed. A shape without text gets empty text with that style. Other objects are skipped.',
   args: z.object({
     slide: IdSchema,
     ids: IdsSchema,
     fontFamily: z.string().min(1).optional(),
     fontSize: z.number().positive().optional(),
     color: ColorSchema.optional(),
+    colorOpacity: z.number().min(0).max(1).nullable().optional(),
     bold: z.boolean().optional(),
     italic: z.boolean().optional(),
     align: z.enum(TEXT_ALIGNS).optional(),
@@ -1150,14 +1152,15 @@ export const textSetStyle = defineCommand({
     const slide = findSlide(deck, slideId);
     const set = Object.fromEntries(Object.entries(style).filter(([, v]) => v !== undefined));
     const markTypes = [...('bold' in set ? ['bold'] : []), ...('italic' in set ? ['italic'] : [])];
-    const attrs = ['fontFamily', 'fontSize', 'color'].filter((k) => k in set);
+    const attrs = ['fontFamily', 'fontSize', 'color', 'colorOpacity'].filter((k) => k in set);
     for (const { object: o, replace } of textHosts(slide, ids)) {
       replace(((): SlideObject => {
         const t = o as TextHost;
         const fields = t.type === 'text' ? t : (t.text ?? emptyShapeText());
         let content = stripMarks(fields.content, markTypes, attrs);
         if ('align' in set) content = clearParagraphAlign(content);
-        const style = { ...fields.style, ...set };
+        const { colorOpacity, ...rest } = { ...fields.style, ...set } as TextStyle & { colorOpacity?: number | null };
+        const style: TextStyle = { ...rest, ...(typeof colorOpacity === 'number' && colorOpacity < 1 ? { colorOpacity } : {}) };
         return t.type === 'text' ? { ...t, style, content } : { ...t, text: { ...fields, style, content } };
       })());
     }

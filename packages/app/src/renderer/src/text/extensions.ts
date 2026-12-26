@@ -63,6 +63,31 @@ const ThemeColor = Color.extend({
   },
 });
 
+/** Text opacity of a run (0–1), drawn as CSS opacity, as the slide draws it. */
+const TextOpacity = Extension.create({
+  name: 'textOpacity',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['textStyle'],
+        attributes: {
+          colorOpacity: {
+            default: null,
+            parseHTML: (el: HTMLElement) => {
+              const v = parseFloat(el.dataset['opacity'] ?? '');
+              return Number.isFinite(v) ? v : null;
+            },
+            renderHTML: (attrs: Record<string, unknown>) => {
+              const v = attrs['colorOpacity'];
+              return typeof v === 'number' && v < 1 ? { 'data-opacity': String(v), style: `opacity: ${v}` } : {};
+            },
+          },
+        },
+      },
+    ];
+  },
+});
+
 /** List layout attributes (`indent`, `hanging` in pt; `bullet` character), kept on round trip. */
 const ListLayout = Extension.create({
   name: 'listLayout',
@@ -129,6 +154,7 @@ export const TEXT_EXTENSIONS: Extensions = [
   }),
   TextStyle,
   ThemeColor,
+  TextOpacity,
   FontSize,
   ThemeFontFamily,
   TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),

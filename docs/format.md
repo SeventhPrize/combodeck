@@ -131,7 +131,7 @@ themselves stay `#rrggbb` or theme names.
 
 `style` holds the box's defaults: `fontFamily` (`body`: a theme font role — `body`, `heading`,
 `mono` — or a family name such as "Source Serif 4"), `fontSize` (20, in pt), `color` (`text`),
-`bold`, `italic`, `align` (`left`, `center`, `right`, `justify`), `lineHeight` (1.2 × size), and
+`colorOpacity` (0–1, absent: opaque; a run's `textStyle` mark may set its own, and they multiply), `bold`, `italic`, `align` (`left`, `center`, `right`, `justify`), `lineHeight` (1.2 × size), and
 `spaceBefore` / `spaceAfter` (pt above and below each paragraph and list item; none by default). With
 `autoHeight` the box grows to fit its text and the app rewrites `height`. The file default is
 `true`; boxes drawn in the app start with `false` (the box keeps its size).
@@ -428,8 +428,8 @@ A `table` (decision 0013) has `columns`, `rows` and a `style`:
   the other (the table keeps its size); the Properties panel sets exact widths. Drag a line under a
   row to set that row's height (command `table.setRows`); a row never gets shorter than its text.
 - `style`: `fontFamily`, `fontSize`, `color`, `lineHeight`, `headerRow` (bold first row with a rule),
-  `firstColumn` (bold), `bandedRows` (with `bandFill`), `headerFill`, `borders` (`all`, `outer`,
-  `horizontal` — the default, `booktabs`, `none`), `verticals` (vertical lines, overriding the
+  `firstColumn` (bold), `bandedRows` (with `bandFill`), `headerFill`, `borders` (`all` — the default, `outer`,
+  `horizontal`, `booktabs`, `none`), `verticals` (vertical lines, overriding the
   preset's: `none`, `inner` between columns, `outer` at the left and right edges, `all`; only `all`
   and `outer` presets have verticals of their own), `borderColor`, `borderWidth`, `padding`.
 - Through `apply`, `"data": [["Method", "Acc"], ["ours", "$0.91$"]]` is shorthand for the rows

@@ -39,11 +39,27 @@ Options:
   It would also break the rule that a colour is `#rrggbb` or a theme name (decision 0011), along
   with lint's contrast check and the "used in this deck" row.
 - **Separate fields (chosen).** `fillOpacity` on objects that have a fill, and `opacity` on a
-  stroke. Each picker shows a slider and a percentage under the swatches when the colour is not
-  "none". The text colour picker has no opacity: faded text is usually a mistake, and the object's
-  opacity covers it.
+  stroke. Each picker shows a slider and a percentage under the swatches. The first build hid the
+  row when the colour was "none" and left it off the text colour picker; both changed (below).
 
 Fill opacity fades a gradient as a whole. Stop opacity (decision 0027) still sets each stop.
+
+After trying it, the user asked for two changes:
+
+- **The opacity row is always shown**, also with No fill or No outline, and in the Format panel it
+  is a row of its own in the Fill and Outline sections, not only inside the picker. Fill opacity is
+  stored as usual. An object with no outline has no stroke to store it in, so the opacity is kept
+  with the remembered outline (`lastPaint.ts`, for the session) and comes back with it.
+- **Text has an opacity too**: `style.colorOpacity` for the whole text, and `colorOpacity` on a
+  run's `textStyle` mark for selected text. Both are drawn as CSS `opacity` on the text, not by
+  mixing the colour, so they fade math and theme-coloured runs alike, and a faded run inside faded
+  text multiplies. The Font color and Text color pickers on the ribbon set it.
+
+## Tables start with all borders
+
+A new table had only horizontal rules (`borders: horizontal`), so an empty one was hard to find on
+the slide. The default is now `all`. Decks saved by the app store their borders, so their tables
+keep their look; a table a script adds without `borders` now gets every line.
 
 ## Gradient outlines
 

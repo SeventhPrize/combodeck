@@ -75,8 +75,8 @@ import { alignColumns, cellRange, formatCells, setColumnWidths, setRowHeights } 
 import { pictureFileUrl, usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { mediaInfo, pictureMediaKind, type MediaInfo, type MediaKind } from '../picture/media.ts';
 import { runScript, trustDeck, useLiveScripts } from '../picture/liveScripts.ts';
-import { ColorPicker } from './ColorPicker.tsx';
-import { rememberFill, rememberStroke, restoredFill, restoredStroke } from './lastPaint.ts';
+import { ColorPicker, OpacityRow } from './ColorPicker.tsx';
+import { rememberFill, rememberStroke, rememberStrokeOpacity, restoredFill, restoredStroke } from './lastPaint.ts';
 import { useTextEditor } from '../text/active.ts';
 import { LatexSection } from './LatexSection.tsx';
 import { format, NumberField } from './NumberField.tsx';
@@ -774,6 +774,8 @@ function SymbolTextField({ label, value, replaced, onCommit }: { label: string; 
 export function StyleSection({ slideId, objects, part }: { slideId: string; objects: SlideObject[]; part?: 'fill' | 'outline' }): ReactElement | null {
   const strokeUnit = useEditor((s) => s.strokeUnit);
   const theme = useEditor((s) => s.theme);
+  // Outline opacity set with no outline is remembered, not in the deck: redraw to show it.
+  const [, redraw] = useState(0);
   const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
   const filled = objects.filter(
     (o): o is Rect | Ellipse | ShapeObject | TextBox | PathObject | CodeObject =>
@@ -828,9 +830,6 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
               value={shownFill}
               none="No fill"
               opacity={filled[0]!.fillOpacity}
-              onOpacity={(v, key) => {
-                for (const o of filled) dispatch('object.update', { slide: slideId, id: o.id, props: { fillOpacity: v >= 1 ? undefined : v } }, { label: 'Fill opacity', coalesceKey: key });
-              }}
               onChange={(c) =>
                 each(filled, (o) => {
                   if (c === 'none') rememberFill(slideId, o.id, o.fill);
@@ -838,6 +837,15 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
                 })
               }
             />}
+          {/* Shown with no fill too: the opacity waits for a fill (panel review). */}
+          <OpacityRow
+            label="Fill"
+            className="panel-opacity"
+            opacity={filled[0]!.fillOpacity ?? 1}
+            onOpacity={(v, key) => {
+              for (const o of filled) dispatch('object.update', { slide: slideId, id: o.id, props: { fillOpacity: v >= 1 ? undefined : v } }, { label: 'Fill opacity', coalesceKey: key });
+            }}
+          />
         </Section>
       )}
       {part !== 'fill' && stroked.length === objects.length && shownStroke !== undefined && (
@@ -846,6 +854,26 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
             <Select label={lines.length === objects.length ? 'Line type' : 'Outline type'} value={outlineKind} options={outlineKinds} labels={OUTLINE_KIND_NAMES} onChange={onOutlineKind} />
           )}
           {shownStroke?.gradient && <GradientEditor g={shownStroke.gradient} set={(gradient) => setStroke({ gradient })} />}
+          {/* Shown with no outline too: the opacity is kept for when the outline comes back. */}
+          <OpacityRow
+            label={lines.length === objects.length ? 'Line' : 'Outline'}
+            className="panel-opacity"
+            opacity={(shownStroke ?? (stroked[0] ? restoredStroke(slideId, stroked[0].id, DEFAULT_STROKE) : null))?.opacity ?? 1}
+            onOpacity={(v, key) => {
+              let remembered = false;
+              for (const o of stroked) {
+                const s = strokeOf(o);
+                if (!s) {
+                  rememberStrokeOpacity(slideId, o.id, v, DEFAULT_STROKE);
+                  remembered = true;
+                  continue;
+                }
+                const { opacity: _old, ...rest } = s;
+                dispatch('object.update', { slide: slideId, id: o.id, props: { stroke: v >= 1 ? rest : { ...rest, opacity: v } } }, { label: 'Outline opacity', coalesceKey: key });
+              }
+              if (remembered) redraw((n) => n + 1);
+            }}
+          />
           {shownStroke && (
             <>
               {!shownStroke.gradient && <ColorField
@@ -854,13 +882,6 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
                 value={shownStroke.color}
                 onChange={(color) => setStroke({ color })}
                 opacity={shownStroke.opacity}
-                onOpacity={(v, key) => {
-                  for (const o of stroked) {
-                    const s = strokeOf(o) ?? DEFAULT_STROKE;
-                    const { opacity: _old, ...rest } = s;
-                    dispatch('object.update', { slide: slideId, id: o.id, props: { stroke: v >= 1 ? rest : { ...rest, opacity: v } } }, { label: 'Outline opacity', coalesceKey: key });
-                  }
-                }}
               />}
               <div className="field-row">
                 <NumberField
@@ -1796,7 +1817,7 @@ function PictureFit({ slideId, picture }: { slideId: string; picture: ImageObjec
   const set = (props: Partial<ImageObject>, label: string) => dispatch('object.update', { slide: slideId, id: picture.id, props }, { label });
   const focus = picture.focus ?? { x: 0.5, y: 0.5 };
   return (
-    <div className="field-grid">
+    <div className="field-grid picture-fit">
       <Select label="Fit" value={picture.fit} options={['contain', 'cover', 'fill'] as const} labels={PICTURE_FIT_LABELS} onChange={(fit) => set({ fit }, 'Picture fit')} />
       {picture.fit === 'cover' && (
         <div className="field-row">

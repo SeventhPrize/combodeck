@@ -197,6 +197,8 @@ function withMark(mark: RichMark, child: ReactNode, key: number, theme: Theme): 
       const a = mark.attrs ?? {};
       const style: CSSProperties = {};
       if (typeof a['color'] === 'string') style.color = resolveColor(theme, a['color']);
+      // Text opacity fades the run (its math too); nested runs multiply.
+      if (typeof a['colorOpacity'] === 'number' && a['colorOpacity'] < 1) style.opacity = a['colorOpacity'];
       if (typeof a['fontSize'] === 'string') style.fontSize = a['fontSize'];
       if (typeof a['fontFamily'] === 'string') style.fontFamily = fontStack(theme, a['fontFamily']);
       return (
@@ -328,6 +330,7 @@ export function textAreaStyle(o: TextFields, theme: Theme = DEFAULT_THEME, alert
     fontFamily: fontStack(theme, s.fontFamily),
     fontSize: `${s.fontSize}pt`,
     color: alert ? alertColor(theme) : resolveColor(theme, s.color),
+    ...(s.colorOpacity !== undefined && s.colorOpacity < 1 ? { opacity: s.colorOpacity } : {}),
     fontWeight: s.bold ? 700 : 400,
     fontStyle: s.italic ? 'italic' : 'normal',
     textAlign: s.align,

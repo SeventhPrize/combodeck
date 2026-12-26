@@ -258,7 +258,7 @@ export function ColorPicker({
               <input type="color" value={shown?.slice(0, 7) ?? '#000000'} onChange={(e) => onChange(e.target.value)} onBlur={(e) => remember(e.target.value)} />
             </label>
           </div>
-          {onOpacity && value !== 'none' && <OpacityRow opacity={opacity ?? 1} onOpacity={onOpacity} label={label} />}
+          {onOpacity && <OpacityRow opacity={opacity ?? 1} onOpacity={onOpacity} label={label} />}
         </div>
       )}
     </div>
@@ -272,8 +272,11 @@ function faded(color: string, opacity: number | undefined): string {
 
 let opacityKeys = 0;
 
-/** The picker's Opacity row: a slider (one undo step per drag) and a percent field. */
-function OpacityRow({ opacity, onOpacity, label }: { opacity: number; onOpacity: (opacity: number, key: string) => void; label: string }): ReactElement {
+/**
+ * An Opacity row: a slider (one undo step per drag) and a percent field. In a picker, and as a
+ * row of its own in the Format panel's Fill and Outline sections (`className` "panel-opacity").
+ */
+export function OpacityRow({ opacity, onOpacity, label, className }: { opacity: number; onOpacity: (opacity: number, key: string) => void; label: string; className?: string }): ReactElement {
   const pct = Math.round(opacity * 100);
   const [text, setText] = useState(String(pct));
   const drag = useRef(`opacity-${++opacityKeys}`);
@@ -284,7 +287,7 @@ function OpacityRow({ opacity, onOpacity, label }: { opacity: number; onOpacity:
     else setText(String(pct));
   };
   return (
-    <div className="color-opacity">
+    <div className={className ? `color-opacity ${className}` : 'color-opacity'}>
       <span className="color-heading">Opacity</span>
       <input
         type="range"

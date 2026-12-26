@@ -117,6 +117,23 @@ export function setColor(color: string): void {
   else setStyle({ color });
 }
 
+/**
+ * Text opacity (panel review): of the selected text while editing, else of the whole text of the
+ * selected boxes and shapes. `key` makes one slider drag one undo step.
+ */
+export function setColorOpacity(opacity: number, key: string): void {
+  const value = opacity >= 1 ? null : opacity;
+  const editor = activeEditor();
+  if (editor) {
+    // No focus(): the slider keeps it while it is dragged.
+    editor.chain().setMark('textStyle', { colorOpacity: value }).removeEmptyTextStyle().run();
+    return;
+  }
+  const { currentSlideId } = state();
+  const ids = selectedTextHosts().map((o) => o.id);
+  if (currentSlideId && ids.length) dispatch('text.setStyle', { slide: currentSlideId, ids, colorOpacity: value }, { label: 'Text opacity', coalesceKey: key });
+}
+
 export function setAlign(align: Align): void {
   const editor = activeEditor();
   if (editor) editor.chain().focus().setTextAlign(align).run();
@@ -264,6 +281,8 @@ export interface TextState {
   fontFamily: string;
   fontSize: number;
   color: string;
+  /** 0–1. */
+  colorOpacity: number;
   marks: Record<MarkType, boolean>;
   align: Align;
   list: 'bullet' | 'ordered' | 'none';
@@ -281,12 +300,13 @@ export function textState(): TextState | null {
   marks.bold ||= box.style.bold;
   marks.italic ||= box.style.italic;
   if (editor) {
-    const ts = editor.getAttributes('textStyle') as { fontSize?: string; fontFamily?: string; color?: string };
+    const ts = editor.getAttributes('textStyle') as { fontSize?: string; fontFamily?: string; color?: string; colorOpacity?: number | null };
     const para = editor.getAttributes('paragraph') as { textAlign?: Align | null };
     return {
       fontFamily: ts.fontFamily ?? box.style.fontFamily,
       fontSize: ts.fontSize ? parseFloat(ts.fontSize) : box.style.fontSize,
       color: ts.color ?? box.style.color,
+      colorOpacity: ts.colorOpacity ?? box.style.colorOpacity ?? 1,
       marks,
       align: para.textAlign ?? box.style.align,
       list: editor.isActive('bulletList') ? 'bullet' : editor.isActive('orderedList') ? 'ordered' : 'none',
@@ -296,6 +316,7 @@ export function textState(): TextState | null {
     fontFamily: box.style.fontFamily,
     fontSize: box.style.fontSize,
     color: box.style.color,
+    colorOpacity: box.style.colorOpacity ?? 1,
     marks,
     align: box.style.align,
     list: listKind(box.content),
