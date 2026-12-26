@@ -264,7 +264,8 @@ star tools:
   `false` lets it stretch to any box. A file may give any box either way; the flag only steers the
   app.
 
-`cornerRadius` rounds every corner. `object.convertToPath` turns a shape, rectangle or oval into a
+`cornerRadius` rounds every corner, except on a block arrow, where it rounds only the two corners
+at the butt and leaves the head and shoulders sharp. `object.convertToPath` turns a shape, rectangle or oval into a
 plain `path` with the same outline.
 
 ### Paths and connectors

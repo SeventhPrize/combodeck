@@ -608,7 +608,7 @@ export function steps({ root }) {
     'M24 · Fill, outline and colors',
     [
       '**24.5** Select the outlined rectangle. In the Outline section, the Width field should have up and down arrows.',
-      '**24.6** In the Fill section of the rectangle, set Fill type to "No fill". The fill color field should go away, and the rectangle should show only its outline.',
+      '**24.6** In the Fill section of the rectangle, set Fill type to "No fill". The fill color field should go away, and the rectangle should show only its outline. Set Fill type back to "Solid color": the rectangle\'s earlier color should return.',
       '**24.7** Open the rectangle\'s outline color. The picker should offer theme colors, standard colors, recent colors (after you have picked a few), colors used in this deck, an eyedropper and More colors. Open Design › Theme… and click the swatch beside a palette color: the same picker should open.',
     ].join('\n'),
   );
@@ -619,7 +619,7 @@ export function steps({ root }) {
     'M24 · Shapes and measuring',
     [
       '**24.8** Choose Insert › Polygon and drag out a wide box. The hexagon should have six equal sides. Resize it on a side handle and on a corner handle: it should stay regular. Set Sides to 5 in its panel: the pentagon should be regular too. Untick "Keep the polygon regular" and stretch it.',
-      '**24.9** Select the block arrow and drag its yellow rounding handle: the corners should round. Rest the pointer on each yellow handle to read what it does.',
+      '**24.9** Select the block arrow and drag its yellow rounding handle: the two corners at the arrow\'s butt should round, and the head should stay sharp. Rest the pointer on each yellow handle to read what it does.',
       '**24.10** Choose View › Measure. Click the red circle: the readout should give an area of 3.14159 in² and a perimeter of 6.28 in. Click the black line: its length should be 3 in. Click the blue curve to see its length. Drag between two points to measure a distance, as before. A readout near the right edge should stay on the slide.',
       '**24.11** Double-click the group at the bottom left to edit inside it, and drag its oval. The oval should follow the pointer and stay where you drop it.',
       '**24.12** Select the circle and choose Repeat on the Home tab. The dialog should be titled "Repeat", and no field should cover its label.',

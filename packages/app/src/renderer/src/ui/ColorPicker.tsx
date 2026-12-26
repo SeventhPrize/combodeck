@@ -8,6 +8,7 @@ import { deckColors, isThemeColor, resolveColor, type Theme } from '@combodeck/c
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { create } from 'zustand';
 import { useEditor } from '../editor/store.ts';
+import { Icon } from './icons.tsx';
 
 /** PowerPoint's standard row, plus greys. */
 const STANDARD = [
@@ -232,7 +233,8 @@ export function ColorPicker({
               <button
                 type="button"
                 className="color-eyedropper"
-                title="Pick a color from anywhere on the screen."
+                aria-label="Eyedropper"
+                title="Eyedropper: pick a color from anywhere on the screen."
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   setOpen(false);
@@ -242,7 +244,7 @@ export function ColorPicker({
                     .catch(() => undefined); // Escape cancels.
                 }}
               >
-                Eyedropper
+                <Icon name="eyedropper" />
               </button>
             )}
             <label className="color-more">

@@ -440,19 +440,33 @@ body,
   margin-bottom: 6px;
   white-space: nowrap;
 }
+.transform-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.transform-side .lock-aspect {
+  margin: 0;
+  font-size: 0.92em;
+  align-items: center;
+}
+.transform-side .lock-aspect > input {
+  margin: 0;
+}
 .ref-picker {
   display: grid;
-  grid-template-columns: repeat(3, 14px);
-  grid-template-rows: repeat(3, 14px);
-  gap: 2px;
-  padding: 3px;
+  grid-template-columns: repeat(3, 11px);
+  grid-template-rows: repeat(3, 11px);
+  gap: 0;
+  padding: 2px;
   border: 1px solid var(--border);
   border-radius: 3px;
   background: #fff;
 }
 .ref-dot {
-  width: 14px;
-  height: 14px;
+  width: 11px;
+  height: 11px;
   padding: 0;
   border: none;
   background: none;
@@ -463,8 +477,8 @@ body,
 }
 .ref-dot::after {
   content: '';
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border: 1px solid var(--muted);
   background: #fff;
 }
@@ -763,6 +777,18 @@ body,
   gap: 6px;
   margin-top: 8px;
   font-size: 12px;
+}
+.color-eyedropper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+}
+.color-eyedropper .icon {
+  width: 16px;
+  height: 16px;
 }
 .color-more {
   display: flex;
@@ -1100,7 +1126,12 @@ input.layer-name {
   border-radius: 6px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   font-size: 12px;
-  white-space: nowrap;
+  /* Wrap inside the canvas: a hint wider than the canvas would add a scrollbar, and the slide
+     would jump up as the tool turns on and back down as it turns off. */
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  white-space: normal;
 }
 .measure-label {
   position: absolute;
@@ -1383,6 +1414,14 @@ input.layer-name {
 .field-spin input {
   flex: 1 1 auto;
   min-width: 0;
+}
+.field-spin .preset-menu {
+  display: flex;
+  align-self: stretch;
+}
+.field-spin .preset-menu .size-combo-open {
+  height: auto;
+  width: 18px;
 }
 .size-combo {
   display: inline-flex;

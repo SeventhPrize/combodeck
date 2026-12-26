@@ -55,3 +55,19 @@ theme colors, standard colors, recent colors (remembered across decks), colors u
 an eyedropper and the system picker. Palette entries in the theme dialog pick literal colors, and
 the dialog's pickers show the theme being edited. "No fill" is also a fill type, beside solid and
 gradient.
+
+## Second round (retest of the M24 deck)
+
+- **Block arrow rounding.** The corner radius rounds only the two corners at the butt. The head and
+  the shoulders stay sharp.
+- **Turning a fill or outline back on.** "No fill" and "No outline" remember the color (and, for an
+  outline, its width and dash) the object had, and turning them back on restores it. The memory is
+  per object and lasts for the session only; it is not written to the deck. After a restart the
+  fill comes back as accent 1 and the outline as the theme's default.
+- **Eyedropper.** A small icon button in the picker instead of a wide text button.
+- **Position and size.** The 9-point grid is smaller, and the aspect-ratio lock is a "Lock"
+  checkbox under it, beside the W/H row. The rotation box has a ▾ list of angles at 45° steps
+  (absolute angles for one object, turns of −90° to 180° for a selection).
+- **Slide jumping with a tool on.** A tool hint wider than the canvas used to give the canvas a
+  horizontal scrollbar, which moved the slide up when the tool turned on. Hints now wrap inside
+  the canvas.

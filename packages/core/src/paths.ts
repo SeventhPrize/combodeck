@@ -487,12 +487,17 @@ export function starPoints(points: number, inner: number, box: Box): PathPoint[]
   return unitStar(points, Math.min(Math.max(inner, 0), 1)).map(s.toSlide);
 }
 
-/** The vertices of a preset shape in slide coordinates, rotated with it, each rounded by its corner radius. */
+/**
+ * The vertices of a preset shape in slide coordinates, rotated with it, rounded by its corner
+ * radius. A block arrow rounds only the two corners at its butt (vertices 0 and 6), so the head
+ * and the shoulders stay sharp.
+ */
 export function shapePoints(s: ShapeObject): PathPoint[] {
   const box: Box = { x: s.x, y: s.y, width: s.width, height: s.height, rotation: 0 };
   const c = boxCenter(s);
   const r = s.cornerRadius;
-  return unrotatedShapePoints(s, box).map((p) => ({ ...(s.rotation ? rotatePoint(p, c, s.rotation) : { x: p.x, y: p.y }), ...(r > 0 ? { r } : {}) }));
+  const rounds = (i: number) => r > 0 && (s.kind !== 'blockArrow' || i === 0 || i === 6);
+  return unrotatedShapePoints(s, box).map((p, i) => ({ ...(s.rotation ? rotatePoint(p, c, s.rotation) : { x: p.x, y: p.y }), ...(rounds(i) ? { r } : {}) }));
 }
 
 function unrotatedShapePoints(s: ShapeObject, box: Box): Point[] {

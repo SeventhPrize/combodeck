@@ -661,6 +661,13 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M16 3.5V8h-4.5" />
     </>
   ),
+  eyedropper: (
+    <>
+      <path d="M12.3 4.2a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8l-1.6 1.6-3.5-3.5z" />
+      <path d="M9.6 5.7l4.7 4.7" />
+      <path d="M11.3 7.4 5 13.7l-.8 2.1 2.1-.8 6.3-6.3" />
+    </>
+  ),
   'design.size16x9': <rect x="2" y="5.5" width="16" height="9" rx="0.5" />,
   'design.size4x3': <rect x="4" y="4" width="12" height="12" rx="0.5" transform="scale(1 0.75) translate(0 3.3)" />,
 };

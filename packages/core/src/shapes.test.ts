@@ -93,6 +93,12 @@ describe('preset shapes', () => {
     expect(Math.hypot(arMoved.point.x - ah.point.x, arMoved.point.y - ah.point.y)).toBeCloseTo(10, 2);
   });
 
+  it('rounds only the two butt corners of a block arrow', () => {
+    const pts = shapePoints(shape({ kind: 'blockArrow', cornerRadius: 8 }));
+    expect(pts.map((p, i) => (p.r ? i : -1)).filter((i) => i >= 0)).toEqual([0, 6]);
+    expect(shapePoints(shape({ kind: 'polygon', cornerRadius: 8 })).every((p) => p.r === 8)).toBe(true);
+  });
+
   it('holds text in its box and moves, rotates and scales as a box', () => {
     const s = shape({ kind: 'blockArrow', cornerRadius: 4, text: { content: { type: 'doc', content: [{ type: 'paragraph' }] } } });
     expect(canHoldText(s)).toBe(true);

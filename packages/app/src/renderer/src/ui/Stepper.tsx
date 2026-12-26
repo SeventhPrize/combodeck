@@ -143,3 +143,72 @@ export function SizeCombo({
     </div>
   );
 }
+
+/**
+ * A small ▾ button that drops down a list of preset values for a number field, such as the
+ * common rotation angles. Picking one commits it.
+ */
+export function PresetMenu({
+  label,
+  values,
+  current,
+  suffix = '',
+  onPick,
+}: {
+  /** What the values are, for the button's name ("Common angles"). */
+  label: string;
+  values: readonly number[];
+  current: number;
+  suffix?: string;
+  onPick: (value: number) => void;
+}): ReactElement {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  const popStyle = useDropdownStyle(root, open);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [open]);
+  return (
+    <span className="preset-menu" ref={root}>
+      <button
+        type="button"
+        className="size-combo-open"
+        aria-label={label}
+        aria-expanded={open}
+        title={`Choose from the ${label.toLowerCase()}.`}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          e.preventDefault(); // the field is a <label>: keep the click off its input
+          setOpen((o) => !o);
+        }}
+      >
+        ▾
+      </button>
+      {open && (
+        <ul className="size-combo-list" role="listbox" aria-label={label} style={popStyle}>
+          {values.map((n) => (
+            <li
+              key={n}
+              role="option"
+              aria-selected={n === current}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.preventDefault();
+                setOpen(false);
+                onPick(n);
+              }}
+            >
+              {n}
+              {suffix}
+            </li>
+          ))}
+        </ul>
+      )}
+    </span>
+  );
+}

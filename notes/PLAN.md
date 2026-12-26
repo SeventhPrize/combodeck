@@ -212,7 +212,9 @@ through MCP that needed no manual fixing.
 - **M24 · Phase 2 sandbox feedback.** *(done: decision 0029.)* Fixes from the hands-on deck: panel
   fields that covered their labels, an equation alone on its line, the font-size box, dragging
   inside an isolated group, the block arrow's rounding handle, the Repeat dialog, the measure
-  readout, the inherited-objects list. New: regular polygons and stars, No fill as a fill type, one
+  readout, the inherited-objects list. A second round: butt-only rounding on block arrows, fills
+  and outlines that come back in their old color, a compact position grid with angle presets, and
+  wrapping tool hints. New: regular polygons and stars, No fill as a fill type, one
   color picker everywhere (recent colors, theme dialog), a citation style menu with IEEE, MLA,
   Chicago, ACM and Nature added, Child Slide making siblings with Promote/Demote (Shift+Tab/Tab),
   resizable slide list, panel and notes, a steady ribbon height, installed fonts in the font menu,

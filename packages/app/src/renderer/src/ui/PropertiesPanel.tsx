@@ -79,13 +79,14 @@ import { mergeWatchId, refreshLiveTable, useLiveTables, type LiveTableStatus } f
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
 import { Section } from './Section.tsx';
-import { StepArrows, stepped } from './Stepper.tsx';
+import { PresetMenu, StepArrows, stepped } from './Stepper.tsx';
 import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
 import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { pictureFileUrl, usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { mediaInfo, pictureMediaKind, type MediaInfo, type MediaKind } from '../picture/media.ts';
 import { runScript, trustDeck, useLiveScripts } from '../picture/liveScripts.ts';
 import { ColorPicker } from './ColorPicker.tsx';
+import { rememberFill, rememberStroke, restoredFill, restoredStroke } from './lastPaint.ts';
 import { useTextEditor } from '../text/active.ts';
 import { LatexSection } from './LatexSection.tsx';
 
@@ -107,6 +108,7 @@ function NumberField({
   suffix,
   min,
   step,
+  presets,
   onCommit,
 }: {
   label: string;
@@ -115,6 +117,8 @@ function NumberField({
   min?: number;
   /** When given, up/down arrows (and the arrow keys) move the value by this much (M24). */
   step?: number;
+  /** When given, a ▾ list of common values beside the box. */
+  presets?: { label: string; values: readonly number[] };
   onCommit: (value: number) => void;
 }): ReactElement {
   const [text, setText] = useState(format(value));
@@ -149,12 +153,13 @@ function NumberField({
   return (
     <label className="field">
       <span className={label.length > 2 ? 'field-label wide' : 'field-label'}>{label}</span>
-      {step === undefined ? (
+      {step === undefined && presets === undefined ? (
         input
       ) : (
         <span className="field-spin">
           {input}
-          <StepArrows label={label.toLowerCase()} onStep={stepBy} />
+          {step !== undefined && <StepArrows label={label.toLowerCase()} onStep={stepBy} />}
+          {presets && <PresetMenu label={presets.label} values={presets.values} current={value} suffix={typeof suffix === 'string' ? suffix : ''} onPick={(v) => v !== value && onCommit(v)} />}
         </span>
       )}
       {suffix !== undefined && <span className="field-suffix">{suffix}</span>}
@@ -229,11 +234,15 @@ function GradientFields({ slideId, objects }: { slideId: string; objects: Gradie
       const key = editKey();
       const label = k === 'none' ? 'No fill' : 'Solid fill';
       if (g) dispatch('shape.setGradient', { slide: slideId, ids: objects.map((o) => o.id), gradient: null }, { label, coalesceKey: key });
-      const fill = k === 'none' ? 'none' : first.fill === 'none' ? 'accent1' : first.fill;
-      for (const o of objects) if (o.fill !== fill) dispatch('object.update', { slide: slideId, id: o.id, props: { fill } }, { label, coalesceKey: key });
+      // Turning the fill back on restores the colour each object had before "No fill".
+      for (const o of objects) {
+        if (k === 'none') rememberFill(slideId, o.id, o.fill);
+        const fill = k === 'none' ? 'none' : o.fill === 'none' ? restoredFill(slideId, o.id, 'accent1') : o.fill;
+        if (o.fill !== fill) dispatch('object.update', { slide: slideId, id: o.id, props: { fill } }, { label, coalesceKey: key });
+      }
       return;
     }
-    const from = first.fill === 'none' ? 'accent1' : first.fill;
+    const from = first.fill === 'none' ? restoredFill(slideId, first.id, 'accent1') : first.fill;
     set(g ? { ...g, kind: k } : { kind: k, angle: 0, stops: [{ offset: 0, color: from }, { offset: 1, color: '#ffffff' }] });
   };
   const addStop = () => {
@@ -317,6 +326,10 @@ function RefPicker(): ReactElement {
 
 // --- transform ---------------------------------------------------------------------------------
 
+/** Rotation presets at 45° steps: absolute angles for one object, turns for a selection. */
+const ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+const TURNS = [-90, -45, 45, 90, 180] as const;
+
 /** Transform of one box object, or of the bounds of a group or multi-selection. */
 function BoxTransform({
   slideId,
@@ -353,7 +366,13 @@ function BoxTransform({
   return (
     <Section title="Position and size">
       <div className="transform">
-        <RefPicker />
+        <div className="transform-side">
+          <RefPicker />
+          <label className="check lock-aspect" title="Lock the aspect ratio: changing the width or the height changes the other to match.">
+            <input type="checkbox" aria-label="Lock aspect ratio" checked={lockAspect} onChange={(e) => useEditor.setState({ lockAspect: e.target.checked })} />
+            Lock
+          </label>
+        </div>
         <div className="field-grid">
           <NumberField label="X" value={len(anchor.x)} suffix={units} onCommit={(v) => apply(moveAnchorTo(box, ref, { x: pt(v), y: anchor.y }))} />
           <NumberField label="Y" value={len(anchor.y)} suffix={units} onCommit={(v) => apply(moveAnchorTo(box, ref, { x: anchor.x, y: pt(v) }))} />
@@ -379,6 +398,7 @@ function BoxTransform({
             label="Rotation"
             value={box.rotation ?? 0}
             suffix="°"
+            presets={{ label: 'Common angles', values: ANGLES }}
             onCommit={(v) => apply(rotateAbout(box, ref, normalizeAngle(v)))}
           />
         ) : (
@@ -386,17 +406,10 @@ function BoxTransform({
             label="Rotate by"
             value={0}
             suffix="°"
-            onCommit={(v) => dispatch('object.rotate', { slide: slideId, ids, angle: v, about: anchor })}
+            presets={{ label: 'Common angles', values: TURNS }}
+            onCommit={(v) => v !== 0 && dispatch('object.rotate', { slide: slideId, ids, angle: v, about: anchor })}
           />
         )}
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={lockAspect}
-            onChange={(e) => useEditor.setState({ lockAspect: e.target.checked })}
-          />
-          Lock aspect ratio
-        </label>
       </div>
     </Section>
   );
@@ -864,7 +877,17 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
       {filled.length === objects.length && shownFill !== undefined && (
         <Section title="Fill">
           {filled.every((o): o is GradientHost => o.type !== 'code') && <GradientFields slideId={slideId} objects={filled as GradientHost[]} />}
-          {!(filled[0] as Partial<GradientHost>).gradient && !(shownFill === 'none' && filled.every((o) => o.type !== 'code')) && <ColorField label="Fill color" value={shownFill} none="No fill" onChange={(c) => each(filled, () => ({ fill: c }))} />}
+          {!(filled[0] as Partial<GradientHost>).gradient && !(shownFill === 'none' && filled.every((o) => o.type !== 'code')) && <ColorField
+              label="Fill color"
+              value={shownFill}
+              none="No fill"
+              onChange={(c) =>
+                each(filled, (o) => {
+                  if (c === 'none') rememberFill(slideId, o.id, o.fill);
+                  return { fill: c };
+                })
+              }
+            />}
           {filled.every((o) => o.type === 'rect' || o.type === 'shape') && (
             <NumberField
               label="Corner radius"
@@ -883,7 +906,13 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
               <input
                 type="checkbox"
                 checked={shownStroke === null}
-                onChange={(e) => each(filled, (o) => ({ stroke: e.target.checked ? null : (o.stroke ?? DEFAULT_STROKE) }))}
+                onChange={(e) =>
+                  each(filled, (o) => {
+                    // "No outline" remembers the outline so that unticking it restores the outline.
+                    if (e.target.checked) rememberStroke(slideId, o.id, o.stroke);
+                    return { stroke: e.target.checked ? null : (o.stroke ?? restoredStroke(slideId, o.id, DEFAULT_STROKE)) };
+                  })
+                }
               />
               No outline
             </label>
