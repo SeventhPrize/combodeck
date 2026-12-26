@@ -24,6 +24,7 @@ import {
   startPresenting,
   stopEditing,
   leaveIsolation,
+  notify,
   undo,
   useEditor,
   type DrawTool,
@@ -39,7 +40,7 @@ import { useLatexBoxes } from '../latex/latexBoxes.ts';
 import { activeEditor } from '../text/active.ts';
 import { keyName, keymap } from './shortcuts.ts';
 import { setCommandRunner } from './commandRunner.ts';
-import { canCopyLook, canCycle, canPasteLook, canStep, clearFormatting, copyLook, insertCitation, isEditing, moveSlide, pasteLook, rotateSelection, selectNext, stepSlide } from './keyCommands.ts';
+import { canCopyLook, canCycle, canPaint, canPasteLook, canStep, clearFormatting, copyLook, insertCitation, isEditing, moveSlide, pasteLook, rotateSelection, selectNext, stepSlide, togglePainter } from './keyCommands.ts';
 import { openValueDialog } from '../ui/ValueDialog.tsx';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
 import { canCopy, copySelection, cutSelection, paste } from './clipboardCommands.ts';
@@ -68,7 +69,15 @@ import {
   splitCell,
   toggleStyle,
 } from './tableCommands.ts';
-import { hasText, indent, insertEquation, insertAgenda, insertSectionField, insertSlideNumber, selectedTextHosts, setAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
+import { valignCells } from './tableCommands.ts';
+import { hasText, indent, insertEquation, insertAgenda, insertSectionField, insertSlideNumber, selectedTextHosts, setAlign, setVerticalAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
+
+/** Vertical alignment: the selected cells of a table, else the selected text boxes and shapes. */
+function valign(v: 'top' | 'middle' | 'bottom'): void {
+  if (hasTable(state())) valignCells(v);
+  else setVerticalAlign(v);
+}
+const canValign = (s: EditorState): boolean => hasTable(s) || selectedTextHosts(s).length > 0;
 
 export interface AppCommand {
   id: string;
@@ -158,7 +167,15 @@ function toggleHidden(): void {
 /** Stop inheriting but keep the look: the inherited objects become the slide's own. */
 function detachSlide(): void {
   const cur = currentSlide();
-  if (cur?.parent !== undefined) dispatch('slide.setParent', { id: cur.id, parent: null, flatten: true }, { label: 'Detach from Parent' });
+  if (cur?.parent === undefined) return;
+  stopEditing();
+  const slides = state().deck.slides;
+  const i = slides.findIndex((s) => s.id === cur.parent);
+  const parent = slides[i]?.hidden ? 'its master' : `slide ${i + 1}`;
+  dispatch('slide.setParent', { id: cur.id, parent: null, flatten: true }, { label: 'Detach from Parent' });
+  if (currentSlide()?.parent === undefined) {
+    notify(`This slide no longer builds on ${parent}: what it showed from there is now its own, and changes there no longer reach it. Ctrl+Z undoes this.`);
+  }
 }
 
 function duplicateSlide(): void {
@@ -377,7 +394,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'view.guideV', title: 'Add Vertical Guide', run: () => addGuide('x'), enabled: hasSlide },
   { id: 'view.guideH', title: 'Add Horizontal Guide', run: () => addGuide('y'), enabled: hasSlide },
   { id: 'view.measure', title: 'Measure', run: () => toggleTool('measure'), enabled: hasSlide },
-  { id: 'view.notes', title: 'Notes', run: () => useEditor.setState((s) => ({ showNotes: !s.showNotes })) },
+  { id: 'view.notes', title: 'Show or Hide Notes', run: () => useEditor.setState((s) => ({ showNotes: !s.showNotes })) },
   { id: 'view.clearGuides', title: 'Clear Guides', run: () => dispatch('deck.setGuides', { x: [], y: [] }, { label: 'Clear guides' }), enabled: (s) => (s.deck.guides?.x.length ?? 0) + (s.deck.guides?.y.length ?? 0) > 0 },
   { id: 'edit.nudgeLeft', title: 'Nudge left', run: nudge(-1, 0), enabled: hasSelection },
   { id: 'edit.nudgeRight', title: 'Nudge right', run: nudge(1, 0), enabled: hasSelection },
@@ -394,7 +411,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'edit.selectNext', title: 'Select Next Object', run: () => selectNext(1), enabled: canCycle },
   { id: 'edit.selectPrevious', title: 'Select Previous Object', run: () => selectNext(-1), enabled: canCycle },
   { id: 'edit.copyLook', title: 'Copy Look', run: copyLook, enabled: canCopyLook },
-  { id: 'edit.pasteLook', title: 'Paste Look', run: pasteLook, enabled: canPasteLook },
+  { id: 'edit.pasteLook', title: 'Paste Look', run: () => pasteLook(), enabled: canPasteLook },
+  { id: 'format.painter', title: 'Format Painter', run: togglePainter, enabled: canPaint },
   { id: 'arrange.rotateLeft', title: 'Rotate Left 15°', run: () => rotateSelection(-15), enabled: hasSelection },
   { id: 'arrange.rotateRight', title: 'Rotate Right 15°', run: () => rotateSelection(15), enabled: hasSelection },
   { id: 'slide.next', title: 'Next Slide', run: () => stepSlide(1), enabled: canStep(1) },
@@ -460,6 +478,9 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'table.headerRow', title: 'Header Row', run: () => toggleStyle('headerRow'), enabled: hasTable },
   { id: 'table.firstColumn', title: 'First Column', run: () => toggleStyle('firstColumn'), enabled: hasTable },
   { id: 'table.bandedRows', title: 'Banded Rows', run: () => toggleStyle('bandedRows'), enabled: hasTable },
+  { id: 'format.valignTop', title: 'Align Text to Top', run: () => valign('top'), enabled: canValign },
+  { id: 'format.valignMiddle', title: 'Align Text to Middle', run: () => valign('middle'), enabled: canValign },
+  { id: 'format.valignBottom', title: 'Align Text to Bottom', run: () => valign('bottom'), enabled: canValign },
   { id: 'table.alignLeft', title: 'Align Column Left', run: () => alignColumns('left'), enabled: hasTable },
   { id: 'table.alignCenter', title: 'Center Column', run: () => alignColumns('center'), enabled: hasTable },
   { id: 'table.alignRight', title: 'Align Column Right', run: () => alignColumns('right'), enabled: hasTable },
@@ -563,9 +584,9 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'show.fromStart', title: 'From Beginning', run: () => startPresenting(false), enabled: (s) => s.deck.slides.length > 0 },
   { id: 'show.fromCurrent', title: 'From Current Slide', run: () => startPresenting(true), enabled: hasSlide },
   { id: 'show.presenterView', title: 'Presenter View', run: () => startPresenting(true, true), enabled: hasSlide },
-  { id: 'view.zoomIn', title: 'Zoom in', run: () => setZoom(nextZoom(state().zoom, 1)) },
-  { id: 'view.zoomOut', title: 'Zoom out', run: () => setZoom(nextZoom(state().zoom, -1)) },
-  { id: 'view.zoomFit', title: 'Fit slide to window', run: () => setZoom(state().zoom, true) },
+  { id: 'view.zoomIn', title: 'Zoom In', run: () => setZoom(nextZoom(state().zoom, 1)) },
+  { id: 'view.zoomOut', title: 'Zoom Out', run: () => setZoom(nextZoom(state().zoom, -1)) },
+  { id: 'view.zoomFit', title: 'Fit Slide to Window', run: () => setZoom(state().zoom, true) },
   { id: 'view.zoom100', title: '100%', run: () => setZoom(1) },
   {
     id: 'design.size16x9',
@@ -578,6 +599,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
     run: () => void dispatch('deck.setSlideSize', SLIDE_SIZE_PRESETS['4:3']),
   },
   { id: 'design.slideSize', title: 'Slide Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
+  { id: 'design.footer', title: 'Header and Footer…', run: () => useEditor.setState({ footerDialog: true }) },
   { id: 'design.customSize', title: 'Custom Size…', run: () => useEditor.setState({ slideSizeDialog: true }) },
   { id: 'design.macros', title: 'Math Macros…', run: () => useEditor.setState({ macrosDialog: true }) },
   { id: 'design.theme', title: 'Theme…', run: () => useEditor.setState({ themeDialog: true }) },

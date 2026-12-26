@@ -69,6 +69,11 @@ export class DocumentSession {
     return this.#undo.at(-1)?.label;
   }
 
+  /** The coalescing key of the change Undo would take back, if it had one. */
+  get undoKey(): string | undefined {
+    return this.#undo.at(-1)?.coalesceKey;
+  }
+
   get redoLabel(): string | undefined {
     return this.#redo.at(-1)?.label;
   }

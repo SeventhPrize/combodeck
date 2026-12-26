@@ -7,7 +7,7 @@
 import { applyNamedStyle, objectBounds, styleFromObject, walkObjects, type Gradient, type ObjectStyle, type SlideObject } from '@combodeck/core';
 import { activeEditor } from '../text/active.ts';
 import { selectedObjects } from './drawCommands.ts';
-import { dispatch, select, setCurrentSlide, useEditor, type EditorState } from './store.ts';
+import { dispatch, notify, select, setCurrentSlide, useEditor, type EditorState } from './store.ts';
 
 const state = () => useEditor.getState();
 let keyCounter = 0;
@@ -35,12 +35,11 @@ export function canPasteLook(s: EditorState): boolean {
 }
 
 /** Give every selected object the copied look, as one undo step. */
-export function pasteLook(): void {
+export function pasteLook(label = 'Paste look'): void {
   const look = copiedLook;
   const slide = state().currentSlideId;
   if (!look || !slide) return;
   const key = nextKey();
-  const label = 'Paste look';
   for (const o of selectedObjects()) {
     if (o.type === 'group') continue;
     const next = applyNamedStyle(o, look.style) as Record<string, unknown>;
@@ -54,6 +53,39 @@ export function pasteLook(): void {
     }
   }
 }
+
+// --- format painter -----------------------------------------------------------------------------
+
+export function canPaint(s: EditorState): boolean {
+  return s.painter !== null || canCopyLook(s);
+}
+
+/**
+ * The Format Painter (decision 0034): copy the selected object's look, then give it to the next
+ * object clicked (selected). Clicking the painter again, Escape or a click on empty slide cancels.
+ */
+export function togglePainter(): void {
+  if (state().painter) {
+    useEditor.setState({ painter: null });
+    return;
+  }
+  if (!canCopyLook(state())) return;
+  copyLook();
+  useEditor.setState({ painter: { from: [...state().selection] } });
+  notify('Click an object to give it this look. Escape cancels.');
+}
+
+useEditor.subscribe((s, prev) => {
+  if (s.painter !== prev.painter) document.body.classList.toggle('painting', s.painter !== null);
+  if (!s.painter || !prev.painter || s.selection === prev.selection) return;
+  if (s.selection.length === 0 || s.editingId !== null) {
+    useEditor.setState({ painter: null });
+    return;
+  }
+  if (s.selection.join() === s.painter.from.join()) return;
+  useEditor.setState({ painter: null });
+  pasteLook('Format Painter');
+});
 
 // --- selection ----------------------------------------------------------------------------------
 

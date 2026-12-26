@@ -54,7 +54,8 @@ optional first argument as `[body, number of arguments, default]`. `symbols` (op
 deck's symbols (see [Symbols](#symbols)). `values` (optional) keeps the live values last read
 (see [Live values](#live-values)). `citeStyle` (optional) is the deck's citation style, one of the
 built-in names below; it overrides the project's `cite_style` (see
-[Citations and references](#citations-and-references)).
+[Citations and references](#citations-and-references)). `footer` (optional) is the deck's header
+and footer (see [Header and footer](#header-and-footer)).
 
 Editing aids (decision 0015), all optional and never drawn in slides or exports:
 
@@ -81,7 +82,8 @@ Optional slide fields (decision 0012): `parent` (a slide id: this slide shows ev
 shows, beneath its own objects), `hidden` (`true`: a master, not presented or exported), `hide`
 (ids of inherited objects this slide and its children do not show), `restyle` (inherited objects
 drawn differently here), `section` (the title of a section this slide starts; decision 0021),
-`notes` (speaker notes, rich text; decision 0022), and `merge` / `mergeRow` (a data-merge template
+`notes` (speaker notes, rich text; decision 0022), `footer` (`false`: the deck's header and footer
+are left off this slide; decision 0035), and `merge` / `mergeRow` (a data-merge template
 and the row a merged slide shows; decision 0024). See [Slide inheritance](#slide-inheritance),
 [Sections](#sections-and-agendas) and [Data merge](#data-merge).
 
@@ -287,6 +289,9 @@ A point's `in` and `out` are Bézier control points in slide coordinates: a segm
 when either end has a handle on its side, and straight otherwise. `smooth: true` draws a
 Catmull-Rom curve through the points instead. Open paths (`closed: false`) can have arrowheads.
 
+Lines, paths and connectors take `arrowSize` (optional, default 1): a scale on the arrowheads, which
+otherwise grow with the stroke width (the Properties panel shows it as a percentage).
+
 A `connector` joins two objects: `from` and `to` name an object id and an `anchor` (`top`, `right`,
 `bottom`, `left` or `center`, on its rotated box). Its `points` are a cache, re-routed after every
 command, so a connector follows the shapes it joins; a loose end (no `from`/`to`) keeps its point.
@@ -401,12 +406,14 @@ A `table` (decision 0013) has `columns`, `rows` and a `style`:
   `height` is a minimum: the app raises it to fit the text.
 - A cell's `content` is rich text, as in a text box (math included). `colSpan`/`rowSpan` merge it
   with the cells to its right and below; those positions are `null`. Every row has one entry per
-  column. A cell may set `fill` and `align`.
+  column. A cell may set `fill`, `align` and `valign` (`top`, `middle` — the default — or
+  `bottom`).
 - Column `align`: `left`, `center`, `right` or `decimal` (numbers line up on the decimal point).
 - Column `rule`: a vertical line on the column's `left`, `right` or `both` sides, like `|` in a LaTeX
   column spec (`l|rr` is `"rule": "right"` on the first column).
 - In the app, drag a line between two columns of the selected table to move width from one column to
-  the other (the table keeps its size); the Properties panel sets exact widths.
+  the other (the table keeps its size); the Properties panel sets exact widths. Drag a line under a
+  row to set that row's height (command `table.setRows`); a row never gets shorter than its text.
 - `style`: `fontFamily`, `fontSize`, `color`, `lineHeight`, `headerRow` (bold first row with a rule),
   `firstColumn` (bold), `bandedRows` (with `bandFill`), `headerFill`, `borders` (`all`, `outer`,
   `horizontal` — the default, `booktabs`, `none`), `verticals` (vertical lines, overriding the
@@ -612,11 +619,22 @@ A template slide with `{{column}}` placeholders and a CSV/TSV file make one slid
   and the app or `combodeck refresh` reads `source`), `slide.unmerge` (deletes the merged slides
   and shows the template again). The app follows the file and refreshes when it changes.
 
-**Print sheets.** `combodeck export --sheet a4` (or Save ▾ › Export Print Sheet…, which sets the margins and gaps across and down apart) prints the slides
-side by side on paper at their exact size: `--landscape`, `--margin 10mm` (default 36 pt; `10mm,15mm` sets the sides, then the top and
-bottom), `--gap` (one length, or two: between columns, then between rows), `--bleed 3mm` (the slide's drawing extends past its edges) and `--no-marks` (no crop
-marks). Paper is `a4`, `a3`, `letter`, `legal`, `tabloid` or a size such as `100x150mm`. Lengths
-take `pt`, `mm`, `cm`, `in` or `px` (points by default).
+**Print sheets.** `combodeck export --sheet a4` (or Save/Export ▾ › Export Print Sheet…) prints the
+slides side by side on paper at their exact size:
+
+- `--landscape`; `--columns 3 --rows 3` (slides across and down; as many as fit by default, and an
+  error if the grid asked for does not fit).
+- `--margin 10mm` (default 18 pt, a quarter inch; `10mm,15mm` sets the sides, then the top and
+  bottom) and `--gap` (one length, or two: between columns, then between rows).
+- `--bleed 3mm`: each slide's background and pictures carry on this far past its edges, so a
+  slightly crooked cut leaves no white sliver.
+- `--marks edges` (short marks outside the grid, in line with every cut; the default), `corners`
+  (short marks at every slide's corners, between the slides too), `full` (each slide's outline) or
+  `none` (`--no-marks` also works); `--mark-color #rrggbb`.
+
+Paper is `a4`, `a3`, `letter`, `legal`, `tabloid` or a size such as `100x150mm`. Lengths take
+`pt`, `mm`, `cm`, `in` or `px` (points by default). The JSON form (`Sheet`) has the same fields:
+`paper`, `landscape`, `columns`, `rows`, `margin`, `gap`, `bleed`, `marks`, `markColor`.
 
 ## Live values
 
@@ -640,6 +658,26 @@ take `pt`, `mm`, `cm`, `in` or `px` (points by default).
 changes; `combodeck refresh`, `export` and `render` read the files first). A value not read shows
 the placeholder as written, and `check` reports it (rule `live-value`). In the app, Insert › Value
 picks a value from a file.
+
+## Header and footer
+
+The deck's `footer` in `deck.json` (decision 0035; Insert › Header and Footer…) puts the same small
+text on every slide, in the theme's body font:
+
+```json
+"footer": { "text": "Workshop, 12 May", "number": "numberOfCount", "section": true, "skipFirst": true }
+```
+
+- `text` (bottom left) and `header` (top right) may include `{section}`, `{title}`,
+  `{slideNumber}` and `{slideCount}`.
+- `number`: `number` ("3") or `numberOfCount` ("3 / 12"), bottom right; left out, no number.
+- `section` (`true`): the section's title, bottom center.
+- `countHidden` (`true`): hidden slides keep their numbers, so hiding a slide does not renumber
+  the others. Masters (hidden slides other slides build on) are never counted.
+- `skipFirst` (`true`): no footer on the first slide. A slide with `"footer": false` has none either.
+
+Commands: `deck.setFooter` (`null` removes it) and `slide.setFooter` (`ids`, `show`). A citation
+footer moves up to make room.
 
 ## Sections and agendas
 

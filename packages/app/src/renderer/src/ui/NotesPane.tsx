@@ -1,6 +1,7 @@
 /**
  * Speaker notes for the current slide, under the canvas as in PowerPoint (decision 0022). Notes
- * are rich text with math and Markdown shortcuts; View › Notes shows or hides the pane.
+ * are rich text with math and Markdown shortcuts. Ctrl+Shift+N, or the bar under the slide, shows the
+ * pane; dragging its edge down hides it again.
  */
 import type { ReactElement } from 'react';
 import { useEditor } from '../editor/store.ts';

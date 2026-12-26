@@ -105,6 +105,8 @@ export interface EditorState {
   exportDialog: 'pdf' | 'images' | null;
   /** Find & Replace is open; `replace` shows the replace field too. */
   findDialog: { replace: boolean } | null;
+  /** The Format Painter holds a look, copied from these objects; the next objects selected take it. */
+  painter: { from: string[] } | null;
   /** Unit for stroke widths in the format panel (points by default, like PowerPoint). */
   strokeUnit: Unit;
   /** The speaker-notes pane under the slide is shown (decision 0022). */
@@ -118,6 +120,8 @@ export interface EditorState {
   lookCopied: boolean;
   /** Custom slide size dialog is open. */
   slideSizeDialog: boolean;
+  /** Deck › Header and Footer… is open (decision 0035). */
+  footerDialog: boolean;
   /** Deck macros dialog is open. */
   macrosDialog: boolean;
   /** Repeat (tile) dialog is open. */
@@ -188,6 +192,7 @@ function initialState(deck: Deck): EditorState {
     alignKeepSpacing: false,
     exportDialog: null,
     findDialog: null,
+    painter: null,
     strokeUnit: 'pt',
     // Notes start hidden (M24); View › Notes shows them.
     showNotes: false,
@@ -196,6 +201,7 @@ function initialState(deck: Deck): EditorState {
     palette: false,
     lookCopied: false,
     slideSizeDialog: false,
+    footerDialog: false,
     macrosDialog: false,
     repeatDialog: false,
     recolorDialog: false,

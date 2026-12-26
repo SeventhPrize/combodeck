@@ -176,7 +176,7 @@ function SheetPages({ deck, pages, sheet, theme }: { deck: Deck; pages: readonly
           {marks.length > 0 && (
             <svg className="print-marks" viewBox={`0 0 ${paper.width} ${paper.height}`}>
               {marks.map(([x1, y1, x2, y2], i) => (
-                <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#000" strokeWidth={0.25} />
+                <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={sheet.markColor} strokeWidth={0.25} />
               ))}
             </svg>
           )}

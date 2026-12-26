@@ -159,15 +159,15 @@ export function areaToPath(area: MultiPolygon): Pick<PathObject, 'points' | 'con
 
 // --- outline stroke -----------------------------------------------------------------------------
 
-/** Arrowhead length and half-width in points for a stroke of width `w` (as drawn). */
-export function arrowSize(w: number): { length: number; halfWidth: number } {
-  const length = 3 * w + 4;
+/** Arrowhead length and half-width in points for a stroke of width `w` (as drawn), times `scale` (the object's `arrowSize`). */
+export function arrowSize(w: number, scale = 1): { length: number; halfWidth: number } {
+  const length = (3 * w + 4) * scale;
   return { length, halfWidth: length * 0.45 };
 }
 
 /** How far the stroke stops short of an end with this arrowhead, so it does not poke through. */
-export function arrowInset(kind: Arrowhead, w: number): number {
-  const { length } = arrowSize(w);
+export function arrowInset(kind: Arrowhead, w: number, scale = 1): number {
+  const { length } = arrowSize(w, scale);
   if (kind === 'triangle') return length * 0.8;
   if (kind === 'circle') return length / 3;
   return 0;
@@ -282,8 +282,8 @@ export function strokeArea(pts: readonly Point[], closed: boolean, stroke: Pick<
 }
 
 /** The area of an arrowhead at `tip` pointing along unit vector `u`. */
-function arrowArea(kind: Arrowhead, tip: Point, u: Point, w: number): MultiPolygon {
-  const { length, halfWidth } = arrowSize(w);
+function arrowArea(kind: Arrowhead, tip: Point, u: Point, w: number, scale = 1): MultiPolygon {
+  const { length, halfWidth } = arrowSize(w, scale);
   const base = { x: tip.x - u.x * length, y: tip.y - u.y * length };
   const left = { x: base.x - u.y * halfWidth, y: base.y + u.x * halfWidth };
   const right = { x: base.x + u.y * halfWidth, y: base.y - u.x * halfWidth };
@@ -309,6 +309,7 @@ export function outlineStrokeArea(o: SlideObject): MultiPolygon | null {
   let smooth = false;
   let stroke: Stroke | null;
   let arrows: [Arrowhead, Arrowhead] = ['none', 'none'];
+  const scale = 'arrowSize' in o ? (o.arrowSize ?? 1) : 1;
   let extra: MultiPolygon[] = [];
   if (o.type === 'line') {
     points = [
@@ -359,10 +360,10 @@ export function outlineStrokeArea(o: SlideObject): MultiPolygon | null {
       a.x += (b.x - a.x) * k;
       a.y += (b.y - a.y) * k;
     };
-    pull(0, 1, arrowInset(arrows[0], w));
-    pull(n - 1, n - 2, arrowInset(arrows[1], w));
+    pull(0, 1, arrowInset(arrows[0], w, scale));
+    pull(n - 1, n - 2, arrowInset(arrows[1], w, scale));
   }
-  const parts = [strokeArea(flattenPoints(body, closed, smooth), closed, stroke), ...extra, ...ends.map((e) => arrowArea(e.kind, e.tip, e.u, w))].filter((a) => a.length);
+  const parts = [strokeArea(flattenPoints(body, closed, smooth), closed, stroke), ...extra, ...ends.map((e) => arrowArea(e.kind, e.tip, e.u, w, scale))].filter((a) => a.length);
   if (!parts.length) return [];
   return parts.length === 1 ? parts[0]! : polygonClipping.union(parts[0]!, ...parts.slice(1));
 }

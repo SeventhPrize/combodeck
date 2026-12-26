@@ -529,8 +529,27 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M5 8v-1h2M15 12v1h-2" />
     </>
   ),
+  'view.zoomIn': <path d="M8.5 3.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM12.2 12.2l4.3 4.3M6 8.5h5M8.5 6v5" />,
+  'view.zoomOut': <path d="M8.5 3.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM12.2 12.2l4.3 4.3M6 8.5h5" />,
+  'view.zoomFit': <path d="M2.5 7V2.5H7M13 2.5h4.5V7M17.5 13v4.5H13M7 17.5H2.5V13M6 6h8v8H6z" />,
+  'view.zoom100': (
+    <>
+      <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
+      <path d="M6.5 8l1.5-1v6.5M10 9v.1M10 12v.1M12.5 8l1.5-1v6.5" />
+    </>
+  ),
   'edit.find': <path d="M8.5 3.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM12.2 12.2l4.3 4.3" />,
-  'edit.replace': <path d="M8.5 3.5a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM12.2 12.2l4.3 4.3" />,
+  'edit.replace': <path d="M7 2.5a4 4 0 1 1 0 8a4 4 0 1 1 0-8zM9.9 9.4l2.6 2.6M11.5 15.5h6M15.5 13.5l2 2-2 2M3.5 13v2.5h4" />,
+  'design.footer': (
+    <>
+      <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
+      <path d="M4.5 13h5M13.5 13h2M12 6.5h3.5" />
+    </>
+  ),
+  'format.valignTop': <path d="M3 3.5h14M6.5 7v9M10 7v6M13.5 7v8" />,
+  'format.valignMiddle': <path d="M3 10h14M6.5 5.5v9M10 7v6M13.5 6v8" />,
+  'format.valignBottom': <path d="M3 16.5h14M6.5 4v9M10 7v6M13.5 5v8" />,
+  'format.painter': <path d="M4.5 3.5h10v4h-10zM14.5 5.5h2v4h-6.5v2.5M9 12h2v5h-2z" />,
   'file.showFolder': <path d="M2.5 5.5v10h15v-8h-8l-1.5-2zM10 13.5v-4M8 11.5l2-2 2 2" />,
   'design.customSize': (
     <>

@@ -44,7 +44,7 @@ export function CiteView({ keys, notes = {} }: { keys: string[]; notes?: CiteNot
 }
 
 /** The short references of what a slide cites, along its bottom edge. */
-export function CitationFooter({ deck, slide }: { deck: Pick<Deck, 'slides'>; slide: Slide }): ReactElement | null {
+export function CitationFooter({ deck, slide, lift = 0 }: { deck: Pick<Deck, 'slides'>; slide: Slide; /** Points to rise by, clearing the deck's footer. */ lift?: number }): ReactElement | null {
   const c = useContext(CitationContext);
   const theme = useTheme();
   if (!c || !footerCitations(c.scheme)) return null;
@@ -57,7 +57,7 @@ export function CitationFooter({ deck, slide }: { deck: Pick<Deck, 'slides'>; sl
         position: 'absolute',
         left: '24pt',
         right: '24pt',
-        bottom: '6pt',
+        bottom: `${6 + lift}pt`,
         fontFamily: resolveFont(theme, 'body'),
         fontSize: '8pt',
         lineHeight: 1.25,

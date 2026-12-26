@@ -156,9 +156,13 @@ export interface SlideNumber {
  * Number every slide by frame: a visible slide whose parent is visible is a build step of the
  * same frame and shares its number; other visible slides start a new frame. A hidden slide gets
  * the number of the frame shown before it (so a master previewed alone shows a plausible number).
+ * With the footer's `countHidden` (decision 0035), hidden slides other than masters (hidden slides
+ * that others inherit from) are numbered as if shown, so hiding a slide leaves the numbers alone.
  */
-export function slideNumbers(deck: Pick<Deck, 'slides'>): Map<string, SlideNumber> {
-  const visible = new Set(deck.slides.filter((s) => !s.hidden).map((s) => s.id));
+export function slideNumbers(deck: Pick<Deck, 'slides'> & { footer?: Deck['footer'] }): Map<string, SlideNumber> {
+  const parents = new Set(deck.slides.map((s) => s.parent).filter((p): p is string => p !== undefined));
+  const counted = (s: Slide) => !s.hidden || (deck.footer?.countHidden === true && !parents.has(s.id));
+  const visible = new Set(deck.slides.filter(counted).map((s) => s.id));
   const numbers = new Map<string, number>();
   const steps = new Map<string, number>();
   let frame = 0;

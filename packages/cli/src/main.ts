@@ -5,6 +5,7 @@
 import {
   BUNDLE_EXTENSION,
   PAPER_SIZES,
+  CROP_MARKS,
   SheetSchema,
   parseLength,
   parsePaper,
@@ -101,11 +102,11 @@ Usage:
                                                    export a PDF (one page per visible slide;
                                                    --handout: last build step of each;
                                                    --notes: speaker notes under each slide)
-      [--sheet a4|letter|210x297mm] [--landscape] [--margin 12mm[,15mm]] [--gap 0[,4mm]] [--bleed 3mm] [--no-marks]
+      [--sheet a4|letter|210x297mm] [--landscape] [--margin 12mm[,15mm]] [--gap 0[,4mm]] [--columns 3] [--rows 3] [--bleed 3mm] [--marks edges|corners|full|none] [--mark-color #000000]
                                                    print the slides N-up on paper at their exact
                                                    size, with bleed and crop marks (cards, badges)
       --cut svg|dxf [-o dir] [--hairline] [--no-fills]
-                                                   laser-cut files <slide id>.svg|.dxf in mm: text
+                                                   vector files <slide id>.svg|.dxf in mm: text
                                                    as outlines, one layer per colour; --hairline:
                                                    0.01 mm lines; --no-fills: SVG without fills
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh] [--run-scripts]
@@ -501,6 +502,10 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
     gap: { type: 'string' },
     bleed: { type: 'string' },
     'no-marks': { type: 'boolean' },
+    marks: { type: 'string' },
+    columns: { type: 'string' },
+    rows: { type: 'string' },
+    'mark-color': { type: 'string' },
     'no-refresh': { type: 'boolean' },
     'run-scripts': { type: 'boolean' },
     cut: { type: 'string' },
@@ -547,7 +552,7 @@ async function exportCut(dir: string, values: Values, io: Io): Promise<number> {
 
 /** The print sheet the `--sheet` family of flags asks for (decision 0024), or null without `--sheet`. */
 function sheetOption(values: Values): Sheet | null {
-  const extras = ['landscape', 'margin', 'gap', 'bleed', 'no-marks'].filter((k) => values[k] !== undefined);
+  const extras = ['landscape', 'margin', 'gap', 'bleed', 'no-marks', 'marks', 'mark-color', 'columns', 'rows'].filter((k) => values[k] !== undefined);
   if (typeof values['sheet'] !== 'string') {
     if (extras.length) throw new UsageError(`--${extras[0]} needs --sheet`);
     return null;
@@ -572,7 +577,19 @@ function sheetOption(values: Values): Sheet | null {
   const margin = lengths('margin');
   const gap = lengths('gap');
   const bleed = length('bleed');
-  return SheetSchema.parse({ paper, landscape: values['landscape'] === true, marks: values['no-marks'] !== true, ...(margin !== undefined ? { margin } : {}), ...(gap !== undefined ? { gap } : {}), ...(bleed !== undefined ? { bleed } : {}) });
+  const count = (key: string): number | undefined => {
+    const v = values[key];
+    if (typeof v !== 'string') return undefined;
+    if (!/^\d+$/.test(v) || Number(v) < 1) throw new UsageError(`--${key} must be a whole number of 1 or more`);
+    return Number(v);
+  };
+  const columns = count('columns');
+  const rows = count('rows');
+  const style = values['marks'];
+  if (style !== undefined && !(CROP_MARKS as readonly unknown[]).includes(style)) throw new UsageError(`--marks must be ${CROP_MARKS.join(', ')}`);
+  const color = values['mark-color'];
+  if (color !== undefined && (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color))) throw new UsageError('--mark-color must be a colour such as #000000');
+  return SheetSchema.parse({ paper, landscape: values['landscape'] === true, marks: values['no-marks'] === true ? 'none' : (style ?? 'edges'), ...(color !== undefined ? { markColor: color } : {}), ...(columns !== undefined ? { columns } : {}), ...(rows !== undefined ? { rows } : {}), ...(margin !== undefined ? { margin } : {}), ...(gap !== undefined ? { gap } : {}), ...(bleed !== undefined ? { bleed } : {}) });
 }
 
 async function cmdRender(argv: string[], io: Io): Promise<number> {

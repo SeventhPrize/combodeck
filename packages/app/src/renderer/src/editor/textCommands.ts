@@ -123,6 +123,26 @@ export function setAlign(align: Align): void {
   else setStyle({ align });
 }
 
+/**
+ * Where the text sits in its box, top to bottom (decision 0034): the selected text boxes and shapes,
+ * or the selected cells of a table.
+ */
+export function setVerticalAlign(v: 'top' | 'middle' | 'bottom'): void {
+  const s = state();
+  if (!s.currentSlideId) return;
+  const key = `valign-${Date.now()}`;
+  for (const o of selectedTextHosts(s)) {
+    dispatch('object.update', { slide: s.currentSlideId, id: o.id, props: textProps(o, { verticalAlign: v }) }, { label: 'Vertical alignment', coalesceKey: key });
+  }
+}
+
+/** The vertical alignment the selected text boxes and shapes share, or null. */
+export function verticalAlignOf(s: EditorState): 'top' | 'middle' | 'bottom' | null {
+  const hosts = selectedTextHosts(s);
+  const vs = new Set(hosts.map((o) => (o.type === 'text' ? o.verticalAlign : (o.text?.verticalAlign ?? 'middle'))));
+  return vs.size === 1 ? [...vs][0]! : null;
+}
+
 export function toggleList(kind: 'bullet' | 'ordered'): void {
   const editor = activeEditor();
   if (editor) {

@@ -1929,3 +1929,165 @@ kbd {
   width: 120px;
   box-sizing: border-box;
 }
+
+/* Round three (decision 0034): Save/Export ▾, Find ▾ and the Format Painter in the header. */
+.save-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.block-menu-pop .autosave {
+  margin: 2px 0;
+  padding: 4px 8px;
+  font-size: inherit;
+}
+.find-menu .rb > span {
+  margin-left: 2px;
+}
+body.painting [data-testid='slide-canvas'],
+body.painting [data-testid='slide-canvas'] * {
+  cursor: copy !important;
+}
+.footer-dialog {
+  width: 520px;
+}
+.footer-fields {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.footer-fields .field {
+  grid-template-columns: 110px minmax(0, 1fr);
+}
+.footer-dialog .check {
+  display: block;
+  margin: 4px 0;
+}
+
+/* Home, round three: New Slide as in PowerPoint, the slide buttons in a 3 × 2 grid, Effects ▾. */
+.new-slide {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin-right: 2px;
+}
+.new-slide-top {
+  justify-content: center;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  padding: 4px 6px 2px;
+}
+.new-slide-top .icon {
+  width: 32px;
+  height: 32px;
+}
+.new-slide-bottom {
+  justify-content: center;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  padding: 2px 6px 4px;
+  white-space: nowrap;
+}
+.rb-grid2 {
+  display: grid;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  column-gap: 2px;
+  align-items: center;
+}
+.rb-grid2 .rb {
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.rb-grid2 .rb-split .rb-split-open {
+  min-width: 14px;
+}
+.rb-font,
+.size-combo .rb-size {
+  height: 24px;
+  box-sizing: border-box;
+}
+.size-combo-open {
+  height: 24px;
+  box-sizing: border-box;
+}
+.rb-style-label-2 {
+  width: auto;
+  margin-left: 10px;
+}
+.menu-item.checked::after {
+  content: '✓';
+  margin-left: auto;
+  padding-left: 12px;
+}
+.effects-menu .rb {
+  font-size: 12px;
+  padding: 3px 5px;
+}
+/* Draw › Shapes: three rows of icons; stacks of three buttons keep their group's name in view. */
+.rb-shapes .rb {
+  padding: 1px 3px;
+}
+.rb-shapes .rb-row + .rb-row {
+  margin-top: 1px;
+}
+.rb-stack:has(> :nth-child(3)) > .rb,
+.rb-stack:has(> :nth-child(3)) > * > .rb {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+/* Paragraph: vertical alignment as a column of three. Table › Lines: labels and menus in a grid. */
+.rb-valign .rb {
+  padding: 1px 4px;
+}
+.rb-form {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+.rb-form .rb-field {
+  display: contents;
+}
+.rb-form .rb-field > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.rb-form select {
+  width: 150px;
+  height: 22px;
+  font-size: 12px;
+}
+.ribbon-tabs .tab.idle {
+  color: var(--muted);
+}
+
+/* Length fields in the ribbon (View): the unit beside the box, not under it. */
+.rb-length { display: inline-flex; align-items: center; gap: 4px; }
+.rb-length input { width: 52px; }
+
+/* A pane dragged shut (round three): a thin bar that opens it again. */
+.pane-bar {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+.pane-bar:hover { background: var(--accent-soft); color: var(--text); }
+.pane-bar-sidebar { grid-area: sidebar; border-right: 1px solid var(--border); }
+.pane-bar-properties { grid-area: properties; border-left: 1px solid var(--border); }
+.pane-bar-sidebar > span,
+.pane-bar-properties > span { display: inline-block; writing-mode: vertical-rl; letter-spacing: 0.04em; }
+.pane-bar-notes { grid-area: notes; height: 16px; border-top: 1px solid var(--border); text-align: left; padding-left: 10px; }

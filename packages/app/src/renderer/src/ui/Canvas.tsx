@@ -86,6 +86,7 @@ import {
 } from 'react';
 import { dispatch, isolateGroup, leaveIsolation, select, selectCell, setTool, setZoom, startEditing, startEditingPoints, startFillingPlaceholder, stopEditing, useEditor, type DrawTool } from '../editor/store.ts';
 import { CellEditor, TextEditor } from '../text/TextEditor.tsx';
+import { activeEditor, placeCaret } from '../text/active.ts';
 import { cellRange, editCell, moveCell } from '../editor/tableCommands.ts';
 import { focusLatexSource } from '../latex/latexCommands.ts';
 import { CodeEditor } from '../blocks/CodeEditor.tsx';
@@ -108,6 +109,8 @@ const ROTATE_OFFSET = 24;
 const MIN_SIZE = 0.5;
 /** Narrowest a column gets when its line is dragged, in points. */
 const MIN_COLUMN = 12;
+/** Least height a row gets when its line is dragged, in points (its text may still need more). */
+const MIN_ROW = 8;
 
 const ACCENT = '#2b6f77';
 /** Smart-guide colour and snapping distance (px). */
@@ -322,6 +325,7 @@ type Gesture =
   | { kind: 'radius'; object: Rect; key: string }
   | { kind: 'adjust'; object: ShapeObject; handle: ShapeHandleId; key: string }
   | { kind: 'column'; table: TableObject; index: number; start: Point; key: string }
+  | { kind: 'row'; table: TableObject; index: number; start: Point; key: string }
   | { kind: 'rotate'; center: Point; startAngle: number; single: BoxObject | null; applied: number; key: string }
   | { kind: 'endpoint'; line: Line; end: 1 | 2; key: string }
   | { kind: 'draw'; tool: DrawTool; start: Point; current: Point; moved: boolean; trail: Point[]; from: Attachment | null; to: Attachment | null }
@@ -766,6 +770,21 @@ function HandlesOverlay({
       );
     });
   };
+  // Its row lines (the bottom one too): drag one to set the height of the row above it.
+  const rowHandles = (t: TableObject) => {
+    const c = boxCenter(t);
+    let y = t.y;
+    return t.rows.map((row, i) => {
+      y += row.height;
+      const a = px(rotatePoint({ x: t.x, y }, c, t.rotation));
+      const b = px(rotatePoint({ x: t.x + t.width, y }, c, t.rotation));
+      return (
+        <line key={`row:${i}`} data-handle={`row:${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={7} style={{ pointerEvents: 'stroke', cursor: 'row-resize' }}>
+          <title>Drag to change the height of the row above (a row is never shorter than its text)</title>
+        </line>
+      );
+    });
+  };
   let frame: ReactElement | null = null;
   // Locked objects (selected from the layers panel) get an outline but no handles.
   const lockedOnly = objects.some((o) => selection.includes(o.id)) && objects.filter((o) => selection.includes(o.id)).every((o) => o.locked);
@@ -794,6 +813,8 @@ function HandlesOverlay({
           strokeWidth={1.25}
           style={{ pointerEvents: 'all', cursor: 'grab' }}
         />
+        {/* Under the resize handles, which win where they overlap the bottom row line. */}
+        {selected.kind === 'box' && selected.object.type === 'table' && rowHandles(selected.object)}
         {RESIZE_HANDLES.map(([u, v]) =>
           handle(at(u, v), `${u},${v}`, u === 0.5 ? 'ns-resize' : v === 0.5 ? 'ew-resize' : u === v ? 'nwse-resize' : 'nesw-resize'),
         )}
@@ -1166,6 +1187,14 @@ export function Canvas(): ReactElement {
     const target = e.target as Element;
     // Clicks inside the text being edited (or its equation popover) belong to the editor.
     if (editingId && target.closest('.ProseMirror, .math-popover')) return;
+    // A press elsewhere in the cell being edited (its padding, the space above centered text) puts
+    // the caret at the nearest text.
+    const editor = editingId ? activeEditor() : null;
+    if (editor && target.closest('.cd-table td')?.contains(editor.view.dom)) {
+      e.preventDefault();
+      placeCaret(editor, e.clientX, e.clientY);
+      return;
+    }
     // Editing a path's points: its vertex handles and its own outline keep the mode.
     const editingType = editingId !== null ? objects.find((o) => o.id === editingId)?.type : undefined;
     const editingPath = (editingType === 'path' && editPoints) || editingType === 'image';
@@ -1230,6 +1259,9 @@ export function Canvas(): ReactElement {
       } else if (handle.startsWith('col:') && selected.kind === 'box' && selected.object.type === 'table') {
         const t = selected.object;
         begin({ kind: 'column', table: t, index: Number(handle.slice(4)), start: rotatePoint(p, boxCenter(t), -t.rotation), key }, e);
+      } else if (handle.startsWith('row:') && selected.kind === 'box' && selected.object.type === 'table') {
+        const t = selected.object;
+        begin({ kind: 'row', table: t, index: Number(handle.slice(4)), start: rotatePoint(p, boxCenter(t), -t.rotation), key }, e);
       } else if ((handle === 'end1' || handle === 'end2') && selected.kind === 'line') {
         begin({ kind: 'endpoint', line: selected.object, end: handle === 'end1' ? 1 : 2, key }, e);
       } else if (handle.startsWith('c:') && selected.kind === 'points') {
@@ -1488,6 +1520,14 @@ export function Canvas(): ReactElement {
         const round = (w: number) => Math.round(w * 100) / 100;
         dispatch('table.setColumns', { slide: slideId, id: t.id, columns: [g.index], width: round(wa) }, { coalesceKey: g.key, label: 'Column Width' });
         dispatch('table.setColumns', { slide: slideId, id: t.id, columns: [g.index + 1], width: round(a + b - round(wa)) }, { coalesceKey: g.key, label: 'Column Width' });
+        return;
+      }
+      case 'row': {
+        // The row's least height; the rows below move down with it.
+        const t = g.table;
+        const local = rotatePoint(p, boxCenter(t), -t.rotation);
+        const h = Math.max(t.rows[g.index]!.height + local.y - g.start.y, MIN_ROW);
+        dispatch('table.setRows', { slide: slideId, id: t.id, rows: [g.index], height: Math.round(h * 100) / 100 }, { coalesceKey: g.key, label: 'Row Height' });
         return;
       }
       case 'endpoint': {

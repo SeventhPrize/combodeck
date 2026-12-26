@@ -3,6 +3,7 @@ import { Fragment, useMemo, type CSSProperties, type ReactElement, type ReactNod
 import { RenderModeContext, SlideInfoContext, useSlideInfo, type RenderMode, type SlideInfo } from './context.tsx';
 import { ObjectView } from './objects.tsx';
 import { CitationFooter } from './cite.tsx';
+import { FOOTER_CLEARANCE, SlideFooter, showsFooter } from './footer.tsx';
 import { resolveColor, themeCssVars, useTheme } from './theme.tsx';
 
 export interface SlideContentProps {
@@ -12,7 +13,7 @@ export interface SlideContentProps {
    * The deck the slide belongs to. When given, the objects the slide inherits from its parent chain
    * are drawn beneath its own (in a `.cd-inherited` layer) and fields show its number (decision 0012).
    */
-  deck?: Pick<Deck, 'slides' | 'title' | 'symbols'> & { values?: Deck['values'] };
+  deck?: Pick<Deck, 'slides' | 'title' | 'symbols'> & { values?: Deck['values']; footer?: Deck['footer'] };
   /** `edit` shows placeholder prompts; default `output`. */
   mode?: RenderMode;
   /** Rendered on top of the objects, in slide coordinates (selection, handles). */
@@ -23,8 +24,9 @@ export interface SlideContentProps {
   renderObject?: (object: SlideObject) => ReactNode | undefined;
 }
 
-/** Slide numbers by slide id, computed once per deck. */
+/** Slide numbers by slide id, computed once per deck (and per hidden-slide counting, decision 0035). */
 const numbersCache = new WeakMap<object, Map<string, { number: number; count: number }>>();
+const countingCache = new WeakMap<object, Map<string, { number: number; count: number }>>();
 const blocksCache = new WeakMap<object, Map<string, string>>();
 const sectionsCache = new WeakMap<object, Sections>();
 const symbolsCache = new WeakMap<object, Map<string, SymbolDef>>();
@@ -42,11 +44,12 @@ function symbolMap(symbols: readonly SymbolDef[] | undefined): ReadonlyMap<strin
 }
 
 /** What fields on `slide` show. */
-export function slideInfo(deck: Pick<Deck, 'slides' | 'title' | 'symbols'>, slide: Slide): SlideInfo {
-  let numbers = numbersCache.get(deck.slides);
+export function slideInfo(deck: Pick<Deck, 'slides' | 'title' | 'symbols'> & { footer?: Deck['footer'] }, slide: Slide): SlideInfo {
+  const cache = deck.footer?.countHidden ? countingCache : numbersCache;
+  let numbers = cache.get(deck.slides);
   if (!numbers) {
     numbers = slideNumbers(deck);
-    numbersCache.set(deck.slides, numbers);
+    cache.set(deck.slides, numbers);
   }
   let blocks = blocksCache.get(deck.slides);
   if (!blocks) {
@@ -96,7 +99,9 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
         height: `${size.height}pt`,
         background: resolveColor(theme, 'background'),
         ...themeCssVars(theme),
-        overflow: 'hidden',
+        // clip, not hidden: a hidden box can still be scrolled (the cell editor scrolls its caret into
+        // view), which would slide the objects away from their outlines.
+        overflow: 'clip',
         ...style,
       }}
     >
@@ -115,7 +120,8 @@ export function SlideContent({ slide, size, deck, mode, children, className, sty
         const filled = shown(o);
         return filled ? <ObjectView key={o.id} object={filled} size={size} /> : null;
       })}
-      <CitationFooter deck={deck ?? { slides: [slide] }} slide={slide} />
+      {deck?.footer && showsFooter(deck, slide) && <SlideFooter footer={deck.footer} info={info} />}
+      <CitationFooter deck={deck ?? { slides: [slide] }} slide={slide} lift={deck?.footer && showsFooter(deck, slide) && (deck.footer.text || deck.footer.section || deck.footer.number) ? FOOTER_CLEARANCE : 0} />
       {children}
     </div>
   );

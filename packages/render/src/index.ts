@@ -8,3 +8,4 @@ export * from './table.tsx';
 export * from './latex.tsx';
 export * from './cite.tsx';
 export * from './code.tsx';
+export * from './footer.tsx';

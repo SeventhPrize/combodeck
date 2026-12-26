@@ -9,6 +9,7 @@ import { appCommand, placeSymbol, redefineSymbol, runAppCommand } from '../edito
 import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
+import { BORDER_NAMES } from './PropertiesPanel.tsx';
 import { SizeCombo } from './Stepper.tsx';
 import { loadSystemFonts, useSystemFonts } from './systemFonts.ts';
 import {
@@ -19,6 +20,7 @@ import {
   setFontSize,
   textState,
   type TextState,
+  verticalAlignOf,
 } from '../editor/textCommands.ts';
 import { useTextEditor } from '../text/active.ts';
 import { hasTable, insertTable, selectedTable, setBorders, setColumnRule, setVerticals } from '../editor/tableCommands.ts';
@@ -30,6 +32,9 @@ import { shortcutLabel } from '../editor/shortcuts.ts';
 const TABS = ['Home', 'Insert', 'Draw', 'Deck', 'View', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
+
+/** A label without a trailing "…": the ribbon and its menus leave it off (decision 0034). */
+const plain = (text: string): string => text.replace(/\s*…$/, '');
 
 /** A ribbon button bound to an app command; disabled when the command is. */
 function Cmd({
@@ -71,7 +76,7 @@ function Cmd({
       onClick={() => runAppCommand(id)}
     >
       <Icon name={id} />
-      {!iconOnly && <span>{short ?? label ?? command.title}</span>}
+      {!iconOnly && <span>{plain(short ?? label ?? command.title)}</span>}
     </button>
   );
 }
@@ -110,16 +115,17 @@ function useMenu(): { open: boolean; setOpen: (open: boolean) => void; anchor: R
   return { open, setOpen, anchor, popStyle };
 }
 
-/** A menu item that runs an app command, with its keys on the right. */
-function CmdItem({ id, label, close }: { id: string; label?: string; close: () => void }): ReactElement {
+/** A menu item that runs an app command, with its keys on the right; `checked` makes it a check item. */
+function CmdItem({ id, label, close, checked }: { id: string; label?: string; close: () => void; checked?: boolean }): ReactElement {
   const command = appCommand(id);
   const enabled = useEditor((s) => (command.enabled ? command.enabled(s) : true));
   const keys = shortcutLabel(id);
   return (
     <button
       type="button"
-      role="menuitem"
-      className="menu-item"
+      role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+      {...(checked !== undefined ? { 'aria-checked': checked } : {})}
+      className={checked ? 'menu-item checked' : 'menu-item'}
       disabled={!enabled}
       data-command={id}
       onMouseDown={(e) => e.preventDefault()}
@@ -129,7 +135,7 @@ function CmdItem({ id, label, close }: { id: string; label?: string; close: () =
       }}
     >
       <Icon name={id} />
-      <span className="menu-label">{label ?? command.title}</span>
+      <span className="menu-label">{plain(label ?? command.title)}</span>
       {keys && <span className="menu-keys">{keys}</span>}
     </button>
   );
@@ -225,14 +231,36 @@ function CiteStyleSelect(): ReactElement {
   );
 }
 
-/** Save with a ▾ for the rest of what the File tab held: Save As, New, Open, the folder, exports. */
+/**
+ * Save/Export ▾: what the File tab held. AutoSave, Save and Save As, New, Open and the folder, and
+ * the exports, in one menu (the header keeps one button for all of it).
+ */
 function SaveMenu(): ReactElement {
   const dir = useEditor((s) => s.dir);
   const autosave = useEditor((s) => s.autosave);
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const close = () => setOpen(false);
   return (
-    <SplitMenu id="file.save" iconOnly className="save-menu" menuLabel="Save and file">
-      {(close) => (
-        <>
+    <div className="save-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb save-button"
+        title="Save, open and export the deck"
+        aria-label="Save and export"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="file.save" />
+        <span>Save/Export ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label="Save and export" style={popStyle}>
+          <label className="menu-check autosave" title={dir === null ? 'AutoSave starts once the deck is saved (Save As…)' : 'Save every change as it is made'}>
+            <input type="checkbox" role="switch" checked={autosave} onChange={(e) => setAutosave(e.target.checked)} aria-label="AutoSave" />
+            AutoSave
+          </label>
           <div className="menu-note" title={dir ?? undefined}>
             {dir ? (autosave ? 'Every change is saved to ' : 'AutoSave is off. Save (Ctrl+S) writes your changes to ') : 'This deck has not been saved yet. Save As… chooses a folder for it.'}
             {dir && <code>{dir}</code>}
@@ -248,30 +276,28 @@ function SaveMenu(): ReactElement {
           <CmdItem id="file.exportImages" close={close} />
           <CmdItem id="file.exportCut" label="Export Vector File…" close={close} />
           <CmdItem id="file.exportSheet" label="Export Print Sheet…" close={close} />
-        </>
+        </div>
       )}
-    </SplitMenu>
+    </div>
   );
 }
 
-/** The header's left end: AutoSave, Save ▾, Undo, Redo and the clipboard. */
+/**
+ * The header's left end: Save/Export ▾, then Undo and Redo, then Cut, Copy and Paste (in the order
+ * of X, C and V on the keyboard), Duplicate and the Format Painter.
+ */
 function QuickAccess(): ReactElement {
-  const autosave = useEditor((s) => s.autosave);
-  const untitled = useEditor((s) => s.dir === null);
+  const painting = useEditor((s) => s.painter !== null);
   return (
     <div className="quick-access" role="toolbar" aria-label="Quick access">
-      <label className="autosave" title={untitled ? 'AutoSave starts once the deck is saved (Save ▾ › Save As…)' : 'Save every change as it is made'}>
-        <input type="checkbox" role="switch" checked={autosave} onChange={(e) => setAutosave(e.target.checked)} aria-label="AutoSave" />
-        <span>AutoSave</span>
-      </label>
       <SaveMenu />
       <Cmd id="edit.undo" iconOnly />
       <Cmd id="edit.redo" iconOnly />
-      <span className="qa-sep" aria-hidden />
       <Cmd id="edit.cut" iconOnly />
       <Cmd id="edit.copy" iconOnly />
       <Cmd id="edit.paste" iconOnly />
       <Cmd id="edit.duplicate" iconOnly />
+      <Cmd id="format.painter" iconOnly pressed={painting} />
     </div>
   );
 }
@@ -280,7 +306,14 @@ function QuickAccess(): ReactElement {
 function HeaderTools(): ReactElement {
   return (
     <div className="header-tools" role="toolbar" aria-label="Help and presenting">
-      <Cmd id="edit.find" iconOnly />
+      <SplitMenu id="edit.find" short="Find" className="find-menu" menuLabel="Find and replace">
+        {(close) => (
+          <>
+            <CmdItem id="edit.find" close={close} />
+            <CmdItem id="edit.replace" close={close} />
+          </>
+        )}
+      </SplitMenu>
       <Cmd id="app.palette" iconOnly />
       <Cmd id="help.shortcuts" iconOnly />
       <SplitMenu id="show.fromCurrent" label="Present" short="Present" className="present-menu" menuLabel="Slide show">
@@ -299,26 +332,28 @@ function HeaderTools(): ReactElement {
 /** Hide Slide shows as pressed on a hidden slide. */
 function HideSlideCmd(): ReactElement {
   const hidden = useEditor((s) => s.deck.slides.find((x) => x.id === s.currentSlideId)?.hidden === true);
-  return <Cmd id="slide.toggleHidden" pressed={hidden} />;
+  return <Cmd id="slide.toggleHidden" short="Hide" pressed={hidden} />;
 }
 
 function HomeTab(): ReactElement {
   return (
     <>
       <Group label="Slides">
-        <div className="rb-split">
-          <Cmd id="slide.new" large />
-          <LayoutMenu />
-        </div>
-        <Cmd id="slide.newChild" short="Child Slide" large />
-        <div className="rb-stack">
-          <Cmd id="slide.duplicate" />
-          <Cmd id="slide.delete" />
+        <NewSlideButton />
+        <div className="rb-grid2">
+          <Cmd id="slide.duplicate" short="Duplicate" />
+          <Cmd id="slide.delete" short="Delete" />
           <HideSlideCmd />
-        </div>
-        <div className="rb-stack">
-          <Cmd id="slide.promote" iconOnly />
-          <Cmd id="slide.demote" iconOnly />
+          <SplitMenu id="slide.newChild" short="Child" menuLabel="Child slides">
+            {(close) => (
+              <>
+                <CmdItem id="slide.newChild" close={close} />
+                <CmdItem id="slide.detach" close={close} />
+              </>
+            )}
+          </SplitMenu>
+          <Cmd id="slide.promote" short="Promote" />
+          <Cmd id="slide.demote" short="Demote" />
         </div>
       </Group>
       <FontGroup />
@@ -403,19 +438,54 @@ function FontGroup(): ReactElement {
           <Cmd id="format.bold" iconOnly pressed={t?.marks.bold ?? false} />
           <Cmd id="format.italic" iconOnly pressed={t?.marks.italic ?? false} />
           <Cmd id="format.underline" iconOnly pressed={t?.marks.underline ?? false} />
-          <Cmd id="format.strike" iconOnly pressed={t?.marks.strike ?? false} />
-          <Cmd id="format.subscript" iconOnly pressed={t?.marks.subscript ?? false} />
-          <Cmd id="format.superscript" iconOnly pressed={t?.marks.superscript ?? false} />
-          <Cmd id="format.alert" iconOnly pressed={t?.marks.alert ?? false} />
-          <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
+          <EffectsMenu t={t} />
         </div>
       </div>
     </Group>
   );
 }
 
+/**
+ * Font › Effects ▾: the text styles used less often (strikethrough, subscript, superscript, alert)
+ * and Clear Formatting. The button shows as pressed while the text has one of them.
+ */
+function EffectsMenu({ t }: { t: TextState | null }): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const close = () => setOpen(false);
+  const any = Boolean(t && (t.marks.strike || t.marks.subscript || t.marks.superscript || t.marks.alert));
+  return (
+    <div className="effects-menu" ref={anchor}>
+      <button
+        type="button"
+        className={any ? 'rb pressed' : 'rb'}
+        disabled={!t}
+        title="Strikethrough, subscript, superscript, alert and clear formatting"
+        aria-label="Text effects"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-command="format.effects"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <span>Effects ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label="Text effects" style={popStyle}>
+          <CmdItem id="format.strike" checked={t?.marks.strike ?? false} close={close} />
+          <CmdItem id="format.subscript" checked={t?.marks.subscript ?? false} close={close} />
+          <CmdItem id="format.superscript" checked={t?.marks.superscript ?? false} close={close} />
+          <CmdItem id="format.alert" checked={t?.marks.alert ?? false} close={close} />
+          <hr />
+          <CmdItem id="format.clear" close={close} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ParagraphGroup(): ReactElement {
   const t = useTextState();
+  const v = useEditor(verticalAlignOf);
   return (
     <Group label="Paragraph">
       <div className="rb-stack">
@@ -431,6 +501,11 @@ function ParagraphGroup(): ReactElement {
           <Cmd id="format.alignRight" iconOnly pressed={t?.align === 'right'} />
           <Cmd id="format.justify" iconOnly pressed={t?.align === 'justify'} />
         </div>
+      </div>
+      <div className="rb-stack rb-valign">
+        <Cmd id="format.valignTop" iconOnly pressed={v === 'top'} />
+        <Cmd id="format.valignMiddle" iconOnly pressed={v === 'middle'} />
+        <Cmd id="format.valignBottom" iconOnly pressed={v === 'bottom'} />
       </div>
     </Group>
   );
@@ -488,6 +563,7 @@ function StyleGroup(): ReactElement {
     });
   // Lines must keep a stroke; shapes may drop theirs ("No outline").
   const mayDropStroke = stroked.length > 0 && stroked.every((o) => filled.includes(o as Filled));
+  const t = useTextState();
   return (
     <Group label="Style">
       <div className="rb-stack rb-style">
@@ -501,6 +577,8 @@ function StyleGroup(): ReactElement {
             value={fill ?? 'none'}
             onChange={setFill}
           />
+          <span className="rb-style-label rb-style-label-2">Text</span>
+          <ColorPicker label="Font color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} />
         </div>
         <div className="rb-row">
           <span className="rb-style-label">Outline</span>
@@ -603,7 +681,7 @@ function CountSelect({ kind }: { kind: 'sides' | 'points' }): ReactElement {
     >
       {choices.map((n) => (
         <option key={n} value={n}>
-          {n} {kind}
+          {n}
         </option>
       ))}
     </select>
@@ -625,14 +703,30 @@ function LayoutThumb({ layout }: { layout: SlideLayout }): ReactElement {
   );
 }
 
-/** The ▾ beside New Slide: a new slide with one of the starter layouts (M28). */
-function LayoutMenu(): ReactElement {
+/**
+ * New Slide as in PowerPoint: the icon adds a blank slide; the label below it, the larger part,
+ * opens the starter layouts (M28) and New Master.
+ */
+function NewSlideButton(): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();
+  const command = appCommand('slide.new');
+  const keys = shortcutLabel('slide.new');
   return (
-    <div className="layout-menu" ref={anchor}>
+    <div className="new-slide layout-menu" ref={anchor}>
       <button
         type="button"
-        className="rb rb-split-open"
+        className="rb new-slide-top"
+        title={command.title + (keys ? ` (${keys})` : '')}
+        aria-label={command.title}
+        data-command="slide.new"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => runAppCommand('slide.new')}
+      >
+        <Icon name="slide.new" />
+      </button>
+      <button
+        type="button"
+        className="rb new-slide-bottom"
         title="Choose a layout for the new slide"
         aria-label="New slide layouts"
         aria-haspopup="menu"
@@ -640,7 +734,7 @@ function LayoutMenu(): ReactElement {
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen(!open)}
       >
-        ▾
+        <span>New Slide ▾</span>
       </button>
       {open && (
         <div className="block-menu-pop layout-menu-pop" role="menu" aria-label="Slide layouts" style={popStyle}>
@@ -660,6 +754,8 @@ function LayoutMenu(): ReactElement {
               {SLIDE_LAYOUT_NAMES[layout]}
             </button>
           ))}
+          <hr />
+          <CmdItem id="slide.newMaster" label="New Master (a hidden slide other slides build on)" close={() => setOpen(false)} />
         </div>
       )}
     </div>
@@ -778,7 +874,7 @@ function SymbolMenu({ kind }: { kind: 'insert' | 'redefine' }): ReactElement {
   );
 }
 
-/** Insert: content made elsewhere or with a structure of its own. */
+/** Insert: content made elsewhere or with a structure of its own, symbols, and the header and footer. */
 function InsertTab(): ReactElement {
   return (
     <>
@@ -791,56 +887,65 @@ function InsertTab(): ReactElement {
         <Cmd id="insert.livePicture" large />
         <Cmd id="insert.video" large />
       </Group>
-      <Group label="Academic">
+      <Group label="Math and Code">
+        <Cmd id="insert.equation" short="Equation" large />
         <Cmd id="insert.latex" large />
         <Cmd id="insert.code" large />
         <BlockMenu />
-        <Cmd id="insert.paperFloat" label="Paper Float" large />
-        <Cmd id="insert.value" label="Value" large />
+        <div className="rb-stack">
+          <Cmd id="insert.paperFloat" label="Paper Float" />
+          <Cmd id="insert.value" label="Value" />
+        </div>
+      </Group>
+      <Group label="Symbols">
+        <div className="rb-stack">
+          <Cmd id="symbol.make" short="Make" />
+          <SymbolMenu kind="insert" />
+        </div>
+        <div className="rb-stack">
+          <SymbolMenu kind="redefine" />
+          <Cmd id="symbol.detach" short="Detach" />
+        </div>
+      </Group>
+      <Group label="Header and Footer">
+        <Cmd id="design.footer" short="Header and Footer" large />
+        <div className="rb-stack">
+          <Cmd id="insert.slideNumber" />
+          <Cmd id="insert.agenda" />
+          <Cmd id="insert.sectionField" />
+        </div>
       </Group>
     </>
   );
 }
 
-/** Draw: text boxes, equations, shapes and what Illustrator does to them (decision 0027). */
+/** Draw: text boxes, shapes, style and what Illustrator does to them (decision 0027). */
 function DrawTab(): ReactElement {
   return (
     <>
-      <Group label="Text">
-        <div className="rb-stack">
-        <Cmd id="insert.text" />
-        <SplitMenu id="insert.equation" menuLabel="Equation kinds">
-          {(close) => (
-            <>
-              <CmdItem id="insert.equation" label="Equation (in the text, or a new box)" close={close} />
-              <CmdItem id="insert.displayEquation" label="Display equation (on its own line)" close={close} />
-            </>
-          )}
-        </SplitMenu>
-        </div>
-      </Group>
       <Group label="Shapes">
-        <div className="rb-stack">
+        <div className="rb-stack rb-shapes">
           <div className="rb-row">
+            <Cmd id="insert.text" iconOnly />
             <Cmd id="insert.rect" iconOnly />
             <Cmd id="insert.ellipse" iconOnly />
             <Cmd id="insert.line" iconOnly />
             <Cmd id="insert.arrow" iconOnly />
             <Cmd id="insert.blockArrow" iconOnly />
-            <Cmd id="insert.connector" iconOnly />
-            <Cmd id="insert.elbow" iconOnly />
           </div>
           <div className="rb-row">
+            <Cmd id="insert.connector" iconOnly />
+            <Cmd id="insert.elbow" iconOnly />
             <Cmd id="insert.polygon" iconOnly />
             <CountSelect kind="sides" />
             <Cmd id="insert.star" iconOnly />
             <CountSelect kind="points" />
           </div>
-        </div>
-        <div className="rb-stack">
-          <Cmd id="insert.pen" />
-          <Cmd id="insert.freeform" />
-          <Cmd id="insert.scribble" />
+          <div className="rb-row">
+            <Cmd id="insert.pen" iconOnly />
+            <Cmd id="insert.freeform" iconOnly />
+            <Cmd id="insert.scribble" iconOnly />
+          </div>
         </div>
       </Group>
       <StyleGroup />
@@ -876,42 +981,23 @@ function DrawTab(): ReactElement {
           <Cmd id="arrange.repeatTransform" short="Again" />
         </div>
       </Group>
-      <Group label="Symbols">
-        <div className="rb-stack">
-          <Cmd id="symbol.make" short="Make" />
-          <SymbolMenu kind="insert" />
-        </div>
-        <div className="rb-stack">
-          <SymbolMenu kind="redefine" />
-          <Cmd id="symbol.detach" short="Detach" />
-        </div>
-      </Group>
     </>
   );
 }
 
-/** Deck: settings that change every slide, the fields that count slides, and citations. */
+/** Deck: settings that change every slide, and citations. */
 function DeckTab(): ReactElement {
   return (
     <>
       <Group label="Setup">
-        <Cmd id="design.slideSize" label="Slide Size…" large />
+        <Cmd id="design.slideSize" label="Slide Size" large />
         <UnitsSelect />
       </Group>
       <Group label="Look">
-        <Cmd id="design.theme" label="Theme…" large />
-        <Cmd id="slide.newMaster" short="New Master" large />
-        <Cmd id="slide.detach" large />
+        <Cmd id="design.theme" label="Theme" large />
       </Group>
       <Group label="Math">
-        <Cmd id="design.macros" label="Macros…" large />
-      </Group>
-      <Group label="Fields">
-        <Cmd id="insert.slideNumber" large />
-        <div className="rb-stack">
-          <Cmd id="insert.agenda" />
-          <Cmd id="insert.sectionField" />
-        </div>
+        <Cmd id="design.macros" label="Macros" large />
       </Group>
       <Group label="Citations">
         <Cmd id="insert.references" large />
@@ -995,15 +1081,15 @@ function TablePicker(): ReactElement {
   );
 }
 
-function BordersSelect(): ReactElement {
+function BordersSelect({ disabled = false }: { disabled?: boolean }): ReactElement {
   const borders = useEditor((s) => selectedTable(s)?.style.borders ?? 'horizontal');
   return (
     <label className="rb-field">
       <span>Borders</span>
-      <select value={borders} aria-label="Table borders" onChange={(e) => setBorders(e.target.value as TableBorders)}>
+      <select value={borders} disabled={disabled} aria-label="Table borders" onChange={(e) => setBorders(e.target.value as TableBorders)}>
         {TABLE_BORDERS.map((b) => (
           <option key={b} value={b}>
-            {b}
+            {BORDER_NAMES[b]}
           </option>
         ))}
       </select>
@@ -1020,12 +1106,12 @@ const VERTICAL_LABELS: Record<TableVerticals | 'preset', string> = {
 };
 
 /** Vertical lines for the whole table, overriding the border preset's. */
-function VerticalsSelect(): ReactElement {
+function VerticalsSelect({ disabled = false }: { disabled?: boolean }): ReactElement {
   const verticals = useEditor((s) => selectedTable(s)?.style.verticals ?? 'preset');
   return (
     <label className="rb-field">
       <span>Vertical lines</span>
-      <select value={verticals} aria-label="Vertical lines" onChange={(e) => setVerticals(e.target.value === 'preset' ? null : (e.target.value as TableVerticals))}>
+      <select value={verticals} disabled={disabled} aria-label="Vertical lines" onChange={(e) => setVerticals(e.target.value === 'preset' ? null : (e.target.value as TableVerticals))}>
         {(['preset', ...TABLE_VERTICALS] as const).map((v) => (
           <option key={v} value={v}>
             {VERTICAL_LABELS[v]}
@@ -1039,7 +1125,7 @@ function VerticalsSelect(): ReactElement {
 const RULE_LABELS: Record<ColumnRule | 'none', string> = { none: 'None', left: 'Left side', right: 'Right side', both: 'Both sides' };
 
 /** A vertical line beside the cursor's column, like `|` in a LaTeX column spec. */
-function ColumnRuleSelect(): ReactElement {
+function ColumnRuleSelect({ disabled = false }: { disabled?: boolean }): ReactElement {
   const rule = useEditor((s) => {
     const t = selectedTable(s);
     return (t && t.columns[s.cell?.col ?? 0]?.rule) ?? 'none';
@@ -1047,7 +1133,7 @@ function ColumnRuleSelect(): ReactElement {
   return (
     <label className="rb-field">
       <span>Column lines</span>
-      <select value={rule} aria-label="Column lines" onChange={(e) => setColumnRule(e.target.value === 'none' ? null : (e.target.value as ColumnRule))}>
+      <select value={rule} disabled={disabled} aria-label="Column lines" onChange={(e) => setColumnRule(e.target.value === 'none' ? null : (e.target.value as ColumnRule))}>
         {(['none', ...COLUMN_RULES] as const).map((r) => (
           <option key={r} value={r}>
             {RULE_LABELS[r]}
@@ -1058,44 +1144,64 @@ function ColumnRuleSelect(): ReactElement {
   );
 }
 
-/** The contextual Table tab, shown while a table is selected. */
+/**
+ * The Table tab (decision 0034): always on the ribbon, so no tab appears and disappears; its
+ * buttons are greyed until a table is selected.
+ */
 function TableTab(): ReactElement {
+  const table = useEditor(hasTable);
   const style = useEditor((s) => selectedTable(s)?.style);
   const live = useEditor((s) => selectedTable(s)?.live !== undefined);
+  const cellValign = useEditor((s) => {
+    const t = selectedTable(s);
+    const c = s.cell;
+    return t && c ? (t.rows[Math.min(c.row, c.row2)]?.cells[Math.min(c.col, c.col2)]?.valign ?? 'middle') : null;
+  });
   return (
     <>
-      <Group label="Rows & Columns">
-        <div className="rb-stack rb-compact">
+      <Group label="Rows and Columns">
+        <div className="rb-stack">
           <Cmd id="table.insertRowAbove" short="Row Above" />
           <Cmd id="table.insertRowBelow" short="Row Below" />
           <Cmd id="table.deleteRows" />
         </div>
-        <div className="rb-stack rb-compact">
+        <div className="rb-stack">
           <Cmd id="table.insertColumnLeft" short="Column Left" />
           <Cmd id="table.insertColumnRight" short="Column Right" />
           <Cmd id="table.deleteColumns" />
         </div>
-      </Group>
-      <Group label="Merge">
-        <Cmd id="table.mergeCells" large />
-        <Cmd id="table.splitCell" large />
+        <div className="rb-stack">
+          <Cmd id="table.mergeCells" short="Merge" />
+          <Cmd id="table.splitCell" short="Split" />
+        </div>
       </Group>
       <Group label="Alignment">
-        <Cmd id="table.alignLeft" iconOnly />
-        <Cmd id="table.alignCenter" iconOnly />
-        <Cmd id="table.alignRight" iconOnly />
-        <Cmd id="table.alignDecimal" iconOnly />
+        <div className="rb-stack">
+          <div className="rb-row">
+            <Cmd id="table.alignLeft" iconOnly />
+            <Cmd id="table.alignCenter" iconOnly />
+            <Cmd id="table.alignRight" iconOnly />
+            <Cmd id="table.alignDecimal" iconOnly />
+          </div>
+          <div className="rb-row">
+            <Cmd id="format.valignTop" iconOnly pressed={cellValign === 'top'} />
+            <Cmd id="format.valignMiddle" iconOnly pressed={cellValign === 'middle'} />
+            <Cmd id="format.valignBottom" iconOnly pressed={cellValign === 'bottom'} />
+          </div>
+        </div>
       </Group>
       <Group label="Style">
-        <div className="rb-stack rb-compact">
+        <div className="rb-stack">
           <Cmd id="table.headerRow" pressed={style?.headerRow ?? false} />
           <Cmd id="table.firstColumn" pressed={style?.firstColumn ?? false} />
           <Cmd id="table.bandedRows" pressed={style?.bandedRows ?? false} />
         </div>
-        <div className="rb-stack">
-          <BordersSelect />
-          <VerticalsSelect />
-          <ColumnRuleSelect />
+      </Group>
+      <Group label="Lines">
+        <div className="rb-form" aria-disabled={!table}>
+          <BordersSelect disabled={!table} />
+          <VerticalsSelect disabled={!table} />
+          <ColumnRuleSelect disabled={!table} />
         </div>
       </Group>
       {live && (
@@ -1123,11 +1229,12 @@ function LengthField({ label, value, onCommit }: { label: string; value: number;
   return (
     <label className="rb-field">
       <span>{label}</span>
+      <span className="rb-length">
       <input
         type="text"
         inputMode="decimal"
         aria-label={label}
-        size={6}
+        size={5}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
@@ -1137,6 +1244,7 @@ function LengthField({ label, value, onCommit }: { label: string; value: number;
         }}
       />
       <span className="muted">{units}</span>
+      </span>
     </label>
   );
 }
@@ -1145,10 +1253,17 @@ function ViewTab(): ReactElement {
   const grid = useEditor((s) => s.deck.grid);
   const nudge = useEditor((s) => s.deck.nudge ?? 1);
   const measuring = useEditor((s) => s.tool === 'measure');
-  const notes = useEditor((s) => s.showNotes);
   const guides = useEditor((s) => s.showGuides);
   return (
     <>
+      <Group label="Zoom">
+        <Cmd id="view.zoomFit" short="Fit" large />
+        <Cmd id="view.zoom100" short="100%" large />
+        <div className="rb-stack">
+          <Cmd id="view.zoomIn" short="Zoom In" />
+          <Cmd id="view.zoomOut" short="Zoom Out" />
+        </div>
+      </Group>
       <Group label="Grid">
         <Cmd id="view.grid" pressed={grid?.show ?? false} large />
         <Cmd id="view.snapGrid" pressed={grid?.snap ?? false} large />
@@ -1163,9 +1278,6 @@ function ViewTab(): ReactElement {
       <Group label="Measure">
         <Cmd id="view.measure" pressed={measuring} large />
       </Group>
-      <Group label="Show">
-        <Cmd id="view.notes" pressed={notes} large />
-      </Group>
       <Group label="Nudge">
         <LengthField label="Arrow keys move" value={nudge} onCommit={(n) => dispatch('deck.setNudge', { nudge: n }, { label: 'Nudge distance' })} />
       </Group>
@@ -1176,9 +1288,8 @@ function ViewTab(): ReactElement {
 export function Ribbon(): ReactElement {
   const [chosen, setTab] = useState<Tab>('Home');
   const tableSelected = useEditor(hasTable);
-  // Table is contextual: it shows while a table is selected.
-  const tab: Tab = chosen === 'Table' && !tableSelected ? 'Home' : chosen;
-  const tabs = TABS.filter((name) => name !== 'Table' || tableSelected);
+  const tab: Tab = chosen;
+  const tabs = TABS;
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
@@ -1190,7 +1301,7 @@ export function Ribbon(): ReactElement {
             type="button"
             role="tab"
             aria-selected={tab === name}
-            className={[tab === name ? 'tab active' : 'tab', name === 'Table' ? 'contextual' : ''].join(' ').trim()}
+            className={[tab === name ? 'tab active' : 'tab', name === 'Table' && !tableSelected ? 'idle' : ''].join(' ').trim()}
             onClick={() => setTab(name)}
           >
             {name}

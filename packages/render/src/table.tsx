@@ -208,6 +208,7 @@ export function TableView({ object: t, renderCell, cellClass, badge, title }: Ta
                     style={{
                       padding: `${s.padding.top}pt ${s.padding.right}pt ${s.padding.bottom}pt ${s.padding.left}pt`,
                       textAlign: cssAlign(align),
+                      ...(cell.valign ? { verticalAlign: cell.valign } : {}),
                       fontWeight: bold ? 700 : 400,
                       ...(fill ? { background: fill } : {}),
                       ...borderCss(cellBorders(t, r, c, r + rs - 1, c + cs - 1), color),

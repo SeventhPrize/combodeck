@@ -88,8 +88,8 @@ function endDirection(pts: readonly Point[], len: number): Point {
 }
 
 /** An arrowhead's outline at `tip`, pointing along `u`, as drawn for a stroke of width `w`. */
-function arrowLines(kind: Arrowhead, tip: Point, u: Point, w: number): CutLine[] {
-  const { length, halfWidth } = arrowSize(w);
+function arrowLines(kind: Arrowhead, tip: Point, u: Point, w: number, scale = 1): CutLine[] {
+  const { length, halfWidth } = arrowSize(w, scale);
   const base = { x: tip.x - u.x * length, y: tip.y - u.y * length };
   const left = { x: base.x - u.y * halfWidth, y: base.y + u.x * halfWidth };
   const right = { x: base.x + u.y * halfWidth, y: base.y - u.x * halfWidth };
@@ -110,23 +110,23 @@ function arrowLines(kind: Arrowhead, tip: Point, u: Point, w: number): CutLine[]
 }
 
 /** A stroke's lines: the outline cut into dashes, the ends pulled in under arrowheads, which are added. */
-function strokeLines(outlines: CutLine[], stroke: Stroke, arrows: [Arrowhead, Arrowhead] = ['none', 'none']): CutLine[] {
+function strokeLines(outlines: CutLine[], stroke: Stroke, arrows: [Arrowhead, Arrowhead] = ['none', 'none'], scale = 1): CutLine[] {
   const out: CutLine[] = [];
   const w = stroke.width;
   const lines = outlines.map((l) => ({ ...l, points: [...l.points] }));
   const first = lines[0];
   if (first && !first.closed && first.points.length >= 2 && (arrows[0] !== 'none' || arrows[1] !== 'none')) {
-    const reach = arrowSize(w).length;
+    const reach = arrowSize(w, scale).length;
     const total = first.points.slice(1).reduce((s, p, i) => s + dist(first.points[i]!, p), 0);
     const ends = [
       { tip: first.points[0]!, u: endDirection(first.points, reach), kind: arrows[0] },
       { tip: first.points[first.points.length - 1]!, u: endDirection([...first.points].reverse(), reach), kind: arrows[1] },
     ];
     // Pull each end in under its arrowhead (at most half the line), as the drawing does.
-    let pts = trimStart(first.points, Math.min(arrowInset(arrows[0], w), total / 2));
-    pts = trimStart(pts.reverse(), Math.min(arrowInset(arrows[1], w), total / 2)).reverse();
+    let pts = trimStart(first.points, Math.min(arrowInset(arrows[0], w, scale), total / 2));
+    pts = trimStart(pts.reverse(), Math.min(arrowInset(arrows[1], w, scale), total / 2)).reverse();
     first.points = pts;
-    for (const e of ends) out.push(...arrowLines(e.kind, e.tip, e.u, w));
+    for (const e of ends) out.push(...arrowLines(e.kind, e.tip, e.u, w, scale));
   }
   const dash = dashArray(stroke);
   for (const l of lines) {
@@ -166,12 +166,12 @@ export function cutDrawing(deck: Deck, slide: Slide, theme: Theme): CutDrawing {
       }
       case 'line': {
         const line = { points: [{ x: o.x1, y: o.y1 }, { x: o.x2, y: o.y2 }], closed: false };
-        if (stroke) item(null, [], strokeLines([line], stroke, [o.startArrow, o.endArrow]));
+        if (stroke) item(null, [], strokeLines([line], stroke, [o.startArrow, o.endArrow], o.arrowSize));
         return;
       }
       case 'connector': {
         const line = { points: o.points.map((p) => ({ x: p.x, y: p.y })), closed: false };
-        if (stroke) item(null, [], strokeLines([line], stroke, [o.startArrow, o.endArrow]));
+        if (stroke) item(null, [], strokeLines([line], stroke, [o.startArrow, o.endArrow], o.arrowSize));
         return;
       }
       case 'path': {
@@ -179,7 +179,7 @@ export function cutDrawing(deck: Deck, slide: Slide, theme: Theme): CutDrawing {
         const more = (o.contours ?? []).map((c) => ({ points: flattenPoints(c, true, false, TOL), closed: true }));
         const outline = [main, ...more];
         const area = o.closed ? outline : [{ ...main, closed: true }];
-        item(fillOf(o), area, stroke ? strokeLines(outline, stroke, o.closed ? undefined : [o.startArrow, o.endArrow]) : []);
+        item(fillOf(o), area, stroke ? strokeLines(outline, stroke, o.closed ? undefined : [o.startArrow, o.endArrow], o.arrowSize) : []);
         return;
       }
       case 'rect':

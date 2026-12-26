@@ -7,6 +7,9 @@ import { boxCenter, type Box } from './geometry.ts';
 import { clearParagraphAlign, isEmptyDoc, setList, stripMarks } from './richtext.ts';
 import { markdownToDoc } from './markdown.ts';
 import {
+  VERTICAL_ALIGNS,
+  FooterSchema,
+  type Footer,
   IdSchema,
   MacrosSchema,
   SlideObjectSchema,
@@ -173,6 +176,33 @@ export const deckSetCiteStyle = defineCommand({
     if (style === null) delete deck.citeStyle;
     else if (!isKnownCiteStyle(style)) throw new CommandError(`"${style}" is not a built-in citation style.`);
     else deck.citeStyle = style;
+  },
+});
+
+export const deckSetFooter = defineCommand({
+  id: 'deck.setFooter',
+  title: 'Header and footer',
+  description:
+    "Set the deck's header and footer (decision 0035), drawn on every slide: `header` (top right), `text` (bottom left), `section` (the section name, bottom centre), `number` (`number` or `numberOfCount`, bottom right), `skipFirst` (not on the first slide shown), `countHidden` (hidden slides other than masters take numbers too). Text may hold `{title}`, `{section}`, `{slideNumber}` and `{slideCount}`. `null` removes the footer.",
+  args: z.object({ footer: FooterSchema.nullable() }),
+  run(deck, { footer }) {
+    const clean = footer && Object.fromEntries(Object.entries(footer).filter(([, v]) => v !== undefined && v !== false));
+    if (!clean || Object.keys(clean).length === 0) delete deck.footer;
+    else deck.footer = clean as Footer;
+  },
+});
+
+export const slideSetFooter = defineCommand({
+  id: 'slide.setFooter',
+  title: 'Show footer',
+  description: "Show (`show: true`) or leave out (`false`) the deck's header and footer on slides `ids`.",
+  args: z.object({ ids: IdsSchema, show: z.boolean() }),
+  run(deck, { ids, show }) {
+    for (const id of ids) {
+      const slide = findSlide(deck, id);
+      if (show) delete slide.footer;
+      else slide.footer = false;
+    }
   },
 });
 
@@ -1377,17 +1407,38 @@ export const tableSetColumns = defineCommand({
   },
 });
 
+export const tableSetRows = defineCommand({
+  id: 'table.setRows',
+  title: 'Row height',
+  description:
+    'Set the `height` (pt) of rows by index. A row\'s height is its least height: a row whose text needs more grows to fit. The table\'s height becomes the sum of its rows.',
+  args: z.object({
+    ...TableRef,
+    rows: z.array(Index).min(1),
+    height: z.number().positive(),
+  }),
+  run(deck, { slide, id, rows, height }) {
+    editTable(deck, slide, id, (t) => {
+      const pick = new Set(rows);
+      for (const r of pick) if (r >= t.rows.length) throw new CommandError(`no row ${r}`);
+      const next = t.rows.map((r, i) => (pick.has(i) ? { ...r, height } : r));
+      return { ...t, rows: next, height: next.reduce((s, r) => s + r.height, 0) };
+    });
+  },
+});
+
 export const tableSetCells = defineCommand({
   id: 'table.setCells',
   title: 'Cell format',
-  description: 'Set the `fill` (colour, or `null` to clear) and/or `align` (or `null` to follow the column) of cells, given as `{ row, col }`.',
+  description: 'Set the `fill` (colour, or `null` to clear), `align` (or `null` to follow the column) and/or `valign` (`top`, `middle`, `bottom`; `null` for the default, middle) of cells, given as `{ row, col }`.',
   args: z.object({
     ...TableRef,
     cells: z.array(z.object({ row: Index, col: Index })).min(1),
     fill: FillSchema.nullable().optional(),
     align: z.enum(COLUMN_ALIGNS).nullable().optional(),
+    valign: z.enum(VERTICAL_ALIGNS).nullable().optional(),
   }),
-  run(deck, { slide, id, cells, fill, align }) {
+  run(deck, { slide, id, cells, fill, align, valign }) {
     editTable(deck, slide, id, (t) => {
       const rows = t.rows.map((r) => ({ ...r, cells: [...r.cells] }));
       for (const { row, col } of cells) {
@@ -1399,6 +1450,8 @@ export const tableSetCells = defineCommand({
         else if (fill !== undefined) next.fill = fill;
         if (align === null) delete next.align;
         else if (align !== undefined) next.align = align;
+        if (valign === null || valign === 'middle') delete next.valign;
+        else if (valign !== undefined) next.valign = valign;
         rows[row]!.cells[col] = next;
       }
       return { ...t, rows };
@@ -2112,6 +2165,8 @@ export const BUILTIN_COMMANDS = [
   deckSetTitle,
   deckSetUnits,
   deckSetCiteStyle,
+  deckSetFooter,
+  slideSetFooter,
   deckSetSlideSize,
   deckSetMacros,
   deckSetTheme,
@@ -2170,6 +2225,7 @@ export const BUILTIN_COMMANDS = [
   tableMerge,
   tableSplit,
   tableSetColumns,
+  tableSetRows,
   tableSetCells,
   tableSetStyle,
   tableRefresh,

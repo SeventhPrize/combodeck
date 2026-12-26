@@ -965,6 +965,15 @@ function StyleSection({ slideId, objects }: { slideId: string; objects: SlideObj
                 options={ARROWHEADS}
                 onChange={(endArrow) => each(lines, () => ({ endArrow }))}
               />
+              {lines.some((l) => l.startArrow !== 'none' || l.endArrow !== 'none') && (
+                <NumberField
+                  label="Arrowhead size"
+                  value={Math.round((lines[0]!.arrowSize ?? 1) * 100)}
+                  suffix="%"
+                  min={10}
+                  onCommit={(p) => each(lines, () => ({ arrowSize: p / 100 }))}
+                />
+              )}
             </>
           )}
         </Section>
@@ -1442,7 +1451,7 @@ const MERGE_STATUS: Record<LiveTableStatus, string> = {
   error: 'Stale',
 };
 
-const BORDER_NAMES: Record<TableBorders, string> = { all: 'All borders', outer: 'Outside only', horizontal: 'Horizontal lines', booktabs: 'Booktabs', none: 'No borders' };
+export const BORDER_NAMES: Record<TableBorders, string> = { all: 'All borders', outer: 'Outside only', horizontal: 'Horizontal lines', booktabs: 'Booktabs', none: 'No borders' };
 
 /** A table (decision 0013): style, the cursor's column, and a live table's source and settings. */
 function TableSection({ slideId, table: t, units }: { slideId: string; table: TableObject; units: Unit }): ReactElement {

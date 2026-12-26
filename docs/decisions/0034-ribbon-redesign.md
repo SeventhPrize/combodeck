@@ -69,3 +69,45 @@ From the review's notes on the ribbon slides:
 - **Keep spacing** in Align ▾ aligns the selection as one block against the slide, so a diagonal
   arrangement keeps its shape (`object.align` with `keepSpacing`). Aligning objects to each other
   with the spacing kept would leave them where they are, so the box turns Relative to into Slide.
+
+## Third round (2026-12-26)
+
+From the notes after the "end" slide of the review deck:
+
+- **Header row.** One **Save/Export ▾** button (Save, Save As, New, Open, the folder, the four
+  exports) with the AutoSave switch at the top of its menu; the status bar says "Saved (AutoSave)".
+  Then Undo, Redo, Cut, Copy, Paste, Duplicate and a new **Format Painter** (click it, then click an
+  object to give it the look; Escape cancels), with no separators. **Find ▾** (Find, Replace) sits
+  at the right beside the command palette.
+- **Visible labels drop "…".** Tooltips and the command palette keep the full title.
+- **Home.** Slide buttons in a grid without the word "Slide"; New Slide works as in PowerPoint (the
+  icon adds a slide like this one, the label opens the layouts, and New Master sits at the end of
+  that menu). Child ▾ holds Detach from Parent. Strikethrough, subscript, superscript, alert and
+  Clear Formatting move into **Effects ▾**; the font colour joins Fill and Outline in Style. The
+  Paragraph group gains vertical alignment (top, middle, bottom) for text boxes, shapes and cells.
+- **Insert** takes Equation, the Symbols group and a Header and Footer group (decision 0035).
+- **Draw** is shapes and their style only: three rows of shape tools (the side and point counts in
+  the grid), Style, Combine, Clip and Mask, Convert, Repeat. The Properties panel adds an
+  **Arrowhead size** (`arrowSize`).
+- **Deck** keeps the deck-wide settings: Slide Size, Units, Theme, Macros, References, Citation style.
+- **Table** is always on the tab row, greyed until a table is selected, so the ribbon does not
+  jump. Rows and Columns now include Merge and Split; Alignment has horizontal and vertical
+  alignment (`valign` on cells); Style is the three checkboxes; Lines is the three menus.
+  Drag a line under a row to set its height (`table.setRows`).
+- **View** loses Show › Notes and gains Zoom (Fit, 100%, In, Out). The slide list, the Properties
+  panel and the notes pane each close when dragged most of the way shut and leave a thin bar that
+  opens them again with a click (the side panes remember this between sessions).
+- **Print sheet.** Slides across and down (`columns`, `rows`), margins of 18 pt by default (nine
+  2.5 × 3.5 in cards fit on landscape Letter), crop marks `edges`, `corners`, `full` or `none` with a
+  colour, and bleed above the grid. Letter paper is the default for a deck in inches, and a wide
+  slide starts in landscape.
+
+Fixes found in the same notes:
+
+- The slide was clipped with `overflow: hidden`, which can still be scrolled. A cell editor scrolled
+  it to keep the caret in view when a table ran past the bottom of the slide, so the table slid
+  away from its outline. It is now `overflow: clip`.
+- A click in a cell's padding (the space above vertically centered text) now puts the caret at the
+  nearest text.
+- Ctrl+Z inside a text box undid only that box's typing. When the last change was something else
+  (a ribbon command such as Detach from Parent), it now undoes that.

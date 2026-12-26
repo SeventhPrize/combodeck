@@ -160,8 +160,8 @@ function EllipseShape({ o }: { o: Ellipse }): ReactElement {
 
 
 /** Arrowhead at `tip`, pointing along unit vector (ux, uy). */
-function arrowhead(kind: Line['endArrow'], tip: { x: number; y: number }, ux: number, uy: number, w: number, color: string) {
-  const { length, halfWidth } = arrowSize(w);
+function arrowhead(kind: Line['endArrow'], tip: { x: number; y: number }, ux: number, uy: number, w: number, color: string, scale = 1) {
+  const { length, halfWidth } = arrowSize(w, scale);
   const bx = tip.x - ux * length;
   const by = tip.y - uy * length;
   const left = `${bx - uy * halfWidth},${by + ux * halfWidth}`;
@@ -199,14 +199,15 @@ function LineShape({ o }: { o: Line }): ReactElement {
   const ux = (b.x - a.x) / len;
   const uy = (b.y - a.y) / len;
   const w = o.stroke.width;
-  const s0 = Math.min(inset(o.startArrow, w), len / 2);
-  const s1 = Math.min(inset(o.endArrow, w), len / 2);
+  const k = o.arrowSize ?? 1;
+  const s0 = Math.min(inset(o.startArrow, w, k), len / 2);
+  const s1 = Math.min(inset(o.endArrow, w, k), len / 2);
   return (
     <g>
       <g style={{ pointerEvents: 'visiblePainted' }}>
         <line x1={a.x + ux * s0} y1={a.y + uy * s0} x2={b.x - ux * s1} y2={b.y - uy * s1} fill="none" {...strokeProps(o.stroke, theme)} />
-        {arrowhead(o.startArrow, a, -ux, -uy, w, color)}
-        {arrowhead(o.endArrow, b, ux, uy, w, color)}
+        {arrowhead(o.startArrow, a, -ux, -uy, w, color, k)}
+        {arrowhead(o.endArrow, b, ux, uy, w, color, k)}
       </g>
       <HitOutline>
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
@@ -222,7 +223,7 @@ type PathEnd = { x: number; y: number; in?: { x: number; y: number } | undefined
  * Pull the ends of an open polyline in by the arrowheads' insets, so the stroke stays under them.
  * A curved end is pulled towards its control point, which is close enough for an arrowhead.
  */
-function insetEnds<P extends PathEnd>(points: readonly P[], start: Line['startArrow'], end: Line['endArrow'], w: number): P[] {
+function insetEnds<P extends PathEnd>(points: readonly P[], start: Line['startArrow'], end: Line['endArrow'], w: number, scale = 1): P[] {
   const out = points.map((p) => ({ ...p }));
   const pull = (i: number, j: number, d: number) => {
     const a = out[i]!;
@@ -234,13 +235,13 @@ function insetEnds<P extends PathEnd>(points: readonly P[], start: Line['startAr
     a.x += (b.x - a.x) * k;
     a.y += (b.y - a.y) * k;
   };
-  pull(0, 1, inset(start, w));
-  pull(out.length - 1, out.length - 2, inset(end, w));
+  pull(0, 1, inset(start, w, scale));
+  pull(out.length - 1, out.length - 2, inset(end, w, scale));
   return out;
 }
 
 /** Arrowheads at the ends of an open polyline, along its first and last segments (a curve's tangent). */
-function EndArrows({ points, start, end, w, color }: { points: readonly PathEnd[]; start: Line['startArrow']; end: Line['endArrow']; w: number; color: string }): ReactElement {
+function EndArrows({ points, start, end, w, color, scale = 1 }: { points: readonly PathEnd[]; start: Line['startArrow']; end: Line['endArrow']; w: number; color: string; scale?: number }): ReactElement {
   const dir = (from: { x: number; y: number }, to: { x: number; y: number }) => {
     const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
     return [(to.x - from.x) / len, (to.y - from.y) / len] as const;
@@ -252,8 +253,8 @@ function EndArrows({ points, start, end, w, color }: { points: readonly PathEnd[
   const [ex, ey] = dir(last.in ?? points[n - 2]!.out ?? points[n - 2]!, last);
   return (
     <>
-      {arrowhead(start, points[0]!, sx, sy, w, color)}
-      {arrowhead(end, points[n - 1]!, ex, ey, w, color)}
+      {arrowhead(start, points[0]!, sx, sy, w, color, scale)}
+      {arrowhead(end, points[n - 1]!, ex, ey, w, color, scale)}
     </>
   );
 }
@@ -262,7 +263,7 @@ function PathShape({ o }: { o: PathObject }): ReactElement {
   const theme = useTheme();
   const stroke = o.stroke && o.stroke.width > 0 ? o.stroke : null;
   const arrows = !o.closed && stroke && (o.startArrow !== 'none' || o.endArrow !== 'none');
-  const drawn = arrows ? insetEnds(o.points, o.startArrow, o.endArrow, stroke.width) : o.points;
+  const drawn = arrows ? insetEnds(o.points, o.startArrow, o.endArrow, stroke.width, o.arrowSize) : o.points;
   const d = o.contours?.length ? compoundPathData(o) : pathData(drawn, o.closed, o.smooth);
   const b = objectBounds(o);
   const paint = useFill(o, { x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY });
@@ -271,7 +272,7 @@ function PathShape({ o }: { o: PathObject }): ReactElement {
       {paint.defs}
       <g style={{ pointerEvents: 'visiblePainted' }}>
         <path d={d} fill={paint.fill} {...(o.contours?.length && o.fillRule !== 'nonzero' ? { fillRule: 'evenodd' as const } : {})} {...strokeProps(o.stroke, theme)} />
-        {arrows && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={stroke.width} color={resolveColor(theme, stroke.color)} />}
+        {arrows && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={stroke.width} color={resolveColor(theme, stroke.color)} scale={o.arrowSize ?? 1} />}
       </g>
       {!filled(o) && (
         <HitOutline>
@@ -285,13 +286,13 @@ function PathShape({ o }: { o: PathObject }): ReactElement {
 function ConnectorShape({ o }: { o: ConnectorObject }): ReactElement {
   const theme = useTheme();
   const w = o.stroke.width;
-  const drawn = insetEnds(o.points, o.startArrow, o.endArrow, w);
+  const drawn = insetEnds(o.points, o.startArrow, o.endArrow, w, o.arrowSize);
   const points = (ps: readonly { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(' ');
   return (
     <g>
       <g style={{ pointerEvents: 'visiblePainted' }}>
         <polyline points={points(drawn)} fill="none" {...strokeProps(o.stroke, theme)} />
-        {w > 0 && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={w} color={resolveColor(theme, o.stroke.color)} />}
+        {w > 0 && <EndArrows points={o.points} start={o.startArrow} end={o.endArrow} w={w} color={resolveColor(theme, o.stroke.color)} scale={o.arrowSize ?? 1} />}
       </g>
       <HitOutline>
         <polyline points={points(o.points)} />

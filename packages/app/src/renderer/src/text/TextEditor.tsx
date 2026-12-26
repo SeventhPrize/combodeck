@@ -9,8 +9,8 @@ import { Slice } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { EditorContent, useEditor as useTiptap, type JSONContent } from '@tiptap/react';
 import { useEffect, useRef, type ReactElement } from 'react';
-import { dispatch, stopEditing, useEditor } from '../editor/store.ts';
-import { bumpEditor, setActiveEditor } from './active.ts';
+import { dispatch, session, stopEditing, undo, useEditor } from '../editor/store.ts';
+import { bumpEditor, placeCaret, setActiveEditor } from './active.ts';
 import { noteArrowKey } from './mathNodes.tsx';
 import { CELL_EXTENSIONS, TEXT_EXTENSIONS } from './extensions.ts';
 
@@ -90,6 +90,13 @@ function RichEditor({ editId, label, content, commit, onKey, cell = false, stand
           }
         : {},
       handleKeyDown: (_view, e) => {
+        // Ctrl+Z undoes this editor's typing; when the last change was something else (a command run
+        // from the ribbon while the text was open, such as Detach from Parent) it undoes that instead.
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && session.undoLabel !== undefined && session.undoKey !== key.current) {
+          e.preventDefault();
+          undo();
+          return true;
+        }
         if (keyRef.current?.(e)) {
           e.preventDefault();
           return true;
@@ -108,9 +115,8 @@ function RichEditor({ editId, label, content, commit, onKey, cell = false, stand
     onCreate: ({ editor: ed }) => {
       if (standalone) return;
       const at = useEditor.getState().editCaret;
-      const pos = at && at !== 'all' && 'x' in at ? ed.view.posAtCoords({ left: at.x, top: at.y }) : null;
-      if (pos) ed.chain().focus().setTextSelection(pos.pos).run();
-      else if (at === 'all') ed.chain().focus().selectAll().run();
+      if (at && at !== 'all' && 'x' in at && placeCaret(ed, at.x, at.y)) return;
+      if (at === 'all') ed.chain().focus().selectAll().run();
       else ed.commands.focus('end');
     },
     onUpdate: ({ editor: ed }) => {

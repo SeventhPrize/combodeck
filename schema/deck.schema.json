@@ -487,6 +487,36 @@
       "type": "number",
       "exclusiveMinimum": 0
     },
+    "footer": {
+      "type": "object",
+      "properties": {
+        "header": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "section": {
+          "type": "boolean"
+        },
+        "number": {
+          "type": "string",
+          "enum": [
+            "number",
+            "numberOfCount"
+          ]
+        },
+        "skipFirst": {
+          "type": "boolean"
+        },
+        "countHidden": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
     "symbols": {
       "type": "array",
       "items": {
@@ -749,6 +779,14 @@
                                 "center",
                                 "right",
                                 "decimal"
+                              ]
+                            },
+                            "valign": {
+                              "type": "string",
+                              "enum": [
+                                "top",
+                                "middle",
+                                "bottom"
                               ]
                             }
                           },
@@ -1765,6 +1803,10 @@
                 "circle"
               ]
             },
+            "arrowSize": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
             "text": {
               "$ref": "#/$defs/ShapeText"
             }
@@ -1918,6 +1960,10 @@
                 "open",
                 "circle"
               ]
+            },
+            "arrowSize": {
+              "type": "number",
+              "exclusiveMinimum": 0
             }
           },
           "required": [
@@ -3317,6 +3363,10 @@
             "open",
             "circle"
           ]
+        },
+        "arrowSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       },
       "required": [

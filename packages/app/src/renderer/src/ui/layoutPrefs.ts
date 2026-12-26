@@ -14,7 +14,14 @@ export interface LayoutPrefs {
   notes: number;
   /** Titles of folded panel sections. */
   folded: string[];
+  /** Side panes dragged shut: each shows as a thin bar that opens it again (the notes pane's state is the editor's `showNotes`). */
+  closed: SidePane[];
 }
+
+export type SidePane = 'sidebar' | 'properties';
+
+/** Width (or the notes bar's height) of a closed pane's bar, CSS px. */
+export const PANE_BAR = 16;
 
 export const LAYOUT_LIMITS = {
   sidebar: { min: 120, max: 420, initial: 176 },
@@ -30,6 +37,7 @@ function read(): LayoutPrefs {
     properties: LAYOUT_LIMITS.properties.initial,
     notes: LAYOUT_LIMITS.notes.initial,
     folded: [],
+    closed: [],
   };
   try {
     const saved = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}') as Partial<LayoutPrefs>;
@@ -42,6 +50,7 @@ function read(): LayoutPrefs {
       properties: num('properties'),
       notes: num('notes'),
       folded: Array.isArray(saved.folded) ? saved.folded.filter((t): t is string => typeof t === 'string') : [],
+      closed: Array.isArray(saved.closed) ? saved.closed.filter((t): t is SidePane => t === 'sidebar' || t === 'properties') : [],
     };
   } catch {
     return initial;
@@ -65,6 +74,13 @@ useLayout.subscribe((s) => {
 /** Set a pane size (clamped to its limits). */
 export function setPaneSize(k: keyof typeof LAYOUT_LIMITS, v: number): void {
   useLayout.setState({ [k]: clamp(k, v) });
+}
+
+/** Open or close a side pane. */
+export function setPaneOpen(k: SidePane, open: boolean): void {
+  const { closed } = useLayout.getState();
+  if (open === !closed.includes(k)) return;
+  useLayout.setState({ closed: open ? closed.filter((p) => p !== k) : [...closed, k] });
 }
 
 /** Fold or unfold the panel sections titled `title`. */

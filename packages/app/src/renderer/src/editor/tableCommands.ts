@@ -191,6 +191,13 @@ export function alignColumns(align: ColumnAlign): void {
   run('table.setColumns', { columns: range(c0, c1), align }, 'Align Column');
 }
 
+/** Where the text sits in the selected cells (decision 0034): top, middle or bottom. */
+export function valignCells(valign: 'top' | 'middle' | 'bottom'): void {
+  const { r0, c0, r1, c1 } = cellRange();
+  const cells = range(r0, r1).flatMap((row) => range(c0, c1).map((col) => ({ row, col })));
+  run('table.setCells', { cells, valign }, 'Vertical alignment');
+}
+
 export function refreshSelectedTable(): void {
   const t = selectedTable();
   if (t?.live) refreshLiveTable(t.id);

@@ -8,6 +8,7 @@ import { Dialog } from './ui/Dialog.tsx';
 import { PropertiesPanel } from './ui/PropertiesPanel.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
 import { SlideSizeDialog } from './ui/SlideSizeDialog.tsx';
+import { FooterDialog } from './ui/FooterDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
 import { RepeatDialog } from './ui/RepeatDialog.tsx';
 import { CommandPalette, ShortcutsDialog } from './ui/ShortcutsDialog.tsx';
@@ -30,8 +31,8 @@ import { MathSvg } from './text/MathSvg.tsx';
 import { setMacros } from './text/mathjax.ts';
 import { SlideSorter } from './ui/SlideSorter.tsx';
 import { StatusBar } from './ui/StatusBar.tsx';
-import { Splitters } from './ui/Splitters.tsx';
-import { useLayout } from './ui/layoutPrefs.ts';
+import { PaneBar, Splitters, usePaneOpen } from './ui/Splitters.tsx';
+import { PANE_BAR, useLayout } from './ui/layoutPrefs.ts';
 
 declare global {
   interface Window {
@@ -48,8 +49,12 @@ export function App(): ReactElement {
   const deck = useEditor((s) => s.deck);
   const dir = useEditor((s) => s.dir);
   const theme = useEditor((s) => s.theme);
-  const sidebarWidth = useLayout((s) => s.sidebar);
-  const panelWidth = useLayout((s) => s.properties);
+  const sidebarOpen = usePaneOpen('sidebar');
+  const panelOpen = usePaneOpen('properties');
+  const notesOpen = usePaneOpen('notes');
+  const presenting = useEditor((s) => s.presenting !== null);
+  const sidebarWidth = useLayout((s) => (sidebarOpen ? s.sidebar : PANE_BAR));
+  const panelWidth = useLayout((s) => (panelOpen ? s.properties : PANE_BAR));
   const pictures = usePictures();
   const frames = useFrames();
   const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures, frames), [pictures, frames]);
@@ -88,13 +93,14 @@ export function App(): ReactElement {
     <CitationContext value={citations}>
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px minmax(0, 1fr) ${panelWidth}px` }}>
       <Ribbon />
-      <SlideSorter />
+      {sidebarOpen ? <SlideSorter /> : <PaneBar pane="sidebar" />}
       <Canvas />
-      <NotesPane />
-      <PropertiesPanel />
+      {notesOpen ? <NotesPane /> : !presenting && <PaneBar pane="notes" />}
+      {panelOpen ? <PropertiesPanel /> : <PaneBar pane="properties" />}
       <Splitters />
       <StatusBar />
       <SlideSizeDialog />
+      <FooterDialog />
       <MacrosDialog />
       <RepeatDialog />
       <ShortcutsDialog />

@@ -161,6 +161,8 @@ export const LineSchema = z.strictObject({
   stroke: StrokeSchema.default({ color: 'text', width: 1.5, dash: 'solid', cap: 'butt', join: 'miter' }),
   startArrow: z.enum(ARROWHEADS).default('none'),
   endArrow: z.enum(ARROWHEADS).default('none'),
+  /** The arrowheads' size, as a multiple of the usual size for the line's width (1). */
+  arrowSize: z.number().positive().optional(),
 });
 export type Line = z.infer<typeof LineSchema>;
 
@@ -205,6 +207,8 @@ export const ConnectorSchema = z.strictObject({
   stroke: StrokeSchema.default({ color: 'text', width: 1.5, dash: 'solid', cap: 'butt', join: 'miter' }),
   startArrow: z.enum(ARROWHEADS).default('none'),
   endArrow: z.enum(ARROWHEADS).default('triangle'),
+  /** The arrowheads' size, as a multiple of the usual size for the line's width (1). */
+  arrowSize: z.number().positive().optional(),
 });
 export type ConnectorObject = z.infer<typeof ConnectorSchema>;
 
@@ -378,6 +382,8 @@ export const PathSchema = z.strictObject({
   stroke: StrokeSchema.nullable().default({ color: 'text', width: 1.5, dash: 'solid', cap: 'round', join: 'round' }),
   startArrow: z.enum(ARROWHEADS).default('none'),
   endArrow: z.enum(ARROWHEADS).default('none'),
+  /** The arrowheads' size, as a multiple of the usual size for the line's width (1). */
+  arrowSize: z.number().positive().optional(),
   /** Text inside a closed path, laid out in its bounding box (open paths ignore it). */
   text: ShapeTextSchema.optional(),
 });
@@ -594,6 +600,8 @@ export const TableCellSchema = z.strictObject({
   fill: FillSchema.optional(),
   /** Overrides the column's alignment. */
   align: z.enum(COLUMN_ALIGNS).optional(),
+  /** Where the text sits in a cell taller than it (default `middle`). */
+  valign: z.enum(VERTICAL_ALIGNS).optional(),
 });
 export type TableCell = z.infer<typeof TableCellSchema>;
 
@@ -937,6 +945,8 @@ export const SlideSchema = z
     merge: MergeSchema.optional(),
     /** A merged slide's row: what the `{{…}}` placeholders of the objects it inherits show. */
     mergeRow: MergeRowSchema.optional(),
+    /** `false`: this slide does not show the deck's footer (decision 0035). */
+    footer: z.boolean().optional(),
     /** Objects in z-order, back to front. */
     objects: z.array(SlideObjectSchema).default([]),
   })
@@ -973,6 +983,25 @@ export const GridSchema = z.strictObject({
 });
 export type Grid = z.infer<typeof GridSchema>;
 
+/**
+ * The deck's header and footer (decision 0035), drawn on every slide in the theme's body font: a
+ * short header at the top right, footer text at the bottom left, the section name in the middle and
+ * the slide number at the bottom right. Text may hold the fields `{title}`, `{section}`,
+ * `{slideNumber}` and `{slideCount}`.
+ */
+export const FooterSchema = z.strictObject({
+  header: z.string().min(1).optional(),
+  text: z.string().min(1).optional(),
+  section: z.boolean().optional(),
+  /** The slide number: `number` ("3") or `numberOfCount` ("3 / 12"). */
+  number: z.enum(['number', 'numberOfCount']).optional(),
+  /** Not on the first slide shown (a title slide). */
+  skipFirst: z.boolean().optional(),
+  /** Hidden slides take numbers too, so the numbers stay as they are when a slide is hidden (masters never do). */
+  countHidden: z.boolean().optional(),
+});
+export type Footer = z.infer<typeof FooterSchema>;
+
 const deckSettings = {
   format: z.literal('combodeck'),
   version: z.literal(DECK_FORMAT_VERSION),
@@ -1007,6 +1036,8 @@ const deckSettings = {
   grid: GridSchema.optional(),
   /** Arrow keys move the selection by this many points (Shift: ten times as far). Default 1. */
   nudge: z.number().positive().optional(),
+  /** Header and footer on every slide (decision 0035). */
+  footer: FooterSchema.optional(),
   /** Symbols (decision 0023): reusable objects that `symbol` objects on the slides draw. */
   symbols: z.array(SymbolDefSchema).optional(),
   /**
