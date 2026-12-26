@@ -680,7 +680,10 @@ body,
 .crop-grid .field-label {
   white-space: nowrap;
 }
-/* Fit lines up with Source and Status above it. */
+/* Fit lines up with Source and Status above it, with room above (it sat tight under the buttons). */
+.properties .field-grid.picture-fit {
+  margin-top: 12px;
+}
 .picture-fit > .field {
   grid-template-columns: 64px minmax(0, 1fr);
   column-gap: 8px;
