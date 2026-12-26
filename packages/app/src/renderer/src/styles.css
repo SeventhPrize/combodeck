@@ -2146,15 +2146,23 @@ body.painting [data-testid='slide-canvas'] * {
   padding-top: 1px;
   padding-bottom: 1px;
 }
-/* Draw › Shapes: polygon and star sit on a tinted pill with their count, so the two read as one. */
+/* Draw › Shapes: polygon and star with their count. No tint at rest; hovering either part lights
+   up both, so the count reads as the shape's. */
 .rb-with-count {
   display: inline-flex;
   align-items: center;
   gap: 1px;
   padding: 0 3px 0 0;
   margin-right: 4px;
+  border: 1px solid transparent;
   border-radius: 4px;
+}
+.rb-with-count:hover {
   background: var(--accent-soft);
+  border-color: #b9d6d9;
+}
+.rb-with-count .rb:hover:not(:disabled) {
+  border-color: transparent;
 }
 .rb-with-count .rb-count {
   margin-right: 0;
