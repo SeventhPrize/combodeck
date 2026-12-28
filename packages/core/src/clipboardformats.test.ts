@@ -100,6 +100,14 @@ describe('copying HTML', () => {
     expect(clipboardPlainText([])).toBe('');
   });
 
+  it('gives a group of shapes the signpost, and a group with a label its text', () => {
+    const rect = { type: 'rect', x: 0, y: 0, width: 10, height: 10 };
+    const shapes = obj({ type: 'group', id: 'g', children: [{ ...rect, id: 'r1' }, { ...rect, id: 'r2', x: 20 }] });
+    expect(clipboardPlainText([shapes])).toBe(CLIPBOARD_SIGNPOST);
+    const labelled = obj({ type: 'group', id: 'h', children: [{ ...rect, id: 'r3' }, { type: 'text', id: 't', x: 0, y: 20, width: 100, height: 20, content: 'Label' }] });
+    expect(clipboardPlainText([labelled])).toBe('Label');
+  });
+
   it('recognises the signpost when it is pasted back, and nothing else', () => {
     expect(isClipboardSignpost(`${CLIPBOARD_SIGNPOST}\n`)).toBe(true);
     expect(isClipboardSignpost('Copied ComboDeck objects.')).toBe(false);

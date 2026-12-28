@@ -132,6 +132,33 @@ test('copying a shape without text gives other apps the signpost; it still paste
   await eventually(async () => (await objects()).length === before - 1);
 });
 
+test('the signpost pastes nowhere in ComboDeck: no text box on the slide, nothing in a field', async (t) => {
+  if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
+  const writeText = (s) => ctx.app.evaluate(({ clipboard }, x) => clipboard.writeText(x), s);
+  // Only the signpost on the clipboard, as when it comes back from another app.
+  await writeText(SIGNPOST);
+  await clickEmpty();
+  const before = (await objects()).length;
+  await run('edit.paste');
+  await ctx.page.waitForTimeout(300);
+  assert.equal((await objects()).length, before, 'Paste on the slide makes no text box of the signpost');
+
+  // A field of the app (the Find box): the signpost is dropped, other text still pastes.
+  const find = ctx.page.getByRole('textbox', { name: 'Find' });
+  await run('edit.find');
+  await find.waitFor();
+  await find.click();
+  await kb().press('Control+V');
+  await kb().type('x');
+  assert.equal(await find.inputValue(), 'x', 'the signpost is not pasted into the field');
+  await find.fill('');
+  await writeText('plain words');
+  await kb().press('Control+V');
+  assert.equal(await find.inputValue(), 'plain words', 'ordinary text still pastes');
+  await kb().press('Escape');
+  await find.waitFor({ state: 'detached' });
+});
+
 test('copying a lone picture gives other apps its image, cropped', async (t) => {
   if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
   // A 40 × 20 picture, red on the left half and blue on the right; the crop keeps the right half.
