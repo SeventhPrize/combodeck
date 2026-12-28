@@ -14,8 +14,10 @@ export interface ApiInstance {
   pid: number;
   port: number;
   token: string;
-  /** The open deck's folder, or null. */
+  /** The open deck's folder (for a `.cdh`, its working copy), or null. */
   deck: string | null;
+  /** The open `.cdh` file, when the deck is one (decision 0044). */
+  file?: string | null;
   app?: string;
 }
 
@@ -78,6 +80,6 @@ export async function listInstances(): Promise<ApiInstance[]> {
  */
 export async function findInstance(deck?: string | null): Promise<ApiInstance | null> {
   const all = await listInstances();
-  if (deck) return all.find((i) => i.deck !== null && sameDeck(i.deck, deck)) ?? null;
+  if (deck) return all.find((i) => (i.deck !== null && sameDeck(i.deck, deck)) || (typeof i.file === 'string' && sameDeck(i.file, deck))) ?? null;
   return all.length === 1 ? all[0]! : null;
 }

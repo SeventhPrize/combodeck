@@ -63,6 +63,7 @@ export function PrintRoot(): ReactElement | null {
   const [citations, setCitations] = useState<Citations | null>(null);
   const [notes, setNotes] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [transparent, setTransparent] = useState(false);
 
   useEffect(() => {
     void window.combodeck.print.deck().then(async (job) => {
@@ -80,6 +81,7 @@ export function PrintRoot(): ReactElement | null {
       const c = job.citations ? (JSON.parse(job.citations) as { references: Bibliography; citeStyle: string }) : null;
       setCitations(deckCitationInfo(parsed, c?.references ?? {}, c?.citeStyle));
       setNotes(job.notes === true);
+      setTransparent(job.transparent === true);
       setSheet(job.sheet ? SheetSchema.parse(JSON.parse(job.sheet)) : null);
       setDeck(parsed);
     });
@@ -106,7 +108,8 @@ export function PrintRoot(): ReactElement | null {
     <>
       <style>{`
         @page { size: ${width}pt ${height}pt; margin: 0; }
-        html, body, #root { margin: 0; padding: 0; background: #fff; height: auto; }
+        html, body, #root { margin: 0; padding: 0; background: ${transparent ? 'transparent' : '#fff'}; height: auto; }
+        ${transparent ? '.print-page .cd-slide { background: transparent !important; }' : ''}
         .print-page { width: ${width}pt; height: ${height}pt; overflow: hidden; break-after: page; }
         .print-page:last-child { break-after: auto; }
         .print-notes { box-sizing: border-box; height: ${slideHeight}pt; padding: ${notesSize * 2}pt ${notesSize * 3}pt; border-top: 0.75pt solid #999; font-family: 'Source Sans 3', sans-serif; font-size: ${notesSize}pt; line-height: 1.35; color: #1f2328; overflow: hidden; }

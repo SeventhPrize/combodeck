@@ -64,12 +64,16 @@ import {
   unpackBundle,
   isPortablePath,
   PORTABLE_EXTENSION,
+  deckHome,
+  setDeckHome,
   type SnapshotReport,
   type TableReport,
   type LatexReport,
 } from '@combodeck/core/node';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { RenderError, runRender } from './render.ts';
@@ -94,7 +98,8 @@ const processIo: Io = {
 export const USAGE = `combodeck — ComboDeck from the command line
 
 Usage:
-  combodeck new <deck.combodeck> [--title T]       create an empty deck
+  combodeck new <deck.cdh | deck.combodeck> [--title T]
+                                                   create an empty deck (a file, or a folder)
   combodeck check <deck> [--json] [--fix]          validate the bundle and its pictures;
                                                    --fix removes snapshots of deleted objects
   combodeck apply <deck> <script.json | -> [--dry-run] [--human]
@@ -115,8 +120,8 @@ Usage:
                                                    0.01 mm lines; --no-fills: SVG without fills
   combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh] [--run-scripts]
                                                    render visible slides to <slide id>.png
-  combodeck pack <deck> [out.cdh]                  zip a deck folder into one portable file
-  combodeck unpack <file.cdh> [deck]               unzip a portable file into a deck folder
+  combodeck pack <deck.combodeck> [out.cdh]        a deck folder as one deck file
+  combodeck unpack <deck.cdh> [deck.combodeck]     a deck file as a deck folder (for Git and scripts)
   combodeck outline <deck> [--slide id]            print the deck's outline as JSON (or one slide)
   combodeck commands [--json]                      list commands and their arguments
   combodeck schema [--write <dir>]                 print or write the JSON Schemas
@@ -124,8 +129,10 @@ Usage:
                                                    show a theme; write a matplotlib style from it
   combodeck theme --init <theme.json>              write a starter theme file to edit
   combodeck mcp [deck]                             serve the deck to an agent over MCP (stdio);
+                                                   a .cdh through the app that has it open;
                                                    without a deck, the one open in the app
 
+A <deck> is a .cdh file or a .combodeck folder; a command that changes a .cdh rewrites it.
 A script is [{ "command": "slide.add", "args": { "id": "intro" } }, …]; it applies all or
 nothing. See docs/format.md. Exit codes: 0 ok, 1 failed, 2 usage or invalid deck.`;
 
@@ -144,9 +151,76 @@ function parse(argv: string[], options: ParseArgsOptionsConfig): { values: Value
   }
 }
 
-function deckDir(path: string | undefined): string {
+function folderPath(path: string | undefined): string {
   if (!path) throw new UsageError('missing the deck folder (a *.combodeck bundle)');
   return resolve(path);
+}
+
+/** A `.cdh` this run unpacked into a scratch folder (decision 0044). */
+interface Unpacked {
+  file: string;
+  dir: string;
+  scratch: string;
+  /** Fingerprint of the folder as unpacked: packed back only when a command changed it. */
+  before: string;
+}
+const unpacked: Unpacked[] = [];
+
+/** A fingerprint of every file in `dir` (names and bytes). */
+async function fingerprint(dir: string): Promise<string> {
+  const hash = createHash('sha256');
+  const visit = async (sub: string): Promise<void> => {
+    const entries = (await readdir(join(dir, sub), { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const e of entries) {
+      const rel = sub ? `${sub}/${e.name}` : e.name;
+      if (e.isDirectory()) await visit(rel);
+      else if (e.isFile()) hash.update(rel).update('\0').update(await readFile(join(dir, rel))).update('\0');
+    }
+  };
+  await visit('');
+  return hash.digest('hex');
+}
+
+/**
+ * The deck folder a command works on: the folder given, or for a `.cdh` a scratch copy of it whose
+ * home is the file's folder (so `../theme.json` and `project.toml` beside it are found). The file
+ * is rewritten when the run ends, only if the command changed the deck (`finishUnpacked`).
+ */
+async function deckDir(path: string | undefined): Promise<string> {
+  if (!path) throw new UsageError(`missing the deck (a ${PORTABLE_EXTENSION} file or a *${BUNDLE_EXTENSION} folder)`);
+  if (!isPortablePath(path)) return resolve(path);
+  const file = resolve(path);
+  if (!existsSync(file)) throw new UsageError(`${file} not found`);
+  const stem = basename(file).slice(0, -PORTABLE_EXTENSION.length) || 'deck';
+  const scratch = await mkdtemp(join(tmpdir(), 'combodeck-cli-'));
+  const dir = join(scratch, `${stem}${BUNDLE_EXTENSION}`);
+  try {
+    await unpackBundle(file, dir);
+  } catch (e) {
+    await rm(scratch, { recursive: true, force: true });
+    throw new UsageError(e instanceof Error ? e.message : String(e));
+  }
+  setDeckHome(dir, join(dirname(file), `${stem}${BUNDLE_EXTENSION}`));
+  unpacked.push({ file, dir, scratch, before: await fingerprint(dir) });
+  return dir;
+}
+
+/** Pack every `.cdh` this run changed back into its file, and remove the scratch folders. */
+async function finishUnpacked(): Promise<void> {
+  for (const u of unpacked.splice(0)) {
+    try {
+      if ((await fingerprint(u.dir)) !== u.before) await packBundle(u.dir, u.file);
+    } finally {
+      setDeckHome(u.dir, null);
+      await rm(u.scratch, { recursive: true, force: true });
+    }
+  }
+}
+
+/** Default output beside the deck: `<name><suffix>` in the folder that holds the deck (or the `.cdh`). */
+function besideDeck(dir: string, suffix: string): string {
+  const home = deckHome(dir);
+  return join(dirname(home), `${basename(home, BUNDLE_EXTENSION)}${suffix}`);
 }
 
 export async function readDeck(dir: string): Promise<{ deck: Deck; files: Map<string, string> }> {
@@ -277,22 +351,34 @@ export async function fillPictureBoxes(steps: ScriptStep[], dir: string, deck: D
 
 async function cmdNew(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { title: { type: 'string' } });
-  const dir = deckDir(positionals[0]);
-  if (!dir.endsWith(BUNDLE_EXTENSION)) throw new UsageError(`deck folders end in ${BUNDLE_EXTENSION}`);
-  if (existsSync(dir)) throw new UsageError(`${dir} already exists`);
-  const title = typeof values['title'] === 'string' ? values['title'] : basename(dir, BUNDLE_EXTENSION);
-  await saveBundle(dir, createDeck(title));
-  io.out(dir);
+  const path = folderPath(positionals[0]);
+  const portable = isPortablePath(path);
+  if (!portable && !path.endsWith(BUNDLE_EXTENSION)) throw new UsageError(`a deck is a ${PORTABLE_EXTENSION} file or a folder ending in ${BUNDLE_EXTENSION}`);
+  if (existsSync(path)) throw new UsageError(`${path} already exists`);
+  const stem = basename(path, portable ? PORTABLE_EXTENSION : BUNDLE_EXTENSION);
+  const title = typeof values['title'] === 'string' ? values['title'] : stem;
+  if (portable) {
+    const scratch = await mkdtemp(join(tmpdir(), 'combodeck-cli-'));
+    try {
+      const dir = join(scratch, `${stem}${BUNDLE_EXTENSION}`);
+      await saveBundle(dir, createDeck(title));
+      await packBundle(dir, path);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  } else await saveBundle(path, createDeck(title));
+  io.out(path);
   return 0;
 }
 
-/** `pack`: a deck folder as one `.cdh` file (decision 0036). */
+/** `pack`: a deck folder as one `.cdh` file (decision 0044). */
 async function cmdPack(argv: string[], io: Io): Promise<number> {
   const { positionals } = parse(argv, {});
-  const dir = deckDir(positionals[0]);
+  const dir = folderPath(positionals[0]);
+  if (isPortablePath(dir)) throw new UsageError(`${dir} is already a ${PORTABLE_EXTENSION} file`);
   const stem = dir.endsWith(BUNDLE_EXTENSION) ? dir.slice(0, -BUNDLE_EXTENSION.length) : dir;
   const out = resolve(positionals[1] ?? `${stem}${PORTABLE_EXTENSION}`);
-  if (!isPortablePath(out)) throw new UsageError(`portable files end in ${PORTABLE_EXTENSION}`);
+  if (!isPortablePath(out)) throw new UsageError(`deck files end in ${PORTABLE_EXTENSION}`);
   await packBundle(dir, out);
   io.out(out);
   return 0;
@@ -312,7 +398,7 @@ async function cmdUnpack(argv: string[], io: Io): Promise<number> {
 
 async function cmdCheck(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { json: { type: 'boolean' }, fix: { type: 'boolean' } });
-  const dir = deckDir(positionals[0]);
+  const dir = await deckDir(positionals[0]);
   const r = await checkDeck(dir);
   // --fix: snapshots of objects that no longer exist (decision 0018). Equation renders stay: their
   // keys depend on the TeX setup, and the app tidies them when it closes the deck.
@@ -336,7 +422,7 @@ async function cmdCheck(argv: string[], io: Io): Promise<number> {
 
 async function cmdApply(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { 'dry-run': { type: 'boolean' }, human: { type: 'boolean' } });
-  const dir = deckDir(positionals[0]);
+  const dir = await deckDir(positionals[0]);
   const scriptArg = positionals[1];
   if (!scriptArg) throw new UsageError('missing the script: a JSON file, or - for standard input');
   const text = scriptArg === '-' ? await io.stdin() : await readFile(resolve(scriptArg), 'utf8');
@@ -480,7 +566,7 @@ export async function refreshBundle(dir: string, scripts = false): Promise<{ pic
 
 async function cmdRefresh(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { json: { type: 'boolean' }, 'run-scripts': { type: 'boolean' } });
-  const dir = deckDir(positionals[0]);
+  const dir = await deckDir(positionals[0]);
   const { pictures: reports, tables, latex, merges, values: valueReports, scripts } = await refreshBundle(dir, values['run-scripts'] === true);
   if (values['json']) {
     io.out(
@@ -542,7 +628,7 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
     hairline: { type: 'boolean' },
     'no-fills': { type: 'boolean' },
   });
-  const dir = deckDir(positionals[0]);
+  const dir = await deckDir(positionals[0]);
   if (values['cut'] !== undefined) return exportCut(dir, values, io);
   for (const k of ['hairline', 'no-fills']) if (values[k] !== undefined) throw new UsageError(`--${k} needs --cut`);
   const sheet = sheetOption(values);
@@ -557,9 +643,9 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
   }
   const handout = values['handout'] === true;
   const notes = values['notes'] === true;
-  const pdf = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}.pdf`);
+  const pdf = typeof values['output'] === 'string' ? resolve(values['output']) : besideDeck(dir, '.pdf');
   const slides = slidesOption(values);
-  const files = await runRender({ deck: dir, pdf, ...(slides ? { slides } : {}), ...(handout ? { handout } : {}), ...(notes ? { notes } : {}), ...(sheet ? { sheet } : {}) });
+  const files = await runRender({ deck: dir, home: deckHome(dir), pdf, ...(slides ? { slides } : {}), ...(handout ? { handout } : {}), ...(notes ? { notes } : {}), ...(sheet ? { sheet } : {}) });
   for (const f of files) io.out(f);
   return 0;
 }
@@ -572,10 +658,10 @@ async function exportCut(dir: string, values: Values, io: Io): Promise<number> {
   if (other) throw new UsageError(`--cut cannot be combined with --${other}`);
   if (format === 'dxf' && values['no-fills']) throw new UsageError('--no-fills is for SVG: a DXF file has no fills');
   await prepareRender(dir, values, io);
-  const out = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}-cut`);
+  const out = typeof values['output'] === 'string' ? resolve(values['output']) : besideDeck(dir, '-cut');
   const slides = slidesOption(values);
   const cut = { dir: out, format, hairline: values['hairline'] === true, fills: values['no-fills'] !== true } as const;
-  const files = await runRender({ deck: dir, cut, ...(slides ? { slides } : {}) }, { onWarning: (m) => io.err(`warning: ${m}`) });
+  const files = await runRender({ deck: dir, home: deckHome(dir), cut, ...(slides ? { slides } : {}) }, { onWarning: (m) => io.err(`warning: ${m}`) });
   for (const f of files) io.out(f);
   return 0;
 }
@@ -634,11 +720,11 @@ async function cmdRender(argv: string[], io: Io): Promise<number> {
   if (!values['png']) throw new UsageError('render needs --png (the only format for now)');
   const dpi = values['dpi'] === undefined ? 192 : Number(values['dpi']);
   if (!Number.isFinite(dpi) || dpi < 24 || dpi > 1200) throw new UsageError('--dpi must be a number from 24 to 1200');
-  const dir = deckDir(positionals[0]);
+  const dir = await deckDir(positionals[0]);
   await prepareRender(dir, values, io);
-  const out = typeof values['output'] === 'string' ? resolve(values['output']) : join(dirname(dir), `${basename(dir, BUNDLE_EXTENSION)}-png`);
+  const out = typeof values['output'] === 'string' ? resolve(values['output']) : besideDeck(dir, '-png');
   const slides = slidesOption(values);
-  const files = await runRender({ deck: dir, png: { dir: out, dpi }, ...(slides ? { slides } : {}) });
+  const files = await runRender({ deck: dir, home: deckHome(dir), png: { dir: out, dpi }, ...(slides ? { slides } : {}) });
   for (const f of files) io.out(f);
   return 0;
 }
@@ -661,7 +747,7 @@ async function cmdCommands(argv: string[], io: Io): Promise<number> {
 /** `outline <deck>`: slide ids, titles and objects in brief (decision 0017); `--slide`: one slide's JSON. */
 async function cmdOutline(argv: string[], io: Io): Promise<number> {
   const { values, positionals } = parse(argv, { slide: { type: 'string' } });
-  const { deck } = await readDeck(deckDir(positionals[0]));
+  const { deck } = await readDeck(await deckDir(positionals[0]));
   const id = values['slide'];
   if (typeof id === 'string') {
     const slide = deck.slides.find((s) => s.id === id);
@@ -675,7 +761,7 @@ async function cmdOutline(argv: string[], io: Io): Promise<number> {
 async function cmdMcp(argv: string[]): Promise<number> {
   const { positionals } = parse(argv, {});
   const { serveMcp } = await import('./mcp.ts');
-  await serveMcp(positionals[0] ? { deck: deckDir(positionals[0]) } : {});
+  await serveMcp(positionals[0] ? { deck: folderPath(positionals[0]) } : {});
   return 0;
 }
 
@@ -714,7 +800,7 @@ async function cmdTheme(argv: string[], io: Io): Promise<number> {
     }
     theme = parsed.theme;
   } else {
-    const dir = deckDir(target);
+    const dir = await deckDir(target);
     const { deck } = await readDeck(dir);
     const loaded = await loadTheme(dir, deck);
     if (loaded.status === 'missing') io.err(`warning: theme file ${loaded.path} not found; using the copy in the bundle`);
@@ -762,7 +848,11 @@ export async function main(argv: string[], io: Io = processIo): Promise<number> 
     return 2;
   }
   try {
-    return await command(rest, io);
+    try {
+      return await command(rest, io);
+    } finally {
+      await finishUnpacked();
+    }
   } catch (e) {
     if (e instanceof UsageError) {
       io.err(e.message);

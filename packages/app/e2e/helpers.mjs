@@ -27,19 +27,22 @@ export async function launchOnDemo() {
 }
 
 /**
- * Launch the app on a deck folder and wait for the canvas. The local API's discovery files go to a
- * temp folder unless `env` names one. The speaker-notes pane starts hidden (most tests measure the
- * canvas at the zoom it had before the pane existed) unless `notes` is true. Each launch starts
- * with a fresh browser profile in the state folder, so no window layout or recent colors carry over.
+ * Launch the app on a deck folder (or, with `deck` null, on a new untitled deck) and wait for the
+ * canvas. The local API's discovery files go to a temp folder unless `env` names one. The
+ * speaker-notes pane starts hidden (most tests measure the canvas at the zoom it had before the
+ * pane existed) unless `notes` is true. Each launch starts with a fresh browser profile in the
+ * state folder, so no window layout or recent colors carry over; `keepProfile` keeps the last one
+ * (and the working copies of `.cdh` decks in it).
  */
-export async function launchOn(deck, env = {}, { notes = false } = {}) {
+export async function launchOn(deck, env = {}, { notes = false, keepProfile = false } = {}) {
   const stateDir = env.COMBODECK_STATE_DIR ?? join(tmpdir(), 'combodeck-e2e-state');
-  await rm(join(stateDir, 'electron'), { recursive: true, force: true });
+  if (!keepProfile) await rm(join(stateDir, 'electron'), { recursive: true, force: true });
   const app = await _electron.launch({
     executablePath: electronPath,
-    args: ['.'],
+    args: deck === null ? ['.', '--combodeck-blank'] : ['.'],
     cwd: APP_DIR,
-    env: { ...process.env, COMBODECK_STATE_DIR: stateDir, COMBODECK_DECK: deck, ...env },
+    // COMBODECK_WINDOW=normal: the window keeps its set size instead of opening maximized.
+    env: { ...process.env, COMBODECK_STATE_DIR: stateDir, COMBODECK_DECK: deck ?? '', COMBODECK_WINDOW: 'normal', ...env },
   });
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid=slide-canvas]');

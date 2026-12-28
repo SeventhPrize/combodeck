@@ -247,3 +247,12 @@ Shapes │ Style │ Arrange │ Combine │ Path │ Clip and Mask │ Transfor
 The tabs are now Home, Draw, Insert, View (Table still joins at the end while a table is
 selected). Draw comes right after Home because it holds the controls used most after Home's:
 position and size, style, arrange.
+
+### Tenth round: File ▾
+
+Save/Export ▾ is renamed **File ▾** and moves to the header's left end, before the Save icon. It
+had grown to hold New, Open and Show in Folder as well as saving and the exports, so its old name no
+longer described it, and the far-left File is where people look for these. It stays a menu, not a
+File tab: every item is a one-off action that opens a dialog or acts at once, and a tab would cost
+a click back to Home each time. A full-window File page would be worth it only once there is more
+than one-off commands to show, such as recent decks with previews or the deck's details.

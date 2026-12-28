@@ -174,16 +174,27 @@ function PresetShape({ o }: { o: ShapeObject }): ReactElement {
   );
 }
 
-/** A ring, pie slice or thick arc as SVG path data, unrotated (decision 0037). */
+/** A ring, pie slice, thick arc or open arc as SVG path data, unrotated (decision 0037). */
 function ellipseData(o: Ellipse): string {
-  const { points, contours } = ellipseOutline(o);
-  return compoundPathData({ points, closed: true, smooth: false, ...(contours ? { contours } : {}) });
+  const { points, contours, closed } = ellipseOutline(o);
+  return compoundPathData({ points, closed, smooth: false, ...(contours ? { contours } : {}) });
 }
 
 function EllipseShape({ o }: { o: Ellipse }): ReactElement {
   const theme = useTheme();
   const geometry = { cx: o.x + o.width / 2, cy: o.y + o.height / 2, rx: o.width / 2, ry: o.height / 2 };
   const paint = useFill(o, { x: o.x, y: o.y, width: o.width, height: o.height });
+  if (o.arc) {
+    // An open arc (decision 0037): the outline alone, with the stroke's caps at its ends.
+    const d = ellipseData(o);
+    return (
+      <g transform={rotation(o)}>
+        {paint.defs}
+        <path d={d} fill="none" {...paint.stroke} style={{ pointerEvents: 'visiblePainted' }} />
+        <HitOutline>{<path d={d} />}</HitOutline>
+      </g>
+    );
+  }
   if (!isPlainEllipse(o)) {
     const d = ellipseData(o);
     return (

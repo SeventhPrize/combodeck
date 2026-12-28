@@ -14,6 +14,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +57,9 @@ def find_app(deck: str | os.PathLike[str] | None = None) -> "AppBackend | None":
     """The running app with `deck` open (or, with no deck named, the only one running)."""
     candidates = []
     for info in _instances():
-        if deck is not None and not (info.get("deck") and _same_deck(info["deck"], os.fspath(deck))):
+        # A .cdh open in the app is advertised as `file`; `deck` is then its working copy.
+        named = [p for p in (info.get("deck"), info.get("file")) if isinstance(p, str)]
+        if deck is not None and not any(_same_deck(p, os.fspath(deck)) for p in named):
             continue
         backend = AppBackend(info)
         if backend.alive():
@@ -188,7 +191,12 @@ class FileBackend:
         return self._json("outline", self.deck_dir)
 
     def deck(self) -> dict[str, Any]:
-        deck = json.loads((Path(self.deck_dir) / "deck.json").read_text(encoding="utf-8"))
+        if self.deck_dir.lower().endswith(".cdh"):
+            # A .cdh is the bundle folder zipped (decision 0044).
+            with zipfile.ZipFile(self.deck_dir) as z:
+                deck = json.loads(z.read("deck.json").decode("utf-8"))
+        else:
+            deck = json.loads((Path(self.deck_dir) / "deck.json").read_text(encoding="utf-8"))
         deck["slides"] = [self.slide(s["id"]) for s in self.outline()]
         return deck
 

@@ -1,11 +1,13 @@
 :root {
-  --bg: #e6e7ea;
-  --panel: #f7f7f8;
-  --border: #d3d5da;
-  --text: #1f2328;
-  --muted: #6a707a;
-  --accent: #2b6f77;
-  --accent-soft: #d8eaec;
+  --bg: #e7e7e7;
+  --panel: #f7f7f7;
+  --border: #d5d5d5;
+  --text: #232323;
+  --muted: #6f6f6f;
+  --accent: #2e6b4c;
+  --accent-soft: #daebe2;
+  --brand: #2d4a3e;
+  accent-color: var(--accent);
   font-family: system-ui, 'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif;
   font-size: 13px;
   color: var(--text);
@@ -48,10 +50,20 @@ body,
   padding: 6px 10px 0;
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  /* The wordmark (decision 0042): Source Sans 3 Semibold, bundled with the app. */
+  font-family: 'Source Sans 3', system-ui, sans-serif;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--brand);
   margin-right: 16px;
   padding-bottom: 6px;
+}
+.brand-mark {
+  width: 18px;
+  height: 18px;
 }
 .tab {
   border: 1px solid transparent;
@@ -64,7 +76,7 @@ body,
   cursor: pointer;
 }
 .tab:hover {
-  background: #eceef0;
+  background: #eeeeee;
 }
 .tab.active {
   background: #fff;
@@ -122,10 +134,10 @@ body,
 }
 .rb:hover:not(:disabled) {
   background: var(--accent-soft);
-  border-color: #b9d6d9;
+  border-color: #bbd7c9;
 }
 .rb:disabled {
-  color: #a8adb5;
+  color: #adadad;
   cursor: default;
 }
 .rb-field {
@@ -177,7 +189,7 @@ body,
   contain: strict;
 }
 .thumb:hover .thumb-page {
-  border-color: #9fb9bc;
+  border-color: #a1baae;
 }
 .thumb.active .thumb-page {
   outline: 2px solid var(--accent);
@@ -280,6 +292,16 @@ body,
 .field-suffix {
   color: var(--muted);
   font-size: 11px;
+}
+/* The outline width's unit is a dropdown, not a muted word. The row ends where the Dash, Cap and
+   Join dropdowns end (6px in from the field's edge). */
+.stroke-width > .field-suffix {
+  color: inherit;
+  font-size: inherit;
+}
+.field.stroke-width {
+  grid-template-columns: minmax(64px, calc((100% + 6px) * 0.38)) minmax(0, 1fr) auto;
+  padding-right: 6px;
 }
 
 /* Status bar */
@@ -516,7 +538,7 @@ body,
 }
 .math-node.selected .cd-math,
 .math-node:hover .cd-math {
-  background: #d8eaec;
+  background: #daebe2;
   border-radius: 2px;
 }
 .math-node.error .cd-math {
@@ -726,6 +748,25 @@ body,
   border-radius: 4px;
   background: #fff;
 }
+.included-themes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.included-themes button {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+}
+.included-themes button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
 
 /* --- slide show (M5) ------------------------------------------------------------------------ */
 .presenter {
@@ -747,7 +788,7 @@ body,
   flex: none;
 }
 .presenter-end {
-  color: #c9ccd1;
+  color: #cccccc;
   font-size: 18px;
 }
 .presenter-counter {
@@ -757,7 +798,7 @@ body,
   padding: 2px 8px;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.55);
-  color: #e6e7ea;
+  color: #e7e7e7;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   opacity: 0;
@@ -912,10 +953,13 @@ body,
 /* In the Format panel: a row of its own, its label in the label column. */
 .color-opacity.panel-opacity {
   display: grid;
-  grid-template-columns: minmax(64px, 38%) minmax(0, 1fr) 40px auto;
+  /* The label column is measured on the width before the padding below, as in other fields. */
+  grid-template-columns: minmax(64px, calc((100% + 6px) * 0.38)) minmax(0, 1fr) 40px auto;
   column-gap: 6px;
   margin: 2px 0 6px;
   padding-top: 0;
+  /* End where the dropdowns end: a field's empty unit column still leaves a 6px gap after them. */
+  padding-right: 6px;
   border-top: none;
   font-size: inherit;
 }
@@ -995,13 +1039,13 @@ body,
   z-index: 1;
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(31, 35, 40, 0.72);
+  background: rgba(35, 35, 35, 0.72);
   color: #fff;
   font-size: 10px;
   line-height: 15px;
   pointer-events: none;
 }
-.canvas-page .cd-inherited .cd-textbox:has(.cd-placeholder) { cursor: text; outline: 1px dashed #b0b7bf; outline-offset: -1px; }
+.canvas-page .cd-inherited .cd-textbox:has(.cd-placeholder) { cursor: text; outline: 1px dashed #b6b6b6; outline-offset: -1px; }
 .cd-field.selected { outline: 2px solid var(--accent, #1a73e8); border-radius: 2px; }
 .inherited-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
 .inherited-list label { display: flex; gap: 6px; align-items: center; font-size: 12px; padding: 1px 0; white-space: nowrap; }
@@ -1018,7 +1062,7 @@ body,
 .look-button:disabled { opacity: 0.4; cursor: default; }
 .look-menu { font-style: normal; z-index: 50; margin: 0; padding: 2px 0; list-style: none; min-width: 120px; background: #fff; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); font-size: 12px; }
 .look-menu li { display: flex; align-items: center; gap: 4px; padding: 3px 10px 3px 4px; cursor: pointer; }
-.look-menu li:hover:not([aria-disabled='true']) { background: #e8f0f1; }
+.look-menu li:hover:not([aria-disabled='true']) { background: #e9f0ed; }
 .look-menu li[aria-disabled='true'] { color: #aaa; cursor: default; }
 .look-check { width: 14px; text-align: center; }
 /* The object's name previews its look on this slide. */
@@ -1074,7 +1118,7 @@ body,
   width: 14px;
   height: 14px;
   padding: 0;
-  border: 1px solid #c3c7cd;
+  border: 1px solid #c7c7c7;
   background: #fff;
   cursor: pointer;
 }
@@ -1083,7 +1127,7 @@ body,
   border-color: var(--accent);
 }
 .cd-table td.cd-cell-selected {
-  box-shadow: inset 0 0 0 9999px rgba(30, 120, 130, 0.14);
+  box-shadow: inset 0 0 0 9999px rgba(38, 122, 80, 0.14);
 }
 .live-settings textarea {
   width: 100%;
@@ -1102,7 +1146,7 @@ body,
   max-height: 120px;
   overflow: auto;
   font: 11px ui-monospace, Consolas, monospace;
-  background: #f6f7f8;
+  background: #f7f7f7;
   border: 1px solid var(--border);
   padding: 4px 6px;
   white-space: pre-wrap;
@@ -1136,7 +1180,7 @@ body,
   padding: 4px 0;
 }
 .block-menu-pop button { border: 0; background: none; text-align: left; padding: 5px 14px; font: inherit; font-size: 13px; cursor: pointer; }
-.block-menu-pop button:hover, .block-menu-pop button:focus-visible { background: var(--hover, #eef3fb); }
+.block-menu-pop button:hover, .block-menu-pop button:focus-visible { background: var(--hover, #f3f3f3); }
 .block-menu-pop hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .code-section textarea { font-family: 'Source Code Pro', Consolas, monospace; font-size: 12px; }
 
@@ -1159,7 +1203,7 @@ body,
 .pane-tabs button[aria-selected='true'] {
   color: inherit;
   font-weight: 600;
-  border-bottom-color: #2b6f77;
+  border-bottom-color: #2e6b4c;
 }
 .layer-list {
   list-style: none;
@@ -1179,10 +1223,10 @@ body,
   background: rgba(0, 0, 0, 0.04);
 }
 .layer-row.selected {
-  background: rgba(43, 111, 119, 0.14);
+  background: rgba(46, 107, 76, 0.14);
 }
 .layer-row.drop {
-  box-shadow: inset 0 2px 0 #2b6f77;
+  box-shadow: inset 0 2px 0 #2e6b4c;
 }
 .layer-row.is-hidden .layer-name,
 .layer-row.inherited .layer-name {
@@ -1244,8 +1288,8 @@ input.layer-name {
   background: rgba(0, 0, 0, 0.02);
 }
 .parent-layers.drop {
-  border-color: #2b6f77;
-  background: rgba(43, 111, 119, 0.08);
+  border-color: #2e6b4c;
+  background: rgba(46, 107, 76, 0.08);
 }
 .parent-layers h3 {
   margin: 2px 0;
@@ -1316,12 +1360,12 @@ input.layer-name {
 .cd-alert-mark[data-from] { text-decoration: underline dotted; }
 
 /* A section title above the slide that starts it (decision 0021). */
-.section-header { font-size: 11px; font-weight: 600; color: var(--fg-muted, #57606a); margin: 8px 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border, #d0d7de); }
+.section-header { font-size: 11px; font-weight: 600; color: var(--fg-muted, #5f5f5f); margin: 8px 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--border, #d6d6d6); }
 .section-header.hidden-section { font-style: italic; opacity: 0.6; }
 
 /* Speaker notes under the canvas (decision 0022). */
-.notes-pane { grid-area: notes; display: flex; flex-direction: column; height: 112px; min-height: 0; border-top: 1px solid var(--border, #d0d7de); background: var(--panel-bg, #fff); }
-.notes-label { font-size: 11px; font-weight: 600; color: var(--fg-muted, #57606a); padding: 3px 10px 0; }
+.notes-pane { grid-area: notes; display: flex; flex-direction: column; height: 112px; min-height: 0; border-top: 1px solid var(--border, #d6d6d6); background: var(--panel-bg, #fff); }
+.notes-label { font-size: 11px; font-weight: 600; color: var(--fg-muted, #5f5f5f); padding: 3px 10px 0; }
 .notes-body { position: relative; flex: 1 1 auto; overflow-y: auto; padding: 2px 10px 6px; font-size: 14px; line-height: 1.35; }
 .notes-body .ProseMirror { outline: none; min-height: 80px; }
 .notes-body .ProseMirror p { margin: 0; }
@@ -1559,7 +1603,7 @@ input.layer-name {
   border-top: none;
 }
 .step-arrows button:hover:not(:disabled) {
-  background: #e8f0f1;
+  background: #e9f0ed;
 }
 .step-arrows button:disabled {
   color: #bbb;
@@ -1618,7 +1662,7 @@ input.layer-name {
 }
 .size-combo-list li:hover,
 .size-combo-list li[aria-selected='true'] {
-  background: #e8f0f1;
+  background: #e9f0ed;
 }
 
 /* Keyboard reference card and command palette (M25) */
@@ -1726,8 +1770,8 @@ kbd {
   z-index: 100;
   display: flex;
   flex-direction: column;
-  background: #1d1f23;
-  color: #e6e7ea;
+  background: #1f1f1f;
+  color: #e7e7e7;
   user-select: none;
 }
 .pv-bar {
@@ -1735,7 +1779,7 @@ kbd {
   align-items: center;
   gap: 18px;
   padding: 10px 16px;
-  border-bottom: 1px solid #33363c;
+  border-bottom: 1px solid #363636;
   font-size: 14px;
 }
 .pv-timer {
@@ -1744,7 +1788,7 @@ kbd {
   min-width: 90px;
 }
 .pv-count {
-  color: #aeb3bb;
+  color: #b3b3b3;
 }
 .pv-tools {
   margin-left: auto;
@@ -1752,9 +1796,9 @@ kbd {
   gap: 6px;
 }
 .pv-tools button {
-  background: #2b2e34;
-  color: #e6e7ea;
-  border: 1px solid #44484f;
+  background: #2e2e2e;
+  color: #e7e7e7;
+  border: 1px solid #484848;
   border-radius: 4px;
   padding: 4px 10px;
   font: inherit;
@@ -1762,8 +1806,8 @@ kbd {
   cursor: pointer;
 }
 .pv-tools button[aria-pressed='true'] {
-  background: #3d6a70;
-  border-color: #6aa5ad;
+  background: #416c57;
+  border-color: #6fa88c;
 }
 .pv-tools button:disabled {
   opacity: 0.45;
@@ -1793,14 +1837,14 @@ kbd {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #8f959e;
+  color: #949494;
 }
 .pv-notes {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: #f7f7f5;
-  color: #1d1f23;
+  background: #f7f7f7;
+  color: #1f1f1f;
   border-radius: 4px;
   padding: 10px 14px;
   font-size: 20px;
@@ -1808,7 +1852,7 @@ kbd {
   user-select: text;
 }
 .pv-none {
-  color: #8f959e;
+  color: #949494;
   font-style: italic;
 }
 
@@ -1873,7 +1917,7 @@ kbd {
   font-weight: 600;
 }
 .present-menu .rb-split-open {
-  border-left: 1px solid #b9d6d9;
+  border-left: 1px solid #bbd7c9;
   border-radius: 0 3px 3px 0;
 }
 .menu-item {
@@ -1939,7 +1983,7 @@ kbd {
   padding: 4px;
 }
 .block-menu-pop button:disabled {
-  color: #a8adb5;
+  color: #adadad;
   cursor: default;
   background: none;
 }
@@ -2073,7 +2117,7 @@ kbd {
   box-sizing: border-box;
 }
 
-/* Round three (decision 0034): Save/Export ▾, Find ▾ and the Format Painter in the header. */
+/* Round three (decision 0034): File ▾ (first named Save/Export ▾), Find ▾ and the Format Painter in the header. */
 .save-button {
   display: flex;
   align-items: center;
@@ -2240,7 +2284,7 @@ body.painting [data-testid='slide-canvas'] * {
   width: 1px;
   align-self: stretch;
   margin: 3px 3px;
-  background: var(--border, #d0d4da);
+  background: var(--border, #d4d4d4);
 }
 /* Paragraph, round five: one grid, so both rows end flush; Spacing ▾ spans the last three columns. */
 .rb-stack.rb-paragraph {
@@ -2302,7 +2346,7 @@ body.painting [data-testid='slide-canvas'] * {
 }
 .rb-with-count:hover {
   background: var(--accent-soft);
-  border-color: #b9d6d9;
+  border-color: #bbd7c9;
 }
 .rb-with-count .rb:hover:not(:disabled) {
   border-color: transparent;
@@ -2356,7 +2400,7 @@ body.painting [data-testid='slide-canvas'] * {
 }
 .block-menu-pop .step-arrows button:hover:not(:disabled),
 .block-menu-pop .field-spin .size-combo-open:hover {
-  background: #e8f0f1;
+  background: #e9f0ed;
 }
 /* Draw › Shapes, round six: one five-column grid. Polygon and star with their counts take two
    columns each, the block arrow the fifth. The count is a plain number with the small ▾ beside it. */
@@ -2399,9 +2443,9 @@ body.painting [data-testid='slide-canvas'] * {
   min-width: 0;
   padding: 8px 12px;
   background: var(--panel-bg, #fff);
-  color: var(--text, #1f2328);
+  color: var(--text, #232323);
   font-size: 13px;
-  border: 1px solid var(--border, #d0d7de);
+  border: 1px solid var(--border, #d6d6d6);
 }
 .error-boundary span {
   overflow-wrap: anywhere;
@@ -2515,7 +2559,7 @@ body.painting [data-testid='slide-canvas'] * {
   color: var(--accent);
 }
 .ps-lock:disabled {
-  color: #c4c8ce;
+  color: #c8c8c8;
   cursor: default;
 }
 .ps-rotate-row {
@@ -2592,6 +2636,14 @@ body.painting [data-testid='slide-canvas'] * {
   margin-left: 1px;
 }
 
+/* The canvas's right-click menu and its submenus (decision 0041). */
+.object-menu { min-width: 220px; }
+.object-menu .menu-sub { position: relative; display: flex; flex-direction: column; }
+.object-menu .object-submenu { position: absolute; left: 100%; min-width: 200px; }
+.object-menu .menu-item { position: relative; padding-left: 40px; }
+.object-menu .menu-item > .icon { position: absolute; left: 12px; }
+.object-menu .menu-note { margin: 4px 14px; font-size: 12px; max-width: 240px; }
+
 /* The slide list's right-click menu (panel review). */
 .slide-menu .slide-rename {
   margin: 2px 8px;
@@ -2647,9 +2699,33 @@ body.painting [data-testid='slide-canvas'] * {
 .style-pop .rb-stack {
   gap: 6px;
 }
+/* The popovers show a section's settings only: no heading, rule or space under it. */
+.style-pop section {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: none;
+}
+.style-pop section + section {
+  margin-top: 8px;
+}
+/* Draw › Style › Font settings: as wide as its controls, laid out as in Home's Font group. The
+   popover sits inside Draw's Style group, so undo that group's tighter buttons and wider gaps. */
+.style-pop.font-pop {
+  width: max-content;
+}
+.font-pop .rb-row {
+  gap: 1px;
+}
+.font-pop .rb-row + .rb-row {
+  margin-top: 3px;
+}
+.font-pop .rb {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
 /* A picker that cannot apply to the selection is greyed out, so it reads as not available. */
 .color-button:disabled {
   opacity: 0.4;
   cursor: default;
-  background: #f3f4f6;
+  background: #f4f4f4;
 }

@@ -171,6 +171,43 @@ function defined<T extends object>(o: T | undefined): { [K in keyof T]?: Exclude
   return Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
+/**
+ * Chalkboard (decision 0042): chalk on a slate board, for talks in dim rooms. The accents were
+ * chosen so that, like Okabe–Ito, any two stay distinguishable with protanopia, deuteranopia and
+ * tritanopia (CIELAB distance of at least 17 after simulation, against 16 for Okabe–Ito on white),
+ * and each has a contrast of at least 6.5 against the board, so they work as text and thin lines.
+ * Accent1 is chalk yellow (theorems and emphasis); accent2 is coral, the alert colour.
+ */
+export const CHALKBOARD_THEME: ThemeFile = {
+  name: 'Chalkboard',
+  colors: {
+    text: '#f2f2f2',
+    background: '#2a2d2f',
+    accent1: '#f5d547',
+    accent2: '#ff9985',
+    accent3: '#3dbeff',
+    accent4: '#2beead',
+    accent5: '#b5d4f2',
+    accent6: '#c2d369',
+    light: '#3b4044',
+    muted: '#a3a9ad',
+  },
+  defaults: {
+    shape: { fill: 'light', stroke: { color: 'text', width: 1.5 } },
+    line: { color: 'text', width: 2 },
+  },
+  code: { keyword: '#ff9985', string: '#b5d4f2', number: '#3dbeff', comment: '#a3a9ad', function: '#f5d547', type: '#c2d369' },
+};
+
+/**
+ * The themes that come with ComboDeck, offered in Design › Theme. Choosing one other than the
+ * built-in theme keeps a copy inside the deck (decision 0020), so the deck renders the same anywhere.
+ */
+export const INCLUDED_THEMES: readonly { id: string; name: string; file: ThemeFile | null }[] = [
+  { id: 'combodeck', name: 'ComboDeck', file: null },
+  { id: 'chalkboard', name: 'Chalkboard', file: CHALKBOARD_THEME },
+];
+
 /** Fill in what a theme file leaves out. Colours keep the built-in order, then custom names. */
 export function resolveTheme(file: ThemeFile = {}): Theme {
   const d = DEFAULT_THEME.defaults;

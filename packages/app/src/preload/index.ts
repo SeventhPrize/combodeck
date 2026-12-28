@@ -54,8 +54,13 @@ export interface PictureInfo {
 
 export type BundleFileList = [path: string, text: string][];
 export interface OpenedBundle {
+  /** The bundle folder the app edits: the deck itself, or the working copy of a `.cdh`. */
   dir: string;
   files: BundleFileList;
+  /** The `.cdh` file, when the deck is one (decision 0044). */
+  file?: string | null;
+  /** Where paths that leave the deck are resolved from: `dir`, or the `.cdh` as a folder beside itself. */
+  home?: string;
 }
 export interface ExternalBundleChange extends OpenedBundle {
   changed: string[];
@@ -79,11 +84,13 @@ const api = {
     /** Deck to open at startup (`COMBODECK_DECK` or a `*.combodeck` argument), or null. */
     initialPath: (): Promise<string | null> => ipcRenderer.invoke('deck:initialPath'),
     chooseOpen: (): Promise<string | null> => ipcRenderer.invoke('deck:chooseOpen'),
-    chooseSaveAs: (suggestedName: string): Promise<string | null> =>
-      ipcRenderer.invoke('deck:chooseSaveAs', suggestedName),
-    open: (dir: string): Promise<OpenedBundle> => ipcRenderer.invoke('deck:open', dir),
-    /** Save As; `fromDir` is the deck's previous folder, whose pictures come along. */
-    create: (dir: string, files: BundleFileList, fromDir?: string): Promise<OpenedBundle> =>
+    /** Save As: a `.cdh` file (default) or a bundle folder. */
+    chooseSaveAs: (suggestedName: string, kind: 'file' | 'folder' = 'file'): Promise<string | null> =>
+      ipcRenderer.invoke('deck:chooseSaveAs', suggestedName, kind),
+    /** Null when the user chose not to open it (it is open in another window). */
+    open: (dir: string): Promise<OpenedBundle | null> => ipcRenderer.invoke('deck:open', dir),
+    /** Save As to a `.cdh` file or a folder; `fromDir` is the deck's previous folder, whose pictures come along. */
+    create: (dir: string, files: BundleFileList, fromDir?: string): Promise<OpenedBundle | null> =>
       ipcRenderer.invoke('deck:create', dir, files, fromDir),
     write: (dir: string, write: BundleFileList, remove: string[]): Promise<void> =>
       ipcRenderer.invoke('deck:write', dir, write, remove),
@@ -116,17 +123,34 @@ const api = {
     setFullScreen: (on: boolean): Promise<void> => ipcRenderer.invoke('window:setFullScreen', on),
     /** Whether a second screen can take the audience window of presenter view (M26). */
     audienceScreen: (): Promise<boolean> => ipcRenderer.invoke('window:audienceScreen'),
-    /** Tell main whether there are unsaved changes (it asks before closing). */
-    setDirty: (dirty: boolean): Promise<void> => ipcRenderer.invoke('window:setDirty', dirty),
+    /**
+     * Tell main whether there are unsaved changes (it asks before closing), and why: a deck never
+     * saved, changes waiting with AutoSave off, or a failed save. `title` names the deck in the question.
+     */
+    setDirty: (dirty: boolean, info?: { reason?: 'untitled' | 'modified' | 'failed'; title?: string }): Promise<void> =>
+      ipcRenderer.invoke('window:setDirty', dirty, info),
+    /** Close the window as the title bar does: unsaved work asks first. */
+    requestClose: (): Promise<void> => ipcRenderer.invoke('window:requestClose'),
     /** Close the window without asking (after saving). */
     close: (): Promise<void> => ipcRenderer.invoke('window:close'),
     /** Main asks to save, then close (the user chose Save when closing). */
     onSaveAndClose: (cb: () => void) => subscribe('app:saveAndClose', cb),
+    /** Main asks to save under a new name or place, then close (the user chose Save As when closing). */
+    onSaveAsAndClose: (cb: () => void) => subscribe('app:saveAsAndClose', cb),
   },
-  /** Plain-text clipboard. */
+  /** The clipboard: text, HTML, and pictures or outlines of slide objects (decision 0041). */
   clipboard: {
     readText: (): Promise<string> => ipcRenderer.invoke('clipboard:readText'),
     writeText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:writeText', text),
+    readHTML: (): Promise<string> => ipcRenderer.invoke('clipboard:readHTML'),
+    /** Plain text and HTML together. */
+    write: (data: { text?: string; html?: string }): Promise<void> => ipcRenderer.invoke('clipboard:write', data),
+    /** A PNG of the first of `image.slides`, cropped by `image.crops`. */
+    copyPicture: (deckJson: string, dpi: number, liveIds: string[], themeJson: string, image: ImageExportOptions): Promise<void> =>
+      ipcRenderer.invoke('clipboard:copyPicture', deckJson, dpi, liveIds, themeJson, image),
+    /** The outlines of the first of `slides` as SVG text, and the objects it left out. */
+    cutSvg: (deckJson: string, slides: string[], liveIds: string[], themeJson: string): Promise<{ slide: string; text: string; skipped: string[] } | null> =>
+      ipcRenderer.invoke('clipboard:cutSvg', deckJson, slides, liveIds, themeJson),
     hasImage: (): Promise<boolean> => ipcRenderer.invoke('clipboard:hasImage'),
   },
   /** The deck's theme file (decision 0011). */
@@ -157,7 +181,7 @@ const api = {
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** Used by the hidden print page during export. */
   print: {
-    deck: (): Promise<{ deck: string; live: Record<string, string>; theme?: string; slides?: string[]; citations?: string; notes?: boolean; sheet?: string } | null> => ipcRenderer.invoke('print:deck'),
+    deck: (): Promise<{ deck: string; live: Record<string, string>; theme?: string; slides?: string[]; citations?: string; notes?: boolean; sheet?: string; transparent?: boolean } | null> => ipcRenderer.invoke('print:deck'),
     ready: (): void => ipcRenderer.send('print:ready'),
   },
   /** Pictures (SCOPE §6.9); images load from `combodeck://` URLs. */

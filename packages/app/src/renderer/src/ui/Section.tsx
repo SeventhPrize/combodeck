@@ -2,11 +2,19 @@
  * A section of the properties panel (M24): a heading that folds and unfolds what is under it. The
  * app remembers folded sections by title, so "Opacity" stays folded from one object to the next.
  */
-import type { ReactElement, ReactNode } from 'react';
+import { createContext, useContext, type ReactElement, type ReactNode } from 'react';
 import { toggleFolded, useLayout } from './layoutPrefs.ts';
 
+/**
+ * Inside a popover (Draw › Style's Fill and Outline), sections show only their settings: no
+ * heading to fold, and never folded by the panel's choice.
+ */
+export const PlainSections = createContext(false);
+
 export function Section({ title, className, children }: { title: string; className?: string; children?: ReactNode }): ReactElement {
+  const plain = useContext(PlainSections);
   const folded = useLayout((s) => s.folded.includes(title));
+  if (plain) return <section className={className}>{children}</section>;
   return (
     <section className={[className, folded ? 'folded' : ''].filter(Boolean).join(' ') || undefined}>
       <h3>

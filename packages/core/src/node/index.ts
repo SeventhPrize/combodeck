@@ -4,7 +4,7 @@
  * Used by the app's main process and the CLI. Keep everything else in the DOM-free core.
  */
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import {
   DECK_FILE,
@@ -141,9 +141,58 @@ export async function pruneSnapshots(dir: string, deck: Pick<Deck, 'slides'>, ma
   return removed;
 }
 
-/** Absolute path of a live source: relative paths are relative to the bundle folder. */
+/**
+ * Where a deck lives (decision 0044). A single-file deck (`.cdh`) is edited in a working folder
+ * elsewhere (the app's data folder, or a temp folder for the CLI); its *home* is the bundle folder it
+ * would be if it were unpacked beside the file: `papers/talk.cdh` has the home
+ * `papers/talk.combodeck`. Paths inside the deck (slides, snapshots, assets) are read from the
+ * working folder; paths that leave it (`../theme.json`, `../figures/plot.png`, `project.toml`
+ * above the deck) are resolved from the home, so a `.cdh` finds the files beside it just as a
+ * folder deck does. A folder deck is its own home.
+ */
+const homes = new Map<string, string>();
+const homeKey = (dir: string) => (process.platform === 'win32' ? resolve(dir).toLowerCase() : resolve(dir));
+
+/** Record that the working folder `dir` edits the deck whose home is `home` (null forgets it). */
+export function setDeckHome(dir: string, home: string | null): void {
+  if (home === null) homes.delete(homeKey(dir));
+  else homes.set(homeKey(dir), resolve(home));
+}
+
+/** The deck's home folder: where paths that leave the deck are resolved from (see `setDeckHome`). */
+export function deckHome(dir: string): string {
+  return homes.get(homeKey(dir)) ?? resolve(dir);
+}
+
+/** Whether `abs` is inside the folder `dir` (or is it). */
+export function isInside(dir: string, abs: string): boolean {
+  const root = resolve(dir);
+  const full = resolve(abs);
+  const a = process.platform === 'win32' ? full.toLowerCase() : full;
+  const r = process.platform === 'win32' ? root.toLowerCase() : root;
+  return a === r || a.startsWith(r.endsWith(sep) ? r : r + sep);
+}
+
+/**
+ * Absolute path of a live source (or any file the deck names): relative paths are relative to the
+ * bundle folder. A path inside the deck is read from its working folder; one that leaves it, from
+ * the deck's home (decision 0044).
+ */
 export function resolveLiveSource(dir: string, path: string): string {
-  return isAbsolute(path) ? path : resolve(dir, path);
+  if (isAbsolute(path)) return path;
+  const inside = resolve(dir, path);
+  return isInside(dir, inside) ? inside : resolve(deckHome(dir), path);
+}
+
+/**
+ * How the deck should name the file `abs`: relative to the bundle folder (forward slashes) when
+ * it can be, else absolute. Files inside the deck are named from its working folder, others from
+ * its home (decision 0044).
+ */
+export function deckRelativePath(dir: string, abs: string): string {
+  const base = isInside(dir, abs) ? resolve(dir) : deckHome(dir);
+  const rel = relative(base, abs);
+  return rel === '' || isAbsolute(rel) ? abs : rel.split(sep).join('/');
 }
 
 /**
@@ -366,7 +415,7 @@ export interface LoadedProject {
 /** The deck's `project.toml`: the one it names, else the nearest beside the bundle or up to three folders above. */
 export function findProjectFile(dir: string, deck: { project?: string | undefined }): string | undefined {
   if (deck.project) return resolveLiveSource(dir, deck.project);
-  let folder = dirname(resolve(dir));
+  let folder = dirname(deckHome(dir));
   for (let k = 0; k < 4; k++) {
     const candidate = join(folder, PROJECT_FILE);
     if (existsSync(candidate)) return candidate;

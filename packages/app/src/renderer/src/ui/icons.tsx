@@ -552,6 +552,7 @@ const PATHS: Record<string, ReactElement> = {
   'file.new': <path d="M5 2.5h6.5l3.5 3.5v11.5H5zM11.5 2.5V6H15" />,
   'file.open': <path d="M2.5 5.5v10h13l2-7h-13l-2 7M2.5 5.5h5l1.5 1.5h6v1.5" />,
   'file.exportPortable': <path d="M5 2.5h7l3 3v12h-10zM9 4.5h2M9 6.5h2M9 8.5h2M8.5 10.5h3v3h-3z" />,
+  'file.saveAsFolder': <path d="M2.5 5.5v11h15v-9h-7.5l-1.5-2zM7 12.5h6M10 9.5v6" />,
   'file.saveAs': <path d="M4 3.5h10l2.5 2.5v10.5h-12.5zM7 3.5v4h6v-4M7 16.5v-5h6v5" />,
   'file.save': <path d="M4 3.5h10l2.5 2.5v10.5h-12.5zM7 3.5v4h6v-4M7 16.5v-5h6v5" />,
   'edit.copy': (

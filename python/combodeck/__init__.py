@@ -30,7 +30,7 @@ __version__ = "0.1.0"
 
 
 def open(path: str | os.PathLike[str], *, live: bool | None = None) -> "Deck":  # noqa: A001 - mirrors builtins.open on purpose
-    """A deck folder (`*.combodeck`). `live=None` (default): through the app if it has the deck
+    """A deck file (`*.cdh`) or folder (`*.combodeck`). `live=None` (default): through the app if it has the deck
     open, else the files; `live=True`: the app only; `live=False`: the files only."""
     if live is not False:
         app = find_app(path)
@@ -38,8 +38,11 @@ def open(path: str | os.PathLike[str], *, live: bool | None = None) -> "Deck":  
             return Deck(app)
         if live:
             raise ComboDeckError(f"{path} is not open in ComboDeck")
-    if not os.path.isfile(os.path.join(os.fspath(path), "deck.json")):
-        raise ComboDeckError(f"{path} is not a deck bundle (no deck.json)")
+    if os.fspath(path).lower().endswith(".cdh"):
+        if not os.path.isfile(path):
+            raise ComboDeckError(f"{path} not found")
+    elif not os.path.isfile(os.path.join(os.fspath(path), "deck.json")):
+        raise ComboDeckError(f"{path} is not a deck (no deck.json)")
     return Deck(FileBackend(path))
 
 

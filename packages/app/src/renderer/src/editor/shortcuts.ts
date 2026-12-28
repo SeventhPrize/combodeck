@@ -58,6 +58,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 
   // Editing
   s('Editing', 'canvas', 'Ctrl+Z', 'edit.undo'),
+  s('Editing', 'canvas', ['Shift+F10', 'ContextMenu'], 'edit.contextMenu'),
   s('Editing', 'canvas', ['Ctrl+Y', 'Ctrl+Shift+Z'], 'edit.redo'),
   s('Editing', 'canvas', 'Ctrl+X', 'edit.cut'),
   s('Editing', 'canvas', 'Ctrl+C', 'edit.copy'),

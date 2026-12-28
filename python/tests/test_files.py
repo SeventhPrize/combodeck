@@ -102,6 +102,19 @@ class FilesTest(unittest.TestCase):
         with self.assertRaises(combodeck.ComboDeckError):
             combodeck.open(self.path, live=True)
 
+    def test_cdh_file(self) -> None:
+        # A .cdh (decision 0044): read, and changed through the combodeck command, which rewrites it.
+        file = os.path.join(self.tmp, "talk.cdh")
+        self.deck._b._run("pack", self.path, file)  # noqa: SLF001 - the CLI's pack, to make one
+        before = Path(file).read_bytes()
+        deck = combodeck.open(file)
+        self.assertEqual(deck.mode, "files")
+        self.assertEqual(len(deck.json()["slides"]), len(deck.slides()))
+        self.assertEqual(Path(file).read_bytes(), before)
+        deck.add_slide(id="from-python")
+        self.assertIn("from-python", [s["id"] for s in combodeck.open(file).slides()])
+        self.assertNotEqual(Path(file).read_bytes(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

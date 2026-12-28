@@ -5,11 +5,11 @@
  * Run script, or allowed the deck.
  */
 import type { ImageObject, LiveScript } from '@combodeck/core';
-import { runLiveScript, stateDir, type ScriptResult } from '@combodeck/core/node';
+import { deckHome, runLiveScript, stateDir, type ScriptResult } from '@combodeck/core/node';
 import { watch, type FSWatcher } from 'chokidar';
 import { ipcMain, type WebContents } from 'electron';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { absoluteSource, getDeckDir } from './pictures.ts';
 
 const trustFile = () => join(stateDir(), 'trusted-decks.json');
@@ -23,7 +23,11 @@ async function trustedDecks(): Promise<string[]> {
   }
 }
 
-const key = (dir: string) => (process.platform === 'win32' ? resolve(dir).toLowerCase() : resolve(dir));
+/** A deck is trusted by where it lives: its folder, or for a `.cdh` the file as a folder beside itself (decision 0044). */
+const key = (dir: string) => {
+  const home = deckHome(dir);
+  return process.platform === 'win32' ? home.toLowerCase() : home;
+};
 
 /** Input watchers by picture id. */
 const inputs = new Map<string, { watcher: FSWatcher; timer: NodeJS.Timeout | null }>();
@@ -39,7 +43,7 @@ function unwatch(id: string): void {
 export function registerScriptIpc(): void {
   ipcMain.handle('script:run', (_e, slide: string, object: ImageObject & { live: { script: LiveScript } }): Promise<ScriptResult> => {
     const dir = getDeckDir();
-    if (!dir) return Promise.resolve({ ok: false, code: null, output: 'The deck has not been saved to a folder yet.', ms: 0 });
+    if (!dir) return Promise.resolve({ ok: false, code: null, output: 'The deck has not been saved yet.', ms: 0 });
     return runLiveScript(dir, slide, object);
   });
   ipcMain.handle('script:trusted', async (_e, dir: string) => (await trustedDecks()).includes(key(dir)));

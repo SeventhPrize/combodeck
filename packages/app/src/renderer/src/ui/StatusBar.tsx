@@ -8,7 +8,7 @@ function SaveStatus(): ReactElement {
   const save = useEditor((s) => s.save);
   const autosave = useEditor((s) => s.autosave);
   const text = {
-    untitled: 'Not saved: use Save/Export ▾ › Save As',
+    untitled: 'Not saved: use File › Save As',
     saved: autosave ? 'Saved (AutoSave)' : 'Saved',
     modified: 'Not saved (AutoSave off)',
     saving: 'Saving',

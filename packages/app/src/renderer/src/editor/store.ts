@@ -23,6 +23,7 @@ import {
   formatBundleErrors,
   lastSteps,
   objectBounds,
+  cropCutSvg,
   unionBounds,
   visibleSlides,
   mergeExternal,
@@ -35,6 +36,7 @@ import {
   themeFileText,
   type Deck,
   type Slide,
+  type SlideObject,
   type Sheet,
   type Theme,
   type ThemeFile,
@@ -66,8 +68,12 @@ export interface EditorState {
   deck: Deck;
   undoLabel: string | undefined;
   redoLabel: string | undefined;
-  /** Folder of the open bundle; null for a deck never saved. */
+  /** Folder of the open bundle (for a `.cdh`, its working copy); null for a deck never saved. */
   dir: string | null;
+  /** The `.cdh` file the deck is saved in (decision 0044); null for a folder deck or one never saved. */
+  file: string | null;
+  /** Where paths that leave the deck resolve from: `dir`, or the `.cdh` as a folder beside itself. */
+  home: string | null;
   save: { state: SaveState; message?: string };
   /** Save every change at once (default), or only on Save. Remembered between sessions. */
   autosave: boolean;
@@ -173,6 +179,8 @@ function initialState(deck: Deck): EditorState {
     undoLabel: undefined,
     redoLabel: undefined,
     dir: null,
+    file: null,
+    home: null,
     save: { state: 'untitled' },
     autosave: readAutosave(),
     theme: DEFAULT_THEME,
@@ -464,9 +472,19 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let saving = false;
 let saveAgain = false;
 
+/**
+ * Tell main whether closing should ask to save, and why (decision 0043): a deck never saved, changes
+ * waiting with AutoSave off, or a save that failed.
+ */
+function reportDirty(dirty: boolean, reason: 'untitled' | 'modified' | 'failed' = 'modified'): void {
+  void window.combodeck.window.setDirty(dirty, { reason, title: get().deck.title });
+}
+
 function scheduleSave(delayMs = 200): void {
   if (get().dir === null) {
     set({ save: { state: 'untitled' } });
+    // A new deck with changes asks before closing; one back to how it started (all undone) does not.
+    reportDirty(session.undoLabel !== undefined, 'untitled');
     return;
   }
   if (!get().autosave) {
@@ -482,7 +500,7 @@ function markModified(): void {
   const { write, remove } = diffBundle(savedFiles, serializeDeck(session.deck));
   const modified = write.length > 0 || remove.length > 0;
   set({ save: { state: modified ? 'modified' : 'saved' } });
-  void window.combodeck.window.setDirty(modified);
+  reportDirty(modified);
 }
 
 /** Turn AutoSave on (saving now) or off. */
@@ -533,6 +551,7 @@ export async function flushSave(): Promise<void> {
     void window.combodeck.window.setDirty(false);
   } catch (e) {
     set({ save: { state: 'error', message: String(e) } });
+    reportDirty(true, 'failed');
   } finally {
     saving = false;
   }
@@ -577,6 +596,11 @@ function listen(): void {
   });
   window.combodeck.window.onSaveAndClose(() => {
     void saveNow().then((ok) => {
+      if (ok) void window.combodeck.window.close();
+    });
+  });
+  window.combodeck.window.onSaveAsAndClose(() => {
+    void saveDeckAs().then((ok) => {
       if (ok) void window.combodeck.window.close();
     });
   });
@@ -664,10 +688,11 @@ export async function openDeckAt(dir: string): Promise<boolean> {
     showOpenError(dir, String(e));
     return false;
   }
+  if (!opened) return false; // open in another window, and the user chose Cancel
   const parsed = parseBundle(new Map(opened.files));
   if (!parsed.ok) {
     await bridge().close();
-    set({ dir: null, save: { state: 'untitled' } });
+    set({ dir: null, file: null, home: null, save: { state: 'untitled' } });
     showOpenError(dir, formatBundleErrors(parsed.errors));
     return false;
   }
@@ -677,6 +702,8 @@ export async function openDeckAt(dir: string): Promise<boolean> {
     ...initialState(parsed.deck),
     ...viewPrefs(),
     dir: opened.dir,
+    file: opened.file ?? null,
+    home: opened.home ?? opened.dir,
     save: { state: 'saved' },
   });
   void window.combodeck.window.setDirty(false);
@@ -709,21 +736,31 @@ export async function newDeck(): Promise<void> {
   await syncTheme();
 }
 
-export async function saveDeckAs(): Promise<void> {
+/**
+ * Save As: choose a new place and save there; a `.cdh` file, or with `folder` a bundle folder
+ * (decision 0044). False when the user cancels or the save fails.
+ */
+export async function saveDeckAs(kind: 'file' | 'folder' = 'file'): Promise<boolean> {
   listen();
-  const dir = await bridge().chooseSaveAs(get().deck.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'deck');
-  if (!dir) return;
-  await saveDeckTo(dir);
+  const dir = await bridge().chooseSaveAs(get().deck.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'deck', kind);
+  if (!dir) return false;
+  return saveDeckTo(dir);
 }
 
-export async function saveDeckTo(dir: string): Promise<void> {
+/** Save the deck at `dir` and keep working there. False when the save fails (a dialog says why). */
+export async function saveDeckTo(dir: string): Promise<boolean> {
   listen();
   const files = serializeDeck(session.deck);
   const fromDir = get().dir;
   try {
     const opened = await bridge().create(dir, [...files], fromDir ?? undefined);
+    if (!opened) {
+      // Saved, but another window has the file open and the user chose not to open it here too.
+      set({ dir: null, file: null, home: null, save: { state: 'untitled' } });
+      return false;
+    }
     savedFiles = files;
-    set({ dir: opened.dir, save: { state: 'saved' } });
+    set({ dir: opened.dir, file: opened.file ?? null, home: opened.home ?? opened.dir, save: { state: 'saved' } });
     void window.combodeck.window.setDirty(false);
     if (fromDir) await rebaseLiveSources(fromDir, opened.dir);
     // The theme file stays where it is; name it from the new folder.
@@ -734,8 +771,10 @@ export async function saveDeckTo(dir: string): Promise<void> {
       if (rel !== themePath) dispatch('deck.setTheme', { path: rel }, { label: 'Save As' });
     }
     await syncTheme();
+    return true;
   } catch (e) {
     set({ dialog: { title: 'Could not save deck', message: `${dir}\n\n${String(e)}` } });
+    return false;
   }
 }
 
@@ -808,6 +847,74 @@ export async function exportCut(options: { format: 'svg' | 'dxf'; hairline: bool
   }
 }
 
+/**
+ * Copies of `slide` holding only each group of objects (sent to the print page, never to the
+ * document), for images and outlines of a selection.
+ */
+function slideCopies(slide: Slide, groups: SlideObject[][]): Slide[] {
+  const stamp = Date.now().toString(36);
+  return groups.map((objs, i) => ({ ...slide, id: `export-copy-${stamp}-${i + 1}`, parent: undefined, merge: undefined, section: undefined, hidden: false, objects: objs }) as Slide);
+}
+
+/** The bounds of objects with room for their strokes, which are drawn half outside an object's edge. */
+function paddedBounds(objs: readonly SlideObject[]): { minX: number; minY: number; maxX: number; maxY: number } {
+  const b = unionBounds(objs.map(objectBounds));
+  const pad = Math.max(0.5, ...objs.map((o) => ('stroke' in o && o.stroke ? o.stroke.width / 2 : 0)));
+  return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
+}
+
+/** The selected objects of the current slide (inside groups too), or null with none. */
+function selectionOnSlide(): { slide: Slide; objects: SlideObject[] } | null {
+  const { currentSlideId, selection } = get();
+  const slide = session.deck.slides.find((s) => s.id === currentSlideId);
+  if (!slide) return null;
+  const objects = [...walkObjects(slide.objects)].filter((o) => selection.includes(o.id));
+  return objects.length ? { slide, objects } : null;
+}
+
+/** Resolution of Copy as Picture: twice the screen's, sharp when scaled up a little. */
+const COPY_PICTURE_DPI = 192;
+
+/** Copy a PNG of the selection (decision 0041), cropped to it, with a transparent background. */
+export async function copySelectionPicture(): Promise<void> {
+  const sel = selectionOnSlide();
+  if (!sel) return;
+  const deck = session.deck;
+  const [copy] = slideCopies(sel.slide, [sel.objects]);
+  try {
+    notify('Copying a picture of the selection');
+    await window.combodeck.clipboard.copyPicture(printableDeck({ ...deck, slides: [...deck.slides, copy!] }), COPY_PICTURE_DPI, liveIdsOf(deck), JSON.stringify(get().theme), {
+      slides: [copy!.id],
+      crops: [paddedBounds(sel.objects)],
+      transparent: true,
+    });
+    notify('Copied a picture of the selection');
+  } catch (e) {
+    set({ dialog: { title: 'Could not copy the picture', message: String(e) } });
+  }
+}
+
+/**
+ * Copy the selection's outlines as SVG text (decision 0041): shapes, paths and lines with their
+ * fills and outlines, text as outlines, cropped to the selection. Pictures, tables, LaTeX boxes and
+ * code have no outlines and are left out.
+ */
+export async function copySelectionSvg(): Promise<void> {
+  const sel = selectionOnSlide();
+  if (!sel) return;
+  const deck = session.deck;
+  const [copy] = slideCopies(sel.slide, [sel.objects]);
+  try {
+    const cut = await window.combodeck.clipboard.cutSvg(printableDeck({ ...deck, slides: [...deck.slides, copy!] }), [copy!.id], liveIdsOf(deck), JSON.stringify(get().theme));
+    if (!cut) return;
+    await window.combodeck.clipboard.writeText(cropCutSvg(cut.text, paddedBounds(sel.objects)));
+    if (cut.skipped.length) notify(`Copied the outlines as SVG, without these objects, which have no outlines: ${cut.skipped.join('; ')}`, 'error');
+    else notify('Copied the outlines as SVG');
+  } catch (e) {
+    set({ dialog: { title: 'Could not copy the SVG', message: String(e) } });
+  }
+}
+
 /** What Export Images… makes (decision 0034). */
 export interface ImageExport {
   what: 'slide' | 'all' | 'selection' | 'objects';
@@ -842,19 +949,11 @@ export async function exportImages(opts: ImageExport, dir?: string): Promise<str
     const objects = [...walkObjects(slide.objects)].filter((o) => selection.includes(o.id));
     if (!objects.length) return null;
     const groups = opts.what === 'selection' ? [objects] : objects.map((o) => [o]);
-    const stamp = Date.now().toString(36);
-    const copies: Slide[] = groups.map((objs, i) => ({ ...slide, id: `export-copy-${stamp}-${i + 1}`, parent: undefined, merge: undefined, section: undefined, hidden: false, objects: objs }) as Slide);
+    const copies = slideCopies(slide, groups);
     printed = { ...deck, slides: [...deck.slides, ...copies] };
     image.slides = copies.map((c) => c.id);
     image.names = groups.map((objs) => (opts.what === 'selection' ? `${title}-selection` : `${title}-${objs[0]!.name ?? objs[0]!.id}`));
-    if (opts.crop) {
-      image.crops = groups.map((objs) => {
-        const b = unionBounds(objs.map(objectBounds));
-        // Strokes are drawn half outside an object's edge.
-        const pad = Math.max(0.5, ...objs.map((o) => ('stroke' in o && o.stroke ? o.stroke.width / 2 : 0)));
-        return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
-      });
-    }
+    if (opts.crop) image.crops = groups.map(paddedBounds);
   }
   try {
     const files = await bridge().exportPng(printableDeck(printed), title, opts.dpi, dir, liveIdsOf(deck), JSON.stringify(get().theme), image);

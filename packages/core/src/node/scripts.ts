@@ -6,6 +6,7 @@
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { liveScriptRun } from '../liveScript.ts';
+import { deckHome, resolveLiveSource } from './index.ts';
 import { walkObjects, type Deck, type ImageObject, type LiveScript } from '../schema.ts';
 
 export interface ScriptResult {
@@ -22,8 +23,8 @@ const TAIL = 2000;
 /** Run one picture's script; resolves when the command ends (never rejects). */
 export function runLiveScript(dir: string, slide: string, o: ImageObject & { live: { script: LiveScript } }): Promise<ScriptResult> {
   const deckDir = resolve(dir);
-  const output = resolve(deckDir, o.live.path);
-  const run = liveScriptRun(o, slide, deckDir, output, resolve);
+  const output = resolveLiveSource(dir, o.live.path);
+  const run = liveScriptRun(o, slide, deckDir, output, resolve, deckHome(dir));
   const started = Date.now();
   return new Promise((done) => {
     let out = '';

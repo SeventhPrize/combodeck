@@ -1,16 +1,17 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type WebContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { BUNDLE_EXTENSION, DECK_FILE, parseBundle, type Deck } from '@combodeck/core';
-import { isPortablePath, packBundle, PORTABLE_EXTENSION, pruneSnapshots, readBundleFiles, unpackBundle } from '@combodeck/core/node';
-import { createHash } from 'node:crypto';
-import { readdir, stat, writeFile } from 'node:fs/promises';
+import { deckHome, isPortablePath, packBundle, PORTABLE_EXTENSION, pruneSnapshots, readBundleFiles, resolveLiveSource } from '@combodeck/core/node';
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { OpenBundle, type FileList } from './deckFiles.ts';
 import { exportJobFromEnv, runExportJob } from './batch.ts';
 import { renderCut, renderPdf, renderPngs, type ImageOptions } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
-import { copyBundleMedia, handleProtocol, liveUrls, registerClipboardIpc, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
+import { copyBundleMedia, handleProtocol, liveUrls, registerClipboardIpc, writeClipboardPng, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
 import { registerThemeIpc } from './theme.ts';
+import { closePortable, openElsewhere, openPortable, openPortableFile, portableWritten } from './portableDeck.ts';
 import { currentCitations, registerProjectIpc } from './project.ts';
 
 function citationsJson(): string | undefined {
@@ -88,13 +89,18 @@ ipcMain.handle('app:newWindow', (_e, deck?: string) => {
 /** Show a file of the deck (relative to the deck folder, or absolute) selected in the file manager. */
 ipcMain.handle('deck:showFile', (_e, path: string) => {
   if (!bundle || typeof path !== 'string' || path === '') return false;
-  shell.showItemInFolder(resolve(bundle.dir, path));
+  shell.showItemInFolder(resolveLiveSource(bundle.dir, path));
   return true;
 });
 
-/** Open the deck's folder in the file manager. */
+/** Open the deck's folder in the file manager; a single-file deck is shown selected in its folder. */
 ipcMain.handle('deck:showFolder', async () => {
   if (!bundle) return false;
+  const portable = openPortableFile();
+  if (portable) {
+    shell.showItemInFolder(portable.file);
+    return true;
+  }
   return (await shell.openPath(bundle.dir)) === '';
 });
 
@@ -127,50 +133,26 @@ async function pruneDeck(dir: string, closing: boolean): Promise<void> {
 }
 
 /**
- * A single-file deck (decision 0036) being edited: it is unpacked into a working folder under the
- * app's data folder, edited there like any bundle, and packed back after every write and on close.
+ * Open the deck at `path`: a bundle folder, or a single-file deck (`.cdh`, decision 0044), which
+ * is edited in a working copy (see portableDeck.ts). Null when the user chose not to open it.
  */
-let portable: { file: string; dir: string } | null = null;
-let packTimer: ReturnType<typeof setTimeout> | null = null;
-
-async function packNow(): Promise<void> {
-  if (packTimer) clearTimeout(packTimer);
-  packTimer = null;
-  if (!portable) return;
-  try {
-    await packBundle(portable.dir, portable.file);
-  } catch (e) {
-    console.error(`ComboDeck: could not save ${portable.file}: ${String(e)}`);
-  }
-}
-
-function packSoon(): void {
-  if (!portable) return;
-  if (packTimer) clearTimeout(packTimer);
-  packTimer = setTimeout(() => void packNow(), 800);
-}
-
-/** The folder to edit for `path`: the bundle itself, or a single-file deck's working folder. */
-async function workingDir(path: string): Promise<string> {
-  await packNow();
-  portable = null;
-  if (!isPortablePath(path)) return path;
-  const file = resolve(path);
-  const key = createHash('sha256').update(file.toLowerCase()).digest('hex').slice(0, 12);
-  const name = basename(file).slice(0, -PORTABLE_EXTENSION.length) || 'deck';
-  const dir = join(app.getPath('userData'), 'portable', key, `${name}${BUNDLE_EXTENSION}`);
-  await unpackBundle(file, dir);
-  portable = { file, dir };
-  return dir;
-}
-
-async function openBundle(owner: WebContents, path: string): Promise<{ dir: string; files: FileList }> {
+async function openBundle(owner: WebContents, path: string, fresh = false): Promise<{ dir: string; files: FileList; file: string | null; home: string } | null> {
   if (bundle) await pruneDeck(bundle.dir, true);
   await bundle?.close();
-  const dir = await workingDir(path);
+  bundle = undefined;
+  setDeckDir(null);
+  let dir = resolve(path);
+  let file: string | null = null;
+  if (isPortablePath(path)) {
+    const opened = await openPortable(path, BrowserWindow.fromWebContents(owner), (message) => owner.isDestroyed() || owner.send('deck:watchError', message), !SMOKE, fresh);
+    if (!opened) return null;
+    ({ dir, file } = opened);
+  } else await closePortable();
   bundle = new OpenBundle(
     dir,
     (change) => {
+      // A hand edit of the working copy is saved into the .cdh too.
+      portableWritten();
       if (!owner.isDestroyed()) owner.send('deck:external', change);
     },
     (message) => {
@@ -181,7 +163,7 @@ async function openBundle(owner: WebContents, path: string): Promise<{ dir: stri
   await pruneDeck(dir, false);
   setDeckDir(dir);
   await api?.update();
-  return { dir, files };
+  return { dir, files, file, home: deckHome(dir) };
 }
 
 async function isEmptyOrMissing(dir: string): Promise<boolean> {
@@ -195,13 +177,44 @@ async function isEmptyOrMissing(dir: string): Promise<boolean> {
 ipcMain.handle('deck:initialPath', () => initialDeckPath());
 
 /**
- * Unsaved changes (AutoSave off): closing the window asks first. The renderer reports whether the
- * document differs from the files; `window:close` closes without asking again (after a save).
+ * Unsaved changes: closing the window asks first, as PowerPoint does (decision 0043). The renderer
+ * reports why the document differs from the files: a deck never saved, changes waiting with
+ * AutoSave off, or a save that failed. `window:close` closes without asking again (after a save).
  */
-let dirty = false;
+type DirtyReason = 'untitled' | 'modified' | 'failed';
+let dirty: { reason: DirtyReason; title: string } | null = null;
 let closeConfirmed = false;
-ipcMain.handle('window:setDirty', (_e, value: boolean) => {
-  dirty = value;
+ipcMain.handle('window:setDirty', (_e, value: boolean, info?: { reason?: unknown; title?: unknown }) => {
+  const reason = info?.reason === 'untitled' || info?.reason === 'failed' ? info.reason : 'modified';
+  dirty = value ? { reason, title: typeof info?.title === 'string' ? info.title : '' } : null;
+});
+
+const CLOSE_DETAIL: Record<DirtyReason, string> = {
+  untitled: "This deck has never been saved. If you don't save it, your work will be lost.",
+  modified: 'AutoSave is off, so your latest changes are not saved yet.',
+  failed: 'The last save failed, so your latest changes may not be on disk.',
+};
+
+/** Ask whether to save before closing: Save, Save As (a deck that has a place), Don't Save or Cancel. */
+function askToSave(win: BrowserWindow, info: { reason: DirtyReason; title: string }): 'save' | 'saveAs' | 'dontSave' | 'cancel' {
+  const answers = info.reason === 'untitled' ? (['save', 'dontSave', 'cancel'] as const) : (['save', 'saveAs', 'dontSave', 'cancel'] as const);
+  const labels = { save: 'Save', saveAs: 'Save As', dontSave: "Don't Save", cancel: 'Cancel' };
+  const choice = dialog.showMessageBoxSync(win, {
+    type: 'warning',
+    title: 'ComboDeck',
+    buttons: answers.map((a) => labels[a]),
+    defaultId: 0,
+    cancelId: answers.length - 1,
+    noLink: true,
+    message: info.title ? `Do you want to save changes to "${info.title}"?` : 'Do you want to save changes to this deck?',
+    detail: CLOSE_DETAIL[info.reason],
+  });
+  return answers[choice] ?? 'cancel';
+}
+// Close Window and Quit: close as the title bar does, so unsaved work asks first (a close started
+// in the page itself would skip the question).
+ipcMain.handle('window:requestClose', (e) => {
+  BrowserWindow.fromWebContents(e.sender)?.close();
 });
 ipcMain.handle('window:close', (e) => {
   closeConfirmed = true;
@@ -242,8 +255,24 @@ ipcMain.handle('deck:chooseOpen', async (e) => {
   return basename(path).toLowerCase() === DECK_FILE ? dirname(path) : path;
 });
 
-ipcMain.handle('deck:chooseSaveAs', async (e, suggestedName: string) => {
+/**
+ * Save As: where to save. A deck is saved as one `.cdh` file by default (decision 0044); `folder`
+ * saves it as a bundle folder instead (for Git and scripts).
+ */
+ipcMain.handle('deck:chooseSaveAs', async (e, suggestedName: string, kind: 'file' | 'folder' = 'file') => {
   const win = BrowserWindow.fromWebContents(e.sender);
+  if (kind === 'file') {
+    const fileOptions = {
+      title: 'Save deck as',
+      defaultPath: `${suggestedName}${PORTABLE_EXTENSION}`,
+      buttonLabel: 'Save',
+      filters: [{ name: 'ComboDeck deck', extensions: [PORTABLE_EXTENSION.slice(1)] }],
+      properties: ['showOverwriteConfirmation' as const],
+    };
+    const picked = win ? await dialog.showSaveDialog(win, fileOptions) : await dialog.showSaveDialog(fileOptions);
+    if (picked.canceled || !picked.filePath) return null;
+    return isPortablePath(picked.filePath) ? picked.filePath : `${picked.filePath}${PORTABLE_EXTENSION}`;
+  }
   const options = {
     title: 'Save deck as',
     defaultPath: `${suggestedName}${BUNDLE_EXTENSION}`,
@@ -278,6 +307,28 @@ ipcMain.handle('deck:open', (e, dir: string) => openBundle(e.sender, dir));
 
 /** Save As: write a whole bundle into `dir` (replacing any slides there), then open it. */
 ipcMain.handle('deck:create', async (e, dir: string, files: FileList, fromDir?: string) => {
+  if (isPortablePath(dir)) {
+    // A .cdh: build the bundle in a scratch folder, pack it into the file, then open the file.
+    const target = resolve(dir);
+    const elsewhere = await openElsewhere(target);
+    if (elsewhere && openPortableFile()?.file !== target) throw new Error(`${basename(target)} is open ${elsewhere}. Close it there first, or save under another name.`);
+    const stage = await mkdtemp(join(tmpdir(), 'combodeck-save-'));
+    try {
+      const folder = join(stage, `deck${BUNDLE_EXTENSION}`);
+      if (fromDir) await copyBundleMedia(fromDir, folder);
+      await new OpenBundle(folder, () => {}, () => {}).write(files, []);
+      // Close the deck open now first (it may be this very file), then write the new one.
+      if (bundle) await pruneDeck(bundle.dir, true);
+      await bundle?.close();
+      bundle = undefined;
+      setDeckDir(null);
+      await closePortable();
+      await packBundle(folder, target);
+    } finally {
+      await rm(stage, { recursive: true, force: true });
+    }
+    return openBundle(e.sender, target, true);
+  }
   await bundle?.close();
   bundle = undefined;
   if (fromDir && resolve(fromDir) !== resolve(dir)) await copyBundleMedia(fromDir, dir);
@@ -291,14 +342,14 @@ ipcMain.handle('deck:create', async (e, dir: string, files: FileList, fromDir?: 
 ipcMain.handle('deck:write', async (_e, dir: string, write: FileList, remove: string[]) => {
   if (!bundle || bundle.dir !== dir) throw new Error(`deck ${dir} is not open`);
   await bundle.write(write, remove);
-  packSoon();
+  portableWritten();
 });
 
 /** Save a single-file copy of the open deck (decision 0036). Returns the path, or null if cancelled. */
 ipcMain.handle('deck:exportPortable', async (e, suggestedName: string) => {
   if (!bundle) return null;
   const win = BrowserWindow.fromWebContents(e.sender);
-  const options = { title: 'Save a Portable Copy', defaultPath: `${suggestedName}${PORTABLE_EXTENSION}`, filters: [{ name: 'ComboDeck single-file deck', extensions: [PORTABLE_EXTENSION.slice(1)] }] };
+  const options = { title: 'Save a Copy', defaultPath: `${suggestedName}${PORTABLE_EXTENSION}`, filters: [{ name: 'ComboDeck single-file deck', extensions: [PORTABLE_EXTENSION.slice(1)] }] };
   const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
   if (result.canceled || !result.filePath) return null;
   await packBundle(bundle.dir, result.filePath);
@@ -322,6 +373,24 @@ ipcMain.handle('deck:exportPdf', async (e, deckJson: string, suggestedName: stri
   const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(JSON.parse(deckJson) as Deck)) };
   await writeFile(target, await renderPdf({ deck: deckJson, live, theme: themeJson, slides, citations: citationsJson(), notes, sheet }));
   return target;
+});
+
+/**
+ * Copy a picture of slide objects (decision 0041): the first slide of the job (a copy holding only
+ * the objects), cropped as `image.crops` says, onto the clipboard as a PNG.
+ */
+ipcMain.handle('clipboard:copyPicture', async (_e, deckJson: string, dpi: number, liveIds: string[] = [], themeJson?: string, image: ImageOptions & { slides?: string[] } = {}) => {
+  const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(JSON.parse(deckJson) as Deck)) };
+  const [png] = await renderPngs({ deck: deckJson, live, theme: themeJson, citations: citationsJson(), slides: image.slides, transparent: image.transparent }, dpi, { ...image, format: 'png' });
+  if (!png) throw new Error('the picture could not be drawn');
+  await writeClipboardPng(png);
+});
+
+/** Copy the vector outlines of slide objects (decision 0041): the cut drawing of the job's first slide as SVG text. */
+ipcMain.handle('clipboard:cutSvg', async (_e, deckJson: string, slides: string[], liveIds: string[] = [], themeJson?: string) => {
+  const live = { ...(await liveUrls(liveIds)), ...(await latexUrls(JSON.parse(deckJson) as Deck)) };
+  const [cut] = await renderCut({ deck: deckJson, live, theme: themeJson, slides, citations: citationsJson() }, { format: 'svg', hairline: false, fills: true });
+  return cut ?? null;
 });
 
 /**
@@ -406,8 +475,7 @@ ipcMain.handle('deck:close', async () => {
   if (bundle) await pruneDeck(bundle.dir, true);
   await bundle?.close();
   bundle = undefined;
-  await packNow();
-  portable = null;
+  await closePortable();
   setDeckDir(null);
   await api?.update();
 });
@@ -421,6 +489,7 @@ async function startLocalApi(): Promise<void> {
     api = await startApi({
       owner: () => (editor && !editor.isDestroyed() ? editor.webContents : undefined),
       deckDir: () => bundle?.dir ?? null,
+      deckFile: () => openPortableFile()?.file ?? null,
       png: async (job) => {
         const deck = JSON.parse(job.deck) as Deck;
         const live = { ...(await liveUrls(job.liveIds)), ...(await latexUrls(deck)) };
@@ -453,7 +522,8 @@ function createWindow(): BrowserWindow {
     minHeight: 600,
     show: false,
     title: 'ComboDeck',
-    backgroundColor: '#e6e7ea',
+    icon: join(app.getAppPath(), 'resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    backgroundColor: '#e7e7e7',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -464,21 +534,35 @@ function createWindow(): BrowserWindow {
 
   win.on('close', (e) => {
     if (!dirty || closeConfirmed || SMOKE) return;
-    const choice = dialog.showMessageBoxSync(win, {
-      type: 'warning',
-      buttons: ['Save', "Don't Save", 'Cancel'],
-      defaultId: 0,
-      cancelId: 2,
-      message: 'Save changes to this deck?',
-      detail: 'AutoSave is off, so your latest changes are not saved yet.',
-    });
-    if (choice === 1) return;
+    const choice = askToSave(win, dirty);
+    if (choice === 'dontSave') return;
     e.preventDefault();
-    if (choice === 0) win.webContents.send('app:saveAndClose');
+    if (choice === 'save') win.webContents.send('app:saveAndClose');
+    else if (choice === 'saveAs') win.webContents.send('app:saveAsAndClose');
   });
 
   // No menu bar (decision 0034): every command is on the ribbon, in the header or on a key.
   win.setMenuBarVisibility(false);
+  // Right-clicking text being typed (a text box, a panel field) gives the usual text menu, with
+  // spelling suggestions; the canvas draws its own menu for objects (decision 0041).
+  win.webContents.on('context-menu', (_e, params) => {
+    if (!params.isEditable) return;
+    const items: Electron.MenuItemConstructorOptions[] = params.dictionarySuggestions.map((word) => ({ label: word, click: () => win.webContents.replaceMisspelling(word) }));
+    if (params.misspelledWord) {
+      if (!items.length) items.push({ label: 'No spelling suggestions', enabled: false });
+      items.push({ label: 'Add to Dictionary', click: () => win.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord) }, { type: 'separator' });
+    }
+    const f = params.editFlags;
+    items.push(
+      { label: 'Cut', role: 'cut', enabled: f.canCut },
+      { label: 'Copy', role: 'copy', enabled: f.canCopy },
+      { label: 'Paste', role: 'paste', enabled: f.canPaste },
+      { label: 'Paste as Plain Text', role: 'pasteAndMatchStyle', enabled: f.canPaste },
+      { type: 'separator' },
+      { label: 'Select All', role: 'selectAll', enabled: f.canSelectAll },
+    );
+    Menu.buildFromTemplate(items).popup({ window: win });
+  });
   if (!app.isPackaged) {
     win.webContents.on('before-input-event', (_e, input) => {
       if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
@@ -487,7 +571,11 @@ function createWindow(): BrowserWindow {
 
   win.once('ready-to-show', () => {
     if (SMOKE) win.showInactive();
-    else win.show();
+    else {
+      // Open maximized, as PowerPoint does; COMBODECK_WINDOW=normal keeps the set size (end-to-end tests).
+      if (process.env['COMBODECK_WINDOW'] !== 'normal') win.maximize();
+      win.show();
+    }
   });
 
   // Open external links in the user's browser, never inside the app.
@@ -591,7 +679,7 @@ app.on('before-quit', (e) => {
   tidied = true;
   e.preventDefault();
   // A single-file deck is packed last, after the tidy (decision 0036).
-  const done = pruneDeck(bundle.dir, true).then(packNow);
+  const done = pruneDeck(bundle.dir, true).then(closePortable);
   void Promise.race([done, new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
 });
 

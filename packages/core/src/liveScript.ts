@@ -23,13 +23,15 @@ const round = (v: number, digits = 4) => String(Math.round(v * 10 ** digits) / 1
 
 /**
  * How to run picture `o`'s script for the deck in `deckDir` (absolute). `resolve` joins paths the
- * host's way (node:path `resolve`), and `output` is the picture file's absolute path.
+ * host's way (node:path `resolve`), and `output` is the picture file's absolute path. `home` is
+ * where the deck lives (decision 0044): a single-file deck's scripts run beside the `.cdh`, not in
+ * its working folder.
  */
-export function liveScriptRun(o: ImageObject & { live: { script: LiveScript } }, slide: string, deckDir: string, output: string, resolve: (...paths: string[]) => string): LiveScriptRun {
+export function liveScriptRun(o: ImageObject & { live: { script: LiveScript } }, slide: string, deckDir: string, output: string, resolve: (...paths: string[]) => string, home = deckDir): LiveScriptRun {
   const script = o.live.script;
   return {
     command: script.command,
-    cwd: resolve(deckDir, script.cwd ?? '..'),
+    cwd: resolve(home, script.cwd ?? '..'),
     timeoutMs: (script.timeout ?? 120) * 1000,
     env: {
       COMBODECK_WIDTH_IN: round(o.width / PT_PER_IN),

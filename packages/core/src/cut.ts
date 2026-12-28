@@ -186,6 +186,12 @@ export function cutDrawing(deck: Deck, slide: Slide, theme: Theme): CutDrawing {
       case 'ellipse':
       case 'shape': {
         const p = toPathObject(o);
+        if (!p.closed) {
+          // An open arc (decision 0037): a line to cut, no area.
+          const line = [{ points: flattenPoints(p.points, false, p.smooth, TOL), closed: false }];
+          item(null, [], stroke ? strokeLines(line, stroke) : []);
+          return;
+        }
         // A ring's hole is a second contour (decision 0037).
         const outline = [p.points, ...(p.contours ?? [])].map((ring) => ({ points: flattenPoints(ring as PathPoint[], true, p.smooth, TOL), closed: true }));
         item(fillOf(o), outline, stroke ? strokeLines(outline, stroke) : []);
@@ -365,4 +371,17 @@ export function cutDxf(d: CutDrawing): string {
   g(0, 'ENDSEC');
   g(0, 'EOF');
   return `${out.join('\n')}\n`;
+}
+
+/**
+ * A cut SVG (`cutSvg`) shown only over `b` (slide points), sized in points: what Copy as SVG puts on
+ * the clipboard for a selection (decision 0041).
+ */
+export function cropCutSvg(svg: string, b: { minX: number; minY: number; maxX: number; maxY: number }): string {
+  const w = Math.max(0, b.maxX - b.minX);
+  const h = Math.max(0, b.maxY - b.minY);
+  return svg.replace(
+    /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="[^"]*" height="[^"]*" viewBox="[^"]*">/,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${num(w, 4)}pt" height="${num(h, 4)}pt" viewBox="${num(b.minX, 4)} ${num(b.minY, 4)} ${num(w, 4)} ${num(h, 4)}">`,
+  );
 }

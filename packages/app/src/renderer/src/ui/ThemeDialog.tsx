@@ -7,7 +7,7 @@
  * theme), links an existing one or unlinks it, moves the theme between a file and the deck, and
  * writes a matplotlib style sheet so figures use the same colours and fonts.
  */
-import { BLOCK_KINDS, BLOCK_NAMES, CODE_TOKENS, FONT_ROLES, THEME_NAME, themeFileText, themeToMplstyle, type CodeToken, type Theme, type ThemeFile } from '@combodeck/core';
+import { BLOCK_KINDS, BLOCK_NAMES, CODE_TOKENS, FONT_ROLES, INCLUDED_THEMES, THEME_NAME, themeFileText, themeToMplstyle, type CodeToken, type Theme, type ThemeFile } from '@combodeck/core';
 
 const TOKEN_NAMES: Record<CodeToken, string> = { keyword: 'Keywords', string: 'Strings', number: 'Numbers', comment: 'Comments', function: 'Function names', type: 'Type names' };
 import { useState, type ReactElement } from 'react';
@@ -43,6 +43,8 @@ function ThemeForm(): ReactElement {
   const theme = useEditor((s) => s.theme);
   const info = useEditor((s) => s.themeInfo);
   const dir = useEditor((s) => s.dir);
+  /** Where new theme files go: beside the deck (a .cdh's folder, or a bundle folder's parent). */
+  const home = useEditor((s) => s.home ?? s.dir);
   const [draft, setDraft] = useState<Theme>(() => structuredClone(theme));
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -96,6 +98,14 @@ function ThemeForm(): ReactElement {
     close();
   };
 
+  /** Switch the deck to an included theme: the built-in one, or a copy kept inside the deck. */
+  const applyIncluded = (t: (typeof INCLUDED_THEMES)[number]) => {
+    if (t.file === null) dispatch('deck.setTheme', { path: null }, { label: 'Theme' });
+    else dispatch('deck.setTheme', { theme: structuredClone(t.file) }, { label: 'Theme' });
+    notify(t.file === null ? 'This deck now uses the built-in theme.' : `This deck now uses the ${t.name} theme, kept inside the deck.`);
+    close();
+  };
+
   /** Save the edited theme: to the linked file, inside the deck, or to a new file the deck then names. */
   const save = (toFile = false) =>
     run(async () => {
@@ -103,7 +113,7 @@ function ThemeForm(): ReactElement {
       let path = linked ? info.path! : null;
       if (!path) {
         // Next to the deck folder, where other decks and figure scripts of the project can share it.
-        const suggested = dir ? join(parentOf(dir), 'theme.json') : 'theme.json';
+        const suggested = home ? join(parentOf(home), 'theme.json') : 'theme.json';
         path = await bridge().chooseSave('Save theme file', suggested, 'json');
         if (!path) return;
       }
@@ -124,7 +134,7 @@ function ThemeForm(): ReactElement {
 
   const exportMpl = () =>
     run(async () => {
-      const base = info.path ? info.path.replace(/\.json$/i, '') : dir ? join(parentOf(dir), 'theme') : 'theme';
+      const base = info.path ? info.path.replace(/\.json$/i, '') : home ? join(parentOf(home), 'theme') : 'theme';
       const path = await bridge().chooseSave('Export matplotlib style', `${base}.mplstyle`, 'mplstyle');
       if (!path) return;
       await bridge().write(path, themeToMplstyle(draft));
@@ -148,6 +158,17 @@ function ThemeForm(): ReactElement {
           {STATUS[info.status]} {info.path && <code title={info.path}>{info.path}</code>}
         </p>
         {info.error && <p className="error-text">{info.error}</p>}
+        <div className="included-themes" role="group" aria-label="Included themes">
+          <span className="muted">Included themes:</span>
+          {INCLUDED_THEMES.map((t) => {
+            const current = t.file === null ? info.status === 'default' : embedded && theme.name === t.file.name;
+            return (
+              <button key={t.id} type="button" disabled={busy} aria-pressed={current} onClick={() => applyIncluded(t)}>
+                {t.name}
+              </button>
+            );
+          })}
+        </div>
         <div className="button-row">
           <button type="button" disabled={busy} onClick={() => void linkExisting()}>
             Use a theme file
@@ -244,7 +265,7 @@ function ThemeForm(): ReactElement {
               className="narrow"
               aria-label="Default shape outline width"
               min={0}
-              step={0.25}
+              step={1}
               value={defaults.shape.stroke.width}
               onChange={(e) => setDefaults({ shape: { ...defaults.shape, stroke: { ...defaults.shape.stroke!, width: Number(e.target.value) } } })}
             />
@@ -258,7 +279,7 @@ function ThemeForm(): ReactElement {
             className="narrow"
             aria-label="Default line width"
             min={0}
-            step={0.25}
+            step={1}
             value={defaults.line.width}
             onChange={(e) => setDefaults({ line: { ...defaults.line, width: Number(e.target.value) } })}
           />

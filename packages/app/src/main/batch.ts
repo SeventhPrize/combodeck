@@ -6,7 +6,7 @@
 import { latexUrls } from './latex.ts';
 import { setCurrentProject } from './project.ts';
 import { SheetSchema, effectiveMacros, formatBundleErrors, lastSteps, slideObjects, syncedDeck, visibleSlides, walkObjects, type Sheet } from '@combodeck/core';
-import { loadBundle, loadProject, loadTheme, writeFileAtomic } from '@combodeck/core/node';
+import { loadBundle, loadProject, loadTheme, setDeckHome, writeFileAtomic } from '@combodeck/core/node';
 import { join, resolve } from 'node:path';
 import { renderCut, renderPdf, renderPngs } from './exportPdf.ts';
 import { liveUrls, setDeckDir } from './pictures.ts';
@@ -14,6 +14,8 @@ import { liveUrls, setDeckDir } from './pictures.ts';
 export interface ExportJob {
   /** Deck bundle folder. */
   deck: string;
+  /** Where paths that leave the deck resolve from: the `.cdh` the CLI unpacked `deck` from (decision 0044). */
+  home?: string;
   /** Write a PDF here. */
   pdf?: string;
   /** Write `<slide id>.png` files into `dir`. */
@@ -39,6 +41,7 @@ export function exportJobFromEnv(): ExportJob | null {
 export async function runExportJob(exportJob: ExportJob): Promise<number> {
   try {
     const dir = resolve(exportJob.deck);
+    if (exportJob.home) setDeckHome(dir, exportJob.home);
     const loaded = await loadBundle(dir);
     if (!loaded.ok) {
       console.error(`COMBODECK_EXPORT_ERROR the deck is not valid:\n${formatBundleErrors(loaded.errors)}`);

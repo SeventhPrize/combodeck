@@ -285,6 +285,40 @@ describe('combodeck CLI', () => {
     expect((await run(['check', join(tmp, 'fresh.combodeck')])).out).toMatch(/^ok: 1 slide, 0 objects/);
     expect((await run(['new', join(tmp, 'fresh.combodeck')])).code).toBe(2);
   });
+
+  it('works on .cdh files: new, apply, check, theme beside the file; read-only commands leave it alone (decision 0044)', async () => {
+    const file = join(tmp, 'course', 'lecture.cdh');
+    await mkdir(join(tmp, 'course'));
+    expect((await run(['new', file, '--title', 'Lecture'])).code).toBe(0);
+    expect((await run(['check', file])).out).toMatch(/^ok: 1 slide/);
+    // A theme beside the .cdh is found as ../theme.json, just as for a folder deck.
+    expect((await run(['theme', '--init', join(tmp, 'course', 'theme.json')])).code).toBe(0);
+    const before = await readFile(file);
+    const script = [
+      { command: 'deck.setTheme', args: { path: '../theme.json' } },
+      { command: 'object.add', args: { slide: (JSON.parse((await run(['outline', file])).out) as { id: string }[])[0]!.id, object: { type: 'rect', id: 'box', x: 0, y: 0, width: 10, height: 10, fill: 'accent1' } } },
+    ];
+    expect((await readFile(file)).equals(before)).toBe(true); // outline wrote nothing
+    expect((await run(['apply', file, '-'], JSON.stringify(script))).code).toBe(0);
+    const after = await readFile(file);
+    expect(after.equals(before)).toBe(false);
+    expect(after.subarray(30, 38).toString()).toBe('mimetype');
+    const checked = await run(['check', file]);
+    expect(checked).toMatchObject({ code: 0 });
+    expect(checked.err).not.toContain('not found');
+    // The first check keeps a copy of the theme in the deck (decision 0011); a second one writes nothing.
+    const cached = await readFile(file);
+    expect((await run(['check', file])).code).toBe(0);
+    expect((await readFile(file)).equals(cached)).toBe(true);
+    // Round trip through a folder.
+    const folder = join(tmp, 'course', 'lecture.combodeck');
+    expect((await run(['unpack', file])).code).toBe(0);
+    expect(JSON.parse(await readFile(join(folder, 'deck.json'), 'utf8'))).toMatchObject({ theme: '../theme.json' });
+    expect(existsSync(join(folder, 'mimetype'))).toBe(false);
+    expect((await run(['pack', file])).code).toBe(2);
+    await writeFile(join(tmp, 'junk.cdh'), 'not a zip');
+    expect(await run(['check', join(tmp, 'junk.cdh')])).toMatchObject({ code: 2, err: expect.stringContaining('not a ComboDeck deck') });
+  });
 });
 
 describe('outline', () => {

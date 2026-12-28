@@ -27,6 +27,8 @@ import {
   notify,
   undo,
   useEditor,
+  copySelectionPicture,
+  copySelectionSvg,
   type DrawTool,
   type EditorState,
 } from './store.ts';
@@ -43,7 +45,8 @@ import { setCommandRunner } from './commandRunner.ts';
 import { canCopyLook, canCycle, canPaint, canPasteLook, canStep, clearFormatting, copyLook, insertCitation, isEditing, moveSlide, pasteLook, rotateSelection, selectNext, stepSlide, togglePainter } from './keyCommands.ts';
 import { openValueDialog } from '../ui/ValueDialog.tsx';
 import { changeSource, freezeSelected, hasLivePicture, insertPicture, makeStaticSelected, refreshSelected, selectedPictures } from './pictureCommands.ts';
-import { canCopy, copySelection, cutSelection, paste } from './clipboardCommands.ts';
+import { openObjectMenuFromKeys } from './objectMenuState.ts';
+import { canCopy, copySelection, copySelectionJson, copySelectionText, cutSelection, paste, selectionHasText } from './clipboardCommands.ts';
 import { canRepeatTransform, duplicateSelection, repeatTransform } from './repeat.ts';
 import { canCombine, canConvertToPath, canOutlineStroke, combineShapes, makeOpacityMask, outlineStroke, releaseOpacityMask, selectedMaskGroup } from './drawCommands.ts';
 import { convertTextToOutlines, selectedTextBoxes } from '../text/outlines.ts';
@@ -375,8 +378,9 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.new', title: 'New Window', run: () => void window.combodeck.window.newWindow() },
   { id: 'file.showFolder', title: 'Show Deck Folder', run: () => void window.combodeck.deck.showFolder(), enabled: (s) => s.dir !== null },
   { id: 'file.open', title: 'Open', run: openDeck },
-  { id: 'file.saveAs', title: 'Save As', run: saveDeckAs },
-  { id: 'file.exportPortable', title: 'Save a Portable Copy (the whole deck as one .cdh file)', run: exportPortable, enabled: (s) => s.dir !== null },
+  { id: 'file.saveAs', title: 'Save As', run: () => void saveDeckAs() },
+  { id: 'file.saveAsFolder', title: 'Save as Folder (one file per slide, for Git and scripts)', run: () => void saveDeckAs('folder') },
+  { id: 'file.exportPortable', title: 'Save a Copy (the whole deck as one .cdh file, and keep working here)', run: exportPortable, enabled: (s) => s.dir !== null },
   { id: 'file.exportPdf', title: 'Export PDF', run: () => useEditor.setState({ exportDialog: 'pdf' }) },
   { id: 'file.exportImages', title: 'Export Images', run: () => useEditor.setState({ exportDialog: 'images' }), enabled: hasSlide },
   { id: 'file.exportHandout', title: 'Export Handout PDF (last build step of each slide)', run: async () => void (await exportPdf(undefined, true)) },
@@ -391,6 +395,11 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'edit.delete', title: 'Delete', run: deleteSelection },
   { id: 'edit.cut', title: 'Cut', run: cutSelection, enabled: canCopy },
   { id: 'edit.copy', title: 'Copy', run: copySelection, enabled: canCopy },
+  { id: 'edit.copyAsPng', title: 'Copy as PNG', run: copySelectionPicture, enabled: canCopy },
+  { id: 'edit.copyAsSvg', title: 'Copy as SVG (outlines of shapes, lines and text)', run: copySelectionSvg, enabled: canCopy },
+  { id: 'edit.copyAsText', title: 'Copy as Text', run: copySelectionText, enabled: (s) => canCopy() && s.selection.length > 0 && selectionHasText() },
+  { id: 'edit.copyAsJson', title: 'Copy as JSON (for a text editor or an LLM)', run: copySelectionJson, enabled: canCopy },
+  { id: 'edit.contextMenu', title: 'Open the Right-Click Menu', run: () => openObjectMenuFromKeys(state().selection), enabled: (s) => s.editingId === null && hasSlide(s) },
   { id: 'edit.paste', title: 'Paste', run: paste, enabled: (s) => s.editingId === null && hasSlide(s) },
   { id: 'edit.duplicate', title: 'Duplicate', run: duplicateSelection, enabled: canCopy },
   { id: 'edit.selectAll', title: 'Select all', run: selectAll, enabled: hasSlide },
@@ -431,8 +440,8 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'tool.select', title: 'Select', run: () => setTool(null) },
   { id: 'format.clear', title: 'Clear Formatting', run: clearFormatting, enabled: isEditing },
   { id: 'insert.citation', title: 'Citation', run: insertCitation, enabled: isEditing },
-  { id: 'file.close', title: 'Close Window', run: () => window.close() },
-  { id: 'file.quit', title: 'Quit', run: () => window.close() },
+  { id: 'file.close', title: 'Close Window', run: () => void window.combodeck.window.requestClose() },
+  { id: 'file.quit', title: 'Quit', run: () => void window.combodeck.window.requestClose() },
   { id: 'edit.find', title: 'Find', run: () => useEditor.setState({ findDialog: { replace: state().findDialog?.replace ?? false } }) },
   { id: 'edit.replace', title: 'Find and Replace', run: () => useEditor.setState({ findDialog: { replace: true } }) },
   { id: 'help.shortcuts', title: 'Keyboard Shortcuts', run: () => useEditor.setState({ shortcutsDialog: true, palette: false }) },

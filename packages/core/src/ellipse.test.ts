@@ -71,6 +71,29 @@ describe('ellipse rings and slices', () => {
     expect(dragEllipseHandle(o, 'end', handle(o, 'end'))).toEqual({ startAngle: 10, endAngle: -160 });
   });
 
+  it('draws an open arc as the outer edge of the slice alone, not closed', () => {
+    const arc = oval({ startAngle: -45, endAngle: 45, arc: true, hole: 0.5, fill: '#ff0000', stroke: { color: '#000000', width: 6, dash: 'solid', cap: 'round', join: 'round' } });
+    expect(isPlainEllipse(arc)).toBe(false);
+    const { points, contours, closed } = ellipseOutline(arc);
+    expect(closed).toBe(false);
+    expect(contours).toBeUndefined(); // the hole is kept but not drawn
+    expect(points[0]!.x).toBeCloseTo(100 + 100 * Math.SQRT1_2, 6);
+    expect(points[0]!.y).toBeCloseTo(100 - 100 * Math.SQRT1_2, 6);
+    expect(points.at(-1)!.y).toBeCloseTo(100 + 100 * Math.SQRT1_2, 6);
+    expect(points.every((p) => Math.hypot(p.x - 100, p.y - 100) > 99.9)).toBe(true); // no center point
+    // Without a slice it is the whole outline.
+    expect(ellipseOutline(oval({ arc: true })).closed).toBe(true);
+  });
+
+  it('converts an open arc to an open path with no fill, and has no hole handle', () => {
+    const arc = oval({ startAngle: 0, endAngle: 180, arc: true, fill: '#ff0000' });
+    const p = toPathObject(arc);
+    expect(p.closed).toBe(false);
+    expect(p.fill).toBe('none');
+    expect(ellipseHandles(arc).map((h) => h.id)).toEqual(['start', 'end']);
+    expect(ellipseHandles(oval({ arc: true })).map((h) => h.id)).toEqual(['start']);
+  });
+
   it('refuses a hole above 0.95', () => {
     expect(() => oval({ hole: 0.96 })).toThrow();
   });

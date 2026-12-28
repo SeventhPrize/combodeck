@@ -3,7 +3,7 @@
  * file so edits made elsewhere (another deck, a text editor, a script) show at once.
  */
 import { DEFAULT_THEME, parseTheme } from '@combodeck/core';
-import { loadTheme, resolveLiveSource, writeFileAtomic, type LoadedTheme } from '@combodeck/core/node';
+import { deckRelativePath, loadTheme, resolveLiveSource, writeFileAtomic, type LoadedTheme } from '@combodeck/core/node';
 import { BrowserWindow, dialog, ipcMain, type WebContents } from 'electron';
 import { watch, type FSWatcher } from 'chokidar';
 import { readFile } from 'node:fs/promises';
@@ -80,11 +80,7 @@ export function registerThemeIpc(): void {
   });
 
   /** How the deck should name a file: relative to the deck folder (forward slashes) when possible. */
-  ipcMain.handle('theme:deckPath', (_e, dir: string | null, absPath: string) => {
-    if (!dir) return absPath;
-    const rel = relative(dir, absPath);
-    return isAbsolute(rel) ? absPath : toPosix(rel);
-  });
+  ipcMain.handle('theme:deckPath', (_e, dir: string | null, absPath: string) => (dir ? deckRelativePath(dir, absPath) : absPath));
 
   /** Absolute path of a deck-relative file name. */
   ipcMain.handle('theme:absPath', (_e, dir: string | null, path: string) => (dir ? resolveLiveSource(dir, path) : resolve(path)));

@@ -396,7 +396,7 @@ export function outlineStrokeArea(o: SlideObject): MultiPolygon | null {
   } else if (o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape') {
     const p = toPathObject(o);
     points = p.points;
-    closed = true;
+    closed = p.closed; // an open arc (decision 0037) is not
     stroke = o.stroke;
     if (o.stroke && p.contours) extra = p.contours.map((c) => strokeArea(flattenPoints(c, true, false), true, o.stroke!));
   } else return null;

@@ -314,7 +314,8 @@ talk.combodeck/
   cache/             # rendered math and LaTeX (safe to delete; git-ignore)
 ```
 
-A zipped single-file form (`.cdh`) is used for sending a deck to someone.
+The app saves a deck as one file (`.cdh`), the folder above zipped (decision 0044); the folder form
+is for Git and scripts.
 
 ## 8. Success criteria
 

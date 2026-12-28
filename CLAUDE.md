@@ -20,6 +20,9 @@ native TeX math, live file-bound objects, and script/LLM hooks.
    The 9-point reference picker is a view concern.
 5. **The file is the API.** Deck bundles (`*.combodeck/`) are pretty-printed JSON, one file per slide,
    validated against the Zod schema. Keep the format human- and LLM-editable; stable object ids.
+   The app saves a deck as one `.cdh` file, which is the bundle zipped (decision 0044): the bundle
+   stays the format. Paths that leave a deck resolve from its *home* (`deckHome`), never from a
+   working folder: use `resolveLiveSource`/`deckRelativePath`, not `resolve(dir, …)`.
 6. **Live objects never show a blank box.** Keep the last good render; badge stale/missing sources.
 
 ## Layout
@@ -43,7 +46,7 @@ notes/            SCOPE.md, PLAN.md
 - Naming: display name **ComboDeck**; every identifier `combodeck` (no hyphen); env vars `COMBODECK_`.
 - Line endings are LF (`.gitattributes`); the target platform is Linux.
 - Open a deck in dev: `COMBODECK_DECK=examples/demo.combodeck pnpm dev` (or pass a `*.combodeck`
-  path as an argument). Decks autosave; see `docs/decisions/0005`.
+  or `*.cdh` path as an argument). Decks autosave; see `docs/decisions/0005`.
 - Colours are `#rrggbb` or theme names; themes are shared JSON files a deck names (`docs/decisions/0011`).
 - The deck format is documented in `docs/format.md`; the JSON Schemas in `schema/` are generated
   (`pnpm combodeck schema --write schema`) and a core test checks they are current.

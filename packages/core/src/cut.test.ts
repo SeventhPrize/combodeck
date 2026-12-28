@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aciColor, cutDrawing, cutDxf, cutSvg, HAIRLINE_MM, PT_PER_MM } from './cut.ts';
+import { aciColor, cropCutSvg, cutDrawing, cutDxf, cutSvg, HAIRLINE_MM, PT_PER_MM } from './cut.ts';
 import { createDeck, SlideObjectSchema, type Deck, type SlideObject } from './schema.ts';
 import { DEFAULT_THEME, resolveColor } from './theme.ts';
 
@@ -71,6 +71,21 @@ describe('cut files', () => {
     expect(hair).toContain(`stroke-width="${Math.round(HAIRLINE_MM * PT_PER_MM * 10000) / 10000}"`);
     // Without fills, the filled oval is cut along its edge in its colour.
     expect(hair).toMatch(/data-object="e" d="M[^"]+Z" fill="none" stroke="#0000ff"/);
+  });
+
+  it('cuts an open arc as a line, with no area', () => {
+    const d = drawing(obj({ type: 'ellipse', id: 'a', x: 0, y: 0, width: 100, height: 100, fill: '#0000ff', arc: true, startAngle: 0, endAngle: 90, stroke: { color: '#ff0000', width: 1 } }));
+    const it = d.items[0]!;
+    expect(it.fill).toBeNull();
+    expect(it.area).toEqual([]);
+    expect(it.lines.length).toBeGreaterThan(0);
+    expect(it.lines.every((l) => !l.closed)).toBe(true);
+  });
+
+  it('crops SVG to a part of the slide, sized in points', () => {
+    const svg = cropCutSvg(cutSvg(d, { hairline: false, fills: true }), { minX: 71, minY: 35, maxX: 145, maxY: 73 });
+    expect(svg).toContain('width="74pt" height="38pt" viewBox="71 35 74 38"');
+    expect(svg).toContain('<g id="color-ff0000">');
   });
 
   it('writes DXF R12 in millimetres, y up, a layer per colour', () => {

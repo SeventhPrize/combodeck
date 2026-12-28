@@ -2724,6 +2724,9 @@
         "endAngle": {
           "type": "number"
         },
+        "arc": {
+          "type": "boolean"
+        },
         "text": {
           "$ref": "#/$defs/ShapeText"
         }

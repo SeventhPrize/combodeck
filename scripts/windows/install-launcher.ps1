@@ -7,7 +7,12 @@ param([switch]$NoAssociate)
 $ErrorActionPreference = 'Stop'
 $launch = Join-Path $PSScriptRoot 'launch.ps1'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$icon = Join-Path $repo 'packages\app\node_modules\electron\dist\electron.exe'
+# The ComboDeck icon (packages/app/scripts/brand-icons.cjs builds it); Electron's own if it is missing.
+$icon = Join-Path $repo 'packages\app\resources\icon.ico'
+if (-not (Test-Path $icon)) { $icon = Join-Path $repo 'packages\app\node_modules\electron\dist\electron.exe' }
+# .cdh files get their own icon, a stack of slides, so they look different from the app.
+$fileIcon = Join-Path $repo 'packages\app\resources\file.ico'
+if (-not (Test-Path $fileIcon)) { $fileIcon = $icon }
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $run = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launch`""
 
@@ -34,9 +39,9 @@ if (-not $NoAssociate) {
   Set-ItemProperty -Path "$classes\.cdh" -Name '(default)' -Value 'ComboDeck.Deck'
   New-Item -Path "$classes\ComboDeck.Deck\shell\open\command" -Force | Out-Null
   Set-ItemProperty -Path "$classes\ComboDeck.Deck" -Name '(default)' -Value 'ComboDeck deck'
-  if (Test-Path $icon) {
+  if (Test-Path $fileIcon) {
     New-Item -Path "$classes\ComboDeck.Deck\DefaultIcon" -Force | Out-Null
-    Set-ItemProperty -Path "$classes\ComboDeck.Deck\DefaultIcon" -Name '(default)' -Value "`"$icon`",0"
+    Set-ItemProperty -Path "$classes\ComboDeck.Deck\DefaultIcon" -Name '(default)' -Value "`"$fileIcon`",0"
   }
   Set-ItemProperty -Path "$classes\ComboDeck.Deck\shell\open\command" -Name '(default)' -Value "`"$ps`" $run `"%1`""
   Write-Output '.cdh files now open with ComboDeck.'

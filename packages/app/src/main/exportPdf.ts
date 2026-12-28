@@ -24,6 +24,8 @@ export interface PrintJob {
   citations?: string | undefined;
   /** Notes pages (decision 0022): each slide with its speaker notes below, on a page twice as tall. */
   notes?: boolean | undefined;
+  /** Draw no slide or page background (a transparent PNG, decision 0041). */
+  transparent?: boolean | undefined;
   /** Print sheet (`Sheet` as JSON, decision 0024): the slides N-up on paper, with bleed and crop marks. */
   sheet?: string | undefined;
 }
@@ -101,6 +103,8 @@ export interface ImageOptions {
   format?: 'png' | 'jpeg' | undefined;
   /** JPEG quality, 0–100. */
   quality?: number | undefined;
+  /** PNG: no slide background, so only the objects are opaque (Copy as Picture, decision 0041). */
+  transparent?: boolean | undefined;
 }
 
 /**
@@ -127,6 +131,7 @@ export async function renderPngs(job: PrintJob, dpi: number, options: ImageOptio
     const dbg = win.webContents.debugger;
     dbg.attach('1.3');
     try {
+      if (options.transparent && format === 'png') await dbg.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
       const out: Uint8Array[] = [];
       for (const r of rects) {
         const shot = (await dbg.sendCommand('Page.captureScreenshot', {

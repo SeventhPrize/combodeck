@@ -40,5 +40,23 @@ this; Illustrator has the Ellipse tool's pie widget.
   below 3% of the radius) snaps shut. A slice whose ends come within about 12 screen pixels of each
   other along the edge (or 2°) snaps shut too, leaving a whole oval. Measuring in screen pixels
   makes it equally easy to close at any zoom.
-- An open arc (a stroke only, no fill) is not part of this. A thin thick arc, or a path, covers it for
-  now.
+- An open arc (a stroke only, no fill) was left out at first: a thin thick arc, or a path, covered
+  it. See "Open arcs" below.
+
+## Open arcs (added later)
+
+Drawing a logo of round-ended arcs showed the gap: a thick arc has square-cut ends, the hole stops
+at 95% of the radius, and the path route (convert a pie slice, delete its center point, untick
+Closed) takes six steps.
+
+- `ellipse` gains `arc: true`: only the outer edge is drawn, from `startAngle` to `endAngle` (all
+  the way round without a slice), as an open line with the stroke's caps at its ends.
+- `fill`, `gradient` and `hole` are kept but not drawn, so unticking the setting brings them back.
+  The panel hides Fill and Hole while it is on, and the hole handle goes away; the slice handles
+  work as before.
+- Turning it on gives an oval with no outline the theme's line color and width, with round caps,
+  so the arc is never invisible. Like a line, an open arc cannot have its outline removed.
+- `ellipseOutline` returns `closed: false` for it, so everything built on the outline follows:
+  rendering, Convert to Path (an open path), Outline Stroke (the stroke's area, caps included) and
+  cut files (a line, no area).
+- Arrowheads on arcs are not part of this; Convert to Path gives an open path that takes them.

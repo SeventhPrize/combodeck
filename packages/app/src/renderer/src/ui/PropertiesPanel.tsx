@@ -88,8 +88,13 @@ let editCounter = 0;
 /** One undo step for an edit that touches several objects. */
 const editKey = () => `panel-${++editCounter}`;
 
-/** How far one click of a stroke-width arrow moves, per unit. */
-const STROKE_STEP: Record<Unit, number> = { pt: 0.25, px: 0.5, in: 0.005, mm: 0.1, cm: 0.01 };
+/**
+ * How far one click of a stroke-width arrow moves, per unit: 1 pt, as Draw › Style's outline weight
+ * box steps, or the nearest round step in the other units.
+ */
+const STROKE_STEP: Record<Unit, number> = { pt: 1, px: 1, in: 0.01, mm: 0.25, cm: 0.025 };
+/** How far one click of a list indent arrow moves, per unit. */
+const INDENT_STEP: Record<Unit, number> = { pt: 1, px: 2, in: 0.02, mm: 0.4, cm: 0.04 };
 
 function Select<T extends string>({
   label,
@@ -499,11 +504,18 @@ function RectSection({ slideId, rect }: { slideId: string; rect: Rect }): ReactE
 }
 
 /**
- * An oval's own settings: the ring's hole and the slice its yellow handles set (decision 0038's
- * ellipse handles), and Edit points. A slice from 0° to 360° is the whole oval.
+ * An oval's own settings: the ring's hole and the slice its yellow handles set (decision 0037),
+ * whether it is an open arc, and Edit points. A slice from 0° to 360° is the whole oval.
  */
 function OvalSection({ slideId, oval }: { slideId: string; oval: Ellipse }): ReactElement {
+  const theme = useEditor((s) => s.theme);
   const set = (props: Partial<Ellipse>, label: string) => dispatch('object.update', { slide: slideId, id: oval.id, props }, { label });
+  /** An open arc needs an outline to show: one in the theme's line color, with round ends. */
+  const setArc = (on: boolean) => {
+    if (!on) return set({ arc: undefined }, 'Closed oval');
+    const stroke = oval.stroke ?? { ...theme.defaults.line, dash: 'solid' as const, cap: 'round' as const, join: 'round' as const };
+    set({ arc: true, stroke }, 'Open arc');
+  };
   const start = oval.startAngle ?? 0;
   const end = oval.endAngle ?? 360;
   const setSlice = (from: number, to: number) => {
@@ -513,9 +525,14 @@ function OvalSection({ slideId, oval }: { slideId: string; oval: Ellipse }): Rea
   };
   return (
     <Section className="oval-section" title="Oval">
-      <div className="field-grid">
-        <NumberField label="Hole" title="The hole in the middle, as a share of the oval's size: a ring" value={percent(oval.hole ?? 0)} suffix="%" min={0} onCommit={(v) => set({ hole: v <= 0 ? undefined : Math.min(95, v) / 100 }, 'Oval hole')} />
-      </div>
+      <label className="check" title="Draw only the oval's outline, from the start of the slice to its end, with no fill. Set the line's width and ends under Outline.">
+        <input type="checkbox" checked={oval.arc === true} onChange={(e) => setArc(e.target.checked)} /> Open arc (outline only)
+      </label>
+      {!oval.arc && (
+        <div className="field-grid">
+          <NumberField label="Hole" title="The hole in the middle, as a share of the oval's size: a ring" value={percent(oval.hole ?? 0)} suffix="%" min={0} onCommit={(v) => set({ hole: v <= 0 ? undefined : Math.min(95, v) / 100 }, 'Oval hole')} />
+        </div>
+      )}
       <div className="field-grid">
         <NumberField label="Slice from" title="Where the slice starts, in degrees clockwise from the right" value={start} suffix="°" onCommit={(v) => setSlice(v, end)} />
         <NumberField label="Slice to" title="Where the slice ends. From 0° to 360° is the whole oval." value={end} suffix="°" onCommit={(v) => setSlice(start, v)} />
@@ -779,7 +796,8 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
   const DEFAULT_STROKE: Stroke = { color: 'accent1', width: 1, ...theme.defaults.shape.stroke, dash: 'solid', cap: 'butt', join: 'miter' };
   const filled = objects.filter(
     (o): o is Rect | Ellipse | ShapeObject | TextBox | PathObject | CodeObject =>
-      o.type === 'rect' || o.type === 'ellipse' || o.type === 'shape' || o.type === 'text' || o.type === 'path' || o.type === 'code',
+      // An open arc draws no fill (decision 0037), and like a line it keeps its outline.
+      o.type === 'rect' || (o.type === 'ellipse' && !o.arc) || o.type === 'shape' || o.type === 'text' || o.type === 'path' || o.type === 'code',
   );
   const stroked = objects.filter((o) => o.type !== 'group' && o.type !== 'image' && o.type !== 'table' && o.type !== 'latex' && o.type !== 'references' && o.type !== 'symbol') as Exclude<SlideObject, { type: 'group' | 'image' | 'table' | 'latex' | 'references' | 'symbol' }>[];
   /** Objects with arrowheads: lines, connectors and open paths. */
@@ -855,6 +873,14 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
             <Select label={lines.length === objects.length ? 'Line type' : 'Outline type'} value={outlineKind} options={outlineKinds} labels={OUTLINE_KIND_NAMES} onChange={onOutlineKind} />
           )}
           {shownStroke?.gradient && <GradientEditor g={shownStroke.gradient} set={(gradient) => setStroke({ gradient })} />}
+          {/* Type, color, then opacity, as in Fill. */}
+          {shownStroke && !shownStroke.gradient && <ColorField
+            label={lines.length === objects.length ? 'Line color' : 'Outline color'}
+            key="outline-color"
+            value={shownStroke.color}
+            onChange={(color) => setStroke({ color })}
+            opacity={shownStroke.opacity}
+          />}
           {/* The panel hides it with no outline; the Draw › Style popover always shows it, keeping the
               opacity for when the outline comes back (panel review). */}
           {(part !== undefined || outlineKind !== 'none') && <OpacityRow
@@ -878,33 +904,28 @@ export function StyleSection({ slideId, objects, part }: { slideId: string; obje
           />}
           {shownStroke && (
             <>
-              {!shownStroke.gradient && <ColorField
-                label={lines.length === objects.length ? 'Line color' : 'Outline color'}
-                key="outline-color"
-                value={shownStroke.color}
-                onChange={(color) => setStroke({ color })}
-                opacity={shownStroke.opacity}
-              />}
-              <div className="field-row">
-                <NumberField
-                  label="Width"
-                  value={fromPt(shownStroke.width, strokeUnit)}
-                  min={0}
-                  step={STROKE_STEP[strokeUnit]}
-                  onCommit={(v) => setStroke({ width: toPt(v, strokeUnit) })}
-                />
-                <select
-                  aria-label="Stroke unit"
-                  value={strokeUnit}
-                  onChange={(e) => useEditor.setState({ strokeUnit: e.target.value as Unit })}
-                >
-                  {UNITS.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* One line: Width, the value with its arrows, and the unit (panel review). */}
+              <NumberField
+                label="Width"
+                className="stroke-width"
+                value={fromPt(shownStroke.width, strokeUnit)}
+                min={0}
+                step={STROKE_STEP[strokeUnit]}
+                onCommit={(v) => setStroke({ width: toPt(v, strokeUnit) })}
+                suffix={
+                  <select
+                    aria-label="Stroke unit"
+                    value={strokeUnit}
+                    onChange={(e) => useEditor.setState({ strokeUnit: e.target.value as Unit })}
+                  >
+                    {UNITS.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                }
+              />
               <Select
                 label="Dash"
                 value={Array.isArray(shownStroke.dash) ? 'custom' : shownStroke.dash}
@@ -1018,7 +1039,7 @@ export function ParagraphFields({ slideId, boxes, note = false }: { slideId: str
     }
   };
   const lists = listLayout(first.content);
-  const indentStep = STROKE_STEP[strokeUnit] * 4;
+  const indentStep = INDENT_STEP[strokeUnit];
   const indentPresets = INDENT_PRESETS_PT.map((pt) => Math.round(fromPt(pt, strokeUnit) * 1000) / 1000);
   return (
     <>

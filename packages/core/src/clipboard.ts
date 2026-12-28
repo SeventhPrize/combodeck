@@ -1,10 +1,15 @@
 /**
- * Copy and paste of slide objects. The clipboard holds plain JSON text, so copied objects can be
- * pasted into a text editor or a chat with an LLM, edited, and pasted back. Pasting accepts the
- * app's own payload, a single slide object, or a list of them (as in `slide.schema.json`).
+ * Copy and paste of slide objects (decision 0041). Copying writes the objects' visible text as plain
+ * text and as HTML, for other apps; the HTML carries the objects as JSON, which pasting into
+ * ComboDeck reads back. Pasting also accepts JSON text: the app's own payload, a slide file, a
+ * single slide object or a list of them (as in `slide.schema.json`), so objects can be edited in a
+ * text editor or by an LLM and pasted back.
  */
-import { SlideObjectSchema, type SlideObject } from './schema.ts';
-import { expandShorthand } from './textHost.ts';
+import { autoDisplayMath, plainText } from './richtext.ts';
+import { SlideObjectSchema, type RichMark, type RichNode, type SlideObject } from './schema.ts';
+import { expandShorthand, textFields } from './textHost.ts';
+import { alertColor, resolveColor, resolveFont, type Theme } from './theme.ts';
+import { objectBounds } from './transform.ts';
 
 export const CLIPBOARD_FORMAT = 'combodeck-objects';
 
@@ -71,4 +76,157 @@ export function parseClipboardObjects(text: string): { objects: Record<string, u
   const objects = list.map((o) => expandShorthand(withoutIds(o)));
   if (!objects.every((o) => SlideObjectSchema.safeParse(withTempIds(o)).success)) return null;
   return deck !== undefined ? { objects, deck } : { objects };
+}
+
+// --- text and HTML for other apps (decision 0041) ----------------------------------------------
+
+/** The HTML attribute that carries the ComboDeck payload inside copied HTML. */
+export const CLIPBOARD_HTML_ATTR = 'data-combodeck-objects';
+
+/** Objects in reading order: top to bottom, then left to right (rows within a few points). */
+function readingOrder(objects: readonly SlideObject[]): SlideObject[] {
+  const keyed = objects.map((o, i) => ({ o, i, b: objectBounds(o) }));
+  keyed.sort((p, q) => (Math.abs(p.b.minY - q.b.minY) > 4 ? p.b.minY - q.b.minY : p.b.minX - q.b.minX || p.i - q.i));
+  return keyed.map((k) => k.o);
+}
+
+const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim();
+
+/** The visible text of one object, or '' if it shows none. */
+function objectPlainText(o: SlideObject): string {
+  if (o.type === 'group') return objectsPlainText(o.children);
+  if (o.type === 'table') {
+    return o.rows.map((r) => r.cells.map((c) => (c ? oneLine(plainText(c.content)) : '')).join('\t')).join('\n');
+  }
+  if (o.type === 'code' || o.type === 'latex') return o.source.replace(/\n+$/, '');
+  const fields = textFields(o);
+  return fields ? plainText(fields.content).trim() : '';
+}
+
+/**
+ * The text a reader sees in these objects, for pasting into another app: objects in reading order
+ * separated by blank lines, a table's cells tab-separated, math as `$…$`.
+ */
+export function objectsPlainText(objects: readonly SlideObject[]): string {
+  return readingOrder(objects)
+    .map(objectPlainText)
+    .filter((t) => t !== '')
+    .join('\n\n');
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function unescapeHtml(s: string): string {
+  return s
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&#x0*27;/gi, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+const SIMPLE_MARKS: Record<string, string> = { bold: 'b', italic: 'i', underline: 'u', strike: 's', code: 'code', subscript: 'sub', superscript: 'sup' };
+
+function styleAttr(parts: (string | false | undefined)[]): string {
+  const css = parts.filter(Boolean).join(';');
+  return css ? ` style="${escapeHtml(css)}"` : '';
+}
+
+/** A run of text with its marks as HTML tags, colours resolved through the theme. */
+function markedHtml(inner: string, marks: readonly RichMark[] | undefined, theme: Theme): string {
+  let out = inner;
+  for (const m of marks ?? []) {
+    const tag = SIMPLE_MARKS[m.type];
+    if (tag) out = `<${tag}>${out}</${tag}>`;
+    else if (m.type === 'textStyle') {
+      const a = m.attrs ?? {};
+      const css = styleAttr([
+        typeof a['color'] === 'string' && `color:${resolveColor(theme, a['color'])}`,
+        typeof a['fontSize'] === 'string' && `font-size:${a['fontSize']}`,
+        typeof a['fontFamily'] === 'string' && `font-family:'${resolveFont(theme, a['fontFamily'])}'`,
+      ]);
+      if (css) out = `<span${css}>${out}</span>`;
+    } else if (m.type === 'alert') out = `<span style="color:${alertColor(theme)}">${out}</span>`;
+  }
+  return out;
+}
+
+/** Rich text as plain HTML other apps understand; math stays as `$…$` TeX. */
+export function richHtml(node: RichNode, theme: Theme): string {
+  const inner = () => (node.content ?? []).map((c) => richHtml(c, theme)).join('');
+  const align = typeof node.attrs?.['textAlign'] === 'string' && node.attrs['textAlign'] !== 'left' ? `text-align:${node.attrs['textAlign']}` : undefined;
+  switch (node.type) {
+    case 'doc':
+      return inner();
+    case 'text':
+      return markedHtml(escapeHtml(node.text ?? ''), node.marks, theme);
+    case 'hardBreak':
+      return '<br>';
+    case 'paragraph': {
+      const display = autoDisplayMath(node);
+      if (display) return `<p${styleAttr(['text-align:center'])}>${escapeHtml(`$$${String(display.attrs?.['latex'] ?? '')}$$`)}</p>`;
+      return `<p${styleAttr([align])}>${inner() || '<br>'}</p>`;
+    }
+    case 'heading': {
+      const level = Math.min(6, Math.max(1, Number(node.attrs?.['level']) || 1));
+      return `<h${level}${styleAttr([align])}>${inner()}</h${level}>`;
+    }
+    case 'bulletList':
+      return `<ul>${inner()}</ul>`;
+    case 'orderedList':
+      return `<ol>${inner()}</ol>`;
+    case 'listItem':
+      return `<li>${inner()}</li>`;
+    case 'displayMath':
+      return `<p style="text-align:center">${escapeHtml(plainText(node))}</p>`;
+    default:
+      return markedHtml(escapeHtml(plainText(node)), node.marks, theme);
+  }
+}
+
+function objectHtml(o: SlideObject, theme: Theme): string {
+  if (o.type === 'group') return readingOrder(o.children).map((c) => objectHtml(c, theme)).join('');
+  if (o.type === 'table') {
+    const rows = o.rows.map((r) => {
+      const cells = r.cells.flatMap((c) => {
+        if (!c) return [];
+        const span = `${(c.rowSpan ?? 1) > 1 ? ` rowspan="${c.rowSpan}"` : ''}${(c.colSpan ?? 1) > 1 ? ` colspan="${c.colSpan}"` : ''}`;
+        return [`<td${span}>${richHtml(c.content, theme)}</td>`];
+      });
+      return `<tr>${cells.join('')}</tr>`;
+    });
+    return `<table border="1" style="border-collapse:collapse">${rows.join('')}</table>`;
+  }
+  if (o.type === 'code' || o.type === 'latex') return `<pre><code>${escapeHtml(o.source.replace(/\n+$/, ''))}</code></pre>`;
+  const fields = textFields(o);
+  if (!fields) return '';
+  const s = fields.style;
+  const css = styleAttr([
+    `font-family:'${resolveFont(theme, s.fontFamily)}'`,
+    `font-size:${s.fontSize}pt`,
+    s.color !== 'text' && `color:${resolveColor(theme, s.color)}`,
+    s.bold && 'font-weight:bold',
+    s.italic && 'font-style:italic',
+    s.align !== 'left' && `text-align:${s.align}`,
+  ]);
+  return `<div${css}>${richHtml(fields.content, theme)}</div>`;
+}
+
+/**
+ * HTML for these objects: their formatted text for other apps, wrapped in an element that carries
+ * the ComboDeck payload (`clipboardText`) in `data-combodeck-objects`, so pasting back into
+ * ComboDeck gets the objects themselves.
+ */
+export function clipboardHtml(objects: readonly SlideObject[], theme: Theme, deckDir?: string | null): string {
+  const body = readingOrder(objects).map((o) => objectHtml(o, theme)).join('');
+  return `<div ${CLIPBOARD_HTML_ATTR}="${escapeHtml(clipboardText(objects, deckDir))}">${body}</div>`;
+}
+
+/** The ComboDeck payload embedded in clipboard HTML (as `parseClipboardObjects` reads it), or null. */
+export function clipboardHtmlPayload(html: string): string | null {
+  const m = new RegExp(`${CLIPBOARD_HTML_ATTR}="([^"]*)"`).exec(html);
+  return m ? unescapeHtml(m[1]!) : null;
 }

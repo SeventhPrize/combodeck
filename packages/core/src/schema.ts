@@ -507,6 +507,12 @@ export const EllipseSchema = z.strictObject({
    */
   startAngle: z.number().optional(),
   endAngle: z.number().optional(),
+  /**
+   * An open arc (decision 0037): only the outline is drawn, from `startAngle` to `endAngle` (all
+   * the way round without them), with the stroke's caps at the ends. `fill`, `gradient` and `hole`
+   * are kept but not drawn, so turning it off brings them back.
+   */
+  arc: z.boolean().optional(),
   /** Text inside the oval (laid out in its inscribed rectangle). */
   text: ShapeTextSchema.optional(),
 });

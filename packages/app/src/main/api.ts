@@ -37,6 +37,8 @@ export interface ApiHost {
   owner(): WebContents | undefined;
   /** The open deck's folder, if any. */
   deckDir(): string | null;
+  /** The open `.cdh` file, when the deck is one. */
+  deckFile(): string | null;
   /** Render one slide as PNG bytes. */
   png(job: { deck: string; liveIds: string[]; theme: string; slide: string; dpi: number }): Promise<Uint8Array>;
 }
@@ -152,7 +154,7 @@ export async function startApi(host: ApiHost): Promise<RunningApi | null> {
   const file = join(dir, `${process.pid}.json`);
   const update = async (): Promise<void> => {
     await mkdir(dir, { recursive: true, mode: 0o700 });
-    const info: ApiInstance = { api: API_VERSION, pid: process.pid, port, token, deck: host.deckDir(), app: app.getVersion() };
+    const info: ApiInstance = { api: API_VERSION, pid: process.pid, port, token, deck: host.deckDir(), file: host.deckFile(), app: app.getVersion() };
     await writeFile(file, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o600 });
   };
   await update();

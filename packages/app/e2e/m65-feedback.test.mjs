@@ -16,9 +16,9 @@ before(async () => {
 });
 after(async () => {
   // AutoSave is remembered between sessions: leave it on (which also saves, so closing does not ask).
-  // The switch is in the Save/Export ▾ menu.
+  // The switch is in the File ▾ menu.
   if (ctx && !(await ctx.page.evaluate(() => window.__combodeckDebug.state().autosave).catch(() => true))) {
-    await ctx.page.getByRole('button', { name: 'Save and export', exact: true }).click().catch(() => {});
+    await ctx.page.getByRole('button', { name: 'File', exact: true }).click().catch(() => {});
     await ctx.page.getByRole('switch', { name: 'AutoSave' }).check({ timeout: 2000 }).catch(() => {});
   }
   await ctx?.close();
@@ -59,18 +59,26 @@ async function clipboardWorks() {
   return (await ctx.app.evaluate(({ clipboard }) => clipboard.readText())) === probe;
 }
 
-test('copies, pastes (offset) and duplicates objects; the clipboard holds JSON', async (t) => {
+/** The clipboard's HTML, or ''. */
+const clipboardHtml = () =>
+  ctx.app.evaluate(async ({ clipboard }) => {
+    for (const item of await clipboard.read()) if (item.types.includes('text/html')) return await (await item.getType('text/html')).text();
+    return '';
+  });
+
+test('copies, pastes (offset) and duplicates objects; the clipboard holds them in HTML', async (t) => {
   if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
   await clickAt(150, 180); // box-a
   assert.deepEqual((await state()).selection, ['box-a']);
   await kb().press('Control+C');
   // The system clipboard is shared with other programs, and writing it is asynchronous.
-  const text = await eventually(async () => {
-    const t = await ctx.app.evaluate(({ clipboard }) => clipboard.readText());
-    return t.includes('combodeck-objects') && t;
+  const html = await eventually(async () => {
+    const h = await clipboardHtml();
+    return h.includes('data-combodeck-objects') && h;
   }, { message: 'copied' });
-  assert.equal(JSON.parse(text).format, 'combodeck-objects');
-  assert.equal(JSON.parse(text).objects[0].id, 'box-a');
+  const payload = JSON.parse(/data-combodeck-objects="([^"]*)"/.exec(html)[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  assert.equal(payload.format, 'combodeck-objects');
+  assert.equal(payload.objects[0].id, 'box-a');
 
   await kb().press('Control+V');
   await eventually(async () => (await objects()).length === 4, { message: 'pasted' });
@@ -212,8 +220,8 @@ test('smart guides snap a dragged object to the slide centre (Alt turns them off
 });
 
 test('with AutoSave off, changes wait for Save', async () => {
-  // The switch is in the header's Save/Export ▾ menu; the button opens and closes it.
-  const menu = ctx.page.getByRole('button', { name: 'Save and export', exact: true });
+  // The switch is in the header's File ▾ menu; the button opens and closes it.
+  const menu = ctx.page.getByRole('button', { name: 'File', exact: true });
   const autosave = ctx.page.getByRole('switch', { name: 'AutoSave' });
   await menu.click();
   await autosave.uncheck();

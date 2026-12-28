@@ -11,6 +11,7 @@ import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { ColorPicker } from './ColorPicker.tsx';
 import { BORDER_NAMES, FIT_LABELS, ParagraphFields, StyleSection, fieldsOf, fitOf, setFit, type Fit } from './PropertiesPanel.tsx';
+import { PlainSections } from './Section.tsx';
 import { RibbonRotation, RibbonSizeFields } from './PositionSize.tsx';
 import { SizeCombo } from './Stepper.tsx';
 import { loadSystemFonts, useSystemFonts } from './systemFonts.ts';
@@ -294,11 +295,14 @@ function ReferencesButton(): ReactElement {
 }
 
 /**
- * Save/Export ▾: what the File tab held. The deck's file, AutoSave, Save As, New, Open and the
- * folder, and the exports, in one menu. Save itself has its own button beside it (Ctrl+S).
+ * File ▾, at the header's left end: what the File tab held. The deck's file, AutoSave, Save As,
+ * New, Open and the folder, and the exports, in one menu. Save itself has its own button beside it
+ * (Ctrl+S). A menu, not a tab: every item is a one-off action (decision 0034, tenth round).
  */
-function SaveMenu(): ReactElement {
+function FileMenu(): ReactElement {
   const dir = useEditor((s) => s.dir);
+  // A .cdh deck shows its file; a folder deck its folder (decision 0044).
+  const where = useEditor((s) => s.file ?? s.dir);
   const autosave = useEditor((s) => s.autosave);
   const { open, setOpen, anchor, popStyle } = useMenu();
   const close = () => setOpen(false);
@@ -307,19 +311,19 @@ function SaveMenu(): ReactElement {
       <button
         type="button"
         className="rb save-button"
-        title="Save as, open, export"
-        aria-label="Save and export"
+        title="Save, open and export the deck"
+        aria-label="File"
         aria-haspopup="menu"
         aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen(!open)}
       >
-        <span>Save/Export ▾</span>
+        <span>File ▾</span>
       </button>
       {open && (
-        <div className="block-menu-pop" role="menu" aria-label="Save and export" style={popStyle}>
-          <div className="menu-note menu-path" title={dir ?? undefined}>
-            {dir ? <code>{dir}</code> : 'Not saved yet'}
+        <div className="block-menu-pop" role="menu" aria-label="File" style={popStyle}>
+          <div className="menu-note menu-path" title={where ?? undefined}>
+            {where ? <code>{where}</code> : 'Not saved yet'}
           </div>
           <label className="menu-check autosave" title={dir === null ? 'AutoSave starts once the deck is saved' : 'Save every change as it is made'}>
             <input type="checkbox" role="switch" checked={autosave} onChange={(e) => setAutosave(e.target.checked)} aria-label="AutoSave" />
@@ -328,7 +332,8 @@ function SaveMenu(): ReactElement {
           <hr />
           <CmdItem id="file.save" close={close} />
           <CmdItem id="file.saveAs" close={close} />
-          <CmdItem id="file.exportPortable" label="Save a Portable Copy (.cdh)" close={close} />
+          <CmdItem id="file.saveAsFolder" close={close} />
+          <CmdItem id="file.exportPortable" label="Save a Copy" close={close} />
           <hr />
           <CmdItem id="file.new" close={close} />
           <CmdItem id="file.open" close={close} />
@@ -345,15 +350,15 @@ function SaveMenu(): ReactElement {
 }
 
 /**
- * The header's left end: Save and Save/Export ▾, then Undo and Redo, then Cut, Copy and Paste (in the order
+ * The header's left end: File ▾ and Save, then Undo and Redo, then Cut, Copy and Paste (in the order
  * of X, C and V on the keyboard), Duplicate and the Format Painter.
  */
 function QuickAccess(): ReactElement {
   const painting = useEditor((s) => s.painter !== null);
   return (
     <div className="quick-access" role="toolbar" aria-label="Quick access">
+      <FileMenu />
       <Cmd id="file.save" iconOnly />
-      <SaveMenu />
       <Cmd id="edit.undo" iconOnly />
       <Cmd id="edit.redo" iconOnly />
       <Cmd id="edit.cut" iconOnly />
@@ -804,7 +809,7 @@ function StyleGroup(): ReactElement {
           <span className="muted rb-unit">pt</span>
         </div>
         <div className="rb-row">
-          <StylePop icon="style.text" label="Font settings" title="Font: the typeface, size, bold, italic, underline and effects" disabled={!t}>
+          <StylePop icon="style.text" label="Font settings" className="font-pop" title="Font: the typeface, size, bold, italic, underline and effects" disabled={!t}>
             <FontControls />
           </StylePop>
           <ColorPicker label="Text color" compact disabled={!t} value={t?.color ?? 'text'} onChange={setColor} opacity={t?.colorOpacity} onOpacity={setColorOpacity} />
@@ -820,7 +825,7 @@ function StyleGroup(): ReactElement {
  * One of Draw › Style's row icons (panel review): clicking it opens that row's full settings, the
  * Format panel's Fill or Outline section, or the Font controls.
  */
-function StylePop({ icon, label, title, disabled, children }: { icon: string; label: string; title: string; disabled: boolean; children: ReactNode }): ReactElement {
+function StylePop({ icon, label, title, disabled, className, children }: { icon: string; label: string; title: string; disabled: boolean; className?: string; children: ReactNode }): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();
   return (
     <div className="style-pop-anchor" ref={anchor}>
@@ -838,8 +843,8 @@ function StylePop({ icon, label, title, disabled, children }: { icon: string; la
         <Icon name={icon} />
       </button>
       {open && !disabled && (
-        <div className="style-pop properties" role="dialog" aria-label={label} style={popStyle}>
-          {children}
+        <div className={className ? `style-pop properties ${className}` : 'style-pop properties'} role="dialog" aria-label={label} style={popStyle}>
+          <PlainSections value>{children}</PlainSections>
         </div>
       )}
     </div>
@@ -1638,7 +1643,16 @@ export function Ribbon(): ReactElement {
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
-        <span className="brand">ComboDeck</span>
+        <span className="brand">
+          <svg className="brand-mark" viewBox="-100 -100 200 200" aria-hidden="true">
+            <g fill="none" stroke="currentColor" strokeLinecap="round">
+              <path d="M 23.682 88.382 A 91.5 91.5 0 1 1 23.682 -88.382" strokeWidth={17} />
+              <path d="M 57.88 -64.282 A 86.5 86.5 0 0 1 57.88 64.282" strokeWidth={27} />
+              <path d="M 44 -15 V 15" strokeWidth={16} />
+            </g>
+          </svg>
+          ComboDeck
+        </span>
         <QuickAccess />
         {tabs.map((name) => (
           <button

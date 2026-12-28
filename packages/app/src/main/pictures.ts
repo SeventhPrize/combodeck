@@ -7,9 +7,9 @@
  * `combodeck://live/<object id>/<hash>` (the last complete version of a live picture's source).
  */
 import { ASSETS_DIR, PICTURE_EXTENSIONS, VIDEO_EXTENSIONS, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, sniffImageMime, snapshotPath } from '@combodeck/core';
-import { pdfPageToSvg, writeFileAtomic } from '@combodeck/core/node';
+import { deckRelativePath, isInside, pdfPageToSvg, resolveLiveSource, writeFileAtomic } from '@combodeck/core/node';
 import { latexCacheFile } from './latex.ts';
-import { BrowserWindow, clipboard, dialog, ipcMain, protocol, type WebContents } from 'electron';
+import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, protocol, type WebContents } from 'electron';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -34,11 +34,12 @@ export function getDeckDir(): string | null {
   return deckDir;
 }
 
-/** A path as stored in the deck: relative to the bundle folder (forward slashes) when there is one. */
+/**
+ * A path as stored in the deck: relative to the bundle folder (forward slashes) when there is one.
+ * A single-file deck names outside files from where the `.cdh` is (decision 0044).
+ */
 export function deckRelative(absPath: string): string {
-  if (!deckDir) return absPath;
-  const rel = toPosix(relative(deckDir, absPath));
-  return isAbsolute(rel) ? absPath : rel;
+  return deckDir ? deckRelativePath(deckDir, absPath) : absPath;
 }
 
 /** Last complete bytes of each live picture's source, by object id. */
@@ -179,7 +180,7 @@ const watcher = new LiveFileWatcher(
 /** A live source path (deck-relative or absolute) as an absolute path; null for a relative path in an unsaved deck. */
 export function absoluteSource(path: string): string | null {
   if (isAbsolute(path)) return path;
-  return deckDir ? resolve(deckDir, path) : null;
+  return deckDir ? resolveLiveSource(deckDir, path) : null;
 }
 
 /** Bundle-relative path for a new file in `dir` named like `name`, not clashing with others. */
@@ -312,9 +313,13 @@ export function registerPictureIpc(): void {
   });
 
   /** A deck-relative source path re-expressed relative to another deck folder (Save As). */
-  ipcMain.handle('picture:rebase', (_e, fromDir: string, toDir: string, path: string) =>
-    isAbsolute(path) ? path : toPosix(relative(toDir, resolve(fromDir, path))),
-  );
+  // Save As: a path inside the deck stays (its media moves along); one that leaves the deck is
+  // renamed from the new place, a .cdh's from where the file is (decision 0044).
+  ipcMain.handle('picture:rebase', (_e, fromDir: string, toDir: string, path: string) => {
+    if (isAbsolute(path)) return path;
+    const abs = resolveLiveSource(fromDir, path);
+    return isInside(fromDir, abs) ? path : deckRelativePath(toDir, abs);
+  });
 }
 
 /** Save As: bring the pictures along. */
@@ -349,10 +354,33 @@ async function clipboardPng(): Promise<Uint8Array | null> {
   return null;
 }
 
-/** Plain-text clipboard (copy and paste of objects as JSON, and of text). */
+/** The clipboard's HTML, or '' without any. */
+async function clipboardHtml(): Promise<string> {
+  for (const item of await clipboard.read()) {
+    if (!item.types.includes('text/html')) continue;
+    const blob = await item.getType('text/html');
+    if (blob instanceof Blob) return await blob.text();
+  }
+  return '';
+}
+
+/** Put a PNG on the clipboard (Copy as PNG, decision 0041). */
+export async function writeClipboardPng(png: Uint8Array): Promise<void> {
+  await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' }) })]);
+}
+
+/** The clipboard: text, HTML that carries slide objects (decision 0041), and pictures. */
 export function registerClipboardIpc(): void {
   ipcMain.handle('clipboard:readText', () => clipboard.readText());
   ipcMain.handle('clipboard:writeText', (_e, text: string) => clipboard.writeText(text));
+  ipcMain.handle('clipboard:readHTML', () => clipboardHtml());
+  // Text and HTML in one write, so neither replaces the other.
+  ipcMain.handle('clipboard:write', async (_e, data: { text?: string; html?: string }) => {
+    const item: Record<string, string> = {};
+    if (data.text) item['text/plain'] = data.text;
+    if (data.html) item['text/html'] = data.html;
+    await clipboard.write([new ClipboardItem(item)]);
+  });
   ipcMain.handle('clipboard:hasImage', () => clipboard.has('image/png'));
 }
 

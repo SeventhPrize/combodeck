@@ -104,12 +104,12 @@ test('a print sheet lays the slides out N-up on paper with crop marks', async ()
 test('theme: columns give each card its own colors, in the editor and the thumbnails (decision 0040)', async () => {
   await writeFile(join(ctx.deck, 'cards.csv'), 'name,theme:accent1,theme:background\nFire,#c0392b,#fdebd0\nWater,#2471a3,\n');
   await exec('slide.add', { id: 'tc' });
-  await exec('object.add', { slide: 'tc', object: { type: 'rect', id: 'banner', x: 100, y: 100, width: 300, height: 80, fill: 'accent1' } });
+  await exec('object.add', { slide: 'tc', object: { type: 'rect', id: 'card-banner', x: 100, y: 100, width: 300, height: 80, fill: 'accent1' } });
   await exec('slide.merge', { id: 'tc', source: 'cards.csv', key: 'name' });
   const cards = async () => (await doc()).slides.filter((s) => s.parent === 'tc' && s.mergeRow).map((s) => s.id);
   await eventually(async () => (await cards()).join() === 'tc-fire,tc-water', { message: 'cards made' });
 
-  const bannerFill = (root) => root.locator('[data-object-id="banner"] rect').first().getAttribute('fill');
+  const bannerFill = (root) => root.locator('[data-object-id="card-banner"] rect').first().getAttribute('fill');
   const background = (root) => root.locator('.cd-slide').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   const canvas = ctx.page.getByTestId('slide-canvas');
   const thumb = (id) => ctx.page.locator(`.sidebar .thumb[data-slide-id="${id}"]`);

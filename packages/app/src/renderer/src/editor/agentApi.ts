@@ -24,6 +24,7 @@ function status(): unknown {
   return {
     app: 'ComboDeck',
     deck: s.dir,
+    file: s.file,
     title: session.deck.title,
     slides: session.deck.slides.length,
     version: session.version,

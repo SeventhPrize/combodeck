@@ -99,11 +99,18 @@ import { liveTableBadge, useLiveTables } from '../table/liveTables.ts';
 import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
 import { insertWebImage, webImageUrl } from '../editor/pictureCommands.ts';
 import { expectTyping } from '../editor/appCommands.ts';
+import { ObjectMenu } from './ObjectMenu.tsx';
+import { openObjectMenu } from '../editor/objectMenuState.ts';
 
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
 /** Gap around the slide, in px. */
 const PAD = 40;
+/**
+ * In the editor, objects that run past the slide's edge show in full, as in PowerPoint; the slide
+ * show, thumbnails and exports still cut them at the edge.
+ */
+const EDIT_OVERFLOW = { overflow: 'visible' } as const;
 /** A press that moves less than this (px) is a click, not a drag. */
 const CLICK_SLOP = 3;
 /** Handle square size and rotation-handle distance, in px. */
@@ -116,7 +123,7 @@ const MIN_COLUMN = 12;
 /** Least height a row gets when its line is dragged, in points (its text may still need more). */
 const MIN_ROW = 8;
 
-const ACCENT = '#2b6f77';
+const ACCENT = '#2e6b4c';
 /** Smart-guide colour and snapping distance (px). */
 const GUIDE = '#e0249a';
 /** Ruler guides (the user's own, unlike the smart guides). */
@@ -662,7 +669,7 @@ function AidsOverlay({ deck, zoom, width, height }: { deck: Deck; zoom: number; 
   return (
     <svg className="aids-overlay" width={width} height={height} overflow="visible" style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'visible' }}>
       {lines.length > 0 && (
-        <g data-testid="grid" stroke="rgba(60, 90, 120, 0.22)" strokeWidth={1}>
+        <g data-testid="grid" stroke="rgba(85, 85, 85, 0.22)" strokeWidth={1}>
           {lines}
         </g>
       )}
@@ -1009,7 +1016,7 @@ function HandlesOverlay({
           y={Math.min(marquee.a.y, marquee.b.y) * k}
           width={Math.abs(marquee.b.x - marquee.a.x) * k}
           height={Math.abs(marquee.b.y - marquee.a.y) * k}
-          fill="rgba(43, 111, 119, 0.08)"
+          fill="rgba(46, 107, 76, 0.08)"
           stroke={ACCENT}
           strokeWidth={1}
           strokeDasharray="4 3"
@@ -1713,6 +1720,36 @@ export function Canvas(): ReactElement {
     }
   };
 
+  /**
+   * The right-click menu (decision 0041): for the object under the pointer (selected first, unless it
+   * is already part of the selection), for an object inherited from the parent slide, or for the
+   * slide. In text being edited, the window's own text menu shows instead (spelling included).
+   */
+  const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const target = e.target as Element;
+    if (target.closest('.ProseMirror, .math-popover, input, textarea, [contenteditable="true"]')) return;
+    e.preventDefault();
+    if (!slide || tool || target.closest('.isolation-bar')) return;
+    if (editingId) stopEditing();
+    const at = { x: e.clientX, y: e.clientY };
+    const hit = unlockedHit(e.clientX, e.clientY, target, objects);
+    if (hit) {
+      if (!selection.includes(hit)) select([hit]);
+      openObjectMenu({ ...at, kind: 'objects' });
+      return;
+    }
+    let inherited: string | undefined;
+    for (let el = target.closest<HTMLElement>('.cd-inherited .cd-object'); el; el = el.parentElement?.closest<HTMLElement>('.cd-inherited .cd-object') ?? null) {
+      inherited = el.dataset['objectId'];
+    }
+    if (inherited) {
+      openObjectMenu({ ...at, kind: 'inherited', inheritedId: inherited });
+      return;
+    }
+    select([]);
+    openObjectMenu({ ...at, kind: 'slide' });
+  };
+
   const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
     if (tool === 'freeform' || tool === 'pen') {
       finishFreeform(false);
@@ -1913,6 +1950,7 @@ export function Canvas(): ReactElement {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
@@ -1945,7 +1983,7 @@ export function Canvas(): ReactElement {
             style={{ width: widthPx, height: heightPx }}
           >
             <div style={{ transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
-              <SlideContent slide={shownSlide!} size={size} deck={deck} mode="edit" renderObject={renderObject}>
+              <SlideContent slide={shownSlide!} size={size} deck={deck} mode="edit" renderObject={renderObject} style={EDIT_OVERFLOW}>
                 {preview && (
                   <div className="draw-preview" style={{ opacity: 0.6 }}>
                     <ObjectView object={preview} size={size} />
@@ -1972,6 +2010,7 @@ export function Canvas(): ReactElement {
           <div className="canvas-empty">No slides. Use New Slide on the Home tab.</div>
         )}
       </div>
+      <ObjectMenu />
     </main>
   );
 }

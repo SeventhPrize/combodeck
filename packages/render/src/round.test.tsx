@@ -49,6 +49,16 @@ describe('rings and slices (decision 0037)', () => {
   });
 });
 
+describe('open arcs (decision 0037)', () => {
+  it('draws the outline alone, open, with the stroke caps and no fill', () => {
+    const html = render({ type: 'ellipse', id: 'e', x: 0, y: 0, width: 100, height: 100, fill: '#ff0000', arc: true, startAngle: -60, endAngle: 60, stroke: { color: '#000000', width: 8, cap: 'round' } });
+    const d = /<path d="([^"]+)" fill="none"/.exec(html)![1]!;
+    expect(d).not.toMatch(/Z/i);
+    expect(html).toContain('stroke-linecap="round"');
+    expect(html).not.toContain('#ff0000');
+  });
+});
+
 describe('paragraph spacing and justified columns (decision 0034)', () => {
   it('sets the space before and after paragraphs as CSS variables', () => {
     const html = render({ type: 'text', id: 't', x: 0, y: 0, width: 200, height: 100, style: { spaceBefore: 6, spaceAfter: 12 }, content: 'Hello' });

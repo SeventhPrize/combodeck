@@ -9,7 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { commandDocs, createRegistry, outlineDeck, ScriptStepSchema, type ScriptStep } from '@combodeck/core';
-import { findInstance, type ApiInstance } from '@combodeck/core/node';
+import { findInstance, isPortablePath, type ApiInstance } from '@combodeck/core/node';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -131,7 +131,7 @@ class FileBackend implements Backend {
 }
 
 export interface McpOptions {
-  /** The deck folder; without it, the deck open in the only running ComboDeck window. */
+  /** The deck folder, or a `.cdh` open in the app; without it, the deck open in the only running ComboDeck window. */
   deck?: string;
 }
 
@@ -140,6 +140,8 @@ async function backendFor(options: McpOptions): Promise<Backend> {
   const deck = options.deck ? resolve(options.deck) : undefined;
   const app = await findInstance(deck);
   if (app?.deck) return new AppBackend(app);
+  // A .cdh is served through the app, which keeps its working copy (decision 0044).
+  if (deck && isPortablePath(deck)) throw new ToolError(`${deck} is not open in ComboDeck: open it there, or serve a deck folder`);
   if (deck) return new FileBackend(deck);
   throw new ToolError('no deck: open one in ComboDeck, or start the server with `combodeck mcp <deck>`');
 }

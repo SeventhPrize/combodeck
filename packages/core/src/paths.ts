@@ -614,8 +614,8 @@ export function adjustShape(s: ShapeObject, id: ShapeHandleId, p: Point): Partia
 const KAPPA = 0.5522847498307936;
 
 /** Whether an oval is whole: no hole and no slice. */
-export function isPlainEllipse(o: Pick<Ellipse, 'hole' | 'startAngle' | 'endAngle'>): boolean {
-  return !(o.hole && o.hole > 0) && ellipseSweep(o) === null;
+export function isPlainEllipse(o: Pick<Ellipse, 'hole' | 'startAngle' | 'endAngle' | 'arc'>): boolean {
+  return !o.arc && !(o.hole && o.hole > 0) && ellipseSweep(o) === null;
 }
 
 /** The slice of an oval in degrees, `[start, sweep]` with sweep in (0, 360), or null for all of it. */
@@ -656,13 +656,14 @@ function reversed(pts: readonly PathPoint[]): PathPoint[] {
 
 /**
  * An oval's outline, unrotated: the whole oval, a ring (`hole`), a pie slice or a thick arc
- * (`startAngle`, `endAngle`). A ring's hole is a second contour, filled even-odd.
+ * (`startAngle`, `endAngle`). A ring's hole is a second contour, filled even-odd. An open arc
+ * (`arc`) is the outer edge of the slice alone, not closed (`closed: false`); it has no hole.
  */
-export function ellipseOutline(o: Pick<Ellipse, 'x' | 'y' | 'width' | 'height' | 'hole' | 'startAngle' | 'endAngle'>): { points: PathPoint[]; contours?: PathPoint[][] } {
+export function ellipseOutline(o: Pick<Ellipse, 'x' | 'y' | 'width' | 'height' | 'hole' | 'startAngle' | 'endAngle' | 'arc'>): { points: PathPoint[]; contours?: PathPoint[][]; closed: boolean } {
   const c = { x: o.x + o.width / 2, y: o.y + o.height / 2 };
   const a = o.width / 2;
   const b = o.height / 2;
-  const h = o.hole && o.hole > 0 ? Math.min(o.hole, 0.95) : 0;
+  const h = !o.arc && o.hole && o.hole > 0 ? Math.min(o.hole, 0.95) : 0;
   const slice = ellipseSweep(o);
   const rad = Math.PI / 180;
   if (!slice) {
@@ -670,16 +671,17 @@ export function ellipseOutline(o: Pick<Ellipse, 'x' | 'y' | 'width' | 'height' |
     // Close the loop on its first point: it takes the last point's incoming handle.
     const last = outer.pop()!;
     outer[0] = { ...outer[0]!, ...(last.in ? { in: last.in } : {}) };
-    if (!h) return { points: outer };
+    if (!h) return { points: outer, closed: true };
     const inner = arcPoints(c, a * h, b * h, -Math.PI / 2, 2 * Math.PI);
     const end = inner.pop()!;
     inner[0] = { ...inner[0]!, ...(end.in ? { in: end.in } : {}) };
-    return { points: outer, contours: [reversed(inner)] };
+    return { points: outer, contours: [reversed(inner)], closed: true };
   }
   const [start, sweep] = slice;
   const outer = arcPoints(c, a, b, start * rad, sweep * rad);
-  if (!h) return { points: [...outer, { x: c.x, y: c.y }] };
-  return { points: [...outer, ...reversed(arcPoints(c, a * h, b * h, start * rad, sweep * rad))] };
+  if (o.arc) return { points: outer, closed: false };
+  if (!h) return { points: [...outer, { x: c.x, y: c.y }], closed: true };
+  return { points: [...outer, ...reversed(arcPoints(c, a * h, b * h, start * rad, sweep * rad))], closed: true };
 }
 
 /** Where a whole oval's slice handle sits (upper right), and its hole handle (upper left), in degrees. */
@@ -712,7 +714,8 @@ export function ellipseHandles(o: Ellipse): { id: EllipseHandleId; point: Point 
   const slice = ellipseSweep(o);
   const h = o.hole && o.hole > 0 ? o.hole : 0;
   const holeAngle = slice ? slice[0] + slice[1] / 2 : HOLE_HANDLE_ANGLE;
-  const handles: { id: EllipseHandleId; point: Point }[] = [{ id: 'hole', point: on(holeAngle, h) }];
+  // An open arc has no hole to set.
+  const handles: { id: EllipseHandleId; point: Point }[] = o.arc ? [] : [{ id: 'hole', point: on(holeAngle, h) }];
   if (slice) handles.push({ id: 'start', point: on(slice[0], 1) }, { id: 'end', point: on(slice[0] + slice[1], 1) });
   else handles.push({ id: 'start', point: on(SLICE_HANDLE_ANGLE, 1) });
   return handles;
@@ -775,6 +778,7 @@ export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
   const turn = (p: Point) => boxToSlide(o, p);
   let points: PathPoint[];
   let contours: PathPoint[][] | undefined;
+  let closed = true;
   if (o.type === 'shape') points = shapePoints(o);
   else if (o.type === 'rect') {
     const r = Math.min(o.cornerRadius, o.width / 2, o.height / 2);
@@ -789,6 +793,7 @@ export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
     const turned = (p: PathPoint): PathPoint => ({ ...p, ...turn(p), ...(p.in ? { in: turn(p.in) } : {}), ...(p.out ? { out: turn(p.out) } : {}) });
     points = outline.points.map(turned);
     contours = outline.contours?.map((ring) => ring.map(turned));
+    closed = outline.closed;
   } else {
     // Four points with Bézier handles: the usual cubic approximation of an ellipse.
     const rx = o.width / 2;
@@ -813,10 +818,11 @@ export function toPathObject(o: ShapeObject | Rect | Ellipse): PathObject {
     ...(o.owner ? { owner: o.owner } : {}),
     points,
     ...(contours?.length ? { contours, fillRule: 'evenodd' as const } : {}),
-    closed: true,
+    closed,
     smooth: false,
-    fill: o.fill,
-    ...(o.gradient ? { gradient: o.gradient } : {}),
+    // An open arc draws no fill (decision 0037), so neither does its path.
+    fill: o.type === 'ellipse' && o.arc ? 'none' : o.fill,
+    ...(o.gradient && !(o.type === 'ellipse' && o.arc) ? { gradient: o.gradient } : {}),
     stroke: o.stroke,
     startArrow: 'none',
     endArrow: 'none',

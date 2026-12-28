@@ -1,5 +1,8 @@
 # 0036 — Single-file decks (`.cdh`) and a Windows launcher
 
+> The `.cdh` part is superseded by decision 0044: `.cdh` is now the deck file the app saves, with a
+> new layout (old files are not read). The launcher part stands.
+
 ## Context
 
 A deck is a folder (`*.combodeck/`, decision 0003), which is good for diffs, agents and live files but
@@ -25,7 +28,7 @@ Both are wanted now; both may be replaced by the Phase 3.5 installers, so they a
 - The app unpacks a `.cdh` into `<user data>/portable/<hash of its path>/<name>.combodeck`, edits that,
   and packs it back 0.8 s after each write, on closing the deck and on quitting. Open takes a `.cdh`
   or a folder's `deck.json` (one dialog cannot choose both files and folders on Windows and Linux).
-  Save/Export ▾ › Save a Portable Copy… writes one. The CLI has `pack` and `unpack`.
+  File ▾ › Save a Portable Copy… writes one. The CLI has `pack` and `unpack`.
 - Not done yet: changes made to the `.cdh` by another program while it is open are not noticed, and
   the status bar shows the working folder, not the file.
 - `scripts/windows/launch.ps1` starts the built app (rebuilding first when a source file is newer

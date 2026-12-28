@@ -46,7 +46,7 @@ test('Ctrl+Tab and Ctrl+Shift+Tab step through the tabs, wrapping at the ends', 
   await tab('Home');
   await page.locator('main.canvas').focus();
   await page.keyboard.press('Control+Tab');
-  await eventually(async () => (await activeTab()) === 'Insert', { message: 'next tab' });
+  await eventually(async () => (await activeTab()) === 'Draw', { message: 'next tab' });
   await page.keyboard.press('Control+Shift+Tab');
   await page.keyboard.press('Control+Shift+Tab');
   await eventually(async () => (await activeTab()) === 'View', { message: 'wrapped to the last tab' });
@@ -54,11 +54,11 @@ test('Ctrl+Tab and Ctrl+Shift+Tab step through the tabs, wrapping at the ends', 
   await eventually(async () => (await activeTab()) === 'Home', { message: 'wrapped to the first tab' });
 });
 
-test('Save/Export ▾ holds the file commands and Present ▾ the slide show ones', async () => {
-  await page.getByRole('button', { name: 'Save and export', exact: true }).click();
-  const menu = page.getByRole('menu', { name: 'Save and export' });
+test('File ▾ holds the file commands and Present ▾ the slide show ones', async () => {
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'File' });
   const items = await menu.getByRole('menuitem').allTextContents();
-  for (const name of ['Save As', 'Save a Portable Copy (.cdh)', 'New Window', 'Open', 'Show Deck Folder', 'Export PDF', 'Export Vector File', 'Export Print Sheet']) assert.ok(items.some((t) => t.startsWith(name)), `${name} in ${items}`);
+  for (const name of ['Save As', 'Save as Folder', 'Save a Copy', 'New Window', 'Open', 'Show Deck Folder', 'Export PDF', 'Export Vector File', 'Export Print Sheet']) assert.ok(items.some((t) => t.startsWith(name)), `${name} in ${items}`);
   assert.ok(!items.some((t) => t.includes('…')), `no ellipses: ${items}`);
   assert.equal(await menu.getByRole('switch', { name: 'AutoSave' }).count(), 1);
   await page.keyboard.press('Escape');

@@ -1,6 +1,10 @@
 # The ComboDeck file format
 
-A deck is a folder named `*.combodeck` holding plain, pretty-printed JSON. People, scripts and
+The app saves a deck as one `.cdh` file, which is this folder zipped ([Single-file
+decks](#single-file-decks)); the folder itself is described here. Unzip a `.cdh` (or run
+`combodeck unpack`) to work on the files, or save as a folder from the app (File ▾ › Save as Folder).
+
+A deck folder is named `*.combodeck` and holds plain, pretty-printed JSON. People, scripts and
 LLMs may edit it directly, even while the app has it open: the app picks up the change within a
 fraction of a second (decision 0005). The JSON Schemas are in [`schema/`](../schema):
 `deck.schema.json` for `deck.json`, `slide.schema.json` for the slide files.
@@ -103,7 +107,7 @@ behind the objects it inherits from its parent slide, instead of in front (decis
 | `type` | Fields (default) |
 |---|---|
 | `rect` | `x y width height`, `rotation` (0), `cornerRadius` (0), `fill` (`"light"`, or `"none"`), `stroke` (null), `text` (none) |
-| `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null), `text` (none), `hole` (none: the inner radius as a fraction of the outer, up to 0.95, makes a ring), `startAngle` / `endAngle` (none: degrees clockwise from the right on the unstretched circle, make a pie slice, or a thick arc with a hole; decision 0037) |
+| `ellipse` | `x y width height`, `rotation` (0), `fill`, `stroke` (null), `text` (none), `hole` (none: the inner radius as a fraction of the outer, up to 0.95, makes a ring), `startAngle` / `endAngle` (none: degrees clockwise from the right on the unstretched circle, make a pie slice, or a thick arc with a hole; decision 0037), `arc` (none: `true` draws only the outline from `startAngle` to `endAngle`, an open arc with the stroke's caps at its ends; fill and hole are kept but not drawn) |
 | `line` | `x1 y1 x2 y2`, `stroke` (1.5 pt, colour `text`), `startArrow` / `endArrow` (`none`, `triangle`, `open`, `circle`) |
 | `text` | `x y width height`, `rotation`, `autoHeight` (true), `autofit` / `fontScale` (none), `verticalAlign` (`top`), `padding`, `fill` (`none`), `stroke`, `style`, `content`, `placeholder` (none: a prompt shown in the editor while empty) |
 | `image` | `x y width height`, `rotation`, and exactly one of `src` or `live`; `fit` (`contain`, `cover` or `fill`); `focus` (none); `crop` (none) |
@@ -640,7 +644,7 @@ A template slide with `{{column}}` placeholders and a CSV/TSV file make one slid
   and the app or `combodeck refresh` reads `source`), `slide.unmerge` (deletes the merged slides
   and shows the template again). The app follows the file and refreshes when it changes.
 
-**Print sheets.** `combodeck export --sheet a4` (or Save/Export ▾ › Export Print Sheet…) prints the
+**Print sheets.** `combodeck export --sheet a4` (or File ▾ › Export Print Sheet…) prints the
 slides side by side on paper at their exact size:
 
 - `--landscape`; `--columns 3 --rows 3` (slides across and down; as many as fit by default, and an
@@ -732,6 +736,9 @@ it is optional and merges over the built-in theme:
 - Objects refer to colours by name, so editing the theme recolours every use, in every deck that
   names the file. A name the theme lacks draws magenta, and `combodeck check` warns about it.
 - `defaults` are what new shapes, lines and text boxes get in the app.
+- Included themes: Design › Theme offers the built-in theme (ComboDeck) and **Chalkboard**, chalk
+  on a slate board (`#2a2d2f`) with accents chosen to stay distinguishable with colour-vision
+  deficiencies. Choosing Chalkboard keeps a copy of it inside the deck (`deck.json` › `theme`).
 - The bundle keeps a copy at `snapshots/theme.json`; when the file is missing or invalid the deck
   uses that copy (the app shows a badge, `check` warns).
 - Link a theme with the `deck.setTheme` command (`{ "path": "../theme.json" }`, `null` to unlink),
@@ -795,17 +802,31 @@ Export Vector File… in the app, or `combodeck export deck --cut svg` (or `dxf`
 
 ## The clipboard
 
-Copying objects in the app puts plain JSON on the clipboard, so it can be pasted into an editor or
-a chat, changed, and pasted back:
+Copy (Ctrl+C) puts two things on the clipboard at once (decision 0041):
+
+- **plain text:** what the objects show, in reading order (top to bottom, then left to right), a
+  blank line between objects, a table's cells separated by tabs, math as `$…$`, code and LaTeX boxes
+  as their source. A selection with no text writes no plain text.
+- **HTML:** the same text formatted (bold, italic, lists, headings, colors resolved to `#rrggbb`,
+  tables), for word processors and mail. Its outer element carries the objects themselves as JSON
+  in the `data-combodeck-objects` attribute, which is what pasting into ComboDeck reads.
+
+The JSON is the app's own payload:
 
 ```json
 { "format": "combodeck-objects", "version": 1, "deck": "/path/to/talk.combodeck", "objects": [ … ] }
 ```
 
-Paste also accepts a single slide object, a list of them, or a whole slide file. Ids are replaced
-with new ones; string shorthand (`"content": "…"`) is expanded. Pictures copied from another deck
-are copied into this one (static) or keep following their file (live). Plain text pastes as a new
-text box (with `$…$` math), and an image on the clipboard as a picture.
+Right-click › Copy as › JSON writes that JSON as plain text, so objects can go through a text
+editor or a chat with an LLM, be changed, and be pasted back. Copy as › Text writes only the text,
+Copy as › PNG a picture of the selection (cropped to it, transparent around the objects, at twice
+screen resolution), and Copy as › SVG the outlines of its shapes, lines and text (as in a cut file,
+with fills; pictures, tables, LaTeX boxes and code are left out), cropped to the selection.
+
+Paste tries, in order: objects in ComboDeck's HTML; JSON text (the payload, a single slide object, a
+list of them, or a whole slide file); other text, as a new text box (with `$…$` math); a picture.
+Ids are replaced with new ones; string shorthand (`"content": "…"`) is expanded. Pictures copied
+from another deck are copied into this one (static) or keep following their file (live).
 
 ## Validation
 
@@ -823,11 +844,13 @@ errors in its status bar until the files are fixed.
 ## The `combodeck` command
 
 Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/bin/combodeck.mjs`).
+A `<deck>` is a `.cdh` file or a deck folder. A command that changes a `.cdh` rewrites the file; one
+that changes nothing leaves its bytes alone.
 
 | Command | What it does |
 |---|---|
-| `new talk.combodeck [--title T]` | Create a deck with one empty slide |
-| `pack <deck> [out.cdh]` / `unpack <file.cdh> [deck]` | Zip a deck folder into one portable file, or back ([Single-file decks](#single-file-decks)) |
+| `new talk.cdh [--title T]` | Create a deck with one empty slide (`talk.combodeck` makes a folder) |
+| `pack <deck folder> [out.cdh]` / `unpack <file.cdh> [deck folder]` | A deck folder as one `.cdh` file, or back ([Single-file decks](#single-file-decks)) |
 | `check <deck> [--json] [--fix]` | Validate the files; check pictures and snapshots. `--fix` removes snapshots of deleted objects (the app also does this when it opens or closes a deck) |
 | `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
 | `refresh <deck> [--json] [--run-scripts]` | Copy live-picture sources into their snapshots; rebuild live tables, data merges and live values from their files; compile changed LaTeX boxes (paper floats too). `--run-scripts` runs live scripts first |
@@ -914,12 +937,29 @@ command; `slides()`, `slide(id)`, `png(id)`, `apply(steps)`, `run(command, **arg
 
 ## Single-file decks
 
-A `.cdh` file (decision 0036) is a deck folder zipped, for sending or carrying a deck as one file:
-the same `deck.json`, `slides/` and `snapshots/`, with nothing added. The app opens one directly (Open,
-the command line, or a double-click once the Windows launcher is installed): it unpacks the file into a
-working folder in its own data folder, edits that, and packs it back into the `.cdh` after every save
-and on closing. Save/Export ▾ › Save a Portable Copy… writes one from an open deck. Live sources
-outside the deck are not included; their snapshots are, so the deck shows the same.
+A `.cdh` file (decision 0044) is the deck file the app saves: a deck folder zipped, laid out so that
+programs can recognise it and the same deck always packs to the same bytes.
+
+- The first entry is `mimetype`, stored uncompressed, holding `application/vnd.combodeck+zip`
+  (as ODF and EPUB do: the text is at byte 38 of the file).
+- Then the folder's files at the zip's root: `deck.json`, the `slides/` files in name order, then
+  everything else in name order. Unzipped (without `mimetype`), a `.cdh` is a deck folder.
+- JSON is compressed; pictures, videos, audio, PDFs and fonts are stored as they are.
+- Every entry is dated 1980-01-01. Half-written `*.tmp` files and `.DS_Store`, `Thumbs.db` and
+  `desktop.ini` are left out. An entry outside the folder (`../x`) makes the file invalid.
+
+**Paths.** A path in the deck that leaves it is resolved from the folder that holds the `.cdh`, as if
+the `.cdh` were a deck folder of the same name there. Beside `courses/talk.cdh`, the theme
+`../theme.json` is `courses/theme.json`, and `project.toml` is looked for from `courses/` up.
+So a deck keeps its theme, project and live files when it is saved as a `.cdh` or as a folder in the
+same place. Live sources outside the deck are not packed; their snapshots are, so the deck shows the
+same on another computer.
+
+**In the app.** The app edits a working copy in its data folder and packs it into the `.cdh` about a
+second after each change, and on closing. While a deck is open, a lock file `.~lock.<name>.cdh#`
+sits beside it: another window or computer asks before opening it too. If the app stops before
+packing, it offers to recover the changes when the deck next opens. If another program (a sync
+service, the CLI) changes the `.cdh` while it is open, the app takes in the change.
 
 ## Editing the files directly
 

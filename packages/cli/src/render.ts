@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 export interface RenderJob {
   deck: string;
+  /** Where paths that leave the deck resolve from, when `deck` is the working folder of a `.cdh`. */
+  home?: string;
   pdf?: string;
   png?: { dir: string; dpi: number };
   /** Slide ids, hidden ones included (default: the visible slides). */
