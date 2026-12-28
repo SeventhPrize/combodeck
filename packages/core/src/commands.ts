@@ -29,6 +29,8 @@ export interface CommandSpec<A, R> {
 /** What a command may know beyond the deck: the deck's theme, once loaded (named styles need it). */
 export interface CommandEnv {
   theme?: Theme | undefined;
+  /** Who runs it (decision 0050): comments and replies record their author from this. */
+  actor?: Actor | undefined;
 }
 
 /** A command with its argument type erased, as stored in the registry. */
@@ -104,7 +106,7 @@ export class CommandRegistry {
     const command = this.#commands.get(id);
     if (!command) throw new CommandError(`unknown command "${id}"`);
     let result: unknown;
-    const env: CommandEnv = { theme: options.theme };
+    const env: CommandEnv = { theme: options.theme, actor: options.actor ?? 'user' };
     const [next, patches, inverse] = produceWithPatches(deck, (draft) => {
       result = command.apply(draft, args, env);
       for (const f of this.#derive) f(draft, env);

@@ -982,6 +982,39 @@ export const MergeRowSchema = z.strictObject({
 });
 export type MergeRow = z.infer<typeof MergeRowSchema>;
 
+/** Who wrote a comment, a reply or a change (decision 0050): the user, or a script or AI assistant. */
+export const AUTHORS = ['user', 'agent'] as const;
+export type Author = (typeof AUTHORS)[number];
+
+/** A reply in a comment's thread (decision 0050). */
+export const CommentReplySchema = z.strictObject({
+  id: IdSchema,
+  author: z.enum(AUTHORS),
+  text: z.string().min(1),
+  /** When it was written (ISO 8601). */
+  created: z.string(),
+});
+export type CommentReply = z.infer<typeof CommentReplySchema>;
+
+/**
+ * A review comment (decision 0050): a note on a slide, never drawn in the show or in exports. It is
+ * pinned to objects (`objects`), to a point (`at`), to a rectangle (`rect`, in points from the
+ * slide's top left), or, with none of these, to the whole slide. A resolved comment (`resolved`) has
+ * been dealt with: it stays as a record, grayed out, without a marker on the slide.
+ */
+export const CommentSchema = z.strictObject({
+  id: IdSchema,
+  author: z.enum(AUTHORS),
+  text: z.string().min(1),
+  created: z.string(),
+  objects: z.array(IdSchema).min(1).optional(),
+  at: z.strictObject({ x: z.number(), y: z.number() }).optional(),
+  rect: z.strictObject({ x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative() }).optional(),
+  replies: z.array(CommentReplySchema).optional(),
+  resolved: z.boolean().optional(),
+});
+export type Comment = z.infer<typeof CommentSchema>;
+
 export const SlideSchema = z
   .strictObject({
     id: IdSchema,
@@ -1012,6 +1045,8 @@ export const SlideSchema = z
     mergeRow: MergeRowSchema.optional(),
     /** `false`: this slide does not show the deck's footer (decision 0035). */
     footer: z.boolean().optional(),
+    /** Review comments (decision 0050): never drawn in the show or in exports. */
+    comments: z.array(CommentSchema).optional(),
     /** Objects in z-order, back to front. */
     objects: z.array(SlideObjectSchema).default([]),
   })
@@ -1059,6 +1094,79 @@ export const MacrosSchema = z.record(
   z.union([z.string(), z.tuple([z.string(), z.number().int().min(1).max(9)]), z.tuple([z.string(), z.number().int().min(1).max(9), z.string()])]),
 );
 export type Macros = z.infer<typeof MacrosSchema>;
+
+/** An object a change set touched on a slide it edited: before and after (null: not there). */
+export const ChangeObjectSchema = z.strictObject({
+  id: IdSchema,
+  before: SlideObjectSchema.nullable(),
+  after: SlideObjectSchema.nullable(),
+});
+export type ChangeObject = z.infer<typeof ChangeObjectSchema>;
+
+/**
+ * A slide a change set edited, stored small: only the objects and slide fields that changed, and
+ * the ids of the slide's objects in z-order before and after (`after` left out when the same).
+ */
+export const SlideEditSchema = z.strictObject({
+  ids: z.strictObject({ before: z.array(IdSchema), after: z.array(IdSchema).optional() }),
+  objects: z.array(ChangeObjectSchema).optional(),
+  /** Slide fields other than objects and comments; a side left out means the field was not there. */
+  fields: z.array(z.strictObject({ key: z.string().min(1), before: z.unknown().optional(), after: z.unknown().optional() })).optional(),
+});
+export type SlideEdit = z.infer<typeof SlideEditSchema>;
+
+/**
+ * A change set (decision 0050): a group of edits waiting for review. A slide it added or deleted is
+ * stored whole (`before` or `after` null); a slide it edited stores only what changed (`edit`).
+ * Comments are left out.
+ */
+export const ChangeSlideSchema = z
+  .strictObject({
+    id: IdSchema,
+    /** The slide's place in the deck before the change (after it, for a slide the change added). */
+    index: z.number().int().nonnegative(),
+    /** Null: the change added the slide. */
+    before: SlideSchema.nullable().optional(),
+    /** Null: the change deleted the slide. */
+    after: SlideSchema.nullable().optional(),
+    edit: SlideEditSchema.optional(),
+  })
+  .refine((e) => (e.edit ? e.before === undefined && e.after === undefined : (e.before === null) !== (e.after === null) && e.before !== undefined && e.after !== undefined), {
+    message: 'a changed slide is either added (before null), deleted (after null) or edited (edit)',
+  });
+export type ChangeSlide = z.infer<typeof ChangeSlideSchema>;
+
+/** A deck setting a change set altered; a side left out means the setting was not there. */
+export const ChangeSettingSchema = z.strictObject({
+  key: z.string().min(1),
+  before: z.unknown().optional(),
+  after: z.unknown().optional(),
+});
+export type ChangeSetting = z.infer<typeof ChangeSettingSchema>;
+
+/** A file in the deck's folder that changed during an AI assistant's turn: content hashes in the history folder, null for none. */
+export const ChangeFileSchema = z.strictObject({
+  path: z.string().min(1),
+  before: z.string().nullable(),
+  after: z.string().nullable(),
+});
+export type ChangeFile = z.infer<typeof ChangeFileSchema>;
+
+export const ChangeSetSchema = z.strictObject({
+  id: IdSchema,
+  author: z.enum(AUTHORS),
+  /** The summary shown on the change (an AI assistant's own, or "Your changes"). */
+  title: z.string().min(1),
+  created: z.string(),
+  /** The comment whose question the AI assistant was answering. */
+  comment: IdSchema.optional(),
+  slides: z.array(ChangeSlideSchema).default([]),
+  /** The slide order before and after, when the change moved slides. */
+  order: z.strictObject({ before: z.array(IdSchema), after: z.array(IdSchema) }).optional(),
+  settings: z.array(ChangeSettingSchema).optional(),
+  files: z.array(ChangeFileSchema).optional(),
+});
+export type ChangeSet = z.infer<typeof ChangeSetSchema>;
 
 /** Deck-wide settings (everything in `deck.json` except the slide order). */
 /** Ruler guides (decision 0015): positions in points from the slide's left (`x`) and top (`y`) edges. */
@@ -1140,6 +1248,8 @@ const deckSettings = {
    * source → JSON Pointer → value, so the deck shows them without the files.
    */
   values: z.record(z.string(), z.record(z.string(), LiveValueSchema)).optional(),
+  /** Change sets waiting for review (decision 0050): Keep or Revert removes them. */
+  changes: z.array(ChangeSetSchema).optional(),
 };
 
 /** The in-memory document: settings plus the slides themselves, in presentation order. */

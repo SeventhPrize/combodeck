@@ -721,8 +721,8 @@ export async function openDeckAt(dir: string): Promise<boolean> {
  * Open: in this window when it holds only an untouched new deck, otherwise in a new window (as
  * New does), so the deck open here stays open.
  */
-export async function openDeck(): Promise<void> {
-  const dir = await bridge().chooseOpen();
+export async function openDeck(chosen?: string): Promise<void> {
+  const dir = chosen ?? (await bridge().chooseOpen());
   if (!dir) return;
   const blank = get().dir === null && session.undoLabel === undefined;
   if (blank) await openDeckAt(dir);

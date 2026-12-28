@@ -134,7 +134,7 @@ test('groups, aligns and ungroups from the ribbon', async () => {
 
 test('builds a 25.4 × 10 mm rectangle with a 0.1 mm stroke that measures exactly in PDF', async () => {
   const slide = await newSlide();
-  await ctx.page.getByRole('tab', { name: 'View' }).click();
+  await ctx.page.getByRole('tab', { name: 'View', exact: true }).click();
   await ctx.page.locator('.ribbon [role=group][aria-label="Units"] select').selectOption('mm');
   await ctx.page.getByRole('tab', { name: 'Draw' }).click();
   await ctx.page.locator('[data-command="insert.rect"]').click();

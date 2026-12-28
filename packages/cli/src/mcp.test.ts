@@ -46,7 +46,21 @@ function json(r: CallToolResult): any {
 describe('mcp server (files)', () => {
   it('lists the tools, with instructions', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['apply_commands', 'check', 'get_selection', 'get_slide', 'list_commands', 'list_slides', 'refresh_live']);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'apply_commands',
+      'begin_change',
+      'check',
+      'finish_change',
+      'get_comment',
+      'get_selection',
+      'get_slide',
+      'list_commands',
+      'list_comments',
+      'list_slides',
+      'refresh_live',
+      'reply_to_comment',
+      'resolve_comment',
+    ]);
     expect(client.getInstructions()).toMatch(/Markdown/);
   });
 

@@ -67,6 +67,11 @@ import { CODE_LANGUAGES } from '@combodeck/render';
 import { mergeWatchId, refreshLiveTable, useLiveTables, type LiveTableStatus } from '../table/liveTables.ts';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { LayersPanel } from './LayersPanel.tsx';
+import { CommentsPanel } from './CommentsPanel.tsx';
+import { TerminalPanel } from './TerminalPanel.tsx';
+import { useActivity } from '../editor/aiActivity.ts';
+import { openPanel, useReview, type PanelTab } from '../editor/review.ts';
+import { useAi } from '../editor/ai.ts';
 import { Section } from './Section.tsx';
 import { useDropdownStyle } from './dropdown.ts';
 import { dispatch, isolateGroup, notify, saveNamedStyle, startEditingPoints, stopEditing, useEditor } from '../editor/store.ts';
@@ -1888,18 +1893,49 @@ const TYPE_NAMES: Record<SlideObject['type'], string> = {
 };
 
 export function PropertiesPanel(): ReactElement {
-  const [pane, setPane] = useState<'format' | 'layers'>('format');
+  const chosen = useReview((s) => s.panelTab);
+  const aiOn = useAi((s) => s.on);
+  // The Terminal tab shows only while AI features are on (decision 0050 §5).
+  const pane: PanelTab = chosen === 'terminal' && !aiOn ? 'format' : chosen;
+  // The AI color (decision 0050): the Terminal tab while the assistant works, the Comments tab
+  // while AI items wait unseen, and a pulse on both when it finishes.
+  const busy = useActivity((s) => s.busy);
+  const unseen = useActivity((s) => s.unseen);
+  const pulse = useActivity((s) => s.pulse);
+  const waiting = useEditor((s) => (s.deck.changes?.length ?? 0) + s.deck.slides.reduce((n, sl) => n + (sl.comments?.filter((c) => !c.resolved).length ?? 0), 0));
+  const tab = (id: PanelTab, label: string, extra: { ai?: boolean; pulse?: number; badge?: number; title?: string } = {}) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={pane === id}
+      className={extra.ai ? 'ai' : undefined}
+      title={extra.title}
+      onClick={() => openPanel(id)}
+    >
+      {label}
+      {extra.badge ? (
+        <span className="tab-count">({extra.badge})</span>
+      ) : null}
+      {extra.pulse ? <span key={extra.pulse} className="tab-pulse" aria-hidden /> : null}
+    </button>
+  );
   return (
-    <aside className="properties" aria-label="Properties">
+    <aside className={pane === 'terminal' ? 'properties with-terminal' : 'properties'} aria-label="Properties">
       <div className="pane-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={pane === 'format'} onClick={() => setPane('format')}>
-          Format
-        </button>
-        <button type="button" role="tab" aria-selected={pane === 'layers'} onClick={() => setPane('layers')}>
-          Layers
-        </button>
+        {tab('format', 'Format')}
+        {tab('layers', 'Layers')}
+        {tab('comments', 'Comments', {
+          ai: unseen > 0,
+          pulse: pulse.comments,
+          badge: waiting,
+          title: unseen > 0 ? 'New replies or changes from the AI assistant are waiting here' : 'Open comments and changes waiting for review',
+        })}
+        {aiOn && tab('terminal', 'Terminal', { ai: busy, pulse: pulse.terminal, ...(busy ? { title: 'The AI assistant is working' } : {}) })}
       </div>
-      {pane === 'format' ? <FormatPane /> : <LayersPanel />}
+      {pane === 'format' && <FormatPane />}
+      {pane === 'layers' && <LayersPanel />}
+      {pane === 'comments' && <CommentsPanel />}
+      {pane === 'terminal' && <TerminalPanel />}
     </aside>
   );
 }

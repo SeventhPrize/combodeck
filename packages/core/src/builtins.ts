@@ -83,6 +83,7 @@ import { readValues, valueRefs } from './values.ts';
 import { mediaKind } from './image.ts';
 import { areaToPath, combineAreas, isFillShape, outlineStrokeArea, PATHFINDER_OPS, shapePolygons, svgPathToContours, type FillShape } from './pathfinder.ts';
 import { recolorObject } from './colors.ts';
+import { REVIEW_COMMANDS } from './review.ts';
 import { detachedObjects, findSymbol, symbolFrame, symbolTextIds, symbolUse } from './symbols.ts';
 
 type DeckDraft = Draft<Deck>;
@@ -2411,6 +2412,7 @@ export const BUILTIN_COMMANDS = [
 export function createRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
   for (const command of BUILTIN_COMMANDS) registry.register<unknown, unknown>(command);
+  for (const command of REVIEW_COMMANDS) registry.register<unknown, unknown>(command);
   registry.addDerivation((deck) => rerouteConnectors(deck as Deck));
   registry.addDerivation(keepNamedStyles);
   return registry;

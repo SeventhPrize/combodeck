@@ -6,6 +6,8 @@
  *
  * Every change goes through document commands; a drag is one undo step (coalesced commands).
  */
+import { CommentsOverlay } from './CommentsOverlay.tsx';
+import { closeWarning, useReview } from '../editor/review.ts';
 import {
   CENTER,
   boundsContain,
@@ -1027,6 +1029,10 @@ function HandlesOverlay({
 }
 
 export function Canvas(): ReactElement {
+  const placingComment = useReview((s) => s.placing !== null);
+  const reviewWarning = useReview((s) => s.warning);
+  const warningTone = useReview((s) => s.warningTone);
+  const warningAction = useReview((s) => s.warningAction);
   const size = useEditor((s) => s.deck.slideSize);
   const slide = useEditor((s) => s.deck.slides.find((x) => x.id === s.currentSlideId));
   const deck = useEditor((s) => s.deck);
@@ -1954,7 +1960,34 @@ export function Canvas(): ReactElement {
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
-      {tool && TOOL_HINTS[tool] ? (
+      {reviewWarning ? (
+        <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <div role="alert" className={warningTone === 'ai' ? 'canvas-warning ai' : 'canvas-warning'} data-testid="review-warning">
+            <span>{reviewWarning}</span>
+            {warningAction && (
+              <button
+                type="button"
+                title={warningAction.title}
+                onClick={() => {
+                  warningAction.run();
+                  closeWarning();
+                }}
+              >
+                {warningAction.label}
+              </button>
+            )}
+            <button type="button" onClick={closeWarning}>
+              Close
+            </button>
+          </div>
+        </div>
+      ) : placingComment ? (
+        <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <div role="status" data-testid="tool-hint">
+            <span>Click on the slide to place the comment, or drag a rectangle around the area it is about. Press Escape to cancel.</span>
+          </div>
+        </div>
+      ) : tool && TOOL_HINTS[tool] ? (
         <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           <div role="status" data-testid="tool-hint">
             <span>{TOOL_HINTS[tool]}</span>
@@ -2005,6 +2038,7 @@ export function Canvas(): ReactElement {
             />
             {measure?.kind === 'distance' && tool === 'measure' && <MeasureOverlay a={measure.a} b={measure.b} zoom={zoom} unit={deck.units} size={size} />}
             {measure?.kind === 'object' && tool === 'measure' && <ObjectMeasureOverlay view={measure} zoom={zoom} unit={deck.units} size={size} />}
+            <CommentsOverlay deck={deck} slide={slide} zoom={zoom} width={widthPx} height={heightPx} />
           </div>
         ) : (
           <div className="canvas-empty">No slides. Use New Slide on the Home tab.</div>

@@ -294,6 +294,47 @@ AppImage and `.deb` builds (CI on tagged releases), desktop entry, application i
   - delete `combodeck-*` folders in the temp folder older than a day (left by tests and probes);
   - keep any future log files to the last few runs.
 
+### Review and AI features (planned 2026-12-28; decision 0050)
+
+The last major feature: a Review ribbon tab with comments and tracked changes, and AI features that
+connect a terminal AI assistant (Claude Code first, any MCP-capable one) to the deck. AI is off by
+default and turned on per deck with a disclosure. No installs, downloads or sign-in handling.
+Show each ribbon and panel layout in chat before building it.
+
+- **M32 · Comments and the Review tab.** Comments pinned to objects, a point or a dragged rectangle;
+  a Comments tab in the right panel; never shown in the show or exports; Check Deck moves to Review.
+- **M33 · Change sets.** Track Changes and New Change group edits; Keep, Revert (inverse patches,
+  warning on overlapping later edits), Compare; open change sets live in the deck.
+- **M34 · AI switch and Terminal tab.** Per-deck consent (remembered in settings, not the deck); the
+  local API runs only while AI is on, with the token file only under "Allow outside programs to
+  connect"; Terminal tab (`node-pty`) in the deck's folder; AI assistant presets and custom command;
+  "No AI assistant found."
+- **M35 · Ask AI.** Ask AI about Slide, Selection and Comment; pasted prompts; Auto-submit Prompts
+  (off by default, with its warning); the slide-picture setting; MCP `get_slide` region and outline,
+  comment tools, `finish_change`.
+- **M36 · AI comments, file snapshots and History.** AI change sets as AI comments; copies of the
+  deck folder's files in `.combodeck-history/` at each Ask; History list with Compare, Revert, Open
+  File, an on/off toggle and Clear History.
+
+*(M32–M36 done after two rounds of hands-on review with `pnpm sandbox review`; the review's
+colors follow the brand palette: chalk yellow for comments, the accent for what is selected, purple
+for AI assistants' work.)*
+
+### Prototype v0 done (2026-12-28)
+
+Phases 0–3 and the Review and AI features are built and tested (unit tests, the full e2e suite and a
+hands-on sandbox deck per phase). What remains for **v1**:
+
+- **User guides**: grow `docs/user-guide.md` (today the Review tab and AI features) into a guide for
+  the whole app, task by task, with screenshots taken by a script so they stay current.
+- **Linux installer**: Phase 3.5 above (AppImage and `.deb`, desktop entry, `.cdh` MIME type,
+  license files, a packaged app that starts without a rebuild check).
+- **Windows installer**: the same for Windows, replacing the launcher scripts of decision 0036 with
+  the installer's shortcuts and `.cdh` association.
+- **Code safety and performance review** of the whole codebase: the local API, MCP and terminal
+  (tokens, paths that leave the deck folder, what an AI assistant can reach), file handling
+  (`.cdh` unpacking, live sources, scripts), dependencies, and `pnpm perf` on large decks.
+
 ### Phase 4 — Stretch (if time permits)
 
 pptx export tier 2 (native text, shapes and tables); self-contained HTML export; Beamer export;

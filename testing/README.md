@@ -18,5 +18,6 @@ pnpm sandbox 2 --no-launch
 `refresh --run-scripts` (it compiles LaTeX boxes and runs the deck's figure script), then `check`.
 
 Review and tutorial decks use the same layout under a name instead of a number:
-`pnpm sandbox panels` (the panel review, one slide per Format panel section) and
-`pnpm sandbox masks` (a short tutorial on clipping and opacity masks).
+`pnpm sandbox panels` (the panel review, one slide per Format panel section),
+`pnpm sandbox masks` (a short tutorial on clipping and opacity masks) and `pnpm sandbox review`
+(a tutorial on the Review tab: comments, Track Changes, History and the AI features).

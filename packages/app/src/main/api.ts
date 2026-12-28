@@ -5,9 +5,15 @@
  * protected and every request is one undo step).
  *
  * Security: loopback only, a random bearer token, a `Host` header that must name the loopback
- * address (DNS rebinding), and no browser `Origin`. The port and token are in a discovery file
- * readable only by this user: `<state dir>/instances/<pid>.json`, where the state dir is
- * `COMBODECK_STATE_DIR` or `~/.combodeck`. `COMBODECK_API=0` turns the API off.
+ * address (DNS rebinding), and no browser `Origin`.
+ *
+ * The API follows the deck's AI features (decision 0050 §4): it runs only while they are on, and
+ * the assistant in the Terminal tab gets the port and token in its environment. Other AI assistants
+ * on this computer find them in the discovery file, written while the API runs and readable only by
+ * this user (`<state dir>/instances/<pid>.json`, where the state dir is `COMBODECK_STATE_DIR` or
+ * `~/.combodeck`).
+ * `COMBODECK_API=1` starts the API at launch with the discovery file (tests, scripts);
+ * `COMBODECK_API=0` keeps it off.
  */
 import { app, ipcMain, type WebContents } from 'electron';
 import { API_VERSION, instancesDir, type ApiInstance } from '@combodeck/core/node';
@@ -19,10 +25,18 @@ import { join } from 'node:path';
 const MAX_BODY = 32 * 1024 * 1024;
 const RENDERER_TIMEOUT_MS = 60_000;
 
+/** A slide to render as PNG; `crop` (points from the slide's top left) keeps only that part. */
+export interface RenderJob {
+  deck: string;
+  liveIds: string[];
+  theme: string;
+  slide: string;
+  dpi: number;
+  crop?: { x: number; y: number; width: number; height: number };
+}
+
 /** What the renderer answers: JSON, or a job for main to render as PNG. */
-export type ApiReply =
-  | { status: number; json: unknown }
-  | { status: 200; render: { deck: string; liveIds: string[]; theme: string; slide: string; dpi: number } };
+export type ApiReply = { status: number; json: unknown } | { status: 200; render: RenderJob };
 
 export interface ApiRequest {
   id: number;
@@ -40,7 +54,7 @@ export interface ApiHost {
   /** The open `.cdh` file, when the deck is one. */
   deckFile(): string | null;
   /** Render one slide as PNG bytes. */
-  png(job: { deck: string; liveIds: string[]; theme: string; slide: string; dpi: number }): Promise<Uint8Array>;
+  png(job: RenderJob): Promise<Uint8Array>;
 }
 
 let nextId = 1;
@@ -99,12 +113,14 @@ export interface RunningApi {
   port: number;
   token: string;
   file: string;
-  /** Rewrite the discovery file (after a deck is opened or closed). */
+  /** Rewrite the discovery file (after a deck is opened or closed), if there is one. */
   update(): Promise<void>;
+  /** Write the discovery file, or remove it. */
+  setDiscovery(on: boolean): Promise<void>;
   close(): Promise<void>;
 }
 
-export async function startApi(host: ApiHost): Promise<RunningApi | null> {
+export async function startApi(host: ApiHost, options: { discovery: boolean }): Promise<RunningApi | null> {
   if (process.env['COMBODECK_API'] === '0') return null;
   const token = randomBytes(24).toString('base64url');
   let port = 0;
@@ -152,7 +168,9 @@ export async function startApi(host: ApiHost): Promise<RunningApi | null> {
 
   const dir = instancesDir();
   const file = join(dir, `${process.pid}.json`);
+  let discovery = options.discovery;
   const update = async (): Promise<void> => {
+    if (!discovery) return;
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const info: ApiInstance = { api: API_VERSION, pid: process.pid, port, token, deck: host.deckDir(), file: host.deckFile(), app: app.getVersion() };
     await writeFile(file, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o600 });
@@ -171,8 +189,14 @@ export async function startApi(host: ApiHost): Promise<RunningApi | null> {
     token,
     file,
     update,
+    setDiscovery: async (on: boolean) => {
+      discovery = on;
+      if (on) await update();
+      else await rm(file, { force: true });
+    },
     close: async () => {
       server.close();
+      server.closeAllConnections();
       await rm(file, { force: true });
     },
   };

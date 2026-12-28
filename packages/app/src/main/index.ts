@@ -20,6 +20,9 @@ function citationsJson(): string | undefined {
 }
 import { fullMathKeys, latexUrls, registerLatexIpc } from './latex.ts';
 import { startApi, type RunningApi } from './api.ts';
+import { aiRunning, registerAiIpc, stopAi } from './ai.ts';
+import { aiFolder, registerHistoryIpc } from './history.ts';
+import { addRecent, listRecent } from './recent.ts';
 import { registerTableIpc } from './liveTables.ts';
 import { registerScriptIpc } from './liveScripts.ts';
 
@@ -168,6 +171,8 @@ async function openBundle(owner: WebContents, path: string, fresh = false): Prom
   await pruneDeck(dir, false);
   setDeckDir(dir);
   await api?.update();
+  // File ▾ › Open Recent; smoke runs open throwaway copies, which are not worth listing.
+  if (!SMOKE) void addRecent(file ?? dir);
   return { dir, files, file, home: deckHome(dir) };
 }
 
@@ -180,6 +185,7 @@ async function isEmptyOrMissing(dir: string): Promise<boolean> {
 }
 
 ipcMain.handle('deck:initialPath', () => initialDeckPath());
+ipcMain.handle('deck:recent', () => listRecent());
 
 /**
  * Unsaved changes: closing the window asks first, as PowerPoint does (decision 0043). The renderer
@@ -489,7 +495,17 @@ ipcMain.handle('deck:close', async () => {
 let api: RunningApi | null = null;
 let editor: BrowserWindow | null = null;
 
-async function startLocalApi(): Promise<void> {
+/**
+ * Start the local API. It follows the deck's AI features (decision 0050 §4); `COMBODECK_API=1`
+ * starts it at launch, with its discovery file, for tests and scripts.
+ */
+const API_AT_LAUNCH = process.env['COMBODECK_API'] === '1';
+
+async function startLocalApi(discovery: boolean): Promise<void> {
+  if (api) {
+    await api.setDiscovery(discovery || API_AT_LAUNCH);
+    return;
+  }
   try {
     api = await startApi({
       owner: () => (editor && !editor.isDestroyed() ? editor.webContents : undefined),
@@ -498,15 +514,45 @@ async function startLocalApi(): Promise<void> {
       png: async (job) => {
         const deck = JSON.parse(job.deck) as Deck;
         const live = { ...(await liveUrls(job.liveIds)), ...(await latexUrls(deck)) };
-        const [png] = await renderPngs({ deck: job.deck, live, theme: job.theme, slides: [job.slide], citations: citationsJson() }, job.dpi);
+        const c = job.crop;
+        const crops = c ? [{ minX: c.x, minY: c.y, maxX: c.x + c.width, maxY: c.y + c.height }] : undefined;
+        const [png] = await renderPngs({ deck: job.deck, live, theme: job.theme, slides: [job.slide], citations: citationsJson() }, job.dpi, { crops });
         if (!png) throw new Error(`slide ${job.slide} did not render`);
         return png;
       },
-    });
+    }, { discovery: discovery || API_AT_LAUNCH });
   } catch (e) {
     console.error(`ComboDeck: local API not started: ${String(e)}`);
   }
 }
+
+async function stopLocalApi(): Promise<void> {
+  if (API_AT_LAUNCH) return;
+  const running = api;
+  api = null;
+  await running?.close();
+}
+
+/** AI features on or off for the open deck (decision 0050 §4): the local API and the assistant follow. */
+// While they are on, any AI assistant on this computer may connect: the discovery file is written.
+ipcMain.handle('ai:setEnabled', async (_e, on: boolean) => {
+  if (on) await startLocalApi(true);
+  else {
+    stopAi();
+    await stopLocalApi();
+  }
+});
+
+const openDeckPaths = () => (bundle ? { dir: bundle.dir, file: openPortableFile()?.file ?? null } : null);
+registerHistoryIpc(openDeckPaths);
+registerAiIpc({
+  owner: () => (editor && !editor.isDestroyed() ? editor.webContents : undefined),
+  api: () => (api ? { port: api.port, token: api.token } : null),
+});
+ipcMain.handle('ai:folder', () => {
+  const p = openDeckPaths();
+  return p ? aiFolder(p) : null;
+});
 
 /**
  * Smoke mode (used by `pnpm smoke` and CI): open the window, optionally save a
@@ -538,6 +584,23 @@ function createWindow(): BrowserWindow {
   });
 
   win.on('close', (e) => {
+    // A running AI assistant stops with the window (decision 0050 §5): say so first.
+    if (aiRunning() && !closeConfirmed && !SMOKE) {
+      const stop = dialog.showMessageBoxSync(win, {
+        type: 'warning',
+        title: 'ComboDeck',
+        buttons: ['Close', 'Cancel'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+        message: 'An AI assistant is running in the Terminal tab.',
+        detail: 'Closing the window stops the AI assistant.',
+      });
+      if (stop === 1) {
+        e.preventDefault();
+        return;
+      }
+    }
     if (!dirty || closeConfirmed || SMOKE) return;
     const choice = askToSave(win, dirty);
     if (choice === 'dontSave') return;
@@ -545,6 +608,8 @@ function createWindow(): BrowserWindow {
     if (choice === 'save') win.webContents.send('app:saveAndClose');
     else if (choice === 'saveAs') win.webContents.send('app:saveAsAndClose');
   });
+
+  win.on('closed', () => stopAi());
 
   // No menu bar (decision 0034): every command is on the ribbon, in the header or on a key.
   win.setMenuBarVisibility(false);
@@ -678,7 +743,7 @@ void app.whenReady().then(async () => {
   }
   Menu.setApplicationMenu(null);
   editor = createWindow();
-  await startLocalApi();
+  if (API_AT_LAUNCH) await startLocalApi(true);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) editor = createWindow();
   });

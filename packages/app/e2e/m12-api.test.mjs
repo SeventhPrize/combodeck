@@ -23,7 +23,8 @@ before(async () => {
   const deck = join(tmp, 'demo.combodeck');
   const state = join(tmp, 'state');
   await cp(DEMO, deck, { recursive: true });
-  const { app, page } = await launchOn(deck, { COMBODECK_STATE_DIR: state });
+  // The API follows AI features (decision 0050); COMBODECK_API=1 starts it at launch, with its discovery file.
+  const { app, page } = await launchOn(deck, { COMBODECK_STATE_DIR: state, COMBODECK_API: '1' });
   ctx = { app, page, deck, state };
   await eventually(async () => (await page.title()) === 'ComboDeck demo — ComboDeck', { message: 'deck open' });
   const dir = join(state, 'instances');

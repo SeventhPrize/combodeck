@@ -3,6 +3,10 @@ import type { LoadedProject, LoadedTheme } from '@combodeck/core/node';
 import type { LatexRenderReply, LatexRenderRequest, MathRenderReply, MathRenderRequest } from '../main/latex.ts';
 import type { ApiReply, ApiRequest } from '../main/api.ts';
 import type { ImageOptions } from '../main/exportPdf.ts';
+import type { StartOptions, StartResult } from '../main/ai.ts';
+import type { FileVersion, HistoryEntry, HistoryFile, HistoryHow } from '../main/history.ts';
+
+export type { FileVersion, HistoryEntry, HistoryFile, StartOptions as AiStartOptions };
 
 /** Export Images: which slides (ids in the deck sent), what part of each, the format and file names. */
 export type ImageExportOptions = ImageOptions & { slides?: string[]; names?: string[] };
@@ -84,6 +88,8 @@ const api = {
     /** Deck to open at startup (`COMBODECK_DECK` or a `*.combodeck` argument), or null. */
     initialPath: (): Promise<string | null> => ipcRenderer.invoke('deck:initialPath'),
     chooseOpen: (): Promise<string | null> => ipcRenderer.invoke('deck:chooseOpen'),
+    /** File ▾ › Open Recent: the decks last opened or saved that are still on disk, newest first. */
+    recent: (): Promise<string[]> => ipcRenderer.invoke('deck:recent'),
     /** Save As: a `.cdh` file (default) or a bundle folder. */
     chooseSaveAs: (suggestedName: string, kind: 'file' | 'folder' = 'file'): Promise<string | null> =>
       ipcRenderer.invoke('deck:chooseSaveAs', suggestedName, kind),
@@ -240,6 +246,35 @@ const api = {
     refresh: (id: string): Promise<void> => ipcRenderer.invoke('live:refresh', id),
     onUpdate: (cb: (u: LiveFileUpdateMessage) => void) => subscribe('live:update', cb),
     onStatus: (cb: (s: LiveFileStatusMessage) => void) => subscribe('live:status', cb),
+  },
+  /** AI features (decision 0050): the switch, and the AI assistant's terminal session. */
+  ai: {
+    /** Turn AI features on or off for the open deck: the local API follows. */
+    setEnabled: (on: boolean): Promise<void> => ipcRenderer.invoke('ai:setEnabled', on),
+    /** The folder the assistant works in (the one holding the deck), or null. */
+    folder: (): Promise<string | null> => ipcRenderer.invoke('ai:folder'),
+    start: (options: StartOptions): Promise<StartResult> => ipcRenderer.invoke('ai:start', options),
+    write: (data: string): Promise<void> => ipcRenderer.invoke('ai:write', data),
+    resize: (cols: number, rows: number): Promise<void> => ipcRenderer.invoke('ai:resize', cols, rows),
+    stop: (): Promise<void> => ipcRenderer.invoke('ai:stop'),
+    running: (): Promise<boolean> => ipcRenderer.invoke('ai:running'),
+    /** Resolves once the terminal has been quiet for `quietMs` (at most `maxMs`). */
+    waitQuiet: (quietMs: number, maxMs: number): Promise<void> => ipcRenderer.invoke('ai:waitQuiet', quietMs, maxMs),
+    onData: (cb: (data: string) => void) => subscribe('ai:data', cb),
+    onExit: (cb: (code: number) => void) => subscribe('ai:exit', cb),
+  },
+  /** File snapshots and the History store (decision 0050 §8). */
+  history: {
+    snapshot: (): Promise<string> => ipcRenderer.invoke('history:snapshot'),
+    changedSince: (id: string): Promise<HistoryFile[]> => ipcRenderer.invoke('history:changedSince', id),
+    restore: (files: HistoryFile[]): Promise<string[]> => ipcRenderer.invoke('history:restore', files),
+    archive: (change: unknown, how: HistoryHow): Promise<void> => ipcRenderer.invoke('history:archive', change, how),
+    collect: (keep: string[]): Promise<void> => ipcRenderer.invoke('history:collect', keep),
+    list: (): Promise<{ entries: HistoryEntry[]; bytes: number; cap: number; folder: string }> => ipcRenderer.invoke('history:list'),
+    clear: (): Promise<void> => ipcRenderer.invoke('history:clear'),
+    /** A file's stored version (`hash`), none (`null`), or as it is now (`undefined`). */
+    read: (path: string, hash?: string | null): Promise<FileVersion> => ipcRenderer.invoke('history:read', path, hash),
+    openFile: (path: string): Promise<boolean> => ipcRenderer.invoke('history:openFile', path),
   },
   /** The local API (decision 0017): main forwards each HTTP request; the editor answers it. */
   api: {

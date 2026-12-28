@@ -1,13 +1,14 @@
 /**
  * The ribbon (decision 0034): a header row with quick access, the tabs and the Present button, and
  * the tabs Home (slides, text, design), Insert (media and outside sources), Draw (shapes, style,
- * arrange and the Illustrator tools) and View, plus Table while a table is selected.
+ * arrange and the Illustrator tools), Review (comments, changes and AI features, decision 0050) and
+ * View, plus Table while a table is selected.
  */
 import { canHoldText, walkObjects, SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, type LayoutDef, type Slide, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type SlideObject, type Stroke, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
 import { appCommand, isEnabled, newSlide, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
-import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
+import { dispatch, openDeck, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
 import { SlideContent } from '@combodeck/render';
 import { ColorPicker } from './ColorPicker.tsx';
@@ -34,8 +35,12 @@ import { rememberFill, rememberStroke, rememberStrokeOpacity, restoredStroke } f
 import { Icon } from './icons.tsx';
 import { BrandMark } from './AboutDialog.tsx';
 import { shortcutLabel } from '../editor/shortcuts.ts';
+import { AUTO_SUBMIT_WARNING, EDIT_HELP, EDIT_NAMES, EDIT_SHORT, PICTURE_NAMES, PRESET_NAMES, setAutoSubmit, setEdits, useAi, type AiEdits, type PictureSetting, type Preset } from '../editor/ai.ts';
+import { useReview } from '../editor/review.ts';
+import { AI_COMMANDS } from '../editor/reviewCommands.ts';
+import { AI_OFF_TIP } from './CommentsPanel.tsx';
 
-const TABS = ['Home', 'Draw', 'Insert', 'View', 'Table'] as const;
+const TABS = ['Home', 'Draw', 'Insert', 'Review', 'View', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
 type Tab = (typeof TABS)[number];
 
@@ -52,9 +57,12 @@ function Cmd({
   pressed: pressedProp,
   short,
   className,
+  tip,
 }: {
   id: string;
   label?: string;
+  /** Tooltip in place of the command's title. */
+  tip?: string;
   /** Shorter visible text; the accessible name stays the full title. */
   short?: string;
   large?: boolean;
@@ -63,12 +71,15 @@ function Cmd({
   className?: string;
 }): ReactElement {
   const command = appCommand(id);
+  // Review commands also depend on the review and AI state (decision 0050).
+  useReview();
+  const aiOn = useAi((s) => s.on);
   const enabled = useEditor((s) => isEnabled(command, s));
   const toolPressed = useEditor((s) => (TOOL_COMMANDS.has(id) ? s.tool === id.slice('insert.'.length) : undefined));
   const pressed = pressedProp ?? toolPressed;
   const undoLabel = useEditor((s) => (id === 'edit.undo' ? s.undoLabel : id === 'edit.redo' ? s.redoLabel : undefined));
   const keys = shortcutLabel(id);
-  const title = (undoLabel ? `${command.title} ${undoLabel}` : command.title) + (keys ? ` (${keys})` : '');
+  const title = AI_COMMANDS.has(id) && !aiOn ? AI_OFF_TIP : tip ?? (undoLabel ? `${command.title} ${undoLabel}` : command.title) + (keys ? ` (${keys})` : '');
   return (
     <button
       type="button"
@@ -125,6 +136,7 @@ function useMenu(): { open: boolean; setOpen: (open: boolean) => void; anchor: R
 /** A menu item that runs an app command, with its keys on the right; `checked` makes it a check item. */
 export function CmdItem({ id, label, close, checked }: { id: string; label?: string; close: () => void; checked?: boolean }): ReactElement {
   const command = appCommand(id);
+  useReview();
   const enabled = useEditor((s) => isEnabled(command, s));
   const keys = shortcutLabel(id);
   return (
@@ -339,6 +351,7 @@ function FileMenu(): ReactElement {
           <hr />
           <CmdItem id="file.new" close={close} />
           <CmdItem id="file.open" close={close} />
+          <RecentDecks close={close} />
           <CmdItem id="file.showFolder" close={close} />
           <hr />
           <CmdItem id="file.exportPdf" close={close} />
@@ -348,6 +361,66 @@ function FileMenu(): ReactElement {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * File ▾ › Open Recent: a row that unfolds the decks last opened or saved, newest first. A deck
+ * opens here when this window holds nothing yet, else in a new window, as with Open.
+ */
+function RecentDecks({ close }: { close: () => void }): ReactElement {
+  const [list, setList] = useState<string[] | null>(null);
+  const [unfolded, setUnfolded] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void window.combodeck.deck.recent().then((l) => live && setList(l));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const empty = list !== null && list.length === 0;
+  const parts = (p: string) => {
+    const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+    return { name: p.slice(i + 1), folder: p.slice(0, Math.max(0, i)) };
+  };
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        aria-expanded={unfolded}
+        className="menu-item"
+        disabled={empty}
+        title={empty ? 'No decks opened yet' : 'The decks you opened or saved last'}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setUnfolded(!unfolded)}
+      >
+        <Icon name="file.openRecent" />
+        <span className="menu-label">Open Recent</span>
+        <span className="menu-keys">{unfolded ? '▾' : '▸'}</span>
+      </button>
+      {unfolded &&
+        list?.map((p) => {
+          const { name, folder } = parts(p);
+          return (
+            <button
+              key={p}
+              type="button"
+              role="menuitem"
+              className="menu-item recent-deck"
+              title={p}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                close();
+                void openDeck(p);
+              }}
+            >
+              <span className="menu-label">{name}</span>
+              <span className="recent-folder">{folder}</span>
+            </button>
+          );
+        })}
+    </>
   );
 }
 
@@ -1616,6 +1689,205 @@ function LengthField({ label, value, onCommit }: { label: string; value: number;
   );
 }
 
+/** Auto-submit Prompts (decision 0050 §6): off by default; the first time it is turned on, a warning asks. */
+/** AI Settings ▾: the AI assistant, the slide pictures it is offered, and Auto-submit Prompts. */
+function AiSettings(): ReactElement {
+  const on = useAi((s) => s.on);
+  const preset = useAi((s) => s.preset);
+  const custom = useAi((s) => s.custom);
+  const pictures = useAi((s) => s.pictures);
+  const auto = useAi((s) => s.autoSubmit);
+  const running = useAi((s) => s.terminal.status === 'running');
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const radio = <T extends string>(value: T, current: T, label: string, pick: (v: T) => void) => (
+    <button
+      key={value}
+      type="button"
+      role="menuitemradio"
+      aria-checked={current === value}
+      className={current === value ? 'menu-item checked' : 'menu-item'}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => pick(value)}
+    >
+      <span className="menu-label">{label}</span>
+    </button>
+  );
+  return (
+    <div className="ai-settings" ref={anchor}>
+      <button
+        type="button"
+        className="rb"
+        disabled={!on}
+        title={on ? 'Choose the AI assistant, the slide pictures it gets, and whether prompts are sent at once' : AI_OFF_TIP}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="review.aiSettings" />
+        <span>AI Settings ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop ai-settings-pop" role="menu" aria-label="AI Settings" style={popStyle}>
+          <div className="menu-note">AI assistant{running ? ' (used the next time it starts)' : ''}</div>
+          {(Object.keys(PRESET_NAMES) as Preset[]).map((p) => radio(p, preset, PRESET_NAMES[p], (v) => useAi.setState({ preset: v })))}
+          {preset === 'custom' && (
+            <label className="menu-field">
+              <span>Command</span>
+              <input
+                type="text"
+                aria-label="Custom AI assistant command"
+                placeholder="assistant --mcp-config {mcpConfig}"
+                defaultValue={custom}
+                onBlur={(e) => useAi.setState({ custom: e.target.value.trim() })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') useAi.setState({ custom: e.currentTarget.value.trim() });
+                }}
+              />
+            </label>
+          )}
+          {preset === 'custom' && <div className="menu-note small">{'{mcpConfig}'} stands for the path of a file that connects the assistant to this deck.</div>}
+          <hr />
+          <div className="menu-note">Slide pictures for the AI assistant</div>
+          {(Object.keys(PICTURE_NAMES) as PictureSetting[]).map((p) => radio(p, pictures, PICTURE_NAMES[p], (v) => useAi.setState({ pictures: v })))}
+          <hr />
+          <label className="menu-check" title={AUTO_SUBMIT_WARNING}>
+            <input type="checkbox" checked={auto} onChange={(e) => setAutoSubmit(e.target.checked)} />
+            Auto-submit Prompts
+          </label>
+          <div className="menu-note small">Ask AI pastes the prompt in the Terminal tab. With Auto-submit Prompts on, it also presses Enter for you.</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** AI Edits ▾: how AI assistants change the deck (decision 0050): as change cards, directly, or not at all. The button names the mode in use. */
+function AiEditsMenu(): ReactElement {
+  const on = useAi((s) => s.on);
+  const edits = useAi((s) => s.edits);
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  return (
+    <div className="ai-settings" ref={anchor}>
+      <button
+        type="button"
+        className="rb"
+        disabled={!on}
+        title={on ? `How AI assistants can edit this deck. Now: ${EDIT_NAMES[edits]}.` : AI_OFF_TIP}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="review.aiEdits" />
+        {/* Every mode's label is laid out, the others hidden, so the button keeps the widest one's width. */}
+        <span className="fixed-label">
+          {(Object.keys(EDIT_SHORT) as AiEdits[]).map((m) => (
+            <span key={m} className={m === edits ? undefined : 'sizer'} aria-hidden={m === edits ? undefined : true}>
+              AI Edits: {EDIT_SHORT[m]} ▾
+            </span>
+          ))}
+        </span>
+      </button>
+      {open && (
+        <div className="block-menu-pop ai-settings-pop" role="menu" aria-label="AI Edits" title="How AI assistants can edit this deck" style={popStyle}>
+          {(Object.keys(EDIT_NAMES) as AiEdits[]).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="menuitemradio"
+              aria-checked={edits === m}
+              className={edits === m ? 'menu-item checked menu-item-help' : 'menu-item menu-item-help'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setEdits(m);
+                setOpen(false);
+              }}
+            >
+              <span className="menu-label">{EDIT_NAMES[m]}</span>
+              <span className="menu-help">{EDIT_HELP[m]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Keep All and Revert All, in a small menu beside the other change buttons. */
+function AllChanges(): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const any = useEditor((s) => (s.deck.changes?.length ?? 0) > 0);
+  return (
+    <div className="rb-split" ref={anchor}>
+      <button type="button" className="rb" disabled={!any} title="Keep or revert every change waiting for review" aria-haspopup="menu" aria-expanded={open} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(!open)}>
+        <Icon name="review.keepAll" />
+        <span>All ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label="All changes" style={popStyle}>
+          <CmdItem id="review.keepAll" close={() => setOpen(false)} />
+          <CmdItem id="review.revertAll" close={() => setOpen(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReviewTab(): ReactElement {
+  const show = useReview((s) => s.showComments);
+  const panel = useReview((s) => s.panelTab);
+  const placing = useReview((s) => s.placing !== null);
+  const tracking = useReview((s) => s.tracking !== null);
+  const aiOn = useAi((s) => s.on);
+  return (
+    <>
+      <Group label="Comments">
+        <Cmd id="review.newComment" pressed={placing} large className="rb-wrap" />
+        <Cmd id="review.commentsPanel" large tip="Show the Comments tab in the right panel: the comments and the changes waiting for review" pressed={panel === 'comments'} />
+        <div className="rb-stack">
+          <Cmd id="review.previousComment" short="Previous" />
+          <Cmd id="review.nextComment" short="Next" />
+          <Cmd id="review.showComments" short="Show Comments" pressed={show} />
+        </div>
+      </Group>
+      <Group label="AI">
+        <div className={aiOn ? 'rb-caption' : 'rb-caption disabled'} aria-hidden>
+          Ask AI
+          <br />
+          About
+        </div>
+        <div className="rb-stack">
+          <Cmd id="review.askSlide" short="Slide" />
+          <Cmd id="review.askSelection" short="Selection" />
+          <Cmd id="review.askComment" short="Comment" />
+        </div>
+        <div className="rb-stack">
+          <Cmd id="review.toggleAi" label={aiOn ? 'Turn Off AI Features' : 'Turn On AI Features'} tip={aiOn ? 'Turn off AI features for this deck' : 'Turn on AI features for this deck'} pressed={aiOn} />
+          <AiEditsMenu />
+          <AiSettings />
+        </div>
+      </Group>
+      <Group label="Changes">
+        <Cmd id="review.trackChanges" pressed={tracking} large className="rb-wrap" />
+        <div className="rb-stack">
+          <Cmd id="review.keep" short="Keep" />
+          <Cmd id="review.revert" short="Revert" />
+        </div>
+        <div className="rb-stack">
+          <Cmd id="review.previousChange" short="Previous" />
+          <Cmd id="review.nextChange" short="Next" />
+        </div>
+        <div className="rb-stack">
+          <Cmd id="review.compare" />
+          <AllChanges />
+        </div>
+        <Cmd id="review.history" large />
+      </Group>
+    </>
+  );
+}
+
 function ViewTab(): ReactElement {
   const grid = useEditor((s) => s.deck.grid);
   const nudge = useEditor((s) => s.deck.nudge ?? 1);
@@ -1724,6 +1996,7 @@ export function Ribbon(): ReactElement {
         {tab === 'Home' && <HomeTab />}
         {tab === 'Insert' && <InsertTab />}
         {tab === 'Draw' && <DrawTab />}
+        {tab === 'Review' && <ReviewTab />}
         {tab === 'View' && <ViewTab />}
         {tab === 'Table' && <TableTab />}
       </div>

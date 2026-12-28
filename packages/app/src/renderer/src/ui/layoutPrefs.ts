@@ -25,7 +25,8 @@ export const PANE_BAR = 16;
 
 export const LAYOUT_LIMITS = {
   sidebar: { min: 120, max: 420, initial: 176 },
-  properties: { min: 240, max: 560, initial: 300 },
+  // Wide enough for the Terminal tab's 80 columns and more (decision 0050 §5).
+  properties: { min: 240, max: 960, initial: 300 },
   notes: { min: 60, max: 600, initial: 140 },
 } as const;
 

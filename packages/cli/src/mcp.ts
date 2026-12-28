@@ -8,7 +8,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { commandDocs, createRegistry, outlineDeck, ScriptStepSchema, type ScriptStep } from '@combodeck/core';
+import { commandDocs, commentArea, createRegistry, deckComments, findComment, outlineDeck, ScriptStepSchema, type ScriptStep } from '@combodeck/core';
 import { findInstance, isPortablePath, type ApiInstance } from '@combodeck/core/node';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -31,14 +31,34 @@ $$display math$$, \\cite{key}, [text]{color=accent1 size=28 font=mono}, and a tr
 on a line. Colours are #rrggbb or theme names (text, background, accent1…). Text is 20 pt by
 default; keep body text at least 18 pt, stay inside the slide, and use theme colours.
 
-Objects marked owner "human" belong to the user: scripts that change them are refused.`;
+Objects marked owner "human" belong to the user: scripts that change them are refused.
+
+Review (when the deck is open in ComboDeck with AI features on): the user asks questions in
+comments. A prompt from ComboDeck names a comment id; read it with get_comment, look at the slide
+with get_slide (outline and region take the comment id, or object ids, and draw or crop that area),
+and answer with reply_to_comment. When the user asks you to resolve a comment, or a comment's request
+is fully done and the user asked for it, mark it with resolve_comment. Change the deck or the files in its folder only when the question
+asks for a change. Never edit the hidden folder .combodeck-history (ComboDeck's own history).
+
+How the user wants AI edits made is their choice in ComboDeck; begin_change tells you which:
+- change cards: call begin_change before you edit the deck or its files, and finish_change with a
+  one-line summary when done; the user keeps or reverts the change as one card;
+- directly: edits apply at once, with no card (begin_change and finish_change do nothing);
+- suggest only: edits are refused; describe the changes you suggest with reply_to_comment.
+Call begin_change before your first edit even when ComboDeck sent no prompt.`;
 
 /** A deck reached through the app's local API, or as files. */
 interface Backend {
   readonly mode: 'app' | 'files';
   outline(): Promise<unknown>;
   slide(id: string): Promise<unknown>;
-  png(id: string, dpi: number): Promise<Uint8Array>;
+  png(id: string, dpi: number, area?: PictureArea): Promise<Uint8Array>;
+  comments(): Promise<unknown>;
+  comment(id: string): Promise<unknown>;
+  reply(id: string, text: string): Promise<unknown>;
+  resolve(id: string, resolved: boolean): Promise<unknown>;
+  begin(): Promise<unknown>;
+  finish(summary: string): Promise<unknown>;
   apply(steps: ScriptStep[], label?: string): Promise<unknown>;
   refresh(ids?: string[]): Promise<unknown>;
   selection(): Promise<unknown>;
@@ -49,10 +69,19 @@ class ToolError extends Error {
   override name = 'ToolError';
 }
 
+/** What get_slide outlines or crops: a comment id, or object ids separated by commas. */
+interface PictureArea {
+  outline?: string | undefined;
+  region?: string | undefined;
+}
+
+/** The app's local API: from the AI assistant's environment (the Terminal tab), or a discovery file. */
+type AppConnection = Pick<ApiInstance, 'port' | 'token'>;
+
 class AppBackend implements Backend {
   readonly mode = 'app';
-  private readonly info: ApiInstance;
-  constructor(info: ApiInstance) {
+  private readonly info: AppConnection;
+  constructor(info: AppConnection) {
     this.info = info;
   }
 
@@ -80,7 +109,19 @@ class AppBackend implements Backend {
 
   outline = () => this.json('GET', 'slides');
   slide = (id: string) => this.json('GET', `slides/${encodeURIComponent(id)}`);
-  png = async (id: string, dpi: number) => new Uint8Array(await (await this.call('GET', `slides/${encodeURIComponent(id)}/png?dpi=${dpi}`)).arrayBuffer());
+  png = async (id: string, dpi: number, area?: PictureArea) => {
+    const q = new URLSearchParams();
+    if (!area?.region) q.set('dpi', String(dpi));
+    if (area?.outline) q.set('outline', area.outline);
+    if (area?.region) q.set('region', area.region);
+    return new Uint8Array(await (await this.call('GET', `slides/${encodeURIComponent(id)}/png?${q.toString()}`)).arrayBuffer());
+  };
+  comments = () => this.json('GET', 'comments');
+  comment = (id: string) => this.json('GET', `comments/${encodeURIComponent(id)}`);
+  reply = (id: string, text: string) => this.json('POST', `comments/${encodeURIComponent(id)}/reply`, { text });
+  resolve = (id: string, resolved: boolean) => this.json('POST', `comments/${encodeURIComponent(id)}/resolve`, { resolved });
+  begin = () => this.json('POST', 'change/begin', {});
+  finish = (summary: string) => this.json('POST', 'change/finish', { summary });
   apply = (steps: ScriptStep[], label?: string) => this.json('POST', 'commands', { steps, ...(label ? { label } : {}) });
   refresh = (ids?: string[]) => this.json('POST', 'refresh', ids ? { ids } : {});
   selection = () => this.json('GET', 'selection');
@@ -100,7 +141,8 @@ class FileBackend implements Backend {
     if (!slide) throw new ToolError(`no slide "${id}"`);
     return slide;
   };
-  png = async (id: string, dpi: number) => {
+  png = async (id: string, dpi: number, area?: PictureArea) => {
+    if (area?.outline || area?.region) throw new ToolError('outline and region need the deck open in ComboDeck');
     const out = await mkdtemp(join(tmpdir(), 'combodeck-mcp-'));
     try {
       const [file] = await runRender({ deck: this.dir, png: { dir: out, dpi }, slides: [id] });
@@ -111,6 +153,28 @@ class FileBackend implements Backend {
     }
   };
   apply = (steps: ScriptStep[]) => applyToBundle(this.dir, steps);
+  comments = async () => {
+    const { deck } = await readDeck(this.dir);
+    return { comments: [...deckComments(deck)].map(({ slide, comment }) => ({ ...comment, slide: slide.id, slideNumber: deck.slides.indexOf(slide) + 1, area: commentArea(slide, comment) })) };
+  };
+  comment = async (id: string) => {
+    const { deck } = await readDeck(this.dir);
+    const found = findComment(deck, id);
+    if (!found) throw new ToolError(`no comment "${id}"`);
+    return { ...found.comment, slide: found.slide.id, slideNumber: deck.slides.indexOf(found.slide) + 1, area: commentArea(found.slide, found.comment) };
+  };
+  reply = async (id: string, text: string) => {
+    const found = findComment((await readDeck(this.dir)).deck, id);
+    if (!found) throw new ToolError(`no comment "${id}"`);
+    return applyToBundle(this.dir, [{ command: 'comment.reply', args: { slide: found.slide.id, comment: id, text } }]);
+  };
+  resolve = async (id: string, resolved: boolean) => {
+    const found = findComment((await readDeck(this.dir)).deck, id);
+    if (!found) throw new ToolError(`no comment "${id}"`);
+    return applyToBundle(this.dir, [{ command: 'comment.resolve', args: { slide: found.slide.id, comment: id, resolved } }]);
+  };
+  begin = async () => ({ mode: 'files', message: 'The deck is not open in ComboDeck, so edits go straight to its files, with no change card.' });
+  finish = async () => ({ change: null, message: 'The deck is not open in ComboDeck, so there is no change card to finish.' });
   refresh = async () => {
     const r = await refreshBundle(this.dir);
     return {
@@ -137,6 +201,10 @@ export interface McpOptions {
 
 /** Resolve the backend at every call: the app may open or close the deck in between. */
 async function backendFor(options: McpOptions): Promise<Backend> {
+  // Started by the AI assistant in ComboDeck's Terminal tab (decision 0050 §5): that window's deck.
+  const port = Number(process.env['COMBODECK_AI_PORT']);
+  const token = process.env['COMBODECK_AI_TOKEN'];
+  if (!options.deck && port > 0 && token) return new AppBackend({ port, token });
   const deck = options.deck ? resolve(options.deck) : undefined;
   const app = await findInstance(deck);
   if (app?.deck) return new AppBackend(app);
@@ -181,16 +249,18 @@ export function createMcpServer(options: McpOptions = {}): McpServer {
       inputSchema: {
         slide: z.string().describe('Slide id'),
         image: z.boolean().default(true).describe('Include a rendered PNG'),
-        dpi: z.number().min(24).max(300).default(96).describe('PNG resolution (96: one pixel per 0.75 pt)'),
+        dpi: z.number().min(24).max(300).default(96).describe('PNG resolution (96: one pixel per 0.75 pt); a region picks its own'),
+        outline: z.string().optional().describe('Draw a dashed outline on the picture (not on the slide) around this: a comment id, or object ids separated by commas'),
+        region: z.string().optional().describe('Crop the picture to this area, sharp: a comment id, or object ids separated by commas'),
       },
       annotations: { readOnlyHint: true },
     },
-    tool(async (b, { slide, image, dpi }: { slide: string; image: boolean; dpi: number }) => {
-      const json = await b.slide(slide);
-      const result = text(json);
-      if (image) {
+    tool(async (b, { slide, image, dpi, outline, region }: { slide: string; image: boolean; dpi: number; outline?: string | undefined; region?: string | undefined }) => {
+      // With a crop, the slide's JSON is left out: the picture is the point, and tokens matter.
+      const result = text(region ? `Slide ${slide}, cropped to ${region}.` : await b.slide(slide));
+      if (image || region) {
         try {
-          const png = await b.png(slide, dpi);
+          const png = await b.png(slide, dpi, { outline, region });
           result.content.push({ type: 'image', data: Buffer.from(png).toString('base64'), mimeType: 'image/png' });
         } catch (e) {
           result.content.push({ type: 'text', text: `(no picture: ${e instanceof Error ? e.message : String(e)})` });
@@ -198,6 +268,70 @@ export function createMcpServer(options: McpOptions = {}): McpServer {
       }
       return result;
     }),
+  );
+
+  server.registerTool(
+    'list_comments',
+    {
+      title: 'List comments',
+      description: "Every review comment in the deck with its thread, its slide and the area it is about (points; null for the whole slide).",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    tool(async (b) => text(await b.comments())),
+  );
+
+  server.registerTool(
+    'get_comment',
+    {
+      title: 'Get comment',
+      description: 'One comment with its replies, its slide, the objects, point or rectangle it is pinned to, and its area in points.',
+      inputSchema: { id: z.string().describe('Comment id, e.g. comment-ab12') },
+      annotations: { readOnlyHint: true },
+    },
+    tool(async (b, { id }: { id: string }) => text(await b.comment(id))),
+  );
+
+  server.registerTool(
+    'reply_to_comment',
+    {
+      title: 'Reply to comment',
+      description: "Answer in a comment's thread. The user reads replies in ComboDeck's Comments tab.",
+      inputSchema: { id: z.string().describe('Comment id'), text: z.string().min(1).describe('The reply (plain text)') },
+    },
+    tool(async (b, { id, text: reply }: { id: string; text: string }) => text(await b.reply(id, reply))),
+  );
+
+  server.registerTool(
+    'resolve_comment',
+    {
+      title: 'Resolve comment',
+      description: 'Mark a comment as dealt with, or open it again (resolved: false). A resolved comment stays in the Comments tab as a grayed-out record.',
+      inputSchema: { id: z.string().describe('Comment id'), resolved: z.boolean().optional().describe('false opens the comment again; default true') },
+    },
+    tool(async (b, { id, resolved }: { id: string; resolved?: boolean | undefined }) => text(await b.resolve(id, resolved !== false))),
+  );
+
+  server.registerTool(
+    'begin_change',
+    {
+      title: 'Begin change',
+      description:
+        "Call before your first edit to the deck or the files in its folder. Says how the user wants AI edits made (as a change card, directly, or suggestions only) and, for a card, opens it so that file edits are caught too.",
+      inputSchema: {},
+    },
+    tool(async (b) => text(await b.begin())),
+  );
+
+  server.registerTool(
+    'finish_change',
+    {
+      title: 'Finish change',
+      description:
+        'Call once when you have finished your edits (in the change cards mode). What changed in the deck and in the files of its folder since begin_change (or the question from ComboDeck) becomes one change card for the user to keep or revert, titled with your summary.',
+      inputSchema: { summary: z.string().min(1).describe('One line saying what you changed') },
+    },
+    tool(async (b, { summary }: { summary: string }) => text(await b.finish(summary))),
   );
 
   server.registerTool(

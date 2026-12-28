@@ -13,7 +13,10 @@ export function useDropdownStyle(anchor: RefObject<HTMLElement | null>, open: bo
     const place = () => {
       const r = anchor.current?.getBoundingClientRect();
       if (!r) return;
-      setStyle({ position: 'fixed', top: r.bottom, left: Math.max(0, Math.min(r.left, window.innerWidth - 240)) });
+      // The open menu is the anchor's last child: measure it so it never runs off the window's right edge.
+      const pop = anchor.current?.lastElementChild;
+      const width = pop instanceof HTMLElement && pop.matches('[role="menu"], [role="listbox"], [class*="pop"]') ? Math.max(240, pop.offsetWidth) : 240;
+      setStyle({ position: 'fixed', top: r.bottom, left: Math.max(0, Math.min(r.left, window.innerWidth - width - 4)) });
     };
     place();
     window.addEventListener('resize', place);

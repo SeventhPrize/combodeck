@@ -28,6 +28,9 @@ data) is part of what ComboDeck distributes.
 | [chokidar](https://github.com/paulmillr/chokidar) | 6.0.1 | MIT | app | Watches files for live objects |
 | [pdf-lib](https://pdf-lib.js.org) | 1.17.1 | MIT | app | PDF export (outline, metadata, merging) |
 | [opentype.js](https://github.com/opentypejs/opentype.js) | 2.0.2 | MIT | app | Converts text to outlines |
+| [node-pty](https://github.com/microsoft/node-pty) | 1.1.0 | MIT | app | The Terminal tab's session for the AI assistant (decision 0050). On Windows it ships Microsoft's ConPTY (`conpty.dll`, `OpenConsole.exe`, from microsoft/terminal, MIT) and keeps winpty's sources (MIT) |
+| [@xterm/xterm](https://github.com/xtermjs/xterm.js) | 6.0.0 | MIT | app | Draws the Terminal tab |
+| [@xterm/addon-fit](https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit) | 0.11.0 | MIT | app | Fits the Terminal tab's columns and rows to the panel |
 | [@mathjax/src](https://github.com/mathjax/MathJax-src) | 4.1.3 | Apache-2.0 | app | Renders TeX math |
 | [@mathjax/mathjax-newcm-font](https://github.com/mathjax/MathJax-fonts) | 4.1.3 | Apache-2.0 (package) | app | MathJax's math font, made from New Computer Modern. The New Computer Modern fonts themselves are distributed by their author under the GUST Font License |
 | [@modelcontextprotocol/sdk](https://modelcontextprotocol.io) | 1.32.3 | MIT | cli | The MCP server (`combodeck mcp`) |

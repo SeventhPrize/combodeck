@@ -21,6 +21,109 @@ function glyph(ch: string, style: { fontWeight?: number; fontStyle?: string; fon
 
 /** Small line icons for the ribbon, 20×20, drawn in currentColor. */
 const PATHS: Record<string, ReactElement> = {
+
+  // Review tab (decision 0050)
+  'review.newComment': (
+    <>
+      <path d="M3.5 4.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3h-2a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" />
+      <path d="M10 6.8v4.4M7.8 9h4.4" />
+    </>
+  ),
+  'review.previousComment': (
+    <>
+      <path d="M3.5 4.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3h-2a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" />
+      <path d="M11.5 6.8 9.3 9l2.2 2.2" />
+    </>
+  ),
+  'review.nextComment': (
+    <>
+      <path d="M3.5 4.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3h-2a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" />
+      <path d="M8.5 6.8 10.7 9l-2.2 2.2" />
+    </>
+  ),
+  'review.showComments': (
+    <>
+      <path d="M3.5 4.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3h-2a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" />
+      <path d="M6.5 7.5h7M6.5 10.5h4.5" />
+    </>
+  ),
+  'review.commentsPanel': (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="13" rx="1" />
+      <path d="M10.5 3.5v13M12.5 7h3M12.5 9.5h3M12.5 12h2" />
+    </>
+  ),
+  'review.askSlide': (
+    <>
+      <rect x="2.5" y="5.5" width="13" height="10" rx="1" />
+      <path d="M15.5 1.8l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" />
+    </>
+  ),
+  'review.askSelection': (
+    <>
+      <rect x="3.5" y="7.5" width="9" height="7" strokeDasharray="2 1.6" />
+      <path d="M15.5 1.8l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" />
+    </>
+  ),
+  'review.askComment': (
+    <>
+      <path d="M2.5 6.5h10a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H8l-3 2.5v-2.5H2.5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z" />
+      <path d="M15.5 1.8l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" />
+    </>
+  ),
+  'review.trackChanges': (
+    <>
+      <path d="M4 16.5 4.6 13 13 4.6a1.4 1.4 0 0 1 2 2L6.6 15z" />
+      <path d="M11.8 5.8l2 2M10 16.5h7" />
+    </>
+  ),
+  'review.compare': (
+    <>
+      <rect x="2.5" y="5.5" width="6.5" height="9" rx="0.8" />
+      <rect x="11" y="5.5" width="6.5" height="9" rx="0.8" />
+      <path d="M10 3v14" strokeDasharray="1.5 1.5" />
+    </>
+  ),
+  'review.keep': <path d="M4 10.5l4 4 8-9" />,
+  'review.revert': <path d="M6.5 5 3.5 8l3 3M3.5 8h8a4.5 4.5 0 0 1 0 9H8" />,
+  'review.previousChange': (
+    <>
+      <path d="M12 5 7 10l5 5" />
+      <path d="M15 5v10" />
+    </>
+  ),
+  'review.nextChange': (
+    <>
+      <path d="M8 5l5 5-5 5" />
+      <path d="M5 5v10" />
+    </>
+  ),
+  'review.keepAll': <path d="M2.5 10.5l3.5 3.5 7-8M8.5 13.5l.6.5 7-8" />,
+  'review.revertAll': <path d="M6.5 4 3.5 7l3 3M3.5 7h8a4.5 4.5 0 0 1 0 9H8M9.5 4l-1.5 1.5" />,
+  'review.history': (
+    <>
+      <circle cx="10.5" cy="10" r="6.5" />
+      <path d="M10.5 6.5V10l2.5 1.8M2.5 7.5l1.5 2 2-1.5" />
+    </>
+  ),
+  'review.toggleAi': (
+    <>
+      <path d="M9 3.5l1.6 4.4 4.4 1.6-4.4 1.6L9 15.5l-1.6-4.4L3 9.5l4.4-1.6z" />
+      <path d="M15 13l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" />
+    </>
+  ),
+  'review.aiSettings': (
+    <>
+      <circle cx="10" cy="10" r="2.5" />
+      <path d="M10 2.5v2.5M10 15v2.5M2.5 10H5M15 10h2.5M4.7 4.7l1.8 1.8M13.5 13.5l1.8 1.8M4.7 15.3l1.8-1.8M13.5 6.5l1.8-1.8" />
+    </>
+  ),
+  'review.aiEdits': (
+    <>
+      <path d="M4 16.5 4.6 13 11 6.6l2 2L6.6 15z" />
+      <path d="M14.5 2.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+    </>
+  ),
   'slide.new': (
     <>
       <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
@@ -556,6 +659,13 @@ const PATHS: Record<string, ReactElement> = {
     </>
   ),
   'file.new': <path d="M5 2.5h6.5l3.5 3.5v11.5H5zM11.5 2.5V6H15" />,
+  'file.openRecent': (
+    <>
+      <path d="M2.5 5.5v10h6M2.5 5.5h5l1.5 1.5h6v1" />
+      <circle cx="13.5" cy="12.5" r="4" />
+      <path d="M13.5 10.5v2l1.5 1" />
+    </>
+  ),
   'file.open': <path d="M2.5 5.5v10h13l2-7h-13l-2 7M2.5 5.5h5l1.5 1.5h6v1.5" />,
   'file.exportPortable': <path d="M5 2.5h7l3 3v12h-10zM9 4.5h2M9 6.5h2M9 8.5h2M8.5 10.5h3v3h-3z" />,
   'file.saveAsFolder': <path d="M2.5 5.5v11h15v-9h-7.5l-1.5-2zM7 12.5h6M10 9.5v6" />,

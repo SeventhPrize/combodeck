@@ -7,6 +7,14 @@
   --accent: #2e6b4c;
   --accent-soft: #daebe2;
   --brand: #2d4a3e;
+  /* AI assistants' work (decision 0050): text and lines, a soft fill, and dark text on that fill. */
+  --ai: #7a3fb0;
+  --ai-soft: #f3eafb;
+  --ai-ink: #3f1d63;
+  /* Chalk yellow, the brand's highlight (decision 0042): comment markers, and their lines on the slide. */
+  --chalk: #f5d547;
+  --chalk-line: #c49a00;
+  --chalk-ink: #5a4500;
   accent-color: var(--accent);
   font-family: system-ui, 'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif;
   font-size: 13px;
@@ -1198,7 +1206,13 @@ body,
 .pane-tabs {
   display: flex;
   gap: 2px;
-  margin: -4px 0 10px;
+  /* Pinned to the top of the panel while it scrolls; it spans the panel's padding so nothing shows beside it. */
+  position: sticky;
+  top: -12px;
+  z-index: 5;
+  margin: -12px -14px 10px;
+  padding: 8px 14px 0;
+  background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
 .pane-tabs button {
@@ -1213,7 +1227,25 @@ body,
 .pane-tabs button[aria-selected='true'] {
   color: inherit;
   font-weight: 600;
-  border-bottom-color: #2e6b4c;
+  border-bottom-color: var(--accent);
+}
+/* The AI color (decision 0050): the purple of AI replies and change outlines. */
+.pane-tabs button { position: relative; }
+.pane-tabs button.ai { color: var(--ai); background: var(--ai-soft); border-radius: 4px 4px 0 0; border-bottom-color: var(--ai); }
+.pane-tabs .tab-count { margin-left: 4px; font-variant-numeric: tabular-nums; }
+.pane-tabs .tab-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px 4px 0 0;
+  pointer-events: none;
+  animation: tab-pulse 0.7s ease-out 3;
+}
+@keyframes tab-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ai) 75%, transparent); background: color-mix(in srgb, var(--ai) 25%, transparent); }
+  100% { box-shadow: 0 0 0 7px transparent; background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pane-tabs .tab-pulse { animation: none; }
 }
 .layer-list {
   list-style: none;
@@ -1236,7 +1268,7 @@ body,
   background: rgba(46, 107, 76, 0.14);
 }
 .layer-row.drop {
-  box-shadow: inset 0 2px 0 #2e6b4c;
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 .layer-row.is-hidden .layer-name,
 .layer-row.inherited .layer-name {
@@ -1298,7 +1330,7 @@ input.layer-name {
   background: rgba(0, 0, 0, 0.02);
 }
 .parent-layers.drop {
-  border-color: #2e6b4c;
+  border-color: var(--accent);
   background: rgba(46, 107, 76, 0.08);
 }
 .parent-layers h3 {
@@ -2880,3 +2912,157 @@ body.painting [data-testid='slide-canvas'] * {
 .about-dialog .dialog-buttons {
   margin-top: 12px;
 }
+
+/* --- Review tab, comments, change sets and the Terminal tab (decision 0050) ------------------ */
+.rb-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  align-self: center;
+  font-size: 12px;
+  max-width: 96px;
+  line-height: 1.2;
+}
+.rb-check:has(input:disabled) { color: #adadad; }
+.ai-settings { position: relative; align-self: center; }
+.ai-settings-pop { min-width: 300px; }
+.menu-field { display: flex; align-items: center; gap: 6px; padding: 4px 14px; font-size: 12px; }
+.menu-field input { flex: 1; min-width: 0; font-family: 'Source Code Pro', Consolas, monospace; font-size: 12px; }
+.menu-note.small { font-size: 11px; max-width: 280px; white-space: normal; }
+.ai-settings-pop .menu-check { padding: 4px 14px; }
+
+.comments-pane { display: flex; flex-direction: column; gap: 10px; }
+.comments-hint { margin: 0; padding: 6px 8px; background: var(--accent-soft); border-radius: 4px; font-size: 12px; }
+.review-section h3 { font-size: 12px; margin: 0 0 6px; }
+.comment-slide { margin-bottom: 8px; }
+.comment-slide-name { font-size: 11px; font-weight: 600; color: var(--muted); margin: 4px 0; }
+.comment-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  padding: 7px 9px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.comment-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* A resolved comment: a grayed-out record at the bottom of the Comments tab. */
+.comment-card.resolved { background: var(--panel); color: var(--muted); }
+.comment-card.resolved .comment-author { color: var(--muted); }
+.comment-resolved-tag { margin-left: auto; font-size: 10.5px; font-weight: 600; color: var(--accent); }
+.resolved-section h3 { color: var(--muted); }
+.comment-card .comment-draft { margin-top: 8px; }
+.comment-marker.resolved { opacity: 0.55; }
+/* A change card and its outline on the slide: the accent for your changes, purple for an AI assistant's. */
+.change-card { border-left: 3px solid var(--accent); }
+.change-card.agent { border-left-color: var(--ai); }
+.comment-head { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; margin-bottom: 2px; }
+.comment-author { font-weight: 600; }
+.comment-author.agent { color: var(--ai); }
+.comment-text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.comment-anchor { font-size: 11px; margin-top: 3px; }
+.comment-reply { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 5px; }
+.comment-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.comment-actions button, .comment-draft-buttons button { font-size: 12px; padding: 2px 8px; }
+.change-parts { margin: 4px 0 0; padding-left: 16px; font-size: 11px; }
+.comment-draft { border: 1px solid var(--accent); border-radius: 6px; background: #fff; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.comment-draft-title { font-weight: 600; font-size: 12px; }
+.comment-draft textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 12.5px; }
+.comment-draft-buttons { display: flex; justify-content: flex-end; gap: 6px; }
+button.primary:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.comments-overlay { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.comment-rect { fill: none; stroke: var(--chalk-line); stroke-width: 1.5; stroke-dasharray: 6 4; }
+/* Selected, a comment is the accent everywhere: its area, its marker's ring and its card. */
+.comment-rect.selected { stroke: var(--accent); stroke-width: 2; fill: none; }
+.comments-overlay .change-rect { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 3; }
+.comments-overlay .change-rect.agent { stroke: var(--ai); }
+.comment-marker {
+  position: absolute;
+  width: 20px;
+  height: 18px;
+  margin: -18px 0 0 -2px;
+  padding: 0;
+  border: 1px solid var(--chalk-line);
+  border-radius: 9px 9px 9px 2px;
+  background: var(--chalk);
+  color: var(--chalk-ink);
+  font: 600 10px/16px 'Source Sans 3', sans-serif;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  z-index: 3;
+}
+.comment-marker.answered { background: color-mix(in srgb, var(--ai) 20%, #fff); border-color: var(--ai); color: var(--ai-ink); }
+.comment-marker.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+.comment-placer { position: absolute; left: 0; top: 0; cursor: crosshair; z-index: 4; }
+.comment-placer svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+.properties.with-terminal { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 6px; }
+.terminal-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+.terminal-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.terminal-bar button { font-size: 12px; padding: 2px 10px; }
+.terminal-error { color: #b00020; font-weight: 600; }
+.terminal-box { flex: 1; min-height: 120px; background: #1e1e1e; border-radius: 4px; padding: 4px; overflow: hidden; }
+.terminal-host { width: 100%; height: 100%; }
+
+.ai-consent { width: 480px; }
+.compare-dialog { max-width: 96vw; width: auto; }
+.compare-body { max-height: 80vh; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.compare-name { font-weight: 600; font-size: 12px; margin-bottom: 4px; }
+.compare-pair { display: flex; gap: 14px; flex-wrap: wrap; }
+.compare-pair figure { margin: 0; }
+.compare-pair figcaption { font-size: 11px; color: var(--muted); text-align: center; margin-top: 3px; }
+.compare-pair img { max-width: calc(48vw - 45px); max-height: 60vh; border: 1px solid var(--border); background: #fff; }
+.compare-thumb { border: 1px solid var(--border); overflow: hidden; background: #fff; }
+.compare-none { display: flex; align-items: center; justify-content: center; min-width: 120px; min-height: 60px; border: 1px dashed var(--border); color: var(--muted); font-size: 12px; }
+.file-diff { font: 11.5px/1.35 'Source Code Pro', Consolas, monospace; background: #fafafa; border: 1px solid var(--border); padding: 6px; max-height: 320px; overflow: auto; white-space: pre; margin: 0; }
+.diff-add { background: #e3f6e3; }
+.diff-del { background: #fbe4e4; }
+.diff-gap { color: var(--muted); }
+.link-button { border: none; background: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+.history-dialog { width: 620px; }
+.history-list { max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.history-entry { border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12.5px; }
+.history-size { margin-right: auto; align-self: center; font-size: 12px; }
+.history-dialog .dialog-buttons button { white-space: nowrap; }
+/* Review tab: two-word labels of large buttons wrap onto two lines, so the tab fits a narrower window. */
+.rb-large.rb-wrap span { white-space: normal; max-width: 80px; line-height: 1.15; text-align: center; }
+/* A group with a two-line label: every large button takes the full height, so the boxes match. */
+.rb-group-body:has(> .rb-wrap) > .rb-large { align-self: stretch; justify-content: flex-start; }
+.comment-reply .comment-head { justify-content: flex-start; align-items: center; }
+.comment-reply .reply-time { margin-left: auto; }
+.reply-actions { display: flex; gap: 4px; }
+.reply-actions button { font-size: 11px; padding: 0 6px; }
+.compare-dialog .dialog-buttons { margin-top: 10px; }
+/* The place of the comment being written or edited, dragged on the slide (decision 0050 §2). */
+.comment-edit-rect { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); cursor: move; z-index: 3; }
+.comment-edit-grip { position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--accent); box-sizing: border-box; }
+.comment-edit-grip.nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.comment-edit-grip.ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.comment-edit-grip.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.comment-edit-grip.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.comment-edit-point { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--chalk); border: 2px solid var(--accent); box-sizing: border-box; cursor: move; z-index: 3; }
+.comment-draft-anchor { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; }
+.comment-draft-anchor button { font-size: 11px; padding: 1px 6px; white-space: nowrap; flex: none; }
+.isolation-bar > .canvas-warning { background: #fdecea; border-color: #d9534f; color: #6b1a17; }
+.isolation-bar > .canvas-warning.ai { background: var(--ai-soft); border-color: var(--ai); color: var(--ai-ink); }
+.canvas-warning button { font-size: 12px; padding: 1px 8px; white-space: nowrap; flex: none; }
+/* Review tab: "Ask AI About", the caption in front of the three Ask AI buttons. */
+.rb-caption { align-self: center; font-size: 12px; line-height: 1.2; text-align: right; padding: 0 2px 0 4px; color: inherit; white-space: nowrap; }
+.rb-caption.disabled { color: #adadad; }
+.rb-stack .ai-settings { align-self: stretch; }
+.rb-stack .ai-settings > .rb { width: 100%; }
+/* AI Edits ▾: each mode with a line of help under it. */
+.menu-item-help { flex-direction: column; align-items: flex-start; gap: 1px; white-space: normal; max-width: 340px; }
+.menu-item-help .menu-help { font-size: 11px; color: var(--muted); }
+.menu-item-help { position: relative; padding-right: 30px; }
+.menu-item-help.checked::after { position: absolute; right: 12px; top: 7px; }
+
+/* File ▾ › Open Recent: each deck's name, with its folder in small type under it. */
+.menu-item.recent-deck { flex-direction: column; align-items: flex-start; gap: 0; padding-left: 38px; max-width: 360px; }
+.menu-item.recent-deck .recent-folder { font-size: 10.5px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+
+/* A label as wide as its widest variant (AI Edits: Change Cards, Directly, Suggest Only), so the ribbon does not shift. */
+.fixed-label { display: inline-grid; justify-items: start; }
+.fixed-label > span { grid-area: 1 / 1; white-space: nowrap; }
+.fixed-label > .sizer { visibility: hidden; }

@@ -77,6 +77,8 @@ if (!existsSync(deck)) {
   } finally {
     await rm(script, { force: true });
   }
+  // A deck may finish the files itself (review comments with fixed ids and authors, say).
+  await mod.finish?.({ root, deck });
   combodeck(false, 'refresh', deck, '--run-scripts');
   combodeck(false, 'check', deck);
 } else {

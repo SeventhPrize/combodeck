@@ -22,6 +22,9 @@ import { SheetDialog } from './ui/SheetDialog.tsx';
 import { ValueDialog } from './ui/ValueDialog.tsx';
 import { ThemeDialog } from './ui/ThemeDialog.tsx';
 import { LayoutDialog } from './ui/LayoutDialog.tsx';
+import { ReviewDialogs } from './ui/ReviewDialogs.tsx';
+import { listenForAssistant } from './editor/ai.ts';
+import { listenForTerminal } from './ui/TerminalPanel.tsx';
 import { Presenter } from './ui/Presenter.tsx';
 import { CitationContext, LatexContext, MathContext, PictureContext, ThemeContext, deckCitationInfo, type PictureSource } from '@combodeck/render';
 import { effectiveMacros, type ImageObject, type LatexObject } from '@combodeck/core';
@@ -84,6 +87,8 @@ export function App(): ReactElement {
   useEffect(() => {
     window.__combodeckDebug = debugHandle();
     listenForApi();
+    listenForAssistant();
+    listenForTerminal();
     // The loading page stays until the deck is open (or failed to open), then fades out.
     void startup().finally(hideSplash);
     window.addEventListener('keydown', handleKeyDown);
@@ -137,6 +142,7 @@ export function App(): ReactElement {
       <Dialog />
       <ThemeDialog />
       <LayoutDialog />
+      <ReviewDialogs />
     </div>
     </CitationContext>
     </LatexContext>

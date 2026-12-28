@@ -74,6 +74,9 @@ import {
   toggleStyle,
 } from './tableCommands.ts';
 import { valignCells } from './tableCommands.ts';
+import { REVIEW_APP_COMMANDS } from './reviewCommands.ts';
+import { useReview, warn } from './review.ts';
+import { useAi } from './ai.ts';
 import { hasText, indent, insertEquation, insertAgenda, insertSectionField, insertSlideNumber, selectedTextHosts, setAlign, setVerticalAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
 
 /** Vertical alignment: the selected cells of a table, else the selected text boxes and shapes. */
@@ -380,9 +383,9 @@ function selectAll(): void {
 export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.new', title: 'New Window', run: () => void window.combodeck.window.newWindow() },
   { id: 'file.showFolder', title: 'Show Deck Folder', run: () => void window.combodeck.deck.showFolder(), enabled: (s) => s.dir !== null },
-  { id: 'file.open', title: 'Open', run: openDeck },
+  { id: 'file.open', title: 'Open', run: () => void openDeck() },
   { id: 'file.saveAs', title: 'Save As', run: () => void saveDeckAs() },
-  { id: 'file.saveAsFolder', title: 'Save as Folder (one file per slide, for Git and scripts)', run: () => void saveDeckAs('folder') },
+  { id: 'file.saveAsFolder', title: 'Save as Folder', run: () => void saveDeckAs('folder') },
   { id: 'file.exportPortable', title: 'Save a Copy (the whole deck as one .cdh file, and keep working here)', run: exportPortable, enabled: (s) => s.dir !== null },
   { id: 'file.exportPdf', title: 'Export PDF', run: () => useEditor.setState({ exportDialog: 'pdf' }) },
   { id: 'file.exportImages', title: 'Export Images', run: () => useEditor.setState({ exportDialog: 'images' }), enabled: hasSlide },
@@ -629,6 +632,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'design.customSize', title: 'Custom Size', run: () => useEditor.setState({ slideSizeDialog: true }) },
   { id: 'design.macros', title: 'Math Macros', run: () => useEditor.setState({ macrosDialog: true }) },
   { id: 'design.theme', title: 'Theme', run: () => useEditor.setState({ themeDialog: true }) },
+  ...REVIEW_APP_COMMANDS,
 ];
 
 const byId = new Map(APP_COMMANDS.map((c) => [c.id, c]));
@@ -694,6 +698,8 @@ function pageTextSelected(): boolean {
 export function handleKeyDown(e: KeyboardEvent): void {
   if (e.defaultPrevented) return; // handled by the text editor, a popover or a dialog
   const target = e.target as HTMLElement | null;
+  // The Terminal tab's keys all go to the AI assistant (decision 0050 §5).
+  if (target?.closest('.terminal-host')) return;
   const name = keyName(e);
   // Keys that work everywhere, also while typing (M25): Ctrl+S, F5, Ctrl+T, F1 and so on.
   const anywhere = APP_KEYS.get(name);
@@ -703,6 +709,8 @@ export function handleKeyDown(e: KeyboardEvent): void {
     return;
   }
   if (target?.closest('input, textarea, select, [contenteditable="true"]')) return; // fields keep their keys
+  // Enter and Space press the button (or tab, menu item) that has the keyboard focus, as in any app.
+  if ((e.key === 'Enter' || e.key === ' ') && target?.closest('button, a[href], [role="button"], [role="tab"], [role="menuitem"]')) return;
   if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && state().editingId !== null && selectedTable()) {
     // A Tab typed while the next cell's editor is mounting.
     e.preventDefault();
@@ -822,5 +830,10 @@ export function debugHandle() {
     latexBoxes: () => useLatexBoxes.getState(),
     select,
     exportCut,
+    /** The Review tab's state and the AI features' state and settings (decision 0050). */
+    review: () => useReview.getState(),
+    warn: (text: string) => warn(text),
+    ai: () => useAi.getState(),
+    setAi: (p: Partial<Pick<ReturnType<typeof useAi.getState>, 'preset' | 'custom' | 'autoSubmit' | 'autoSubmitConfirmed' | 'history' | 'edits'>>) => useAi.setState(p),
   };
 }

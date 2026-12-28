@@ -60,7 +60,8 @@ deck's symbols (see [Symbols](#symbols)). `layouts` (optional) holds the deck's 
 (see [Live values](#live-values)). `citeStyle` (optional) is the deck's citation style, one of the
 built-in names below; it overrides the project's `cite_style` (see
 [Citations and references](#citations-and-references)). `footer` (optional) is the deck's header
-and footer (see [Header and footer](#header-and-footer)).
+and footer (see [Header and footer](#header-and-footer)). `changes` (optional) holds the
+change sets waiting for review (see [Review](#review-comments-and-change-sets)).
 
 Editing aids (decision 0015), all optional and never drawn in slides or exports:
 
@@ -88,7 +89,8 @@ shows, beneath its own objects), `hidden` (`true`: a master, not presented or ex
 (ids of inherited objects this slide and its children do not show), `restyle` (inherited objects
 drawn differently here), `section` (the title of a section this slide starts; decision 0021),
 `notes` (speaker notes, rich text; decision 0022), `footer` (`false`: the deck's header and footer
-are left off this slide; decision 0035), and `merge` / `mergeRow` (a data-merge template
+are left off this slide; decision 0035), `comments` (review comments; see
+[Review](#review-comments-and-change-sets)), and `merge` / `mergeRow` (a data-merge template
 and the row a merged slide shows; decision 0024). See [Slide inheritance](#slide-inheritance),
 [Sections](#sections-and-agendas) and [Data merge](#data-merge).
 
@@ -867,6 +869,64 @@ list of them, or a whole slide file); other text, as a new text box (with `$…$
 Ids are replaced with new ones; string shorthand (`"content": "…"`) is expanded. Pictures copied
 from another deck are copied into this one (static) or keep following their file (live).
 
+## Review: comments and change sets
+
+Decision 0050. Both are notes for the people (and AI assistant) working on the deck: never drawn in
+the show or in exports.
+
+**Comments** sit on the slide they are about:
+
+```json
+"comments": [
+  { "id": "comment-3f2a91c0", "author": "user", "text": "Could a figure go here?",
+    "created": "2026-12-28T11:25:00.000Z", "rect": { "x": 400, "y": 160, "width": 300, "height": 180 },
+    "replies": [ { "id": "reply-77a0c2d1", "author": "agent", "text": "Added one.", "created": "…" } ] }
+]
+```
+
+`author` is `user` or `agent` (a script or AI assistant). A comment is pinned to `objects` (ids
+on the slide), to a point `at` (`{x, y}`), to a rectangle `rect`, or, with none of these, to the
+whole slide. `resolved: true` marks a comment as dealt with: ComboDeck grays it out, lists it under
+Resolved and draws no marker for it. Commands: `comment.add`, `comment.reply`, `comment.edit` (with
+`move: true` it also re-pins the comment), `comment.delete`, `comment.move`, `comment.resolve`
+(`resolved: false` opens it again).
+
+**Change sets** in `deck.json`'s `changes` are groups of edits waiting for review: Track Changes
+in the Review tab, or one AI assistant turn. Each has `id`, `author`, `title` (the summary),
+`created`, optional `comment` (the question it answers), and what it touched:
+
+- `slides`: one entry per slide, `{ id, index, … }`. A slide the change added is
+  `{ before: null, after: <slide> }`, one it deleted `{ before: <slide>, after: null }`. A slide it
+  edited stores only what changed, `{ edit: { ids, objects?, fields? } }`: `ids.before` (and
+  `ids.after`, when different) are the slide's object ids in z-order; `objects` lists the
+  top-level objects that changed as `{ id, before, after }` (null: not there); `fields` lists other
+  slide fields that changed as `{ key, before?, after? }`. Comments are left out.
+- `order`: `{ before, after }`, when the change moved slides.
+- `settings`: `{ key, before?, after? }` for deck settings it changed.
+- `files`: `{ path, before, after }` for files in the deck's folder changed during an AI
+  assistant's turn; `before` and `after` are content hashes in the history folder (below), null
+  for no file.
+
+**Keep** (`change.keep`) drops the record and leaves the deck as it is. **Revert**
+(`change.revert`) puts back the `before` side, merged three ways, so edits made to the same slides
+and objects since are kept where they do not touch the same thing. Scripts and agents may not run
+`change.*`.
+
+**History folder.** With History on (the default; a setting for every deck), ComboDeck keeps the
+changes you keep or revert, and copies of files around AI assistants' turns, in
+`.combodeck-history/<deck name>/` beside the deck:
+
+- `blobs/<sha256>` or `blobs/<sha256>.gz`: file contents, once per content, gzipped when that saves
+  space. Before an AI assistant's turn ComboDeck copies the files in the deck's folder here (each
+  under 1 MB, at most 64 MB of new content; not hidden folders, `node_modules`, other decks or
+  `.cdh` files). A file whose size and modified time have not changed is not read again.
+- `records/<sha256>.json.gz`: kept or reverted change sets, and `index.jsonl`: one line per
+  closed change, `{ record, how, closed, blobs }`, appended.
+
+After each change the folder drops what nothing needs, then the oldest records while it is over
+100 MB. History in the Review tab lists, compares and reverts from it, and clears it. The folder is
+never inside a `.cdh` file; add it to `.gitignore`.
+
 ## Validation
 
 `combodeck check talk.combodeck` reports every problem with its file and field, e.g.
@@ -939,9 +999,20 @@ Output is JSON: each step's result (e.g. the new id) and any snapshots written.
 Decision 0017. Every route runs the same named commands; edits are all or nothing and, in the app,
 one undo step; agents may not change human-owned objects.
 
-**Local API.** While the app runs it serves `http://127.0.0.1:<port>/v1/` with a bearer token. Port,
-token and open deck are in `~/.combodeck/instances/<pid>.json` (or under `COMBODECK_STATE_DIR`);
-`COMBODECK_API=0` turns it off, `COMBODECK_API_PORT` fixes the port. Requests with an `Origin`
+**Local API.** It runs only while AI features are on for the open deck (Review tab; decision 0050),
+and serves `http://127.0.0.1:<port>/v1/` with a bearer token. The assistant started in the
+Terminal tab gets them as `COMBODECK_AI_PORT` and `COMBODECK_AI_TOKEN`; any other program on the
+computer finds port, token and open deck in `~/.combodeck/instances/<pid>.json` (or under
+`COMBODECK_STATE_DIR`), written while the API runs. `COMBODECK_API=1` starts the API and writes
+that file at launch, AI features or not (tests, scripts); `COMBODECK_API=0` keeps it off;
+`COMBODECK_API_PORT` fixes the port.
+
+**AI Edits** (Review tab) is how the user wants AI assistants to change the deck, and the API
+enforces it for every `POST commands` that is not a comment reply: **As Change Cards** (the
+default) gathers an assistant's edits into a change card, opened by `POST change/begin` or at its
+first edit and closed by `POST change/finish`; **Directly** runs them with no card; **Suggest
+Only** refuses them (403). `GET status` gives the mode as `aiEdits`. With AI features off (the API
+started by `COMBODECK_API=1`), edits run directly. Requests with an `Origin`
 header or a `Host` other than `127.0.0.1`/`localhost` are refused.
 
 | Request | Answer |
@@ -950,20 +1021,28 @@ header or a `Host` other than `127.0.0.1`/`localhost` are refused.
 | `GET deck` | The whole deck JSON |
 | `GET slides` | The outline (as `combodeck outline`) |
 | `GET slides/<id>` | One slide's JSON |
-| `GET slides/<id>/png?dpi=96` | The slide as PNG, drawn as in export |
+| `GET slides/<id>/png?dpi=96` | The slide as PNG, drawn as in export. `outline=<area>` draws a dashed box around an area on the picture only; `region=<area>` crops to it. An area is a comment id, `selection`, or object ids separated by commas |
 | `GET commands` | The command list with JSON Schemas |
 | `POST commands` | Body: a script, or `{ "steps": [...], "label": "…", "human": false }`; answer `{ results, version }`; 400 with `{ error }` if refused |
 | `POST refresh` | Body `{ "ids"?: [...] }`: re-read live pictures and tables; their states |
 | `GET selection` / `POST selection` | Current slide and selected ids / `{ "slide", "objects" }` to show and select |
 | `GET check` | `{ findings }` (the lint rules above) |
+| `GET comments` / `GET comments/<id>` | Every comment with its slide / one comment and its thread |
+| `POST comments/<id>/reply` | Body `{ "text" }`: reply as the assistant |
+| `POST comments/<id>/resolve` | Body `{ "resolved" }` (default true): resolve the comment, or open it again |
+| `POST change/begin` | Open a change card for the assistant (As Change Cards), snapshotting the folder's files; answer `{ mode, message }` |
+| `POST change/finish` | Body `{ "summary" }`: close the assistant's change card and show it for review |
 
 ```sh
 TOKEN=$(jq -r .token ~/.combodeck/instances/*.json); PORT=$(jq -r .port ~/.combodeck/instances/*.json)
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:$PORT/v1/slides
 ```
 
-**MCP.** `combodeck mcp [deck]` serves tools `list_slides`, `get_slide` (JSON and a PNG),
-`apply_commands`, `refresh_live`, `get_selection`, `check` and `list_commands` on stdio. When the app
+**MCP.** `combodeck mcp [deck]` serves tools `list_slides`, `get_slide` (JSON and a PNG; `outline`
+and `region` as above), `apply_commands`, `refresh_live`, `get_selection`, `check`,
+`list_commands`, `list_comments`, `get_comment`, `reply_to_comment`, `resolve_comment`, `begin_change` and
+`finish_change` on stdio.
+Started by the Terminal tab, it reads `COMBODECK_AI_PORT` and `COMBODECK_AI_TOKEN`. When the app
 has the deck open the tools go through the local API (changes show at once); otherwise they work on
 the files. Without a deck argument it uses the deck open in the only running window. For Claude
 Code: `claude mcp add combodeck -- node /path/to/combodeck/packages/cli/bin/combodeck.mjs mcp`.

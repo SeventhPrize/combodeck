@@ -42,7 +42,8 @@ operations research. It combines:
 
 - pptx **import** (dropped permanently unless needs change).
 - pptx / Google Slides **export** — deferred to Phase 3 (see §6.12). PDF is the sharing format until then.
-- Real-time collaboration, comments, revision tracking (git covers revisions).
+- Real-time collaboration and line-by-line revision tracking (git covers revisions). Comments and
+  grouped change review arrive with the Review tab and AI features (§6.11, decision 0050).
 - A designed keyboard-shortcut scheme (deferred; the command registry makes it cheap later).
 - A separate "meeting mode" — normal edit mode is used during screen-shared meetings.
 - Animations and transitions beyond parent/child slide stepping.
@@ -265,6 +266,11 @@ shell_escape = false                    # needed for minted
 | Edit locks honoured by SDK/MCP (human-owned objects are read-only to agents) | P1 |
 | Size-aware figures: SDK call returns a live object's box size in inches for the plotting script | P2 |
 | Theme → `.mplstyle` export so figures match slide fonts and colors | P2 |
+| Review tab: comments pinned to objects, a point or a rectangle; never shown in the show or exports | P1 |
+| Change sets: Track Changes, Keep, Revert, Compare; History of past change sets | P1 |
+| AI features, off by default and turned on per deck with a disclosure; the local API runs only while they are on | P1 |
+| Terminal tab running the user's own AI assistant (presets and a custom command), connected through MCP; no installs or sign-in handling | P1 |
+| Ask AI about Slide, Selection or Comment; Auto-submit Prompts off by default; AI comments with Keep and Revert; snapshots of the deck folder's files | P1 |
 
 ### 6.12 Export
 
