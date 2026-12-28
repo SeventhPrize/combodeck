@@ -69,7 +69,11 @@ test('ribbon commands autosave, and undo/redo write back', async () => {
   await ctx.page.keyboard.press('Control+Y');
   await eventually(async () => (await deckSlides()).length === 6, { message: 'redo saved' });
   // Redo shows the slide it brought back.
-  assert.equal(await ctx.page.getByTestId('slide-canvas').getAttribute('data-slide-id'), added);
+  // The save can land before the canvas switches slides, so wait for the canvas too.
+  await eventually(
+    async () => (await ctx.page.getByTestId('slide-canvas').getAttribute('data-slide-id')) === added,
+    { message: 'redo shows the slide it brought back' },
+  );
   // Our own writes are not reported back as external edits (which would be an undo step).
   await new Promise((r) => setTimeout(r, 600));
   assert.equal(await ctx.page.evaluate(() => window.__combodeckDebug.session.undoLabel), 'New slide');
