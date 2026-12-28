@@ -11,7 +11,7 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"no app unit tests yet\"",
+    "test": "node --test scripts/thirdPartyLicenses.test.mjs",
     "smoke": "electron-vite build && node scripts/smoke.mjs",
     "smoke:dev": "node scripts/smoke-dev.mjs",
     "e2e": "electron-vite build && node --test --test-concurrency=1 e2e/",
