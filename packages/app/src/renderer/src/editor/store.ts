@@ -997,12 +997,16 @@ export function setTool(tool: DrawTool | null): void {
   set({ tool, ...(tool ? { selection: [] } : {}) });
 }
 
-/** Startup: open the deck given on the command line, if any. */
-let started = false;
-export async function startup(): Promise<void> {
-  if (started) return;
-  started = true;
-  listen();
-  const dir = await bridge().initialPath();
-  if (dir) await openDeckAt(dir);
+/**
+ * Startup: open the deck given on the command line, if any. Runs once; later calls get the same
+ * promise, so whoever waits for it (the loading page) waits for the deck.
+ */
+let started: Promise<void> | null = null;
+export function startup(): Promise<void> {
+  started ??= (async () => {
+    listen();
+    const dir = await bridge().initialPath();
+    if (dir) await openDeckAt(dir);
+  })();
+  return started;
 }

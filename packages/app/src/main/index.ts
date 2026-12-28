@@ -574,14 +574,14 @@ function createWindow(): BrowserWindow {
     });
   }
 
-  win.once('ready-to-show', () => {
-    if (SMOKE) win.showInactive();
-    else {
-      // Open maximized, as PowerPoint does; COMBODECK_WINDOW=normal keeps the set size (end-to-end tests).
-      if (process.env['COMBODECK_WINDOW'] !== 'normal') win.maximize();
-      win.show();
-    }
-  });
+  if (SMOKE) win.once('ready-to-show', () => win.showInactive());
+  else {
+    // Show the window at once, not at the page's first paint: its background is the loading page's
+    // (decision 0047), so the user sees the app react as soon as it starts. Open maximized, as
+    // PowerPoint does; COMBODECK_WINDOW=normal keeps the set size (end-to-end tests).
+    if (process.env['COMBODECK_WINDOW'] !== 'normal') win.maximize();
+    win.show();
+  }
 
   // Open external links in the user's browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
@@ -600,7 +600,10 @@ function createWindow(): BrowserWindow {
 
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   const query: Record<string, string> = SPIKE ? { spike: SPIKE } : {};
-  if (!app.isPackaged && devUrl) void win.loadURL(SPIKE ? `${devUrl}?spike=${SPIKE}` : devUrl);
+  // The loading page names the deck being opened (decision 0047).
+  const opening = initialDeckPath();
+  if (opening) query['deck'] = basename(opening);
+  if (!app.isPackaged && devUrl) void win.loadURL(`${devUrl}?${new URLSearchParams(query).toString()}`);
   else void win.loadFile(join(__dirname, '../renderer/index.html'), { query });
 
   if (SPIKE && SPIKE_OUT) {
@@ -633,10 +636,14 @@ const MATH_STATE = `(() => {
 
 async function finishSmoke(win: BrowserWindow): Promise<void> {
   try {
-    const title = await win.webContents.executeJavaScript('document.title');
-    const slides = await win.webContents.executeJavaScript(
-      'document.querySelectorAll("[data-testid=slide-canvas]").length',
-    );
+    // The app's script loads after the page (decision 0047), and in `pnpm dev` as many separate
+    // modules. The loading page goes away once startup has opened the deck: wait for that (up to
+    // 30 s) rather than for a fixed time.
+    for (let i = 0; i < 150 && (await win.webContents.executeJavaScript('document.getElementById("splash") !== null')); i++) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const title = (await win.webContents.executeJavaScript('document.title')) as string;
+    const slides = (await win.webContents.executeJavaScript('document.querySelectorAll("[data-testid=slide-canvas]").length')) as number;
     // Equations render asynchronously (font data loads on demand): give them a moment.
     let math = (await win.webContents.executeJavaScript(MATH_STATE)) as { math: number; pending: string[] };
     for (let i = 0; i < 50 && math.pending.length; i++) {

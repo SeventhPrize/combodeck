@@ -1,35 +1,22 @@
-import { StrictMode, Suspense, lazy } from 'react';
-import { createRoot } from 'react-dom/client';
-import { App } from './App.tsx';
-import { PrintRoot } from './PrintRoot.tsx';
-import { CODE_CSS, LATEX_CSS, PICTURE_CSS, TABLE_CSS, TEXT_CSS } from '@combodeck/render';
-import './text/fonts.ts';
-import './styles.css';
-
-const root = document.getElementById('root');
-if (!root) throw new Error('missing #root element');
-
-const textCss = document.createElement('style');
-textCss.textContent = TEXT_CSS + PICTURE_CSS + TABLE_CSS + LATEX_CSS + CODE_CSS;
-document.head.appendChild(textCss);
-
-// Throwaway spike pages (M0) load with ?spike=s1 / ?spike=s2. See docs/decisions/.
+/**
+ * The renderer's entry. It is kept tiny so the window can paint the loading page in index.html
+ * (decision 0047) before the app's script, about 6.5 MB, is read and run: Chromium runs a local
+ * module script before painting anything, so without this wait the loading page would never show.
+ */
 const params = new URLSearchParams(window.location.search);
-const spike = params.get('spike');
-// The hidden PDF export window loads ?print=1.
-const print = params.get('print') === '1';
-const SpikeRoot = lazy(() => import('./spikes/SpikeRoot.tsx'));
+// The PDF export window and spike pages are hidden or have no loading page: start at once there.
+const editor = params.get('print') !== '1' && !params.get('spike');
 
-createRoot(root).render(
-  <StrictMode>
-    {print ? (
-      <PrintRoot />
-    ) : spike ? (
-      <Suspense fallback={null}>
-        <SpikeRoot spike={spike} />
-      </Suspense>
-    ) : (
-      <App />
-    )}
-  </StrictMode>,
-);
+/** After the next frame has painted; at most 100 ms, since a hidden window may never paint. */
+const painted = (): Promise<void> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, 100);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        clearTimeout(timer);
+        resolve();
+      }, 0),
+    );
+  });
+
+void (editor ? painted() : Promise.resolve()).then(() => import('./boot.tsx'));

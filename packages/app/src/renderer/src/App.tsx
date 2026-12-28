@@ -35,6 +35,7 @@ import { SlideSorter } from './ui/SlideSorter.tsx';
 import { StatusBar } from './ui/StatusBar.tsx';
 import { PaneBar, Splitters, usePaneOpen } from './ui/Splitters.tsx';
 import { PANE_BAR, useLayout } from './ui/layoutPrefs.ts';
+import { hideSplash } from './ui/splash.ts';
 
 declare global {
   interface Window {
@@ -82,7 +83,8 @@ export function App(): ReactElement {
   useEffect(() => {
     window.__combodeckDebug = debugHandle();
     listenForApi();
-    void startup();
+    // The loading page stays until the deck is open (or failed to open), then fades out.
+    void startup().finally(hideSplash);
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);

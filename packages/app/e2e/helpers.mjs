@@ -46,6 +46,8 @@ export async function launchOn(deck, env = {}, { notes = false, keepProfile = fa
   });
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid=slide-canvas]');
+  // The loading page (decision 0047) covers the window until the deck is open; clicks wait for it to go.
+  await page.waitForSelector('#splash', { state: 'detached' });
   // Notes start hidden (M24); a test that needs them asks for `notes: true`.
   await page.evaluate((want) => {
     const d = window.__combodeckDebug;
