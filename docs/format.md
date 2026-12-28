@@ -832,14 +832,21 @@ Export Vector File… in the app, or `combodeck export deck --cut svg` (or `dxf`
 
 ## The clipboard
 
-Copy (Ctrl+C) puts two things on the clipboard at once (decision 0041):
+Copy (Ctrl+C) puts the objects on the clipboard in ComboDeck's own type, and gives other apps only
+what has a clean meaning for them (decisions 0041 and 0046):
 
+- **the objects:** JSON in the clipboard type `web application/x-combodeck` (a Chromium web custom
+  format). Other apps cannot paste it; ComboDeck reads it first.
 - **plain text:** what the objects show, in reading order (top to bottom, then left to right), a
-  blank line between objects, a table's cells separated by tabs, math as `$…$`, code and LaTeX boxes
-  as their source. A selection with no text writes no plain text.
+  blank line between objects, a table's cells separated by tabs, math as `$…$` (a display equation
+  as `$$…$$`), code and LaTeX boxes as their source.
 - **HTML:** the same text formatted (bold, italic, lists, headings, colors resolved to `#rrggbb`,
-  tables), for word processors and mail. Its outer element carries the objects themselves as JSON
-  in the `data-combodeck-objects` attribute, which is what pasting into ComboDeck reads.
+  tables), for word processors and mail.
+- **a picture:** when the copy is a single PNG or JPEG picture, its image with its crop.
+
+A selection with no text and no lone picture (a shape, a line, a group of shapes) gives other apps
+nothing, so their Paste stays off rather than pasting an empty line. A mixed selection gives them
+its text. For a picture of anything, use Copy as PNG.
 
 The JSON is the app's own payload:
 
@@ -853,7 +860,7 @@ Copy as PNG (in the menu itself) a picture of the selection (cropped to it, tran
 screen resolution), and Copy as › SVG the outlines of its shapes, lines and text (as in a cut file,
 with fills; pictures, tables, LaTeX boxes and code are left out), cropped to the selection.
 
-Paste tries, in order: objects in ComboDeck's HTML; JSON text (the payload, a single slide object, a
+Paste tries, in order: objects in ComboDeck's own clipboard type; JSON text (the payload, a single slide object, a
 list of them, or a whole slide file); other text, as a new text box (with `$…$` math); a picture.
 Ids are replaced with new ones; string shorthand (`"content": "…"`) is expanded. Pictures copied
 from another deck are copied into this one (static) or keep following their file (live).

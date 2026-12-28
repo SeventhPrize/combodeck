@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipboardHtml, clipboardHtmlPayload, objectsPlainText, parseClipboardObjects } from './clipboard.ts';
+import { clipboardHtml, clipboardPicture, clipboardText, objectsPlainText, parseClipboardObjects } from './clipboard.ts';
 import { SlideObjectSchema, type SlideObject } from './schema.ts';
 import { expandShorthand } from './textHost.ts';
 import { DEFAULT_THEME } from './theme.ts';
@@ -68,13 +68,42 @@ describe('copying HTML', () => {
     expect(clipboardHtml([text('e', 0, 0, 'a < b & "c"')], DEFAULT_THEME)).toContain('a &lt; b &amp; &quot;c&quot;');
   });
 
-  it('carries the objects, which paste back as they were', () => {
-    const html = clipboardHtml([box], DEFAULT_THEME, '/decks/a.combodeck');
-    const payload = clipboardHtmlPayload(`<meta charset="utf-8">${html}`);
-    expect(payload).not.toBeNull();
-    const parsed = parseClipboardObjects(payload!);
+  it('carries no objects, only what other apps show', () => {
+    expect(clipboardHtml([box], DEFAULT_THEME)).not.toContain('combodeck');
+  });
+
+  it('is empty for shapes without text, so other apps get nothing to paste', () => {
+    const rect = obj({ type: 'rect', id: 'r', x: 0, y: 0, width: 10, height: 10 });
+    expect(clipboardHtml([rect], DEFAULT_THEME)).toBe('');
+    expect(objectsPlainText([rect])).toBe('');
+  });
+
+  it('gives an equation as its TeX', () => {
+    const eq = text('q', 0, 0, '$$\\int_0^1 f$$');
+    expect(objectsPlainText([eq])).toContain('\\int_0^1 f');
+  });
+});
+
+describe('copying objects for ComboDeck', () => {
+  it('writes JSON that pastes back as it was, with the deck it came from', () => {
+    const box = text('a', 0, 0, 'Hi');
+    const parsed = parseClipboardObjects(clipboardText([box], '/decks/a.combodeck'));
     expect(parsed?.deck).toBe('/decks/a.combodeck');
     expect(parsed?.objects[0]).toMatchObject({ type: 'text', x: 0, width: 200 });
-    expect(clipboardHtmlPayload('<p>Plain HTML from a browser</p>')).toBeNull();
+    expect(parsed?.objects[0]).not.toHaveProperty('id');
+  });
+});
+
+describe('copying a picture for other apps', () => {
+  const pic = obj({ type: 'image', id: 'p', x: 0, y: 0, width: 100, height: 80, src: 'assets/a.png' });
+
+  it('gives a lone picture', () => {
+    expect(clipboardPicture([pic])?.id).toBe('p');
+  });
+
+  it('gives no picture for a mixed or larger selection', () => {
+    expect(clipboardPicture([pic, text('a', 0, 0, 'Caption')])).toBeNull();
+    expect(clipboardPicture([pic, { ...pic, id: 'p2' }])).toBeNull();
+    expect(clipboardPicture([text('a', 0, 0, 'Caption')])).toBeNull();
   });
 });

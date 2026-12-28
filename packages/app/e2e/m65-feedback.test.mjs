@@ -59,24 +59,25 @@ async function clipboardWorks() {
   return (await ctx.app.evaluate(({ clipboard }) => clipboard.readText())) === probe;
 }
 
-/** The clipboard's HTML, or ''. */
-const clipboardHtml = () =>
+/** The copied objects in ComboDeck's own clipboard type (decision 0046), or ''. */
+const clipboardObjects = () =>
   ctx.app.evaluate(async ({ clipboard }) => {
-    for (const item of await clipboard.read()) if (item.types.includes('text/html')) return await (await item.getType('text/html')).text();
+    const type = 'web application/x-combodeck';
+    for (const item of await clipboard.read()) if (item.types.includes(type)) return await (await item.getType(type)).text();
     return '';
   });
 
-test('copies, pastes (offset) and duplicates objects; the clipboard holds them in HTML', async (t) => {
+test('copies, pastes (offset) and duplicates objects; the clipboard holds them in its own type', async (t) => {
   if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
   await clickAt(150, 180); // box-a
   assert.deepEqual((await state()).selection, ['box-a']);
   await kb().press('Control+C');
   // The system clipboard is shared with other programs, and writing it is asynchronous.
-  const html = await eventually(async () => {
-    const h = await clipboardHtml();
-    return h.includes('data-combodeck-objects') && h;
+  const json = await eventually(async () => {
+    const s = await clipboardObjects();
+    return s.includes('box-a') && s;
   }, { message: 'copied' });
-  const payload = JSON.parse(/data-combodeck-objects="([^"]*)"/.exec(html)[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  const payload = JSON.parse(json);
   assert.equal(payload.format, 'combodeck-objects');
   assert.equal(payload.objects[0].id, 'box-a');
 

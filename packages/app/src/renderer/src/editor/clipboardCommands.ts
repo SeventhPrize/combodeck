@@ -1,16 +1,17 @@
 /**
  * Cut, copy, paste and duplicate of slide objects, and pasting or dropping text and pictures.
  *
- * Copying writes the objects' visible text as plain text and HTML, for other apps; the HTML carries
- * the objects as JSON (decision 0041). Copy as JSON writes that JSON as text, so objects can go
- * through a text editor or a chat with an LLM and come back. Pasting tries, in order: objects in
- * ComboDeck's HTML, slide objects as JSON text, text (a new text box; `$…$` becomes math), a
+ * Copying writes the objects as JSON in ComboDeck's own clipboard type, which other apps cannot
+ * paste, and for other apps only what has a clean meaning there: the visible text as plain text and
+ * HTML, or a lone picture's image (decisions 0041 and 0046). Copy as JSON writes the JSON as text,
+ * so objects can go through a text editor or a chat with an LLM and come back. Pasting tries, in
+ * order: copied objects, slide objects as JSON text, text (a new text box; `$…$` becomes math), a
  * picture (stored in the deck's assets folder).
  */
 import {
   hasMarkdownStructures,
   clipboardHtml,
-  clipboardHtmlPayload,
+  clipboardPicture,
   clipboardText,
   defaultPictureBox,
   objectsPlainText,
@@ -41,12 +42,22 @@ function selectedObjects(): SlideObject[] {
 
 export const canCopy = (): boolean => state().editingId === null && state().selection.length > 0;
 
-/** Copy the selection: its text for other apps, and the objects themselves for ComboDeck. */
+/**
+ * Copy the selection: the objects themselves for ComboDeck, and for other apps their text, or a
+ * lone picture's image. A shape without text gives other apps nothing to paste.
+ */
 export async function copySelection(): Promise<void> {
   const objects = selectedObjects();
   if (!objects.length) return;
   const text = objectsPlainText(objects);
-  await window.combodeck.clipboard.write({ ...(text ? { text } : {}), html: clipboardHtml(objects, state().theme, state().dir) });
+  const html = text ? clipboardHtml(objects, state().theme) : '';
+  const picture = clipboardPicture(objects);
+  await window.combodeck.clipboard.write({
+    objects: clipboardText(objects, state().dir),
+    ...(text ? { text } : {}),
+    ...(html ? { html } : {}),
+    ...(picture ? { picture: { id: picture.id, ...(picture.src ? { src: picture.src } : {}), ...(picture.live ? { live: picture.live.path } : {}), ...(picture.crop ? { crop: picture.crop } : {}) } } : {}),
+  });
 }
 
 /** Whether the selection shows any text, so plain Copy puts text on the clipboard. */
@@ -193,7 +204,7 @@ export async function paste(): Promise<void> {
   const s = state();
   if (!s.currentSlideId) return;
   try {
-    const payload = clipboardHtmlPayload(await window.combodeck.clipboard.readHTML());
+    const payload = await window.combodeck.clipboard.readObjects();
     const text = await window.combodeck.clipboard.readText();
     const parsed = (payload ? parseClipboardObjects(payload) : null) ?? (text ? parseClipboardObjects(text) : null);
     if (parsed) {

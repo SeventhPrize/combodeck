@@ -1,9 +1,11 @@
 /**
- * Copy and paste of slide objects (decision 0041). Copying writes the objects' visible text as plain
- * text and as HTML, for other apps; the HTML carries the objects as JSON, which pasting into
- * ComboDeck reads back. Pasting also accepts JSON text: the app's own payload, a slide file, a
- * single slide object or a list of them (as in `slide.schema.json`), so objects can be edited in a
- * text editor or by an LLM and pasted back.
+ * Copy and paste of slide objects (decisions 0041 and 0046). Copying writes the objects as JSON in a
+ * clipboard format of ComboDeck's own, which other apps do not read. Other apps get only what has a
+ * clean meaning for them: the objects' visible text, as plain text and HTML, or a lone picture's
+ * image. A shape without text gives them nothing, so their Paste stays off instead of pasting an
+ * empty line. Pasting also accepts JSON text: the app's own payload, a slide file, a single slide
+ * object or a list of them (as in `slide.schema.json`), so objects can be edited in a text editor or
+ * by an LLM and pasted back.
  */
 import { autoDisplayMath, plainText } from './richtext.ts';
 import { SlideObjectSchema, type RichMark, type RichNode, type SlideObject } from './schema.ts';
@@ -12,6 +14,13 @@ import { alertColor, resolveColor, resolveFont, type Theme } from './theme.ts';
 import { objectBounds } from './transform.ts';
 
 export const CLIPBOARD_FORMAT = 'combodeck-objects';
+
+/**
+ * The clipboard type that holds copied objects (`clipboardText`). Written as a web custom format
+ * (`web application/x-combodeck`), which Chromium supports on every desktop platform and which
+ * other apps cannot paste.
+ */
+export const CLIPBOARD_MIME = 'application/x-combodeck';
 
 export interface ClipboardPayload {
   format: typeof CLIPBOARD_FORMAT;
@@ -78,10 +87,16 @@ export function parseClipboardObjects(text: string): { objects: Record<string, u
   return deck !== undefined ? { objects, deck } : { objects };
 }
 
-// --- text and HTML for other apps (decision 0041) ----------------------------------------------
+// --- text, HTML and pictures for other apps (decisions 0041 and 0046) -----------------------------
 
-/** The HTML attribute that carries the ComboDeck payload inside copied HTML. */
-export const CLIPBOARD_HTML_ATTR = 'data-combodeck-objects';
+/**
+ * The picture whose image other apps get when these objects are copied: only when the copy is a
+ * single picture, so a mixed selection gives other apps its text alone. Null otherwise.
+ */
+export function clipboardPicture(objects: readonly SlideObject[]): Extract<SlideObject, { type: 'image' }> | null {
+  const [only] = objects;
+  return objects.length === 1 && only?.type === 'image' && (only.src !== undefined || only.live !== undefined) ? only : null;
+}
 
 /** Objects in reading order: top to bottom, then left to right (rows within a few points). */
 function readingOrder(objects: readonly SlideObject[]): SlideObject[] {
@@ -116,16 +131,6 @@ export function objectsPlainText(objects: readonly SlideObject[]): string {
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function unescapeHtml(s: string): string {
-  return s
-    .replace(/&quot;/g, '"')
-    .replace(/&#0*39;/g, "'")
-    .replace(/&#x0*27;/gi, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
 }
 
 const SIMPLE_MARKS: Record<string, string> = { bold: 'b', italic: 'i', underline: 'u', strike: 's', code: 'code', subscript: 'sub', superscript: 'sup' };
@@ -216,17 +221,10 @@ function objectHtml(o: SlideObject, theme: Theme): string {
 }
 
 /**
- * HTML for these objects: their formatted text for other apps, wrapped in an element that carries
- * the ComboDeck payload (`clipboardText`) in `data-combodeck-objects`, so pasting back into
- * ComboDeck gets the objects themselves.
+ * The formatted text of these objects as HTML for other apps, or '' when they show no text (other
+ * apps then get no HTML at all).
  */
-export function clipboardHtml(objects: readonly SlideObject[], theme: Theme, deckDir?: string | null): string {
+export function clipboardHtml(objects: readonly SlideObject[], theme: Theme): string {
   const body = readingOrder(objects).map((o) => objectHtml(o, theme)).join('');
-  return `<div ${CLIPBOARD_HTML_ATTR}="${escapeHtml(clipboardText(objects, deckDir))}">${body}</div>`;
-}
-
-/** The ComboDeck payload embedded in clipboard HTML (as `parseClipboardObjects` reads it), or null. */
-export function clipboardHtmlPayload(html: string): string | null {
-  const m = new RegExp(`${CLIPBOARD_HTML_ATTR}="([^"]*)"`).exec(html);
-  return m ? unescapeHtml(m[1]!) : null;
+  return body ? `<div>${body}</div>` : '';
 }

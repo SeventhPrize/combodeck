@@ -58,18 +58,16 @@ function LayoutForm(): ReactElement {
         }}
       >
         <h2>Save slide as layout</h2>
-        <p className="muted">
-          New Slide ▾ will offer this slide as a layout of this deck. Each new slide made from it starts as a copy of the slide as it is now; changing one later does not change the other.
-        </p>
+        <p className="muted">New Slide will offer a copy of this slide as a layout.</p>
         <label className="field">
           <span className="field-label wide">Name</span>
           <input aria-label="Layout name" autoFocus value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} />
         </label>
         <label className="check">
           <input type="checkbox" checked={prompts} onChange={(e) => setPrompts(e.target.checked)} aria-label="Turn text boxes into prompts" />
-          <span>Turn the text boxes into prompts: on a new slide they start empty and show this slide&apos;s text in grey until something is typed.</span>
+          <span>Turn this slide&apos;s text into prompts for empty text boxes.</span>
         </label>
-        {same && <p className="muted">The deck already has a layout named &quot;{same.name}&quot;. Saving replaces it with this slide.</p>}
+        {same && <p className="muted">Saving replaces the layout {same.name}.</p>}
         {layouts.length > 0 && <LayoutList />}
         <div className="dialog-buttons">
           <button type="button" onClick={close}>

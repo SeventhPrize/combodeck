@@ -65,4 +65,5 @@ How a layout is stored:
   view, as with Duplicate Slide.
 - Layouts shared across a project or a theme. If wanted later, a deck could name a layouts file as it
   names a theme file, with the deck's own layouts kept first.
-- "Reset slide to layout": a slide does not remember the layout it came from.
+- No "Reset slide to layout", by the user's choice: it would duplicate making a new slide from the
+  layout, and it destroys more. A slide does not remember the layout it came from.

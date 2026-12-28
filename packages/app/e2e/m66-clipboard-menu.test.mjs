@@ -1,10 +1,13 @@
-// Decision 0041 end-to-end: copying writes text and HTML (the HTML carries the objects), Copy as PNG,
+// Decisions 0041 and 0046 end-to-end: copying writes the objects in ComboDeck's own clipboard type,
+// and for other apps only text, HTML or a lone picture; Copy as PNG,
 // SVG, Text and JSON, the canvas's right-click menu, and objects shown past the slide's edge. Also
 // open arcs on ovals (decision 0037).
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { eventually, launchOnDemo } from './helpers.mjs';
-import { decodePng } from './png.mjs';
+import { decodePng, encodePng } from './png.mjs';
 
 let ctx;
 before(async () => {
@@ -41,6 +44,9 @@ const readHtml = () =>
     for (const item of await clipboard.read()) if (item.types.includes('text/html')) return await (await item.getType('text/html')).text();
     return '';
   });
+/** The MIME types on the clipboard. */
+const clipboardTypes = () => ctx.app.evaluate(async ({ clipboard }) => (await clipboard.read()).flatMap((i) => i.types));
+const OBJECTS = 'web application/x-combodeck';
 const readPng = () =>
   ctx.app.evaluate(async ({ clipboard }) => {
     for (const item of await clipboard.read()) if (item.types.includes('image/png')) return [...new Uint8Array(await (await item.getType('image/png')).arrayBuffer())];
@@ -63,7 +69,7 @@ async function addText(content, x = 600, y = 420) {
   return r.id;
 }
 
-test('Copy writes the text and formatted HTML; pasting the HTML gives the objects back', async (t) => {
+test('Copy writes the text and formatted HTML for other apps; pasting gives the objects back', async (t) => {
   if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
   const id = await addText('Hello **world** with $x^2$');
   await select([id]);
@@ -75,7 +81,8 @@ test('Copy writes the text and formatted HTML; pasting the HTML gives the object
   assert.equal(text, 'Hello world with $x^2$');
   const html = await readHtml();
   assert.match(html, /<b>world<\/b>/);
-  assert.match(html, /data-combodeck-objects="/);
+  assert.doesNotMatch(html, /combodeck/, 'the HTML carries no objects');
+  assert.ok((await clipboardTypes()).includes(OBJECTS), 'the objects are in ComboDeck\'s own type');
 
   const before = (await objects()).length;
   await run('edit.paste');
@@ -86,6 +93,48 @@ test('Copy writes the text and formatted HTML; pasting the HTML gives the object
   await select([pasted.id, id]);
   await run('edit.delete');
   await eventually(async () => (await objects()).length === before - 1);
+});
+
+test('copying a shape without text gives other apps nothing; it still pastes in ComboDeck', async (t) => {
+  if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
+  await select(['box-a']);
+  await run('edit.copy');
+  await eventually(async () => (await clipboardTypes()).includes(OBJECTS), { message: 'copied' });
+  const types = await clipboardTypes();
+  for (const t of ['text/plain', 'text/html', 'image/png']) assert.ok(!types.includes(t), `no ${t} for other apps`);
+  const before = (await objects()).length;
+  await run('edit.paste');
+  await eventually(async () => (await objects()).length === before + 1, { message: 'pasted' });
+  assert.equal((await objects()).at(-1).type, 'rect');
+  await kb().press('Control+Z');
+  await eventually(async () => (await objects()).length === before);
+});
+
+test('copying a lone picture gives other apps its image, cropped', async (t) => {
+  if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
+  // A 40 × 20 picture, red on the left half and blue on the right; the crop keeps the right half.
+  const rgba = new Uint8Array(40 * 20 * 4);
+  for (let y = 0; y < 20; y++) for (let x = 0; x < 40; x++) rgba.set(x < 20 ? [255, 0, 0, 255] : [0, 0, 255, 255], (y * 40 + x) * 4);
+  await mkdir(join(ctx.deck, 'assets'), { recursive: true });
+  await writeFile(join(ctx.deck, 'assets', 'halves.png'), encodePng(40, 20, rgba));
+  const { id } = await ctx.page.evaluate(
+    ([slide, object]) => window.__combodeckDebug.session.execute('object.add', { slide, object }),
+    [SLIDE, { type: 'image', x: 600, y: 300, width: 40, height: 40, src: 'assets/halves.png', crop: { left: 0.5 } }],
+  );
+  await select([id]);
+  await run('edit.copy');
+  const bytes = await eventually(() => readPng(), { message: 'picture copied' });
+  const png = decodePng(bytes);
+  assert.equal(png.width, 20);
+  assert.equal(png.height, 20);
+  assert.deepEqual([...png.data.slice(0, 4)], [0, 0, 255, 255], 'only the blue half is left');
+  assert.ok(!(await clipboardTypes()).includes('text/plain'), 'a picture has no text');
+  const before = (await objects()).length;
+  await run('edit.paste');
+  await eventually(async () => (await objects()).length === before + 1, { message: 'pasted as the picture object' });
+  assert.equal((await objects()).at(-1).type, 'image');
+  await select([id, (await objects()).at(-1).id]);
+  await run('edit.delete');
 });
 
 test('Copy as Text and Copy as JSON; JSON text still pastes as objects', async (t) => {

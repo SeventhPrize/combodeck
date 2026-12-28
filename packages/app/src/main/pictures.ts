@@ -6,10 +6,10 @@
  * URLs: `combodeck://bundle/<bundle-relative path>` (a file of the open deck, e.g. `assets/a.png`);
  * `combodeck://live/<object id>/<hash>` (the last complete version of a live picture's source).
  */
-import { ASSETS_DIR, PICTURE_EXTENSIONS, VIDEO_EXTENSIONS, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, sniffImageMime, snapshotPath } from '@combodeck/core';
+import { ASSETS_DIR, CLIPBOARD_MIME, PICTURE_EXTENSIONS, VIDEO_EXTENSIONS, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, sniffImageMime, snapshotPath } from '@combodeck/core';
 import { deckRelativePath, isInside, pdfPageToSvg, resolveLiveSource, writeFileAtomic } from '@combodeck/core/node';
 import { latexCacheFile } from './latex.ts';
-import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, protocol, type WebContents } from 'electron';
+import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, protocol, type WebContents } from 'electron';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -354,14 +354,64 @@ async function clipboardPng(): Promise<Uint8Array | null> {
   return null;
 }
 
-/** The clipboard's HTML, or '' without any. */
-async function clipboardHtml(): Promise<string> {
+/** The clipboard type that holds copied objects, as a web custom format (decision 0046). */
+const OBJECTS_TYPE = `web ${CLIPBOARD_MIME}`;
+
+/** Copied ComboDeck objects on the clipboard (`clipboardText` JSON), or '' without any. */
+async function clipboardObjects(): Promise<string> {
   for (const item of await clipboard.read()) {
-    if (!item.types.includes('text/html')) continue;
-    const blob = await item.getType('text/html');
+    if (!item.types.includes(OBJECTS_TYPE)) continue;
+    const blob = await item.getType(OBJECTS_TYPE);
     if (blob instanceof Blob) return await blob.text();
   }
   return '';
+}
+
+/** A picture object to give other apps as an image when it is copied alone (decision 0046). */
+export interface ClipboardPictureRef {
+  id: string;
+  src?: string;
+  live?: string;
+  crop?: { left: number; top: number; right: number; bottom: number };
+}
+
+/**
+ * A copied picture's image as PNG: its PNG or JPEG file (for a live picture, what it shows now),
+ * with its crop. Null for SVG and PDF pictures, which would need drawing (Copy as PNG does that),
+ * and when the file cannot be read.
+ */
+async function clipboardPicturePng(ref: ClipboardPictureRef): Promise<Uint8Array | null> {
+  let bytes: Uint8Array | null = null;
+  let mime: string | undefined;
+  const current = ref.live !== undefined ? latest.get(ref.id) : undefined;
+  if (current) ({ bytes, mime } = current);
+  else {
+    const snapshot = ref.live !== undefined ? await findSnapshot(ref.id) : null;
+    const abs = snapshot ? inBundle(snapshot) : ref.live !== undefined ? absoluteSource(ref.live) : ref.src && (isAbsolute(ref.src) ? ref.src : inBundle(ref.src));
+    if (abs) {
+      bytes = await readFile(abs).catch(() => null);
+      mime = imageMime(abs);
+    }
+  }
+  if (!bytes || (mime !== 'image/png' && mime !== 'image/jpeg')) return null;
+  let image = nativeImage.createFromBuffer(Buffer.from(bytes));
+  if (image.isEmpty()) return null;
+  const c = ref.crop;
+  if (c && (c.left || c.top || c.right || c.bottom)) {
+    const { width, height } = image.getSize();
+    const x = Math.round(c.left * width);
+    const y = Math.round(c.top * height);
+    image = image.crop({ x, y, width: Math.max(1, Math.round((1 - c.right) * width) - x), height: Math.max(1, Math.round((1 - c.bottom) * height) - y) });
+  }
+  return new Uint8Array(image.toPNG());
+}
+
+/** What Copy puts on the clipboard: the objects for ComboDeck, and for other apps text, HTML or a picture. */
+export interface ClipboardWrite {
+  objects?: string;
+  text?: string;
+  html?: string;
+  picture?: ClipboardPictureRef;
 }
 
 /** Put a PNG on the clipboard (Copy as PNG, decision 0041). */
@@ -369,16 +419,19 @@ export async function writeClipboardPng(png: Uint8Array): Promise<void> {
   await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' }) })]);
 }
 
-/** The clipboard: text, HTML that carries slide objects (decision 0041), and pictures. */
+/** The clipboard: copied objects in ComboDeck's own format, text, HTML and pictures (decisions 0041, 0046). */
 export function registerClipboardIpc(): void {
   ipcMain.handle('clipboard:readText', () => clipboard.readText());
   ipcMain.handle('clipboard:writeText', (_e, text: string) => clipboard.writeText(text));
-  ipcMain.handle('clipboard:readHTML', () => clipboardHtml());
-  // Text and HTML in one write, so neither replaces the other.
-  ipcMain.handle('clipboard:write', async (_e, data: { text?: string; html?: string }) => {
-    const item: Record<string, string> = {};
+  ipcMain.handle('clipboard:readObjects', () => clipboardObjects());
+  // Every type in one write, so none replaces another.
+  ipcMain.handle('clipboard:write', async (_e, data: ClipboardWrite) => {
+    const item: Record<string, string | Blob> = {};
+    if (data.objects) item[OBJECTS_TYPE] = new Blob([data.objects], { type: CLIPBOARD_MIME });
     if (data.text) item['text/plain'] = data.text;
     if (data.html) item['text/html'] = data.html;
+    const png = data.picture ? await clipboardPicturePng(data.picture).catch(() => null) : null;
+    if (png) item['image/png'] = new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' });
     await clipboard.write([new ClipboardItem(item)]);
   });
   ipcMain.handle('clipboard:hasImage', () => clipboard.has('image/png'));

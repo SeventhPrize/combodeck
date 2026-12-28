@@ -1,5 +1,8 @@
 # 0041 · Clipboard formats and the object menu
 
+*Decision 0046 replaces the HTML attribute below with a clipboard type of ComboDeck's own, and gives
+other apps nothing for objects without text.*
+
 **Context.** Copy put only JSON on the clipboard, so pasting a text box into a document or a mail
 gave the JSON, not the words. Copying a picture was not possible at all. PowerPoint offers many
 formats cheaply because Windows lets it promise a format and draw it only when another program asks

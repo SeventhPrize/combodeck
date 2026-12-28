@@ -138,13 +138,22 @@ const api = {
     /** Main asks to save under a new name or place, then close (the user chose Save As when closing). */
     onSaveAsAndClose: (cb: () => void) => subscribe('app:saveAsAndClose', cb),
   },
-  /** The clipboard: text, HTML, and pictures or outlines of slide objects (decision 0041). */
+  /** The clipboard: copied objects, text, HTML, and pictures or outlines of slide objects (decisions 0041, 0046). */
   clipboard: {
     readText: (): Promise<string> => ipcRenderer.invoke('clipboard:readText'),
     writeText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:writeText', text),
-    readHTML: (): Promise<string> => ipcRenderer.invoke('clipboard:readHTML'),
-    /** Plain text and HTML together. */
-    write: (data: { text?: string; html?: string }): Promise<void> => ipcRenderer.invoke('clipboard:write', data),
+    /** Copied ComboDeck objects as JSON text, or '' when the clipboard holds none. */
+    readObjects: (): Promise<string> => ipcRenderer.invoke('clipboard:readObjects'),
+    /**
+     * One write of the objects (ComboDeck's own clipboard type), and for other apps plain text,
+     * HTML, and a lone picture's image.
+     */
+    write: (data: {
+      objects?: string;
+      text?: string;
+      html?: string;
+      picture?: { id: string; src?: string; live?: string; crop?: { left: number; top: number; right: number; bottom: number } };
+    }): Promise<void> => ipcRenderer.invoke('clipboard:write', data),
     /** A PNG of the first of `image.slides`, cropped by `image.crops`. */
     copyPicture: (deckJson: string, dpi: number, liveIds: string[], themeJson: string, image: ImageExportOptions): Promise<void> =>
       ipcRenderer.invoke('clipboard:copyPicture', deckJson, dpi, liveIds, themeJson, image),
