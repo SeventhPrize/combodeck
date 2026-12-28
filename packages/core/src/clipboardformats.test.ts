@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { clipboardHtml, clipboardPicture, clipboardText, objectsPlainText, parseClipboardObjects } from './clipboard.ts';
+import {
+  CLIPBOARD_SIGNPOST,
+  clipboardHtml,
+  clipboardPicture,
+  clipboardPlainText,
+  clipboardText,
+  isClipboardSignpost,
+  objectsPlainText,
+  parseClipboardObjects,
+} from './clipboard.ts';
 import { SlideObjectSchema, type SlideObject } from './schema.ts';
 import { expandShorthand } from './textHost.ts';
 import { DEFAULT_THEME } from './theme.ts';
@@ -72,10 +81,28 @@ describe('copying HTML', () => {
     expect(clipboardHtml([box], DEFAULT_THEME)).not.toContain('combodeck');
   });
 
-  it('is empty for shapes without text, so other apps get nothing to paste', () => {
+  it('gives shapes without text the signpost as plain text and no HTML', () => {
     const rect = obj({ type: 'rect', id: 'r', x: 0, y: 0, width: 10, height: 10 });
     expect(clipboardHtml([rect], DEFAULT_THEME)).toBe('');
     expect(objectsPlainText([rect])).toBe('');
+    expect(clipboardPlainText([rect])).toBe(CLIPBOARD_SIGNPOST);
+    expect(CLIPBOARD_SIGNPOST).toContain('Copy as PNG');
+  });
+
+  it('writes the text itself, not the signpost, when the objects show text', () => {
+    const rect = obj({ type: 'rect', id: 'r', x: 0, y: 0, width: 10, height: 10 });
+    expect(clipboardPlainText([rect, text('a', 0, 20, 'Label')])).toBe('Label');
+  });
+
+  it('writes no text for a lone picture, whose image other apps get', () => {
+    const pic = obj({ type: 'image', id: 'p', x: 0, y: 0, width: 10, height: 10, src: 'assets/a.png' });
+    expect(clipboardPlainText([pic])).toBe('');
+    expect(clipboardPlainText([])).toBe('');
+  });
+
+  it('recognises the signpost when it is pasted back, and nothing else', () => {
+    expect(isClipboardSignpost(`${CLIPBOARD_SIGNPOST}\n`)).toBe(true);
+    expect(isClipboardSignpost('Copied ComboDeck objects.')).toBe(false);
   });
 
   it('gives an equation as its TeX', () => {

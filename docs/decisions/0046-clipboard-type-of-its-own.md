@@ -37,3 +37,6 @@ earlier builds do not paste back as objects.
 
 Core keeps the rules (`clipboardPicture`, `clipboardHtml` returning '' without text,
 `CLIPBOARD_MIME`); the main process does the clipboard I/O and the picture conversion.
+
+Later: decision 0049 replaces "nothing" for shapes without text with a one-sentence signpost to
+Copy as PNG, which ComboDeck itself never pastes.

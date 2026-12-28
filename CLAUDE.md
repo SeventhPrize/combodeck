@@ -5,6 +5,7 @@ native TeX math, live file-bound objects, and script/LLM hooks.
 
 - **What and why:** `notes/SCOPE.md` (requirements carry priorities P0–P3).
 - **How and in what order:** `notes/PLAN.md` (milestones M0–M12, spikes S1–S4).
+- **Set aside for later:** `notes/FUTURE.md` (ideas discussed and measured, with when to revisit).
 - Read the relevant section before starting a milestone. Don't build P2/P3 features early.
 
 ## Architecture rules (do not break)

@@ -6,6 +6,7 @@ import { CODE_CSS, LATEX_CSS, PICTURE_CSS, TABLE_CSS, TEXT_CSS } from '@combodec
 import './text/fonts.ts';
 import './styles.css';
 import { removeSplash } from './ui/splash.ts';
+import { ignoreSignpostPastes } from './editor/clipboardCommands.ts';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root element');
@@ -22,6 +23,7 @@ const print = params.get('print') === '1';
 const SpikeRoot = lazy(() => import('./spikes/SpikeRoot.tsx'));
 // Only the editor shows the loading page; the PDF export window must not print it.
 if (print || spike) removeSplash();
+else ignoreSignpostPastes();
 
 createRoot(root).render(
   <StrictMode>

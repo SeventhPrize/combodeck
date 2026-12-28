@@ -1,5 +1,5 @@
-// Decisions 0041 and 0046 end-to-end: copying writes the objects in ComboDeck's own clipboard type,
-// and for other apps only text, HTML or a lone picture; Copy as PNG,
+// Decisions 0041, 0046 and 0049 end-to-end: copying writes the objects in ComboDeck's own clipboard
+// type, and for other apps only text, HTML, a lone picture or the signpost to Copy as PNG; Copy as PNG,
 // SVG, Text and JSON, the canvas's right-click menu, and objects shown past the slide's edge. Also
 // open arcs on ovals (decision 0037).
 import assert from 'node:assert/strict';
@@ -95,19 +95,41 @@ test('Copy writes the text and formatted HTML for other apps; pasting gives the 
   await eventually(async () => (await objects()).length === before - 1);
 });
 
-test('copying a shape without text gives other apps nothing; it still pastes in ComboDeck', async (t) => {
+const SIGNPOST = 'Copied ComboDeck objects. To paste as a picture, right-click the objects in ComboDeck and choose Copy as PNG, or press Ctrl+Shift+C.';
+
+test('copying a shape without text gives other apps the signpost; it still pastes in ComboDeck, and a text box ignores it', async (t) => {
   if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
+  const textId = await addText('Keep');
   await select(['box-a']);
   await run('edit.copy');
   await eventually(async () => (await clipboardTypes()).includes(OBJECTS), { message: 'copied' });
+  assert.equal(await readText(), SIGNPOST, 'other apps get the signpost as plain text');
   const types = await clipboardTypes();
-  for (const t of ['text/plain', 'text/html', 'image/png']) assert.ok(!types.includes(t), `no ${t} for other apps`);
+  for (const t of ['text/html', 'image/png']) assert.ok(!types.includes(t), `no ${t} for other apps`);
   const before = (await objects()).length;
   await run('edit.paste');
   await eventually(async () => (await objects()).length === before + 1, { message: 'pasted' });
-  assert.equal((await objects()).at(-1).type, 'rect');
+  assert.equal((await objects()).at(-1).type, 'rect', 'the shape comes back, not a text box of the signpost');
   await kb().press('Control+Z');
   await eventually(async () => (await objects()).length === before);
+
+  // Pasting while editing a text box inserts nothing.
+  const mid = await screen(720, 440);
+  await ctx.page.mouse.dblclick(mid.x, mid.y);
+  await ctx.page.locator('.ProseMirror.ProseMirror-focused').waitFor();
+  await kb().press('End');
+  await kb().press('Control+V');
+  await kb().type('!');
+  await kb().press('Escape');
+  await kb().press('Escape');
+  const box = await eventually(async () => {
+    const o = (await objects()).find((x) => x.id === textId);
+    return JSON.stringify(o.content).includes('Keep!') && o;
+  }, { message: 'text edited' });
+  assert.doesNotMatch(JSON.stringify(box.content), /Copied ComboDeck/, 'the signpost is not inserted');
+  await select([textId]);
+  await run('edit.delete');
+  await eventually(async () => (await objects()).length === before - 1);
 });
 
 test('copying a lone picture gives other apps its image, cropped', async (t) => {
@@ -165,7 +187,7 @@ test('Copy as PNG: a picture of the selection, cropped, with a transparent backg
   if (!(await clipboardWorks())) return t.skip('the system clipboard is not available');
   // box-a covers 120–336 × 150–294 (outline 2 pt); box-b, turned 30°, about 391–609 × 161–379.
   await select(['box-a', 'box-b']);
-  await run('edit.copyAsPng');
+  await kb().press('Control+Shift+C');
   const bytes = await eventually(() => readPng(), { timeout: 20000, message: 'picture copied' });
   const png = decodePng(bytes);
   const k = 192 / 72;
@@ -197,6 +219,7 @@ test('right-clicking an object selects it and opens its menu', async () => {
   assert.deepEqual(await selection(), ['box-a']);
   assert.equal(await menu.getByRole('menuitem', { name: /^Copy as Object/ }).count(), 1);
   assert.equal(await menu.getByRole('menuitem', { name: 'Copy as PNG' }).count(), 1, 'Copy as PNG is in the menu itself');
+  assert.match(await menu.getByRole('menuitem', { name: 'Copy as PNG' }).innerText(), /Ctrl\+Shift\+C/, 'with its shortcut');
   assert.equal(await menu.getByRole('menuitem', { name: /^Group/ }).count(), 0, 'Group needs two objects');
   assert.equal(await menu.getByRole('menuitem', { name: 'Flip' }).count(), 1);
   assert.equal(await menu.getByRole('menuitem', { name: /^Paste(?! Look)/ }).count(), 0, 'Paste is on the slide menu only');

@@ -63,6 +63,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   s('Editing', 'canvas', 'Ctrl+X', 'edit.cut'),
   s('Editing', 'canvas', 'Ctrl+C', 'edit.copy'),
   s('Editing', 'canvas', 'Ctrl+V', 'edit.paste'),
+  s('Editing', 'canvas', 'Ctrl+Shift+C', 'edit.copyAsPng'),
   s('Editing', 'text', 'Ctrl+Shift+V', undefined, 'Paste as plain text'),
   s('Editing', 'canvas', 'Ctrl+Alt+C', 'edit.copyLook'),
   s('Editing', 'canvas', 'Ctrl+Alt+V', 'edit.pasteLook'),

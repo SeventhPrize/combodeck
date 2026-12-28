@@ -2,8 +2,8 @@
  * Copy and paste of slide objects (decisions 0041 and 0046). Copying writes the objects as JSON in a
  * clipboard format of ComboDeck's own, which other apps do not read. Other apps get only what has a
  * clean meaning for them: the objects' visible text, as plain text and HTML, or a lone picture's
- * image. A shape without text gives them nothing, so their Paste stays off instead of pasting an
- * empty line. Pasting also accepts JSON text: the app's own payload, a slide file, a single slide
+ * image. Shapes without text give them one plain sentence, the signpost, saying how to copy a
+ * picture (decision 0049), so a paste elsewhere explains itself instead of doing nothing. Pasting also accepts JSON text: the app's own payload, a slide file, a single slide
  * object or a list of them (as in `slide.schema.json`), so objects can be edited in a text editor or
  * by an LLM and pasted back.
  */
@@ -96,6 +96,29 @@ export function parseClipboardObjects(text: string): { objects: Record<string, u
 export function clipboardPicture(objects: readonly SlideObject[]): Extract<SlideObject, { type: 'image' }> | null {
   const [only] = objects;
   return objects.length === 1 && only?.type === 'image' && (only.src !== undefined || only.live !== undefined) ? only : null;
+}
+
+/**
+ * The plain text Copy writes when the objects give other apps nothing else: no text and no lone
+ * picture. Pasted into another app, it says where a picture of the objects comes from. ComboDeck's
+ * own paste ignores it (`isClipboardSignpost`). Decision 0049.
+ */
+export const CLIPBOARD_SIGNPOST =
+  'Copied ComboDeck objects. To paste as a picture, right-click the objects in ComboDeck and choose Copy as PNG, or press Ctrl+Shift+C.';
+
+/** Whether pasted text is the signpost, which ComboDeck's own text editors do not insert. */
+export function isClipboardSignpost(text: string): boolean {
+  return text.trim() === CLIPBOARD_SIGNPOST;
+}
+
+/**
+ * The plain text Copy writes for other apps: the objects' visible text, nothing for a lone picture
+ * (other apps get its image), and the signpost for objects that show neither.
+ */
+export function clipboardPlainText(objects: readonly SlideObject[]): string {
+  if (!objects.length) return '';
+  const text = objectsPlainText(objects);
+  return text || clipboardPicture(objects) ? text : CLIPBOARD_SIGNPOST;
 }
 
 /** Objects in reading order: top to bottom, then left to right (rows within a few points). */

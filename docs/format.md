@@ -845,8 +845,10 @@ what has a clean meaning for them (decisions 0041 and 0046):
 - **a picture:** when the copy is a single PNG or JPEG picture, its image with its crop.
 
 A selection with no text and no lone picture (a shape, a line, a group of shapes) gives other apps
-nothing, so their Paste stays off rather than pasting an empty line. A mixed selection gives them
-its text. For a picture of anything, use Copy as PNG.
+one plain sentence instead, saying how to get a picture: "Copied ComboDeck objects. To paste as a
+picture, right-click the objects in ComboDeck and choose Copy as PNG, or press Ctrl+Shift+C."
+ComboDeck itself never pastes that sentence (decision 0049). A mixed selection gives other apps its
+text. For a picture of anything, use Copy as PNG (Ctrl+Shift+C).
 
 The JSON is the app's own payload:
 
