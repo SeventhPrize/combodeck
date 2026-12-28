@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DeckSchema, SLIDE_SIZE_PRESETS, createDeck } from './schema.ts';
+import { DeckSchema, SLIDE_SIZE_PRESETS, SlideObjectSchema, createDeck } from './schema.ts';
 
 describe('deck schema', () => {
   it('accepts a newly created deck', () => {
@@ -22,5 +22,10 @@ describe('deck schema', () => {
   it('rejects an unknown unit', () => {
     const deck = { ...createDeck(), units: 'furlong' };
     expect(DeckSchema.safeParse(deck).success).toBe(false);
+  });
+
+  it("opens an older deck's live script and drops it (scripts were removed in the v1 review)", () => {
+    const o = SlideObjectSchema.parse({ type: 'image', id: 'fig', x: 0, y: 0, width: 100, height: 50, live: { path: '../fig.svg', script: { command: 'python plot.py' } } });
+    expect(o.type === 'image' && o.live).toEqual({ path: '../fig.svg', frozen: false });
   });
 });

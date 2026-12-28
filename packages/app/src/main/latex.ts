@@ -27,7 +27,11 @@ export type LatexRenderReply =
 /** Latest good render per box: the cache key, for export URLs of decks never saved. */
 const latest = new Map<string, string>();
 
-const snapshotRel = (id: string) => `snapshots/${id}.svg`;
+/** A box's snapshot; the id is checked against the deck's id pattern (v1 review), so it never leaves `snapshots/`. */
+const snapshotRel = (id: string) => {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)) throw new Error(`not an object id: ${id}`);
+  return `snapshots/${id}.svg`;
+};
 
 /** Compile options for a box from the current project. */
 function optionsFor(req: LatexRenderRequest): LatexOptions {
@@ -38,7 +42,7 @@ function optionsFor(req: LatexRenderRequest): LatexOptions {
     source: req.source,
     boxPreamble: req.preamble,
     preamble: loaded?.preamble ?? '',
-    ...(project ? { engine: project.engine, shellEscape: project.shell_escape } : {}),
+    ...(project ? { engine: project.engine } : {}),
     searchDirs: [...new Set(dirs)],
   };
 }

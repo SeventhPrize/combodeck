@@ -7,7 +7,8 @@
  * `combodeck://live/<object id>/<hash>` (the last complete version of a live picture's source).
  */
 import { ASSETS_DIR, CLIPBOARD_MIME, PICTURE_EXTENSIONS, VIDEO_EXTENSIONS, PDF_MIME, SNAPSHOTS_DIR, extensionOf, imageMime, imageSize, pictureSourceMime, sniffImageMime, snapshotPath } from '@combodeck/core';
-import { deckRelativePath, isInside, pdfPageToSvg, resolveLiveSource, writeFileAtomic } from '@combodeck/core/node';
+import { deckRelativePath, isInside, mayRead, pdfPageToSvg, resolveLiveSource, writeFileAtomic } from '@combodeck/core/node';
+import { grantFile } from './trust.ts';
 import { latexCacheFile } from './latex.ts';
 import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, protocol, type WebContents } from 'electron';
 import { createHash } from 'node:crypto';
@@ -247,7 +248,9 @@ export function registerPictureIpc(): void {
           ],
     };
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-    return result.canceled ? null : (result.filePaths[0] ?? null);
+    const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+    if (chosen) grantFile(chosen);
+    return chosen;
   });
 
   /** Size and deck-relative path of a picture file. */
@@ -388,7 +391,7 @@ async function clipboardPicturePng(ref: ClipboardPictureRef): Promise<Uint8Array
   else {
     const snapshot = ref.live !== undefined ? await findSnapshot(ref.id) : null;
     const abs = snapshot ? inBundle(snapshot) : ref.live !== undefined ? absoluteSource(ref.live) : ref.src && (isAbsolute(ref.src) ? ref.src : inBundle(ref.src));
-    if (abs) {
+    if (abs && mayRead(abs)) {
       bytes = await readFile(abs).catch(() => null);
       mime = imageMime(abs);
     }

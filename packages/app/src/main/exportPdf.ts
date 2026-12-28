@@ -2,7 +2,7 @@
  * PDF export (decision 0004): render every slide as a page in a hidden window, print with CSS
  * `@page` sizes, then set each page box to the exact slide size with pdf-lib, anchored at the top.
  */
-import { BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { SheetSchema, sheetLayout } from '@combodeck/core';
@@ -34,7 +34,7 @@ ipcMain.handle('print:deck', (e) => pending.get(e.sender.id) ?? null);
 
 function loadPrintPage(win: BrowserWindow): Promise<void> {
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (devUrl) return win.loadURL(`${devUrl}?print=1`);
+  if (devUrl && !app.isPackaged) return win.loadURL(`${devUrl}?print=1`);
   return win.loadFile(join(__dirname, '../renderer/index.html'), { query: { print: '1' } });
 }
 

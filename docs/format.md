@@ -242,6 +242,9 @@ content. In the app, double-click a shape to type in it; a closed path's points 
   path is relative to the `*.combodeck` folder; absolute paths work too. When the file changes, the
   open app shows the new version (never a half-written one). `"frozen": true` stops following and
   keeps the snapshot.
+  In the app, a file outside the deck is read only from a trusted folder (File › Trusted Folders,
+  decision 0051); until then the snapshot shows. The same goes for live tables and values, the
+  theme and the project file. The `combodeck` command reads them as the user running it.
 - PNG, JPEG, SVG and GIF. The image is fitted inside its box, aspect kept, centered.
 - **Videos and animated GIFs** (decision 0026): a picture whose source is `.mp4`, `.m4v`, `.mov`,
   `.webm`, `.ogv` or `.gif` plays in the slide show. The editor, thumbnails and exports show the
@@ -269,16 +272,10 @@ content. In the app, double-click a shape to type in it; a closed path's points 
   image from each side; the part kept fills the box. Use the `image.crop` command (or the crop
   handles: double-click a picture) rather than editing `crop` by hand: it also moves and resizes the
   box so the image keeps its scale and place.
-- **Made by a script** (decision 0025): `"live": { "path": "../figs/loss.svg", "script": {
-  "command": "python plot_loss.py", "inputs": ["../runs/log.csv"] } }` runs the command to make
-  the file at the box's size. `cwd` is the folder it runs in (relative to the deck folder; default
-  `..`), `timeout` is in seconds (default 120). The command gets `COMBODECK_WIDTH_IN`,
-  `COMBODECK_HEIGHT_IN`, `COMBODECK_WIDTH_PT`, `COMBODECK_HEIGHT_PT`, `COMBODECK_OUTPUT` (the
-  file to write, absolute), `COMBODECK_DECK`, `COMBODECK_SLIDE` and `COMBODECK_OBJECT`; in Python,
-  `combodeck.figure_size()` and `combodeck.output_path()` read them. Scripts never run by
-  themselves from a deck's files: in the app press Run script, or allow the deck to run its scripts
-  (then a script re-runs when its box is resized or an input changes); the CLI needs
-  `--run-scripts`.
+- **Figures from your own code:** ComboDeck never runs commands from a deck. A live picture shows
+  whatever file is at its path, so a plotting script you run yourself writes the file and the
+  picture follows it. The Python SDK's `deck.box_size(slide, id)` gives a box's size in inches to
+  draw at. A `"script"` in `"live"` from older decks (decision 0025) is ignored and dropped on save.
 
 ### Preset shapes
 
@@ -562,8 +559,12 @@ preamble = ["macros.tex"]      # a file or a list; paths relative to this file
 bib = "refs.bib"               # a file or a list
 engine = "pdflatex"            # or xelatex, lualatex
 cite_style = "author-year-footer"   # or numeric, apa, mla, chicago, ieee, acm, vancouver, harvard1, nature, or a .csl file
-shell_escape = false
 ```
+
+TeX never runs other programs: shell escape is always off, and an older project's `shell_escape`
+key is ignored (v1 security review), so packages that need it, such as minted, do not compile; use a
+code object instead. TeX also opens files only by relative name (TeX Live's `openin_any=p`): a box
+cannot `\input` a file by absolute path or through `..`.
 
 - **Macros.** `\newcommand`, `\renewcommand`, `\providecommand`, `\DeclareRobustCommand`,
   `\DeclareMathOperator` and `\def` in the preamble become equation macros; the deck's own `macros`
@@ -952,7 +953,7 @@ that changes nothing leaves its bytes alone.
 | `pack <deck folder> [out.cdh]` / `unpack <file.cdh> [deck folder]` | A deck folder as one `.cdh` file, or back ([Single-file decks](#single-file-decks)) |
 | `check <deck> [--json] [--fix]` | Validate the files; check pictures and snapshots. `--fix` removes snapshots of deleted objects (the app also does this when it opens or closes a deck) |
 | `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
-| `refresh <deck> [--json] [--run-scripts]` | Copy live-picture sources into their snapshots; rebuild live tables, data merges and live values from their files; compile changed LaTeX boxes (paper floats too). `--run-scripts` runs live scripts first |
+| `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables, data merges and live values from their files; compile changed LaTeX boxes (paper floats too) |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes]` | PDF, one page per visible slide (`--handout`: last build step of each; `--notes`: each slide with its speaker notes below, on a page twice as tall), exact slide size |
 | `export <deck> --sheet a4 [--landscape] [--margin m] [--gap g] [--bleed b] [--no-marks]` | PDF print sheets: the slides N-up on paper at their exact size, with bleed and crop marks ([Data merge](#data-merge)) |
 | `export <deck> --cut svg\|dxf [-o dir] [--hairline] [--no-fills] [--slides a,b]` | Vector files, one `<slide id>.svg` or `.dxf` per slide, at the exact size in mm, text as outlines ([Vector export](#vector-export)) |
@@ -964,7 +965,7 @@ that changes nothing leaves its bytes alone.
 | `mcp [deck]` | An MCP server on stdio for agents (see [Agents](#agents-the-local-api-mcp-and-python)) |
 | `schema [--write dir]` | Print or write the JSON Schemas |
 
-`export` and `render` refresh snapshots and live tables first (`--no-refresh` to skip; `--run-scripts` runs live scripts too) and draw with the app's own
+`export` and `render` refresh snapshots and live tables first (`--no-refresh` to skip) and draw with the app's own
 renderer, so they need `pnpm build` once and a display (`xvfb-run` on a server).
 
 ### Command scripts

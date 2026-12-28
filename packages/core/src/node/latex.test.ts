@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,6 +32,18 @@ describe.skipIf(!hasTex)('compiling LaTeX boxes', () => {
     expect(r.width).toBeLessThan(60); // cropped to the content
     const again = await compileLatex({ source: '$\\R^n$', preamble: '\\newcommand{\\R}{\\mathbb{R}}' });
     expect(again).toMatchObject({ ok: true, cached: true, hash: r.hash });
+  }, 120_000);
+
+  it('never runs a program, whatever the source asks (v1 review)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'combodeck-latex-escape-'));
+    const marker = join(dir, 'ran.txt').replace(/\\/g, '/');
+    try {
+      const r = await compileLatex({ source: `\\immediate\\write18{echo ran> ${marker}}x` });
+      expect(r.ok).toBe(true);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 120_000);
 
   it('reports errors on the line of the source', async () => {

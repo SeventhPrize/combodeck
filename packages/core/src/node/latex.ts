@@ -18,7 +18,6 @@ export interface LatexOptions {
   /** The project's preamble text. */
   preamble?: string;
   engine?: TexEngine;
-  shellEscape?: boolean;
   /** Folders TeX should search for `\input` files (the project's preamble folders). */
   searchDirs?: string[];
   /** Seconds before a compile is stopped. */
@@ -47,7 +46,8 @@ export function latexCacheDir(): string {
 export function latexKey(opts: LatexOptions): { hash: string; tex: string; sourceLine: number } {
   const { tex, sourceLine } = opts.document ?? latexDocument(opts.source, opts.preamble ?? '', opts.boxPreamble ?? '', opts.border);
   const hash = createHash('sha256')
-    .update(`${opts.engine ?? 'pdflatex'}\n${opts.shellEscape ? 1 : 0}\n${tex}`)
+    // The 0 once said whether shell escape was on; it never is now (v1 review), and keeping it keeps earlier renders' keys.
+    .update(`${opts.engine ?? 'pdflatex'}\n0\n${tex}`)
     .digest('hex')
     .slice(0, 32);
   return { hash, tex, sourceLine };
@@ -135,14 +135,17 @@ async function compileNow(opts: LatexOptions): Promise<LatexResult> {
   const work = await mkdtemp(join(tmpdir(), 'combodeck-tex-'));
   try {
     await writeFile(join(work, 'box.tex'), tex);
-    const env: NodeJS.ProcessEnv = { ...process.env };
+    // TeX Live's paranoid file access (v1 review): TeX may not open files by absolute path, through
+    // `..` or hidden, so a box cannot \input a file from elsewhere on the computer. The folders
+    // that may be read are the work folder and the search folders below.
+    const env: NodeJS.ProcessEnv = { ...process.env, openin_any: 'p', openout_any: 'p' };
     if (opts.searchDirs?.length) {
       // A trailing separator keeps TeX's own search path.
       env['TEXINPUTS'] = [...opts.searchDirs, env['TEXINPUTS'] ?? ''].join(delimiter);
     }
     // MiKTeX may wait on a (hidden) prompt to install a missing package: fail at once instead.
     const installer = (await isMiktex(engine, env)) ? ['--disable-installer'] : [];
-    const args = [...installer, '-interaction=nonstopmode', '-halt-on-error', '-file-line-error', opts.shellEscape ? '-shell-escape' : '-no-shell-escape', 'box.tex'];
+    const args = [...installer, '-interaction=nonstopmode', '-halt-on-error', '-file-line-error', '-no-shell-escape', 'box.tex'];
     const timeoutMs = (opts.timeout ?? 60) * 1000;
     const tex1 = await run(engine, args, work, env, timeoutMs);
     if (tex1.missing) {

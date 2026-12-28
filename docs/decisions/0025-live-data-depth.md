@@ -35,6 +35,8 @@ placeholder uses any more. The app follows each source with the live-file watche
 
 ## Live scripts
 
+*Removed in the v1 review (2026-12-28): see Superseded at the end.*
+
 A live picture may carry `live.script: {command, cwd?, inputs?, timeout?}`: a command that writes
 the picture's file. It runs with the box size in its environment (`COMBODECK_WIDTH_IN`,
 `COMBODECK_HEIGHT_IN`, `COMBODECK_WIDTH_PT`, `COMBODECK_HEIGHT_PT`), the file to write
@@ -79,3 +81,14 @@ or the text between `% combodeck:begin name` and `% combodeck:end`.
 
 Not done: unwrapping a float's figure into a live picture of its `\includegraphics` file. A plain
 live picture of that file already does this.
+
+## Superseded (2026-12-28, v1 review)
+
+Live scripts are removed. A deck's files could carry a command line, and even behind Run script
+and per-deck trust that let a shared deck run commands on the user's machine. Live pictures now
+only follow their files: the user's own pipeline writes a folder of figures, which is also easier
+to reproduce than a command kept in a deck. Older decks still open: their `live.script` is accepted,
+ignored and dropped on save. Gone with it: Run script and the "Run this deck's scripts by
+themselves" setting (`trusted-decks.json`), `--run-scripts`, the script's environment variables
+(`COMBODECK_WIDTH_IN` and the rest), and the SDK's `figure_size()` and `output_path()`. `Deck.box_size()` still tells a
+plotting script the size to draw at.

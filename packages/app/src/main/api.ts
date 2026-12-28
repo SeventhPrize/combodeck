@@ -18,7 +18,7 @@
 import { app, ipcMain, type WebContents } from 'electron';
 import { API_VERSION, instancesDir, type ApiInstance } from '@combodeck/core/node';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -58,6 +58,8 @@ export interface ApiHost {
 }
 
 let nextId = 1;
+/** The exit handler that removes this process's discovery file (its name is the same at every start). */
+let exitHandlerAdded = false;
 const pending = new Map<number, { resolve: (r: ApiReply) => void; timer: NodeJS.Timeout }>();
 
 ipcMain.handle('api:reply', (_e, id: number, reply: ApiReply) => {
@@ -174,16 +176,21 @@ export async function startApi(host: ApiHost, options: { discovery: boolean }): 
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const info: ApiInstance = { api: API_VERSION, pid: process.pid, port, token, deck: host.deckDir(), file: host.deckFile(), app: app.getVersion() };
     await writeFile(file, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o600 });
+    // `mode` applies only when the file is created: a file left by an earlier run keeps its own.
+    await chmod(file, 0o600).catch(() => {});
   };
   await update();
-  // Leave no discovery file behind, even on a hard exit.
-  process.on('exit', () => {
-    try {
-      rmSync(file, { force: true });
-    } catch {
-      // Nothing to do while exiting.
-    }
-  });
+  // Leave no discovery file behind, even on a hard exit (one handler, however often the API starts).
+  if (!exitHandlerAdded) {
+    exitHandlerAdded = true;
+    process.on('exit', () => {
+      try {
+        rmSync(file, { force: true });
+      } catch {
+        // Nothing to do while exiting.
+      }
+    });
+  }
   return {
     port,
     token,

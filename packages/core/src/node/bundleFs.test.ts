@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDeck } from '../schema.ts';
-import { loadBundle, pruneSnapshots, refreshSnapshots, saveBundle } from './index.ts';
+import { loadBundle, pruneSnapshots, refreshSnapshots, saveBundle, writeFileAtomic } from './index.ts';
 
 let dir: string;
 beforeEach(async () => {
@@ -11,6 +11,18 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
+});
+
+describe('writeFileAtomic (v1 review)', () => {
+  it('replaces a file whole and leaves no temporary file', async () => {
+    const file = join(dir, 'deck.json');
+    await writeFile(file, 'old');
+    await writeFileAtomic(file, 'new text');
+    expect(await readFile(file, 'utf8')).toBe('new text');
+    await writeFileAtomic(join(dir, 'sub', 'x.json'), new Uint8Array([1, 2, 3]));
+    expect([...(await readFile(join(dir, 'sub', 'x.json')))]).toEqual([1, 2, 3]);
+    expect((await readdir(dir)).sort()).toEqual(['deck.json', 'sub']);
+  });
 });
 
 describe('bundle on disk', () => {

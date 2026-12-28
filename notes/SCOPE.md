@@ -209,7 +209,7 @@ shell_escape = false                    # needed for minted
 | **Live LaTeX float** | A `figure`, `table`, `algorithm`, code listing or marked region from `tex_root`, compiled with the paper's preamble (spec below) | P2 |
 | References | Bibliography of every cited key | P1 |
 | Live value | Field in text such as `{{results.json#/test/acc \| .2%}}` | P2 |
-| Live script | Command run on refresh (e.g. `python plot_loss.py`), receives the target box size in inches via environment variables | P2 |
+| ~~Live script~~ | **Dropped** in the v1 security review (2026-12-28): a deck could run commands. Live images just follow the file at their path; the user's own pipeline writes it (decision 0025). | — |
 
 **Live table spec**
 

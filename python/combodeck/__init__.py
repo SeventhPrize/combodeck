@@ -25,7 +25,7 @@ from typing import Any, Iterator
 
 from ._backends import AppBackend, ComboDeckError, FileBackend, find_app, state_dir
 
-__all__ = ["Deck", "Batch", "ComboDeckError", "open", "connect", "state_dir", "figure_size", "output_path"]
+__all__ = ["Deck", "Batch", "ComboDeckError", "open", "connect", "state_dir"]
 __version__ = "0.1.0"
 
 
@@ -44,21 +44,6 @@ def open(path: str | os.PathLike[str], *, live: bool | None = None) -> "Deck":  
     elif not os.path.isfile(os.path.join(os.fspath(path), "deck.json")):
         raise ComboDeckError(f"{path} is not a deck (no deck.json)")
     return Deck(FileBackend(path))
-
-
-def figure_size(default: tuple[float, float] = (6.4, 4.8)) -> tuple[float, float]:
-    """The size in inches to draw a figure at: the live picture's box when ComboDeck runs this
-    script (`COMBODECK_WIDTH_IN`, `COMBODECK_HEIGHT_IN`), else `default`. For example
-    `plt.figure(figsize=combodeck.figure_size())`, then save to `combodeck.output_path()`."""
-    try:
-        return (float(os.environ["COMBODECK_WIDTH_IN"]), float(os.environ["COMBODECK_HEIGHT_IN"]))
-    except (KeyError, ValueError):
-        return default
-
-
-def output_path(default: str | None = None) -> str | None:
-    """Where ComboDeck expects the live picture's file (`COMBODECK_OUTPUT`), else `default`."""
-    return os.environ.get("COMBODECK_OUTPUT", default)
 
 
 def connect() -> "Deck":

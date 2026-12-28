@@ -42,7 +42,8 @@ export async function launchOn(deck, env = {}, { notes = false, keepProfile = fa
     args: deck === null ? ['.', '--combodeck-blank'] : ['.'],
     cwd: APP_DIR,
     // COMBODECK_WINDOW=normal: the window keeps its set size instead of opening maximized.
-    env: { ...process.env, COMBODECK_STATE_DIR: stateDir, COMBODECK_DECK: deck ?? '', COMBODECK_WINDOW: 'normal', ...env },
+    // Decks and their files live in temp folders, which are trusted (decision 0051) unless `env` says otherwise.
+    env: { ...process.env, COMBODECK_STATE_DIR: stateDir, COMBODECK_DECK: deck ?? '', COMBODECK_WINDOW: 'normal', COMBODECK_TRUSTED_FOLDERS: tmpdir(), ...env },
   });
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid=slide-canvas]');

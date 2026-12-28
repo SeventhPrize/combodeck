@@ -83,11 +83,27 @@ export function mathGeneration(): number {
   return generation;
 }
 
+/**
+ * Equations never carry links (v1 review): TeX such as \mmlToken can give a symbol an href, which a
+ * click in the slide show would follow. Each link is replaced by what it holds, and any other
+ * reference that leaves the SVG is removed (its glyphs refer to their own definitions, "#…").
+ */
+function dropLinks(node: Element): void {
+  for (const link of [...node.querySelectorAll('a')]) link.replaceWith(...link.childNodes);
+  for (const el of [...node.querySelectorAll('*')]) {
+    for (const name of ['href', 'xlink:href']) {
+      const v = el.getAttribute(name);
+      if (v !== null && !v.startsWith('#')) el.removeAttribute(name);
+    }
+  }
+}
+
 /** Render TeX to an SVG string, bypassing the cache. */
 export async function renderUncached(latex: string, display = false): Promise<Rendered> {
   const t0 = performance.now();
   const node = (await doc.convertPromise(latex, { display })) as HTMLElement;
   const ms = performance.now() - t0;
+  dropLinks(node);
   return { html: adaptor.outerHTML(node), error: node.querySelector('[data-mml-node="merror"]') !== null, ms };
 }
 

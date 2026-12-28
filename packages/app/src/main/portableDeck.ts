@@ -35,6 +35,10 @@ interface Session {
   /** Hash of the bytes this app last wrote to (or read from) the file. */
   packed: string;
   unsaved: boolean;
+  /** Tell the window (a failed pack, an outside change that could not be read). */
+  onError: (message: string) => void;
+  /** The last pack failed (the window was told once; the next success clears it). */
+  failing: boolean;
 }
 
 let current: Session | null = null;
@@ -59,7 +63,9 @@ export function lockPath(file: string): string {
 
 /** Where the working copy of `file` lives; `own` gives this process a slot of its own (Open Anyway). */
 function slot(file: string, own = false): { dir: string; marker: string } {
-  const hash = createHash('sha256').update(resolve(file).toLowerCase()).digest('hex').slice(0, 12);
+  // Lowercased only where paths ignore case: on Linux, `Talk.cdh` and `talk.cdh` are two decks.
+  const full = resolve(file);
+  const hash = createHash('sha256').update(process.platform === 'linux' ? full : full.toLowerCase()).digest('hex').slice(0, 12);
   const key = own ? `${hash}-${process.pid}` : hash;
   const name = basename(file).slice(0, -PORTABLE_EXTENSION.length) || 'deck';
   const root = join(app.getPath('userData'), 'portable', key);
@@ -165,7 +171,7 @@ export async function openPortable(path: string, win: BrowserWindow | null, onEr
   setDeckHome(dir, home);
   if (access === 'free') await writeLock(file);
   const watcher = watch(file, { ignoreInitial: true, awaitWriteFinish: { stabilityThreshold: 200, pollInterval: 50 } });
-  const session: Session = { file, locked: access === 'free', dir, home, lock: lockPath(file), marker, watcher, packed, unsaved: recovered };
+  const session: Session = { file, locked: access === 'free', dir, home, lock: lockPath(file), marker, watcher, packed, unsaved: recovered, onError, failing: false };
   watcher.on('change', () => void outsideChange(session, onError)).on('add', () => void outsideChange(session, onError));
   current = session;
   if (recovered) await packNow();
@@ -218,9 +224,19 @@ export function packNow(): Promise<void> {
       const bytes = await packBundle(session.dir, session.file);
       session.packed = sha256(bytes);
       if (!session.unsaved) await rm(session.marker, { force: true });
+      session.failing = false;
     } catch (e) {
       session.unsaved = true;
       console.error(`ComboDeck: could not save ${session.file}: ${String(e)}`);
+      // v1 review: never fail silently. The working copy keeps every change (and is offered back on
+      // the next open if ComboDeck quits first); say so once, and try again shortly.
+      if (!session.failing) {
+        session.failing = true;
+        session.onError(
+          `ComboDeck could not save ${basename(session.file)}: ${e instanceof Error ? e.message : String(e)}. Your changes are kept, and ComboDeck will try again. If this keeps happening, use File › Save As to save the deck somewhere else.`,
+        );
+      }
+      if (current === session && !packTimer) packTimer = setTimeout(() => void packNow(), 5000);
     }
   });
   return packing;

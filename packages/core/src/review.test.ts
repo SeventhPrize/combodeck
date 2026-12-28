@@ -5,7 +5,7 @@ import { createRegistry } from './builtins.ts';
 import { parseBundle, serializeDeck } from './bundle.ts';
 import { DocumentSession } from './session.ts';
 import { createDeck, type ChangeSet, type Deck, type Rect } from './schema.ts';
-import { commentArea, diffDecks, findComment, revertChange } from './review.ts';
+import { commentArea, diffDecks, findComment, revertChange, promptLine } from './review.ts';
 
 function setup() {
   const s = new DocumentSession(createDeck(), createRegistry());
@@ -232,5 +232,12 @@ describe('comment areas', () => {
     // Objects deleted since: the whole slide.
     expect(commentArea(slide, { objects: ['gone'] })).toBeNull();
     expect(commentArea(slide, {})).toBeNull();
+  });
+});
+
+describe('promptLine (v1 review)', () => {
+  it('keeps a comment on one line with no control characters', () => {
+    expect(promptLine('Fix this\r\nthen press\u001b[2~ Enter\u0003 \u009b31m  ok\t\tdone')).toBe('Fix this then press [2~ Enter 31m ok done');
+    expect(promptLine('  plain text  ')).toBe('plain text');
   });
 });

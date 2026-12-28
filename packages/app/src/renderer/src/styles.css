@@ -728,17 +728,6 @@ body,
   grid-template-columns: 64px minmax(0, 1fr);
   column-gap: 8px;
 }
-.script-details {
-  margin: 6px 0;
-  font-size: 12px;
-}
-.script-details summary {
-  cursor: pointer;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .picture-info {
   display: grid;
   grid-template-columns: 64px 1fr;
@@ -1423,18 +1412,6 @@ input.layer-name {
 .theme-styles { list-style: none; padding: 0; margin: 0 0 8px; }
 .theme-styles li { display: flex; align-items: center; justify-content: space-between; padding: 2px 0; }
 .theme-code-colors { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
-
-/* Live scripts (decision 0025): what a failed command printed. */
-.script-output {
-  max-height: 10em;
-  overflow: auto;
-  margin: 4px 0;
-  padding: 4px 6px;
-  font: 11px/1.35 'Source Code Pro', monospace;
-  white-space: pre-wrap;
-  background: var(--panel-sunken, #f3f3f3);
-  border-radius: 3px;
-}
 .value-dialog .value-file {
   flex: 1;
   overflow: hidden;
@@ -3066,3 +3043,15 @@ button.primary:not(:disabled) { background: var(--accent); border-color: var(--a
 .fixed-label { display: inline-grid; justify-items: start; }
 .fixed-label > span { grid-area: 1 / 1; white-space: nowrap; }
 .fixed-label > .sizer { visibility: hidden; }
+
+/* Trusted Folders (decision 0051): the canvas bar for files not read, and File › Trusted Folders. */
+.isolation-bar > .trust-bar { background: #fff4e0; border-color: #d99a2b; color: #5a3b06; }
+.trust-dialog { width: 560px; max-width: calc(100vw - 40px); }
+.trust-list { list-style: none; margin: 8px 0; padding: 0; max-height: 220px; overflow: auto; border: 1px solid #d8d8d8; border-radius: 4px; }
+.trust-list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.trust-list li + li { border-top: 1px solid #e6e6e6; }
+.trust-list code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.trust-list button { flex: none; font-size: 12px; padding: 1px 8px; }
+.trust-kind { flex: none; width: 3.5em; font-size: 11px; color: #6b6b6b; }
+.trust-empty { margin: 10px 0; color: #6b6b6b; }
+.trust-dialog h3 { font-size: 13px; margin: 12px 0 0; }

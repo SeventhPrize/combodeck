@@ -526,38 +526,23 @@ export type Ellipse = z.infer<typeof EllipseSchema>;
 export const IMAGE_FITS = ['contain', 'cover', 'fill'] as const;
 export type ImageFit = (typeof IMAGE_FITS)[number];
 
-/** The file a live picture follows (SCOPE §6.9). */
-/**
- * A live script (decision 0025): a command that writes the live picture's file. It runs when asked
- * (the app's Run script, `combodeck refresh --run-scripts`), with the box size in its environment
- * (`COMBODECK_WIDTH_IN`, `COMBODECK_HEIGHT_IN`, …), so the figure is made at the size it is shown.
- */
-export const LiveScriptSchema = z.strictObject({
-  /** The command line, run by the shell (`python plot_loss.py`). */
-  command: z.string().min(1),
-  /** The folder it runs in, relative to the deck folder; default `..`, the folder the deck is in. */
-  cwd: z.string().min(1).optional(),
-  /** Files (relative to the deck folder) whose change runs it again, in a deck allowed to run scripts. */
-  inputs: z.array(z.string().min(1)).optional(),
-  /** Seconds before the command is stopped (default 120). */
-  timeout: z.number().positive().max(3600).optional(),
-});
-export type LiveScript = z.infer<typeof LiveScriptSchema>;
-
 /** One live value: what a data file holds at a pointer (objects and lists are kept as JSON text). */
 export const LiveValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 export type LiveValue = z.infer<typeof LiveValueSchema>;
 
-export const LiveSourceSchema = z.strictObject({
-  /** Source file: relative to the deck folder (forward slashes), or absolute. */
-  path: z.string().min(1),
-  /** Stop following the file and keep showing the snapshot. */
-  frozen: z.boolean().default(false),
-  /** For a PDF source: the page shown (1-based; default 1). */
-  page: z.number().int().min(1).optional(),
-  /** A command that makes the file, sized to the box (decision 0025). */
-  script: LiveScriptSchema.optional(),
-});
+/** The file a live picture follows (SCOPE §6.9). */
+export const LiveSourceSchema = z
+  .strictObject({
+    /** Source file: relative to the deck folder (forward slashes), or absolute. */
+    path: z.string().min(1),
+    /** Stop following the file and keep showing the snapshot. */
+    frozen: z.boolean().default(false),
+    /** For a PDF source: the page shown (1-based; default 1). */
+    page: z.number().int().min(1).optional(),
+    /** Live scripts were removed in the v1 review (decision 0025): an old deck's `script` is accepted, ignored and dropped on save. */
+    script: z.unknown().optional().describe('Ignored: live scripts were removed. Older decks may still carry one.'),
+  })
+  .transform(({ script: _script, ...live }) => live);
 export type LiveSource = z.infer<typeof LiveSourceSchema>;
 
 /**
@@ -1144,11 +1129,14 @@ export const ChangeSettingSchema = z.strictObject({
 });
 export type ChangeSetting = z.infer<typeof ChangeSettingSchema>;
 
+/** A file's content in the History store: its SHA-256, in hex. */
+const ContentHashSchema = z.string().regex(/^[0-9a-f]{64}$/, 'a SHA-256 hash in hex');
+
 /** A file in the deck's folder that changed during an AI assistant's turn: content hashes in the history folder, null for none. */
 export const ChangeFileSchema = z.strictObject({
   path: z.string().min(1),
-  before: z.string().nullable(),
-  after: z.string().nullable(),
+  before: ContentHashSchema.nullable(),
+  after: ContentHashSchema.nullable(),
 });
 export type ChangeFile = z.infer<typeof ChangeFileSchema>;
 

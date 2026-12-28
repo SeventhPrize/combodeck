@@ -79,7 +79,7 @@ if (!existsSync(deck)) {
   }
   // A deck may finish the files itself (review comments with fixed ids and authors, say).
   await mod.finish?.({ root, deck });
-  combodeck(false, 'refresh', deck, '--run-scripts');
+  combodeck(false, 'refresh', deck);
   combodeck(false, 'check', deck);
 } else {
   console.log(`Using the existing test deck ${deck} (--reset builds a fresh one)`);

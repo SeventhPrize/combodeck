@@ -5,7 +5,9 @@
  */
 import { BrowserWindow, dialog, ipcMain, type WebContents } from 'electron';
 import { readFile, stat } from 'node:fs/promises';
-import { LiveFileWatcher } from './liveFile.ts';
+import { LiveFileWatcher, OUTSIDE_MESSAGE } from './liveFile.ts';
+import { mayRead } from '@combodeck/core/node';
+import { grantFile } from './trust.ts';
 import { absoluteSource, deckRelative } from './pictures.ts';
 
 export interface TableTextMessage {
@@ -50,10 +52,13 @@ export function registerTableIpc(): void {
       filters: [{ name: 'Data (CSV, TSV, JSON)', extensions: ['csv', 'tsv', 'json'] }],
     };
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-    return result.canceled ? null : (result.filePaths[0] ?? null);
+    const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+    if (chosen) grantFile(chosen);
+    return chosen;
   });
   /** A data file's text and deck-relative path (to insert a live table from it). */
   ipcMain.handle('table:read', async (_e, absPath: string) => {
+    if (!mayRead(absPath)) throw new Error(OUTSIDE_MESSAGE);
     const [bytes, st] = await Promise.all([readFile(absPath), stat(absPath)]);
     return { text: new TextDecoder().decode(bytes), path: deckRelative(absPath), mtimeMs: st.mtimeMs };
   });

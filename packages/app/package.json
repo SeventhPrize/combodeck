@@ -10,6 +10,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "start": "electron .",
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/thirdPartyLicenses.test.mjs",
     "smoke": "electron-vite build && node scripts/smoke.mjs",

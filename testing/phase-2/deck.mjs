@@ -399,12 +399,12 @@ export function steps({ root }) {
   // ---- M20: live data
   page(
     'm20-values',
-    'M20 · Live values and figure scripts',
+    'M20 · Live values and live figures',
     [
       '**20.1** The text at the top shows numbers read from `results.json` and `results.tsv`. Change the accuracy in `results.json` and save: the percentage should update.',
       '**20.2** Choose Insert › Value… and pick a value from `results.tsv`. A new number should be inserted that follows the file.',
-      '**20.3** The bar chart is drawn by `plot.py` at the size of its box. Select it and press Run script in its panel. Resize the box and run it again: the bars and labels should keep their size in points.',
-      '**20.4** Tick "Run this deck\'s scripts by themselves…" in the chart\'s panel. Resizing the box, or changing an accuracy in `results.tsv`, should now redraw the chart by itself.',
+      '**20.3** The chart box follows `plot.svg`, which does not exist yet, so the box shows a missing-file badge. In a terminal in the sandbox folder, run `python plot.py`: the bar chart should appear within a second.',
+      '**20.4** Change an accuracy in `results.tsv` and run `python plot.py` again: the chart should redraw by itself. ComboDeck never runs `plot.py`: the picture only follows the file the script writes.',
     ].join('\n'),
     'M20 · Live data',
   );
@@ -424,7 +424,7 @@ export function steps({ root }) {
     y: 160,
     width: 420,
     height: 260,
-    live: { path: '../plot.svg', script: { command: 'python plot.py', inputs: ['../results.tsv'] } },
+    live: { path: '../plot.svg' },
   });
 
   page(

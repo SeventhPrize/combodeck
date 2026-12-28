@@ -103,6 +103,7 @@ import { insertWebImage, webImageUrl } from '../editor/pictureCommands.ts';
 import { expectTyping } from '../editor/appCommands.ts';
 import { ObjectMenu } from './ObjectMenu.tsx';
 import { openObjectMenu } from '../editor/objectMenuState.ts';
+import { TrustBar, useTrustBar } from './TrustedFolders.tsx';
 
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
@@ -1031,6 +1032,7 @@ function HandlesOverlay({
 export function Canvas(): ReactElement {
   const placingComment = useReview((s) => s.placing !== null);
   const reviewWarning = useReview((s) => s.warning);
+  const trustBar = useTrustBar();
   const warningTone = useReview((s) => s.warningTone);
   const warningAction = useReview((s) => s.warningAction);
   const size = useEditor((s) => s.deck.slideSize);
@@ -1960,7 +1962,11 @@ export function Canvas(): ReactElement {
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
-      {reviewWarning ? (
+      {trustBar && !reviewWarning ? (
+        <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <TrustBar />
+        </div>
+      ) : reviewWarning ? (
         <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           <div role="alert" className={warningTone === 'ai' ? 'canvas-warning ai' : 'canvas-warning'} data-testid="review-warning">
             <span>{reviewWarning}</span>

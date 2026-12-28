@@ -3,6 +3,8 @@ import {
   DECK_FILE,
   diffBundle,
   formatBundleErrors,
+  jsonDepth,
+  MAX_JSON_DEPTH,
   mergeExternal,
   parseBundle,
   serializeDeck,
@@ -84,6 +86,20 @@ describe('bundle serialization', () => {
     const files = serializeDeck(sample());
     files.set('slides/orphan.json', '{ broken');
     expect(parseBundle(files).ok).toBe(true);
+  });
+
+  it('refuses a slide file nested too deeply to walk (v1 review)', () => {
+    const files = serializeDeck(sample());
+    let deep: unknown = { type: 'rect' };
+    for (let i = 0; i < 100_000; i++) deep = { type: 'group', objects: [deep] };
+    // Built as text: JSON.stringify of this would itself overflow.
+    const text = '{"id":"s1","objects":' + '['.repeat(50_000) + ']'.repeat(50_000) + '}';
+    files.set(slidePath('s1'), text);
+    const r = parseBundle(files);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]!.message).toMatch(/nested more than/);
+    expect(jsonDepth(deep, MAX_JSON_DEPTH)).toBeGreaterThan(MAX_JSON_DEPTH);
+    expect(jsonDepth({ a: [1, { b: 2 }] })).toBe(3);
   });
 
   it('maps slide paths both ways', () => {

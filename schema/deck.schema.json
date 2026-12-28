@@ -588,7 +588,6 @@
             "type": "boolean"
           },
           "objects": {
-            "default": [],
             "type": "array",
             "items": {
               "$ref": "#/$defs/SlideObject"
@@ -650,7 +649,6 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
           },
           "slides": {
-            "default": [],
             "type": "array",
             "items": {
               "type": "object",
@@ -909,7 +907,6 @@
                           }
                         },
                         "objects": {
-                          "default": [],
                           "type": "array",
                           "items": {
                             "$ref": "#/$defs/SlideObject"
@@ -1171,7 +1168,6 @@
                           }
                         },
                         "objects": {
-                          "default": [],
                           "type": "array",
                           "items": {
                             "$ref": "#/$defs/SlideObject"
@@ -1336,15 +1332,25 @@
                   "minLength": 1
                 },
                 "before": {
-                  "type": [
-                    "string",
-                    "null"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 },
                 "after": {
-                  "type": [
-                    "string",
-                    "null"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 }
               },
@@ -4152,35 +4158,7 @@
               "minimum": 1,
               "maximum": 9007199254740991
             },
-            "script": {
-              "type": "object",
-              "properties": {
-                "command": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "cwd": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "inputs": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "timeout": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "maximum": 3600
-                }
-              },
-              "required": [
-                "command"
-              ],
-              "additionalProperties": false
-            }
+            "script": {}
           },
           "required": [
             "path"

@@ -1,14 +1,13 @@
-"""Bar chart of results.tsv as SVG, drawn at the size of its box on the slide.
+"""Bar chart of results.tsv as plot.svg, drawn at the size of its box on the slide (420 x 260 pt).
 
-ComboDeck runs this script (Live picture > Run script) with the box size in the environment
-(decision 0025). It needs only the Python standard library.
+Run it yourself (`python plot.py`) in the folder that holds it: the live picture on the M20 slide
+follows plot.svg. ComboDeck never runs it. It needs only the Python standard library.
 """
 import csv
-import os
 
-width = float(os.environ.get("COMBODECK_WIDTH_PT", "360"))
-height = float(os.environ.get("COMBODECK_HEIGHT_PT", "220"))
-output = os.environ.get("COMBODECK_OUTPUT", "plot.svg")
+width = 420.0
+height = 260.0
+output = "plot.svg"
 
 with open("results.tsv", newline="") as f:
     rows = list(csv.DictReader(f, delimiter="\t"))

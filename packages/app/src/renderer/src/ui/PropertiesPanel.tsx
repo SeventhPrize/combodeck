@@ -29,7 +29,6 @@ import {
   type SlideObject,
   type Ellipse,
   type ImageObject,
-  type LiveSource,
   type Rect,
   type Stroke,
   type TextBox,
@@ -79,7 +78,6 @@ import { appCommand, runAppCommand } from '../editor/appCommands.ts';
 import { alignColumns, cellRange, formatCells, setColumnWidths, setRowHeights } from '../editor/tableCommands.ts';
 import { pictureFileUrl, usePictures, type PictureStatus } from '../picture/pictures.ts';
 import { mediaInfo, pictureMediaKind, type MediaInfo, type MediaKind } from '../picture/media.ts';
-import { runScript, trustDeck, useLiveScripts } from '../picture/liveScripts.ts';
 import { ColorPicker, OpacityRow } from './ColorPicker.tsx';
 import { rememberFill, rememberStroke, rememberStrokeOpacity, restoredFill, restoredStroke } from './lastPaint.ts';
 import { useTextEditor } from '../text/active.ts';
@@ -1680,56 +1678,7 @@ function PictureSection({ slideId, picture }: { slideId: string; picture: ImageO
       )}
       {!picture.crop && <PictureFit slideId={slideId} picture={picture} />}
       <CropFields slideId={slideId} picture={picture} />
-      {live && <ScriptFields slideId={slideId} picture={picture as ImageObject & { live: LiveSource }} />}
     </Section>
-  );
-}
-
-/**
- * A live picture's script (decision 0025): the command that makes its file, run with the box size
- * in its environment. It runs on Run script, or by itself in a deck the user allowed.
- */
-function ScriptFields({ slideId, picture }: { slideId: string; picture: ImageObject & { live: LiveSource } }): ReactElement {
-  const live = picture.live;
-  const script = live.script;
-  const run = useLiveScripts((s) => s.runs[picture.id]);
-  const trusted = useLiveScripts((s) => s.trusted);
-  const dir = useEditor((s) => s.dir);
-  const setCommand = (command: string | undefined) => {
-    const { script: _old, ...rest } = live;
-    dispatch('object.update', { slide: slideId, id: picture.id, props: { live: command ? { ...rest, script: { ...script, command } } : rest } }, { label: 'Picture script' });
-  };
-  const size = `${format(picture.width / 72)} × ${format(picture.height / 72)} in`;
-  return (
-    <details className="script-details">
-      <summary title="A command that makes the picture's file, such as a plotting script an assistant wrote">
-        Script: {script ? <code>{script.command}</code> : 'none'}
-      </summary>
-      <TextField label="Command" value={script?.command} placeholder="python plot.py" onCommit={setCommand} />
-      {script && (
-        <>
-          <p className="muted">
-            The command runs in the folder that holds the deck and should write {live.path}. It is told the box size ({size}) in COMBODECK_WIDTH_IN and COMBODECK_HEIGHT_IN.
-          </p>
-          <dl className="picture-info">
-            <dt>Last run</dt>
-            <dd data-testid="script-status">{run ? (run.status === 'running' ? 'Running' : run.status === 'ok' ? `Finished in ${format((run.ms ?? 0) / 1000)} s` : 'Failed') : 'Not run since the deck was opened'}</dd>
-          </dl>
-          {run?.status === 'failed' && run.output && <pre className="script-output" data-testid="script-output">{run.output}</pre>}
-          <div className="button-row">
-            <button type="button" disabled={run?.status === 'running' || !dir} onClick={() => void runScript(picture.id)}>
-              Run script
-            </button>
-          </div>
-          {dir && (
-            <label className="check" title="Scripts are commands from the deck's files. Allow this only for decks you trust.">
-              <input type="checkbox" checked={trusted} onChange={(e) => void trustDeck(dir, e.target.checked)} />
-              Run this deck's scripts by themselves when a box is resized or an input file changes
-            </label>
-          )}
-        </>
-      )}
-    </details>
   );
 }
 

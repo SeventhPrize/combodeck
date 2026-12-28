@@ -26,7 +26,7 @@ const requested = new Map<string, string>();
 
 function projectKey(project: LoadedProject): string {
   const p = project.project;
-  return `${p?.engine ?? ''}|${p?.shell_escape ? 1 : 0}|${project.preamble}`;
+  return `${p?.engine ?? ''}|0|${project.preamble}`;
 }
 
 /** What live floats depend on (decision 0025): the paper's text and its .aux. */

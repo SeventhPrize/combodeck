@@ -11,6 +11,7 @@ import {
   isInside,
   loadBundle,
   packBundle,
+  PACK_LIMITS,
   PORTABLE_MIMETYPE,
   readPack,
   resolveLiveSource,
@@ -102,6 +103,30 @@ describe('.cdh files (decision 0044)', () => {
     await expect(readPack(join(root, 'other.cdh'))).rejects.toThrow(/not a ComboDeck deck/);
     await writeFile(join(root, 'evil.cdh'), zipSync({ mimetype: enc(PORTABLE_MIMETYPE), 'deck.json': enc('{}'), '../evil.txt': enc('x') }));
     await expect(unpackBundle(join(root, 'evil.cdh'), join(root, 'evil.combodeck'))).rejects.toThrow(/unsafe entry/);
+    // Names Windows reads as a drive or a stream, and control characters (v1 review).
+    for (const name of ['deck.json:hidden', 'c:/x.txt', 'media/a\u0007.png']) {
+      await writeFile(join(root, 'odd.cdh'), zipSync({ mimetype: enc(PORTABLE_MIMETYPE), 'deck.json': enc('{}'), [name]: enc('x') }));
+      await expect(readPack(join(root, 'odd.cdh'))).rejects.toThrow(/unsafe entry/);
+    }
+  });
+
+  it('refuses a .cdh that unpacks to too many files or too many bytes (v1 review)', async () => {
+    const enc = (s: string) => new TextEncoder().encode(s);
+    const saved = { ...PACK_LIMITS };
+    try {
+      PACK_LIMITS.entries = 3;
+      await writeFile(join(root, 'many.cdh'), zipSync({ mimetype: enc(PORTABLE_MIMETYPE), 'deck.json': enc('{}'), 'a.txt': enc('a'), 'b.txt': enc('b') }));
+      await expect(readPack(join(root, 'many.cdh'))).rejects.toThrow(/too large to open: more than 3 files/);
+      Object.assign(PACK_LIMITS, saved, { entryBytes: 1000 });
+      // 100 kB of zeros compresses to almost nothing.
+      await writeFile(join(root, 'bomb.cdh'), zipSync({ mimetype: enc(PORTABLE_MIMETYPE), 'deck.json': enc('{}'), 'z.bin': new Uint8Array(100_000) }));
+      await expect(readPack(join(root, 'bomb.cdh'))).rejects.toThrow(/too large to open: z\.bin/);
+      Object.assign(PACK_LIMITS, saved, { totalBytes: 50 });
+      await expect(readPack(join(root, 'many.cdh'))).resolves.toBeDefined();
+      await expect(readPack(join(root, 'bomb.cdh'))).rejects.toThrow(/more than 2 GB/);
+    } finally {
+      Object.assign(PACK_LIMITS, saved);
+    }
   });
 
   it('syncs an outside change into the working folder, touching only what differs', async () => {

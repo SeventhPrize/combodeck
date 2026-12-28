@@ -7,7 +7,7 @@
  * Each Ask opens an AI change set: the deck as it was, and a snapshot of the files in its folder.
  * The assistant closes it with `finish_change` (MCP); otherwise the next Ask closes it.
  */
-import { commentArea, deckComments, diffDecks, findComment, newId, type ChangeSet, type Deck } from '@combodeck/core';
+import { commentArea, deckComments, diffDecks, findComment, newId, promptLine as oneLine, type ChangeSet, type Deck } from '@combodeck/core';
 import { create } from 'zustand';
 import { notify, session, useEditor } from './store.ts';
 import { onChangeClosed, onRestoreFiles, openPanel, recordChange, useReview, warn, type AskKind } from './review.ts';
@@ -276,7 +276,10 @@ const PICTURE_HINTS: Record<PictureSetting, (target: string) => string> = {
 };
 
 /** One line, so pasting it never sends part of it. */
-const oneLine = (text: string): string => text.replace(/\s*\n+\s*/g, ' ').trim();
+/**
+ * Text from a comment (perhaps from someone else's deck) as one line for the terminal: control
+ * characters become spaces, so a carriage return or an escape sequence can never act as a key press.
+ */
 
 /** The prompt pasted into the terminal (decision 0050 §6): small, naming what the assistant can fetch. */
 /** The end of an Ask AI prompt: what the assistant may change, in the user's chosen mode. */

@@ -223,7 +223,7 @@ Claude.
   files it changed, with Keep, Revert, Compare and Reply (Reply pastes a follow-up into the
   terminal).
 - **File snapshots:** at each Ask, ComboDeck copies the files in the deck's folder (under a size
-  limit, about 1 MB; skipping `.git` and the history folder) into `.combodeck-history/<deck name>/`
+  limit, about 1 MB; skipping `.git` and the history folder) into `.combodeck-history/<deck file name>/` (with its extension since the v1 review)
   inside that folder, stored once per distinct content. A folder watcher notes which files change
   during the turn. Revert restores them; Compare shows old and new figures and a text diff for
   scripts.

@@ -5,6 +5,7 @@ import type { ApiReply, ApiRequest } from '../main/api.ts';
 import type { ImageOptions } from '../main/exportPdf.ts';
 import type { StartOptions, StartResult } from '../main/ai.ts';
 import type { FileVersion, HistoryEntry, HistoryFile, HistoryHow } from '../main/history.ts';
+import type { TrustState } from '../main/trust.ts';
 
 export type { FileVersion, HistoryEntry, HistoryFile, StartOptions as AiStartOptions };
 
@@ -12,6 +13,7 @@ export type { FileVersion, HistoryEntry, HistoryFile, StartOptions as AiStartOpt
 export type ImageExportOptions = ImageOptions & { slides?: string[]; names?: string[] };
 
 export type { ApiReply, ApiRequest };
+export type { TrustState };
 
 export interface LiveFileUpdateMessage {
   id: string;
@@ -192,8 +194,29 @@ const api = {
     /** Keep the cited bibliography entries in the bundle. */
     saveReferences: (dir: string, keys: string[]): Promise<void> => ipcRenderer.invoke('project:saveReferences', dir, keys),
   },
-  /** The file path of a file dropped on the window (drag and drop). */
-  pathForFile: (file: File): string => webUtils.getPathForFile(file),
+  /**
+   * The file path of a file dropped on the window (drag and drop). The user chose it, so the deck
+   * may read it (decision 0051).
+   */
+  pathForFile: (file: File): string => {
+    const path = webUtils.getPathForFile(file);
+    if (path) ipcRenderer.sendSync('trust:dropped', path);
+    return path;
+  },
+  /** Trusted Folders (decision 0051): where a deck may read files outside itself. */
+  trust: {
+    state: (): Promise<TrustState> => ipcRenderer.invoke('trust:state'),
+    /** Trust the folder ComboDeck suggests for the files it did not read. */
+    trustSuggested: (): Promise<TrustState> => ipcRenderer.invoke('trust:trustSuggested'),
+    /** Choose a folder to trust in a dialog. */
+    choose: (): Promise<TrustState> => ipcRenderer.invoke('trust:choose'),
+    /** Stop trusting a folder or a file. */
+    remove: (path: string): Promise<TrustState> => ipcRenderer.invoke('trust:remove', path),
+    /** Files the open deck asked for that were not read. */
+    onBlocked: (cb: (s: TrustState) => void) => subscribe('trust:blocked', cb),
+    /** The list changed: read live sources, the theme and the project again. */
+    onChanged: (cb: () => void) => subscribe('trust:changed', cb),
+  },
   /** Used by the hidden print page during export. */
   print: {
     deck: (): Promise<{ deck: string; live: Record<string, string>; theme?: string; slides?: string[]; citations?: string; notes?: boolean; sheet?: string; transparent?: boolean } | null> => ipcRenderer.invoke('print:deck'),
@@ -230,15 +253,6 @@ const api = {
     read: (absPath: string): Promise<{ text: string; path: string; mtimeMs: number }> => ipcRenderer.invoke('table:read', absPath),
     onUpdate: (cb: (u: TableTextMessage) => void) => subscribe('table:update', cb),
     onStatus: (cb: (s: LiveFileStatusMessage) => void) => subscribe('table:status', cb),
-  },
-  /** Live scripts (decision 0025): run one, the deck's permission to run them by themselves, input files. */
-  script: {
-    run: (slide: string, object: unknown): Promise<{ ok: boolean; code: number | null; output: string; ms: number }> => ipcRenderer.invoke('script:run', slide, object),
-    trusted: (dir: string): Promise<boolean> => ipcRenderer.invoke('script:trusted', dir),
-    trust: (dir: string, on: boolean): Promise<void> => ipcRenderer.invoke('script:trust', dir, on),
-    watch: (id: string, paths: string[]): Promise<void> => ipcRenderer.invoke('script:watch', id, paths),
-    unwatch: (id: string): Promise<void> => ipcRenderer.invoke('script:unwatch', id),
-    onChanged: (cb: (id: string) => void) => subscribe('script:changed', cb),
   },
   live: {
     watch: (id: string, path: string): Promise<void> => ipcRenderer.invoke('live:watch', id, path),

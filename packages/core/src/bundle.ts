@@ -56,12 +56,36 @@ function zodErrors(file: string, error: z.ZodError): BundleError[] {
   });
 }
 
+/**
+ * How deeply a deck file may nest (v1 review). Validation, rendering and the commands walk groups and
+ * rich text recursively, so a file nested thousands deep would overflow the stack; real decks stay
+ * below 30.
+ */
+export const MAX_JSON_DEPTH = 256;
+
+/** The nesting depth of a parsed JSON value, counted without recursion (stops past `limit`). */
+export function jsonDepth(value: unknown, limit = MAX_JSON_DEPTH): number {
+  let deepest = 0;
+  const stack: [unknown, number][] = [[value, 1]];
+  while (stack.length) {
+    const [v, depth] = stack.pop()!;
+    if (v === null || typeof v !== 'object') continue;
+    if (depth > deepest) deepest = depth;
+    if (deepest > limit) return deepest;
+    for (const child of Array.isArray(v) ? v : Object.values(v)) if (child !== null && typeof child === 'object') stack.push([child, depth + 1]);
+  }
+  return deepest;
+}
+
 function parseJson(file: string, text: string): { ok: true; value: unknown } | { ok: false; error: BundleError } {
+  let value: unknown;
   try {
-    return { ok: true, value: JSON.parse(text) as unknown };
+    value = JSON.parse(text) as unknown;
   } catch (e) {
     return { ok: false, error: { file, message: `invalid JSON: ${(e as Error).message}` } };
   }
+  if (jsonDepth(value) > MAX_JSON_DEPTH) return { ok: false, error: { file, message: `nested more than ${MAX_JSON_DEPTH} levels deep` } };
+  return { ok: true, value };
 }
 
 /**

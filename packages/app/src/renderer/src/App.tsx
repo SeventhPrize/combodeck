@@ -23,6 +23,7 @@ import { ValueDialog } from './ui/ValueDialog.tsx';
 import { ThemeDialog } from './ui/ThemeDialog.tsx';
 import { LayoutDialog } from './ui/LayoutDialog.tsx';
 import { ReviewDialogs } from './ui/ReviewDialogs.tsx';
+import { listenForTrust, TrustedFoldersDialog, useTrust } from './ui/TrustedFolders.tsx';
 import { listenForAssistant } from './editor/ai.ts';
 import { listenForTerminal } from './ui/TerminalPanel.tsx';
 import { Presenter } from './ui/Presenter.tsx';
@@ -31,7 +32,6 @@ import { effectiveMacros, type ImageObject, type LatexObject } from '@combodeck/
 import { canvasSource, syncPictures, usePictures } from './picture/pictures.ts';
 import { useFrames } from './picture/media.ts';
 import { syncLiveTables } from './table/liveTables.ts';
-import { syncLiveScripts } from './picture/liveScripts.ts';
 import { latexSource, syncLatexBoxes, useLatexBoxes } from './latex/latexBoxes.ts';
 import { MathSvg } from './text/MathSvg.tsx';
 import { setMacros } from './text/mathjax.ts';
@@ -67,7 +67,8 @@ export function App(): ReactElement {
   const pictureSource = useCallback((o: ImageObject): PictureSource => canvasSource(o, pictures, frames), [pictures, frames]);
   useEffect(() => syncPictures(deck, dir), [deck, dir]);
   useEffect(() => syncLiveTables(deck, dir), [deck, dir]);
-  useEffect(() => syncLiveScripts(deck, dir), [deck, dir]);
+  // Files refused belonged to the deck open before (decision 0051).
+  useEffect(() => useTrust.setState({ state: null, barClosed: false }), [dir]);
   const project = useEditor((s) => s.project);
   useEffect(() => syncLatexBoxes(deck, project), [deck, project]);
   const latexBoxes = useLatexBoxes();
@@ -89,6 +90,7 @@ export function App(): ReactElement {
     listenForApi();
     listenForAssistant();
     listenForTerminal();
+    listenForTrust();
     // The loading page stays until the deck is open (or failed to open), then fades out.
     void startup().finally(hideSplash);
     window.addEventListener('keydown', handleKeyDown);
@@ -132,6 +134,7 @@ export function App(): ReactElement {
       <ShortcutsDialog />
       <CommandPalette />
       <AboutDialog />
+      <TrustedFoldersDialog />
       <RecolorDialog />
       <CutDialog />
       <ExportDialogs />

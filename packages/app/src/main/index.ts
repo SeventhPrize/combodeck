@@ -1,3 +1,4 @@
+import './hardening.ts';
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type WebContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { BUNDLE_EXTENSION, DECK_FILE, parseBundle, type Deck } from '@combodeck/core';
@@ -9,8 +10,9 @@ import { OpenBundle, type FileList } from './deckFiles.ts';
 import { exportJobFromEnv, runExportJob } from './batch.ts';
 import { renderCut, renderPdf, renderPngs, type ImageOptions } from './exportPdf.ts';
 import { LiveFileWatcher } from './liveFile.ts';
-import { copyBundleMedia, handleProtocol, liveUrls, registerClipboardIpc, writeClipboardPng, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
+import { copyBundleMedia, getDeckDir, handleProtocol, liveUrls, registerClipboardIpc, writeClipboardPng, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
 import { registerThemeIpc } from './theme.ts';
+import { registerTrust, resetTrustNotices } from './trust.ts';
 import { closePortable, openElsewhere, openPortable, openPortableFile, portableWritten } from './portableDeck.ts';
 import { currentCitations, registerProjectIpc } from './project.ts';
 
@@ -24,7 +26,6 @@ import { aiRunning, registerAiIpc, stopAi } from './ai.ts';
 import { aiFolder, registerHistoryIpc } from './history.ts';
 import { addRecent, listRecent } from './recent.ts';
 import { registerTableIpc } from './liveTables.ts';
-import { registerScriptIpc } from './liveScripts.ts';
 
 // A run with its own state folder (tests, probes, a second profile) also keeps Chromium's storage
 // there, so window-layout and recent-color preferences (localStorage) never leak into the user's own.
@@ -36,13 +37,18 @@ if (process.env['COMBODECK_STATE_DIR']) app.setPath('userData', join(process.env
 if (process.platform === 'win32') app.setAppUserModelId('ComboDeck.App');
 
 registerScheme();
+// Trusted Folders (decision 0051): what a deck may read outside itself.
+registerTrust({
+  deckDir: () => getDeckDir(),
+  owner: () => editor?.webContents,
+  reread: () => LiveFileWatcher.rereadAll(),
+});
 registerPictureIpc();
 registerClipboardIpc();
 registerThemeIpc();
 registerProjectIpc();
 registerLatexIpc();
 registerTableIpc();
-registerScriptIpc();
 
 /** Live-object file watching (SCOPE §6.9): one watcher, updates routed to the requesting window. */
 const liveOwners = new Map<string, WebContents>();
@@ -149,6 +155,7 @@ async function openBundle(owner: WebContents, path: string, fresh = false): Prom
   await bundle?.close();
   bundle = undefined;
   setDeckDir(null);
+  resetTrustNotices();
   let dir = resolve(path);
   let file: string | null = null;
   if (isPortablePath(path)) {
@@ -488,6 +495,7 @@ ipcMain.handle('deck:close', async () => {
   bundle = undefined;
   await closePortable();
   setDeckDir(null);
+  resetTrustNotices();
   await api?.update();
 });
 
@@ -548,6 +556,10 @@ registerHistoryIpc(openDeckPaths);
 registerAiIpc({
   owner: () => (editor && !editor.isDestroyed() ? editor.webContents : undefined),
   api: () => (api ? { port: api.port, token: api.token } : null),
+  folder: () => {
+    const p = openDeckPaths();
+    return p ? aiFolder(p) : null;
+  },
 });
 ipcMain.handle('ai:folder', () => {
   const p = openDeckPaths();

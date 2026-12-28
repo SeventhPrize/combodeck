@@ -169,30 +169,34 @@ describe('combodeck CLI', () => {
     expect((await run(['check', deck])).err).toContain('table "t"');
   });
 
-  it('refreshes live values and runs live scripts only with --run-scripts', async () => {
+  it("refreshes live values, and ignores an older deck's live script", async () => {
     await writeFile(join(tmp, 'r.json'), JSON.stringify({ test: { acc: 0.9134 } }));
-    await writeFile(join(tmp, 'mk.js'), "require('fs').writeFileSync(process.env.COMBODECK_OUTPUT, `<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${process.env.COMBODECK_WIDTH_PT}\" height=\"10\"></svg>`);\n");
-    const script = [
-      { command: 'object.add', args: { slide: 'title', object: { type: 'text', id: 'v', x: 40, y: 40, width: 300, height: 40, content: 'Accuracy {{../r.json#/test/acc | .1%}}' } } },
-      { command: 'object.add', args: { slide: 'title', object: { type: 'image', id: 'p', x: 0, y: 0, width: 144, height: 72, live: { path: '../p.svg', script: { command: 'node mk.js' } } } } },
-    ];
-    expect((await run(['apply', deck, '-'], JSON.stringify(script))).code).toBe(0);
+    const add = { command: 'object.add', args: { slide: 'title', object: { type: 'text', id: 'v', x: 40, y: 40, width: 300, height: 40, content: 'Accuracy {{../r.json#/test/acc | .1%}}' } } };
+    expect((await run(['apply', deck, '-'], JSON.stringify([add]))).code).toBe(0);
     const values = async () => (JSON.parse(await readFile(join(deck, 'deck.json'), 'utf8')) as { values?: Record<string, Record<string, unknown>> }).values;
     expect(await values()).toEqual({ '../r.json': { '/test/acc': 0.9134 } }); // apply reads them
+    // A picture saved by an older ComboDeck with a live script (removed in the v1 review).
+    const slideFile = join(deck, 'slides', 'title.json');
+    const slide = JSON.parse(await readFile(slideFile, 'utf8')) as { objects: unknown[] };
+    slide.objects.push({ type: 'image', id: 'p', x: 0, y: 0, width: 144, height: 72, live: { path: '../p.svg', script: { command: 'node mk.js' } } });
+    await writeFile(slideFile, JSON.stringify(slide, null, 2));
+    await writeFile(join(tmp, 'mk.js'), "require('fs').writeFileSync('ran.txt', 'ran');\n");
     await writeFile(join(tmp, 'r.json'), JSON.stringify({ test: { acc: 0.95 } }));
     const r1 = await run(['refresh', deck]);
+    expect(r1.code).toBe(0);
     expect(r1.out).toContain('values ../r.json: live values updated');
-    expect(r1.out).toContain('script not run (pass --run-scripts to run it)');
+    expect(r1.out).not.toContain('script');
     expect(await values()).toEqual({ '../r.json': { '/test/acc': 0.95 } });
-    expect(existsSync(join(tmp, 'p.svg'))).toBe(false);
-    const r2 = await run(['refresh', deck, '--run-scripts']);
-    expect(r2.out).toContain('values ../r.json: live values unchanged');
-    expect(r2.out).toContain('title/p script ran: node mk.js');
-    expect(await readFile(join(tmp, 'p.svg'), 'utf8')).toContain('width="144"');
+    expect(existsSync(join(tmp, 'ran.txt'))).toBe(false);
+    // The picture just follows its file, made by the user's own pipeline.
+    await writeFile(join(tmp, 'p.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="72"></svg>');
+    expect((await run(['refresh', deck])).code).toBe(0);
     expect(existsSync(join(deck, 'snapshots', 'p.svg'))).toBe(true);
-    await writeFile(join(tmp, 'mk.js'), 'process.exit(3);\n');
-    expect((await run(['refresh', deck, '--run-scripts'])).out).toContain('title/p script failed');
-    expect(existsSync(join(deck, 'snapshots', 'p.svg'))).toBe(true);
+    expect(existsSync(join(tmp, 'ran.txt'))).toBe(false);
+    expect((await run(['refresh', deck, '--run-scripts'])).code).not.toBe(0);
+    // An edit saves the slide again, without the script.
+    expect((await run(['apply', deck, '-'], JSON.stringify([{ command: 'object.move', args: { slide: 'title', ids: ['p'], dx: 1, dy: 0 } }]))).code).toBe(0);
+    expect(await readFile(slideFile, 'utf8')).not.toContain('node mk.js');
   }, 60_000);
 
   it.skipIf(spawnSync('pdflatex', ['--version'], { timeout: 30_000 }).status !== 0)('compiles LaTeX boxes with the project preamble', async () => {

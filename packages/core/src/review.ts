@@ -576,3 +576,12 @@ export const changeRevert = defineCommand({
 });
 
 export const REVIEW_COMMANDS = [commentAdd, commentReply, commentEdit, commentDelete, commentMove, commentResolve, changeRecord, changeKeep, changeRevert] as const;
+
+/**
+ * Text to type into an assistant's prompt as one line (v1 review): control characters (C0, DEL, C1)
+ * become spaces, so a comment cannot press Enter, Escape or send a terminal escape sequence for
+ * the user, and runs of white space become one space.
+ */
+export function promptLine(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim();
+}

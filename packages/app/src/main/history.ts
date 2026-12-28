@@ -18,6 +18,7 @@
  * after a few thousand files.
  */
 import { ipcMain, shell } from 'electron';
+import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
@@ -65,9 +66,25 @@ export function aiFolder(deck: DeckPaths): string {
   return dirname(deck.file ?? deck.dir);
 }
 
+/** Each deck's store folder, worked out once. */
+const stores = new Map<string, string>();
+
+/**
+ * The deck's store: named after the deck with its extension (v1 review), so `talk.cdh` and a
+ * `talk.combodeck` folder beside it keep separate histories. A store made before, named without the
+ * extension, is used while no store of the new name exists.
+ */
 function store(deck: DeckPaths): string {
-  const name = basename(deck.file ?? deck.dir).replace(/\.(cdh|combodeck)$/i, '') || 'deck';
-  return join(aiFolder(deck), HISTORY_DIR, name.replace(/[\\/:*?"<>|]/g, '_'));
+  const path = deck.file ?? deck.dir;
+  let found = stores.get(path);
+  if (found) return found;
+  const safe = (n: string) => n.replace(/[\\/:*?"<>|]/g, '_');
+  const full = basename(path) || 'deck';
+  const named = join(aiFolder(deck), HISTORY_DIR, safe(full));
+  const legacy = join(aiFolder(deck), HISTORY_DIR, safe(full.replace(/\.(cdh|combodeck)$/i, '') || 'deck'));
+  found = !existsSync(named) && legacy !== named && existsSync(join(legacy, 'index.jsonl')) ? legacy : named;
+  stores.set(path, found);
+  return found;
 }
 
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
@@ -151,8 +168,12 @@ async function saveBlob(deck: DeckPaths, hash: string, full: string, bytes: Buff
   known.add(hash);
 }
 
+/** A content hash as the store writes them; anything else (a path, say) is refused. */
+const HASH = /^[0-9a-f]{64}$/;
+
 /** A stored file's content, or null if it is not in the history. */
 async function readBlob(deck: DeckPaths, hash: string): Promise<Buffer | null> {
+  if (!HASH.test(hash)) return null;
   const dir = join(store(deck), 'blobs');
   try {
     return await gunzip(await readFile(join(dir, `${hash}.gz`)));
@@ -197,8 +218,15 @@ function inFolder(deck: DeckPaths, path: string): string {
   const root = aiFolder(deck);
   const full = resolve(root, path);
   if (full !== root && !full.startsWith(root + sep)) throw new Error(`${path} is outside the deck's folder`);
+  // Only the files a snapshot can hold: never inside a hidden folder (.git, .vscode, .claude) or
+  // the others the walk skips, so a change card from someone else's deck cannot write there.
+  const folders = relative(root, full).split(sep).slice(0, -1);
+  if (folders.some((f) => f.startsWith('.') || SKIP_DIRS.has(f) || f.endsWith('.combodeck'))) throw new Error(`${path} is in a folder History does not keep`);
   return full;
 }
+
+/** Files "Open the file" opens in their app: documents and pictures. Anything else (a program, a script, a shortcut) is shown in its folder instead. */
+const OPENABLE = new Set(['.txt', '.md', '.csv', '.tsv', '.json', '.yaml', '.yml', '.toml', '.tex', '.bib', '.log', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.pdf']);
 
 /**
  * Put files back as they were before a change. A file edited again since is left alone and
@@ -382,7 +410,12 @@ export function registerHistoryIpc(paths: () => DeckPaths | null): void {
     }
   });
   ipcMain.handle('history:openFile', async (_e, path: string) => {
-    const err = await shell.openPath(inFolder(deck(), path));
+    const full = inFolder(deck(), path);
+    if (!OPENABLE.has(extname(full).toLowerCase())) {
+      shell.showItemInFolder(full);
+      return true;
+    }
+    const err = await shell.openPath(full);
     return err === '';
   });
   ipcMain.handle('history:folder', () => {

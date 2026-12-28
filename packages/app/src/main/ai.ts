@@ -14,9 +14,9 @@
  */
 import { app, ipcMain, type WebContents } from 'electron';
 import { execFile } from 'node:child_process';
-import { existsSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, extname, isAbsolute, join, resolve } from 'node:path';
+import { delimiter, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import type { IPty } from 'node-pty';
 
 export type Preset = 'claude' | 'codex' | 'gemini' | 'custom';
@@ -25,8 +25,8 @@ export interface StartOptions {
   preset: Preset;
   /** The custom command line; `{mcpConfig}` stands for the MCP configuration file's path. */
   custom: string;
-  /** The working folder: the deck's folder. */
-  cwd: string;
+  /** Ignored (v1 review): main works out the folder itself, from the deck it has open. */
+  cwd?: string;
   cols: number;
   rows: number;
 }
@@ -44,6 +44,8 @@ export interface StartResult {
 export interface AiHost {
   owner(): WebContents | undefined;
   api(): { port: number; token: string } | null;
+  /** The assistant's working folder: the folder holding the open deck, or null if none is open. */
+  folder(): string | null;
 }
 
 /** The command and arguments of each preset, without the MCP connection. */
@@ -82,8 +84,10 @@ function mcpServer(api: { port: number; token: string }): { command: string; arg
 /** Write the MCP configuration file (Claude Code's `--mcp-config` format), readable only by this user. */
 function writeMcpConfig(server: NonNullable<ReturnType<typeof mcpServer>>): string {
   removeMcpConfig();
-  const file = join(tmpdir(), `combodeck-mcp-${process.pid}.json`);
-  writeFileSync(file, `${JSON.stringify({ mcpServers: { combodeck: { type: 'stdio', ...server } } }, null, 2)}\n`, { mode: 0o600 });
+  // A fresh private folder (mode 0700) and a new file (`wx`), so nothing planted in the shared
+  // temporary folder can be written through.
+  const file = join(mkdtempSync(join(tmpdir(), 'combodeck-mcp-')), 'mcp.json');
+  writeFileSync(file, `${JSON.stringify({ mcpServers: { combodeck: { type: 'stdio', ...server } } }, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
   mcpFile = file;
   return file;
 }
@@ -91,7 +95,7 @@ function writeMcpConfig(server: NonNullable<ReturnType<typeof mcpServer>>): stri
 function removeMcpConfig(): void {
   if (!mcpFile) return;
   try {
-    rmSync(mcpFile, { force: true });
+    rmSync(dirname(mcpFile), { recursive: true, force: true });
   } catch {
     // Left in the temporary folder; it holds only this session's token.
   }
@@ -204,6 +208,8 @@ async function start(host: AiHost, options: StartOptions): Promise<StartResult> 
   if (session) return { ok: true, started: false };
   const api = host.api();
   if (!api) return { ok: false, error: 'Turn on AI features to use the Terminal tab.' };
+  const cwd = host.folder();
+  if (!cwd) return { ok: false, error: 'Open a saved deck to use the Terminal tab.' };
   const { words, note } = commandFor(options, api);
   const name = words[0];
   if (!name) return { ok: false, error: notFound(options, name) };
@@ -236,6 +242,9 @@ async function start(host: AiHost, options: StartOptions): Promise<StartResult> 
   env['COMBODECK_AI_PORT'] = String(api.port);
   env['COMBODECK_AI_TOKEN'] = api.token;
   env['TERM'] ??= 'xterm-256color';
+  // Windows: cmd.exe (which runs npm's claude.cmd and codex.cmd) looks for programs such as node in
+  // the current folder first; the deck's folder must never supply them (v1 review).
+  if (process.platform === 'win32') env['NoDefaultCurrentDirectoryInExePath'] = '1';
   let pty: typeof import('node-pty');
   try {
     pty = await import('node-pty');
@@ -244,7 +253,7 @@ async function start(host: AiHost, options: StartOptions): Promise<StartResult> 
     return { ok: false, error: `The terminal could not start: ${e instanceof Error ? e.message : String(e)}` };
   }
   try {
-    session = pty.spawn(file, args, { name: 'xterm-256color', cols: Math.max(20, options.cols), rows: Math.max(5, options.rows), cwd: options.cwd, env });
+    session = pty.spawn(file, args, { name: 'xterm-256color', cols: Math.max(20, options.cols), rows: Math.max(5, options.rows), cwd, env });
   } catch {
     removeMcpConfig();
     return { ok: false, error: notFound(options, name) };

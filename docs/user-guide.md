@@ -1,7 +1,24 @@
 # ComboDeck user guide
 
-This guide covers the Review tab: comments, tracked changes, History, and the AI features. The deck
-format, the `combodeck` command and the local API are in [format.md](format.md).
+This guide covers Trusted Folders and the Review tab: comments, tracked changes, History, and the
+AI features. The deck format, the `combodeck` command and the local API are in
+[format.md](format.md).
+
+## Trusted Folders
+
+A slide deck reads the files in its own folder. A file elsewhere, such as a live picture in
+`../figures/`, a shared theme or a paper's `project.toml`, is read only from a folder you trusted on
+this computer. This keeps a deck someone sends you from copying your own files into itself.
+
+When a deck uses a file from outside its folder, the slide shows the copy saved in the deck, and a
+bar above the slide names the file. **Trust Folder** trusts the folder that holds the files the
+deck uses, and ComboDeck reads them at once. **Choose Folder** lets you pick a different folder,
+such as a project folder one level up. A file you choose yourself in ComboDeck, in an Insert dialog
+or by dropping it on a slide, is trusted on its own and never needs a folder.
+
+**File › Trusted Folders** lists the folders and files you trusted, and removes them. The list
+applies to every deck on this computer and is never saved in a deck. Trust the smallest folder that
+holds what your decks use: trusting your whole home folder lets any deck read any file in it.
 
 ## Comments
 

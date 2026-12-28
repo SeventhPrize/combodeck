@@ -27,7 +27,10 @@ export const ProjectSchema = z
     engine: z.enum(TEX_ENGINES).default('pdflatex'),
     /** Citation style (decision 0021): `author-year-footer` (the default), `numeric`, `apa`, `vancouver`, `harvard1`, or a `.csl` file. */
     cite_style: z.string().min(1).default('author-year-footer'),
-    /** Pass `-shell-escape` to the engine (minted needs it). */
+    /**
+     * Once passed `-shell-escape` to the engine. Ignored since the v1 security review: TeX never runs
+     * other programs, since a deck from someone else could name a project that turns it on.
+     */
     shell_escape: z.boolean().default(false),
   })
   .loose();

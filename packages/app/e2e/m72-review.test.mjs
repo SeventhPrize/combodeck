@@ -163,8 +163,8 @@ test('AI features: off until turned on, then Ask AI through the Terminal tab', {
   await eventually(async () => (await currentSlide()).objects[0].opacity !== 0.25, { message: 'object reverted' });
   await eventually(async () => !(await readdir(work)).includes('fake-output.txt'), { message: 'file removed' });
   // The reverted change is in History: a compressed record and a line in the index.
-  await eventually(async () => (await readFile(join(work, '.combodeck-history', 'demo', 'index.jsonl'), 'utf8').catch(() => '')).includes('"how":"reverted"'), { message: 'history line' });
-  assert.equal((await readdir(join(work, '.combodeck-history', 'demo', 'records'))).length >= 1, true);
+  await eventually(async () => (await readFile(join(work, '.combodeck-history', 'demo.combodeck', 'index.jsonl'), 'utf8').catch(() => '')).includes('"how":"reverted"'), { message: 'history line' });
+  assert.equal((await readdir(join(work, '.combodeck-history', 'demo.combodeck', 'records'))).length >= 1, true);
 
   // An assistant outside ComboDeck connects through the discovery file. As change cards (the
   // default), its edits are gathered into a card; Suggest Only refuses them.
@@ -213,7 +213,7 @@ test('AI features: off until turned on, then Ask AI through the Terminal tab', {
   await page.getByRole('menuitemradio', { name: /Directly/ }).click();
   assert.equal((await api('POST', 'commands', [{ command: 'object.update', args: { slide: s1.id, id: target.id, props: { opacity: 0.3 } } }])).status, 200);
   assert.equal((await currentSlide()).objects[0].opacity, 0.3);
-  await eventually(async () => (await readFile(join(work, '.combodeck-history', 'demo', 'index.jsonl'), 'utf8').catch(() => '')).includes('"how":"applied"'), { timeout: 20000, message: 'direct edit in History' });
+  await eventually(async () => (await readFile(join(work, '.combodeck-history', 'demo.combodeck', 'index.jsonl'), 'utf8').catch(() => '')).includes('"how":"applied"'), { timeout: 20000, message: 'direct edit in History' });
   await page.getByRole('button', { name: /^AI Edits:/ }).click();
   await page.getByRole('menuitemradio', { name: /As Change Cards/ }).click();
 

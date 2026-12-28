@@ -3,7 +3,7 @@
  * Node-only helpers (`@combodeck/core/node`): read and write deck bundles on disk.
  * Used by the app's main process and the CLI. Keep everything else in the DOM-free core.
  */
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import {
@@ -61,16 +61,44 @@ export async function readBundleFiles(dir: string): Promise<Map<string, string>>
 export async function writeFileAtomic(path: string, data: string | Uint8Array): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, data);
   try {
-    await rename(tmp, path);
+    // Flushed to the disk before the rename, so a power cut leaves the old file or the new one.
+    const handle = await open(tmp, 'w');
+    try {
+      await handle.writeFile(data);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
   } catch (e) {
-    // Windows refuses to replace a file another program holds open; fall back to a plain write.
-    await rm(tmp, { force: true });
-    if (!isErrno(e, 'EPERM') && !isErrno(e, 'EACCES') && !isErrno(e, 'EBUSY')) throw e;
-    await writeFile(path, data);
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw e;
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(tmp, path);
+      return;
+    } catch (e) {
+      const busy = isErrno(e, 'EPERM') || isErrno(e, 'EACCES') || isErrno(e, 'EBUSY');
+      if (!busy) {
+        await rm(tmp, { force: true }).catch(() => undefined);
+        throw e;
+      }
+      // Windows refuses to replace a file another program (a virus scanner, a sync client) holds
+      // open for a moment: try again, then fall back to a plain write.
+      if (attempt < 3) {
+        await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+        continue;
+      }
+      await rm(tmp, { force: true }).catch(() => undefined);
+      await writeFile(path, data);
+      return;
+    }
   }
 }
+
+/** The files a deck bundle holds (decision 0002): `deck.json` and `slides/<id>.json`. */
+const BUNDLE_FILE = /^(deck\.json|slides\/[A-Za-z0-9][A-Za-z0-9_-]*\.json)$/;
 
 /** Apply a bundle diff: write files (slides before `deck.json`), then remove files. */
 export async function applyBundleChanges(
@@ -78,6 +106,8 @@ export async function applyBundleChanges(
   write: readonly (readonly [string, string])[],
   remove: readonly string[],
 ): Promise<void> {
+  // Only the bundle's own files (v1 review): a name from elsewhere can never reach outside the deck.
+  for (const path of [...write.map(([p]) => p), ...remove]) if (!BUNDLE_FILE.test(path)) throw new Error(`${path} is not a file of a deck bundle`);
   for (const [path, text] of write) await writeFileAtomic(join(dir, path), text);
   for (const path of remove) await rm(join(dir, path), { force: true });
 }
@@ -141,6 +171,43 @@ export async function pruneSnapshots(dir: string, deck: Pick<Deck, 'slides'> & P
     removed.push(`${SNAPSHOTS_DIR}/${name}`);
   }
   return removed;
+}
+
+// --- files a deck names, outside it (v1 security review: Trusted Folders) ----------------------
+
+/**
+ * Which files outside the open deck this process may read. The app sets it from Trusted Folders:
+ * a deck from someone else must not copy the user's files into itself. Unset (the CLI, tests), every
+ * file may be read.
+ */
+let readGate: ((abs: string) => boolean) | null = null;
+
+/** Set (or clear) the read gate. */
+export function setReadGate(gate: ((abs: string) => boolean) | null): void {
+  readGate = gate;
+}
+
+/** A file the read gate refused: outside the deck and every trusted folder. */
+export class OutsideFileError extends Error {
+  readonly path: string;
+  constructor(path: string) {
+    super(`${path} is outside the deck and its trusted folders`);
+    this.name = 'OutsideFileError';
+    this.path = path;
+  }
+}
+
+/** Whether the read gate allows reading `abs`. */
+export function mayRead(abs: string): boolean {
+  return !readGate || readGate(resolve(abs));
+}
+
+/** Read a file a deck names (a live source, its project, its theme), if the read gate allows it. */
+export async function readSource(path: string): Promise<Buffer>;
+export async function readSource(path: string, encoding: BufferEncoding): Promise<string>;
+export async function readSource(path: string, encoding?: BufferEncoding): Promise<Buffer | string> {
+  if (!mayRead(path)) throw new OutsideFileError(path);
+  return encoding ? readFile(path, encoding) : readFile(path);
 }
 
 /**
@@ -220,7 +287,7 @@ export async function refreshSnapshots(dir: string, deck: Deck): Promise<Snapsho
       }
       let bytes: Uint8Array;
       try {
-        bytes = await readFile(resolveLiveSource(dir, o.live.path));
+        bytes = await readSource(resolveLiveSource(dir, o.live.path));
       } catch {
         reports.push({ ...base, status: 'missing' });
         continue;
@@ -282,7 +349,7 @@ export async function refreshLiveTables(dir: string, deck: Deck): Promise<{ deck
       }
       let text: string;
       try {
-        text = await readFile(resolveLiveSource(dir, o.live.path), 'utf8');
+        text = await readSource(resolveLiveSource(dir, o.live.path), 'utf8');
       } catch {
         reports.push({ ...base, status: 'missing' });
         continue;
@@ -323,7 +390,7 @@ export async function refreshMerges(dir: string, deck: Deck): Promise<{ deck: De
     const base = { slide: slide.id, path: slide.merge.source };
     let text: string;
     try {
-      text = await readFile(resolveLiveSource(dir, slide.merge.source), 'utf8');
+      text = await readSource(resolveLiveSource(dir, slide.merge.source), 'utf8');
     } catch {
       reports.push({ ...base, status: 'missing' });
       continue;
@@ -359,7 +426,7 @@ export async function refreshValues(dir: string, deck: Deck): Promise<{ deck: De
   for (const source of sources) {
     let text: string;
     try {
-      text = await readFile(resolveLiveSource(dir, source), 'utf8');
+      text = await readSource(resolveLiveSource(dir, source), 'utf8');
     } catch {
       reports.push({ path: source, status: 'missing' });
       continue;
@@ -487,7 +554,7 @@ export async function loadProject(dir: string | null, deck: { project?: string |
     };
   };
   if (!path) return fallback('none');
-  const text = await readFile(path, 'utf8').catch(() => undefined);
+  const text = await readSource(path, 'utf8').catch(() => undefined);
   if (text === undefined) return fallback('missing');
   const parsed = parseProject(text);
   if (!parsed.ok) return fallback('invalid', parsed.error);
@@ -497,7 +564,7 @@ export async function loadProject(dir: string | null, deck: { project?: string |
   const read = async (files: string[]) => {
     const parts: string[] = [];
     for (const f of files) {
-      const t = await readFile(abs(f), 'utf8').catch(() => undefined);
+      const t = await readSource(abs(f), 'utf8').catch(() => undefined);
       if (t === undefined) warnings.push(`${f}: not found`);
       else parts.push(t);
     }
@@ -510,7 +577,7 @@ export async function loadProject(dir: string | null, deck: { project?: string |
   let citeStyle = parsed.project.cite_style;
   const files = [path, ...parsed.project.preamble.map(abs), ...parsed.project.bib.map(abs)];
   if (/\.csl$/i.test(citeStyle)) {
-    const xml = await readFile(abs(citeStyle), 'utf8').catch(() => undefined);
+    const xml = await readSource(abs(citeStyle), 'utf8').catch(() => undefined);
     files.push(abs(citeStyle));
     if (xml === undefined || !/<style[\s>]/.test(xml)) {
       warnings.push(`cite_style "${citeStyle}": ${xml === undefined ? 'not found' : 'not a CSL style'}; using author-year-footer`);
@@ -522,19 +589,19 @@ export async function loadProject(dir: string | null, deck: { project?: string |
   let paper: LoadedProject['paper'];
   if (parsed.project.tex_root) {
     const root = abs(parsed.project.tex_root);
-    const rootText = await readFile(root, 'utf8').catch(() => undefined);
+    const rootText = await readSource(root, 'utf8').catch(() => undefined);
     if (rootText === undefined) warnings.push(`tex_root ${parsed.project.tex_root}: not found`);
     else {
       const paperDir = dirname(root);
       const read = async (name: string) => {
         const file = resolve(paperDir, /\.[a-z]+$/i.test(name) ? name : `${name}.tex`);
-        const t = await readFile(file, 'utf8').catch(() => undefined);
+        const t = await readSource(file, 'utf8').catch(() => undefined);
         if (t !== undefined) files.push(file);
         return t;
       };
       const text = await expandInputs(rootText, read);
       const auxFile = root.replace(/\.tex$/i, '') + '.aux';
-      const aux = await readFile(auxFile, 'utf8').catch(() => undefined);
+      const aux = await readSource(auxFile, 'utf8').catch(() => undefined);
       files.push(root, auxFile);
       paper = { root, text, ...(aux !== undefined ? { aux } : {}) };
     }
@@ -600,7 +667,7 @@ export async function renderLatexBoxes(dir: string, deck: Deck, project: LoadedP
   for (const slide of deck.slides) {
     for (const o of walkObjects(slide.objects)) {
       if (o.type !== 'latex') continue;
-      let opts: LatexOptions = { source: o.source, boxPreamble: o.preamble, preamble: project.preamble, ...(p ? { engine: p.engine, shellEscape: p.shell_escape } : {}), searchDirs };
+      let opts: LatexOptions = { source: o.source, boxPreamble: o.preamble, preamble: project.preamble, ...(p ? { engine: p.engine } : {}), searchDirs };
       if (o.float) {
         // A live float (decision 0025): its source comes from the paper; the deck keeps the last one read.
         const f = floatLatexOptions(o, project, opts);
@@ -669,7 +736,7 @@ export async function loadTheme(dir: string, deck: Pick<Deck, 'theme'>): Promise
   };
   let text: string;
   try {
-    text = await readFile(path, 'utf8');
+    text = await readSource(path, 'utf8');
   } catch {
     return { theme: await fallback(), status: 'missing', path };
   }
@@ -682,5 +749,4 @@ export async function loadTheme(dir: string, deck: Pick<Deck, 'theme'>): Promise
 export * from './latex.ts';
 export * from './pdf.ts';
 export * from './instances.ts';
-export * from './scripts.ts';
 export * from './portable.ts';

@@ -50,8 +50,6 @@ import {
   refreshLiveTables,
   refreshMerges,
   refreshValues,
-  liveScripts,
-  runLiveScript,
   type ValuesReport,
   type MergeReport,
   renderLatexBoxes,
@@ -104,10 +102,9 @@ Usage:
                                                    --fix removes snapshots of deleted objects
   combodeck apply <deck> <script.json | -> [--dry-run] [--human]
                                                    apply a JSON list of commands
-  combodeck refresh <deck> [--json] [--run-scripts]
-                                                   update live pictures, tables, values and merges from
-                                                   their files; --run-scripts runs live scripts first
-  combodeck export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes] [--no-refresh] [--run-scripts]
+  combodeck refresh <deck> [--json]               update live pictures, tables, values and merges from
+                                                   their files
+  combodeck export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes] [--no-refresh]
                                                    export a PDF (one page per visible slide;
                                                    --handout: last build step of each;
                                                    --notes: speaker notes under each slide)
@@ -118,7 +115,7 @@ Usage:
                                                    vector files <slide id>.svg|.dxf in mm: text
                                                    as outlines, one layer per colour; --hairline:
                                                    0.01 mm lines; --no-fills: SVG without fills
-  combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh] [--run-scripts]
+  combodeck render <deck> --png [-o dir] [--dpi 192] [--slides a,b] [--no-refresh]
                                                    render visible slides to <slide id>.png
   combodeck pack <deck.combodeck> [out.cdh]        a deck folder as one deck file
   combodeck unpack <deck.cdh> [deck.combodeck]     a deck file as a deck folder (for Git and scripts)
@@ -528,63 +525,29 @@ function formatLatexReport(r: LatexReport): string {
   return `${r.slide}/${r.id} LaTeX: ${r.status === 'error' ? `error: ${r.error ?? ''}; keeping the last render` : r.status}`;
 }
 
-export interface ScriptReport {
-  slide: string;
-  id: string;
-  command: string;
-  status: 'ran' | 'failed' | 'not run';
-  output?: string;
-}
-
-/**
- * Run the deck's live scripts (decision 0025) when `run` is true; otherwise only list them. A deck's
- * scripts are commands from its files, so they run only when the user asks (`--run-scripts`).
- */
-async function runScripts(dir: string, deck: Deck, run: boolean): Promise<ScriptReport[]> {
-  const reports: ScriptReport[] = [];
-  for (const { slide, object } of liveScripts(deck)) {
-    const base = { slide, id: object.id, command: object.live.script.command };
-    if (!run) {
-      reports.push({ ...base, status: 'not run' });
-      continue;
-    }
-    const r = await runLiveScript(dir, slide, object);
-    reports.push({ ...base, status: r.ok ? 'ran' : 'failed', ...(r.output ? { output: r.output } : {}) });
-  }
-  return reports;
-}
-
-function formatScriptReport(r: ScriptReport): string {
-  if (r.status === 'not run') return `${r.slide}/${r.id} script not run (pass --run-scripts to run it): ${r.command}`;
-  if (r.status === 'ran') return `${r.slide}/${r.id} script ran: ${r.command}`;
-  return `${r.slide}/${r.id} script failed: ${r.command}${r.output ? `\n${r.output.replace(/^/gm, '    ')}` : ''}`;
-}
-
-/** Refresh every live picture, live table and LaTeX box of a deck on disk (and run its scripts when `scripts`). */
-export async function refreshBundle(dir: string, scripts = false): Promise<{ pictures: SnapshotReport[]; tables: TableReport[]; latex: LatexReport[]; merges: MergeReport[]; values: ValuesReport[]; scripts: ScriptReport[] }> {
+/** Refresh every live picture, live table and LaTeX box of a deck on disk. */
+export async function refreshBundle(dir: string): Promise<{ pictures: SnapshotReport[]; tables: TableReport[]; latex: LatexReport[]; merges: MergeReport[]; values: ValuesReport[] }> {
   const { tables, latex, merges, values } = await refreshDerived(dir);
   const { deck } = await readDeck(dir);
-  const scriptReports = await runScripts(dir, deck, scripts);
-  return { pictures: await refreshSnapshots(dir, deck), tables, latex, merges, values, scripts: scriptReports };
+  return { pictures: await refreshSnapshots(dir, deck), tables, latex, merges, values };
 }
 
 async function cmdRefresh(argv: string[], io: Io): Promise<number> {
-  const { values, positionals } = parse(argv, { json: { type: 'boolean' }, 'run-scripts': { type: 'boolean' } });
+  const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
   const dir = await deckDir(positionals[0]);
-  const { pictures: reports, tables, latex, merges, values: valueReports, scripts } = await refreshBundle(dir, values['run-scripts'] === true);
+  const { pictures: reports, tables, latex, merges, values: valueReports } = await refreshBundle(dir);
   if (values['json']) {
     io.out(
       JSON.stringify(
-        [...merges.map((r) => ({ kind: 'merge', ...r })), ...valueReports.map((r) => ({ kind: 'values', ...r })), ...scripts.map((r) => ({ kind: 'script', ...r })), ...reports.map((r) => ({ kind: 'picture', ...r })), ...tables.map((r) => ({ kind: 'table', ...r })), ...latex.map((r) => ({ kind: 'latex', ...r }))],
+        [...merges.map((r) => ({ kind: 'merge', ...r })), ...valueReports.map((r) => ({ kind: 'values', ...r })), ...reports.map((r) => ({ kind: 'picture', ...r })), ...tables.map((r) => ({ kind: 'table', ...r })), ...latex.map((r) => ({ kind: 'latex', ...r }))],
         null,
         2,
       ),
     );
-  } else if (!reports.length && !tables.length && !latex.length && !merges.length && !valueReports.length && !scripts.length) io.out('no data merges, live values, pictures, tables or LaTeX boxes');
+  } else if (!reports.length && !tables.length && !latex.length && !merges.length && !valueReports.length) io.out('no data merges, live values, pictures, tables or LaTeX boxes');
   else {
     for (const r of merges) io.out(formatMergeReport(r));
     for (const r of valueReports) io.out(formatValuesReport(r));
-    for (const r of scripts) io.out(formatScriptReport(r));
     for (const r of reports) io.out(formatReport(r));
     for (const r of tables) io.out(formatTableReport(r));
     for (const r of latex) io.out(formatLatexReport(r));
@@ -602,7 +565,6 @@ async function prepareRender(dir: string, values: Values, io: Io): Promise<Deck>
   }
   const { deck } = await readDeck(dir);
   if (!values['no-refresh']) {
-    if (values['run-scripts']) for (const r of await runScripts(dir, deck, true)) if (r.status === 'failed') io.err(`warning: ${formatScriptReport(r)}`);
     for (const r of await refreshSnapshots(dir, deck)) {
       if (r.status === 'missing' || r.status === 'incomplete' || r.status === 'unsupported' || r.status === 'failed') io.err(`warning: ${formatReport(r)}`);
     }
@@ -627,7 +589,6 @@ async function cmdExport(argv: string[], io: Io): Promise<number> {
     rows: { type: 'string' },
     'mark-color': { type: 'string' },
     'no-refresh': { type: 'boolean' },
-    'run-scripts': { type: 'boolean' },
     cut: { type: 'string' },
     hairline: { type: 'boolean' },
     'no-fills': { type: 'boolean' },
@@ -719,7 +680,6 @@ async function cmdRender(argv: string[], io: Io): Promise<number> {
     dpi: { type: 'string' },
     slides: { type: 'string' },
     'no-refresh': { type: 'boolean' },
-    'run-scripts': { type: 'boolean' },
   });
   if (!values['png']) throw new UsageError('render needs --png (the only format for now)');
   const dpi = values['dpi'] === undefined ? 192 : Number(values['dpi']);

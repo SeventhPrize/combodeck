@@ -5,17 +5,51 @@ introductory Illustrator's precision, native TeX math, and **live objects** — 
 LaTeX snippets bound to files that update as your experiments run. Clean hooks (a plain-text deck
 format, a Python SDK and an MCP server) let scripts and LLMs build figures and whole slides.
 
-> **Status:** planning and early prototyping. Nothing is usable yet.
+> **Status:** prototype. The editor works for its author's own talks; installers for Linux and
+> Windows are on the way. Until then, build it from source (below).
 
 ## Documents
 
-- [Scope](notes/SCOPE.md) — design philosophy, requirements and priorities, live-object specs.
-- [Plan](notes/PLAN.md) — architecture, stack, milestones and testing.
+- [User guide](docs/user-guide.md) — how to use the app.
+- [Deck format](docs/format.md) — the files of a deck, the CLI, the local API and the MCP server.
+- [Security](SECURITY.md) — what ComboDeck protects against, and how to report a problem.
+- [Scope](notes/SCOPE.md) and [plan](notes/PLAN.md) — requirements, architecture and milestones.
 
-## Stack (planned)
+## Stack
 
-TypeScript · Electron · React · TipTap (ProseMirror) · MathJax · SVG canvas · optional TeX Live
+TypeScript · Electron · React · ProseMirror · MathJax · SVG canvas · optional TeX Live or MiKTeX
 for full-LaTeX objects · Python SDK.
+
+## Build and run from source
+
+An installer is the easy way, but you can also run ComboDeck straight from a copy of this
+repository, for example on a computer where you cannot run an installer.
+
+You need [Node.js](https://nodejs.org/) 26 or later and Git. pnpm comes with Node through Corepack.
+
+```sh
+git clone https://github.com/SeventhPrize/combodeck.git
+cd combodeck
+corepack enable        # once: makes the pnpm version this repository names available
+pnpm install
+pnpm build
+pnpm start             # opens a new deck; add the full path of a .cdh file or .combodeck folder to open it
+```
+
+The first `pnpm start` downloads Electron's program (about 100 MB) from GitHub. To update later,
+run `git pull`, `pnpm install` and `pnpm build` again. `pnpm dev` runs the app with hot reload
+for development; see [CLAUDE.md](CLAUDE.md) for the other commands.
+
+Optional: TeX Live or MiKTeX (with `pdflatex` and `pdftocairo` on the PATH) for full-LaTeX boxes and
+equations, and Python 3 for the Python SDK in `python/`.
+
+On a work computer, check before you start:
+
+- Some organizations do not allow installing Node.js or running programs you built yourself
+  (Windows AppLocker or similar policies). Ask your IT department first.
+- A proxy may block Electron's download. Set `ELECTRON_MIRROR` to a mirror your network allows,
+  or ask IT to allow `github.com` downloads.
+- Nothing needs administrator rights: Node, pnpm and the app all run from your own folders.
 
 ## License
 
@@ -25,6 +59,20 @@ uses are listed with their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTI
 
 Versions up to and including commit `0ba8787` (28 December 2026) were released under the MIT
 License, and copies taken from them keep those terms.
+
+## Security
+
+A slide deck can come from anyone, so ComboDeck treats an opened deck as untrusted:
+
+- It never runs a program a deck names. TeX runs without shell escape, always; with TeX Live it
+  also cannot open files above its folder or by an absolute path.
+- A deck reads files outside its own folder only from folders you trust on this computer (File ›
+  Trusted Folders). Until then it shows the last copy saved inside it.
+- The window shows only ComboDeck's own page: links open in your browser, and nothing else can load.
+- AI features are off for every deck until you turn them on for it.
+
+See [SECURITY.md](SECURITY.md) for details and for how to report a vulnerability, and
+[docs/reviews](docs/reviews/v1-safety-performance.md) for the full review.
 
 ## AI integration: no responsibility
 

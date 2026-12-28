@@ -1,7 +1,7 @@
 // Watches files behind live objects (SCOPE §6.9). Debounces change events, refuses files that
 // are still being written (truncated PNG/JPEG/SVG), retries, and only emits complete files.
 import { IMAGE_MIME, isCompleteImage as isComplete, PDF_MIME } from '@combodeck/core';
-import { pdfPageToSvg } from '@combodeck/core/node';
+import { mayRead, pdfPageToSvg } from '@combodeck/core/node';
 import { watch, type FSWatcher } from 'chokidar';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
@@ -80,7 +80,17 @@ interface Entry {
   lastHash: string | null;
 }
 
+/** What a file outside the deck and its trusted folders reports (decision 0051). */
+export const OUTSIDE_MESSAGE = 'The file is outside the deck and its trusted folders, so ComboDeck did not read it.';
+
 export class LiveFileWatcher {
+  /** Every watcher, so a change of the trusted folders can read their files again. */
+  private static readonly all = new Set<LiveFileWatcher>();
+  /** Read every followed file again (the trusted folders changed). */
+  static rereadAll(): void {
+    for (const w of LiveFileWatcher.all) for (const id of w.entries.keys()) w.refresh(id);
+  }
+
   private readonly entries = new Map<string, Entry>();
   private readonly watcher: FSWatcher;
   /** Incomplete reads that were retried (for diagnostics). */
@@ -93,6 +103,7 @@ export class LiveFileWatcher {
     this.onUpdate = onUpdate;
     this.onStatus = onStatus;
     this.watcher = watch([], { ignoreInitial: true });
+    LiveFileWatcher.all.add(this);
     const handle = (path: string) => {
       for (const [id, e] of this.entries) if (samePath(e.path, path)) this.schedule(id, DEBOUNCE_MS);
     };
@@ -130,6 +141,7 @@ export class LiveFileWatcher {
   }
 
   close(): Promise<void> {
+    LiveFileWatcher.all.delete(this);
     for (const e of this.entries.values()) if (e.timer) clearTimeout(e.timer);
     this.entries.clear();
     return this.watcher.close();
@@ -147,6 +159,10 @@ export class LiveFileWatcher {
     const e = this.entries.get(id);
     if (!e) return;
     e.timer = null;
+    if (!mayRead(e.path)) {
+      this.onStatus({ id, path: e.path, state: 'unreadable', message: OUTSIDE_MESSAGE });
+      return;
+    }
     let bytes: Uint8Array;
     try {
       bytes = new Uint8Array(await readFile(e.path));

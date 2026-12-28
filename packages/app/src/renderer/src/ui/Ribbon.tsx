@@ -353,6 +353,7 @@ function FileMenu(): ReactElement {
           <CmdItem id="file.open" close={close} />
           <RecentDecks close={close} />
           <CmdItem id="file.showFolder" close={close} />
+          <CmdItem id="file.trustedFolders" close={close} />
           <hr />
           <CmdItem id="file.exportPdf" close={close} />
           <CmdItem id="file.exportImages" close={close} />

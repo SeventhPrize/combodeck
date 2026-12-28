@@ -77,6 +77,7 @@ import { valignCells } from './tableCommands.ts';
 import { REVIEW_APP_COMMANDS } from './reviewCommands.ts';
 import { useReview, warn } from './review.ts';
 import { useAi } from './ai.ts';
+import { openTrustedFolders } from '../ui/TrustedFolders.tsx';
 import { hasText, indent, insertEquation, insertAgenda, insertSectionField, insertSlideNumber, selectedTextHosts, setAlign, setVerticalAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
 
 /** Vertical alignment: the selected cells of a table, else the selected text boxes and shapes. */
@@ -382,6 +383,7 @@ function selectAll(): void {
 
 export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'file.new', title: 'New Window', run: () => void window.combodeck.window.newWindow() },
+  { id: 'file.trustedFolders', title: 'Trusted Folders', run: () => openTrustedFolders() },
   { id: 'file.showFolder', title: 'Show Deck Folder', run: () => void window.combodeck.deck.showFolder(), enabled: (s) => s.dir !== null },
   { id: 'file.open', title: 'Open', run: () => void openDeck() },
   { id: 'file.saveAs', title: 'Save As', run: () => void saveDeckAs() },

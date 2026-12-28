@@ -67,12 +67,33 @@ export async function packBundle(dir: string, file: string): Promise<Uint8Array>
   return zip;
 }
 
+/**
+ * Limits on what a `.cdh` may unpack to (v1 review): a small file must not be able to fill the disk or
+ * the memory (a "zip bomb"). Far above any real deck: the demo deck is about 60 entries.
+ */
+export const PACK_LIMITS = { entries: 10_000, entryBytes: 1024 ** 3, totalBytes: 2 * 1024 ** 3 };
+
 /** The entries of the `.cdh` at `file`, checked: a ComboDeck deck, and no entry that leaves the folder. */
 export async function readPack(file: string): Promise<Map<string, Uint8Array>> {
   let entries: Record<string, Uint8Array>;
+  let count = 0;
+  let total = 0;
+  let tooBig: string | null = null;
   try {
-    entries = unzipSync(new Uint8Array(await readFile(file)));
+    entries = unzipSync(new Uint8Array(await readFile(file)), {
+      // Sizes as the zip states them; fflate unpacks each entry into a buffer of that size.
+      filter: (entry) => {
+        count++;
+        total += entry.originalSize;
+        if (count > PACK_LIMITS.entries) tooBig = `more than ${PACK_LIMITS.entries} files`;
+        else if (entry.originalSize > PACK_LIMITS.entryBytes) tooBig = `${entry.name} unpacks to more than 1 GB`;
+        else if (total > PACK_LIMITS.totalBytes) tooBig = 'it unpacks to more than 2 GB';
+        if (tooBig) throw new Error(tooBig);
+        return true;
+      },
+    });
   } catch (e) {
+    if (tooBig) throw new Error(`${file} is too large to open: ${tooBig}`);
     throw new Error(`${file} is not a ComboDeck deck (it is not a zip file: ${e instanceof Error ? e.message : String(e)})`);
   }
   const mimetype = entries[MIMETYPE_ENTRY] ? new TextDecoder().decode(entries[MIMETYPE_ENTRY]) : null;
@@ -89,7 +110,8 @@ export async function readPack(file: string): Promise<Map<string, Uint8Array>> {
     if (name === MIMETYPE_ENTRY || name.endsWith('/')) continue;
     // Never write outside the folder (an entry named ../x or /x).
     const parts = name.split(/[\\/]/);
-    if (name.startsWith('/') || /^[a-z]:/i.test(name) || parts.includes('..')) throw new Error(`${file}: unsafe entry ${name}`);
+    // Nor a name Windows reads differently: a drive or stream (`:`), control characters.
+    if (name.startsWith('/') || name.includes(':') || /[\u0000-\u001f\u007f]/.test(name) || parts.includes('..')) throw new Error(`${file}: unsafe entry ${name}`);
     out.set(parts.join('/'), bytes);
   }
   return out;

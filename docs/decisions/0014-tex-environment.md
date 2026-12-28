@@ -43,7 +43,7 @@ the renderer), so they stay editable rich text with MathJax math. Code listings 
   the nearest `project.toml` beside the bundle or up to three folders above it. Keys: `tex_root`,
   `preamble` (file or list), `bib` (file or list), `engine` (`pdflatex` default, `xelatex`,
   `lualatex`), `cite_style` (`author-year-footer` default, `numeric`), `shell_escape` (default
-  false). Paths are relative to the toml. Unknown keys are kept (forward compatible).
+  false; ignored since the v1 security review, which removed shell escape). Paths are relative to the toml. Unknown keys are kept (forward compatible).
 - **Preamble → MathJax macros.** `\newcommand`, `\renewcommand`, `\providecommand`,
   `\DeclareRobustCommand`, `\DeclareMathOperator(*)` and `\def`/`\gdef` with `#1…` parameters,
   including an optional first argument (`[body, n, default]` in `macros`). Anything else is
