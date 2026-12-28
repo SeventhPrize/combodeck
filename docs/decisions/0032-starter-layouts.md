@@ -41,3 +41,6 @@ More layouts the user may want (to be decided after the aesthetic review): a tit
 subtitle, authors and date, centred); a section header; comparison (two columns with a heading
 each); text beside a figure; a theorem or definition slide (a styled block under the title); a
 large centred equation; a full-slide figure with a caption.
+
+**Later:** decision 0045 adds layouts the user saves from a slide, kept in the deck and listed after
+these in New Slide ▾.

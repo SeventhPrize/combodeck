@@ -20,6 +20,7 @@ import { FindDialog } from './ui/FindDialog.tsx';
 import { SheetDialog } from './ui/SheetDialog.tsx';
 import { ValueDialog } from './ui/ValueDialog.tsx';
 import { ThemeDialog } from './ui/ThemeDialog.tsx';
+import { LayoutDialog } from './ui/LayoutDialog.tsx';
 import { Presenter } from './ui/Presenter.tsx';
 import { CitationContext, LatexContext, MathContext, PictureContext, ThemeContext, deckCitationInfo, type PictureSource } from '@combodeck/render';
 import { effectiveMacros, type ImageObject, type LatexObject } from '@combodeck/core';
@@ -131,6 +132,7 @@ export function App(): ReactElement {
       <Presenter />
       <Dialog />
       <ThemeDialog />
+      <LayoutDialog />
     </div>
     </CitationContext>
     </LatexContext>

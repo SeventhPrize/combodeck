@@ -128,6 +128,8 @@ export interface EditorState {
   lookCopied: boolean;
   /** Custom slide size dialog is open. */
   slideSizeDialog: boolean;
+  /** Save Slide as Layout (decision 0045) is open. */
+  layoutDialog: boolean;
   /** Deck › Header and Footer… is open (decision 0035). */
   footerDialog: boolean;
   /** Deck macros dialog is open. */
@@ -212,6 +214,7 @@ function initialState(deck: Deck): EditorState {
     palette: false,
     lookCopied: false,
     slideSizeDialog: false,
+    layoutDialog: false,
     footerDialog: false,
     macrosDialog: false,
     repeatDialog: false,

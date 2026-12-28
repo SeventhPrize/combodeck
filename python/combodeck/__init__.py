@@ -166,8 +166,9 @@ class Deck:
 
     # --- conveniences ----------------------------------------------------------------------
 
-    def add_slide(self, *, after: str | None = None, id: str | None = None, parent: str | None = None) -> str:  # noqa: A002
-        args = {k: v for k, v in (("after", after), ("id", id), ("parent", parent)) if v}
+    def add_slide(self, *, after: str | None = None, id: str | None = None, parent: str | None = None, layout: str | None = None) -> str:  # noqa: A002
+        """A new slide; `layout` is a built-in layout (`titleBody`, …) or one of the deck's own (`layout-…`)."""
+        args = {k: v for k, v in (("after", after), ("id", id), ("parent", parent), ("layout", layout)) if v}
         return self.run("slide.add", **args)["id"]
 
     def add_object(self, slide: str, obj: dict[str, Any]) -> str:

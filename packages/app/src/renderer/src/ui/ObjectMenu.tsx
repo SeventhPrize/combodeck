@@ -213,10 +213,11 @@ function MenuAt({ at }: { at: ObjectMenuAt }): ReactElement {
         ) : null}
         <div onMouseEnter={leaveSub} style={{ display: 'contents' }}>
           <CmdItem id="edit.cut" close={close} />
-          <CmdItem id="edit.copy" label={many ? 'Copy Objects' : 'Copy Object'} close={close} />
+          <CmdItem id="edit.copy" label={many ? 'Copy as Objects' : 'Copy as Object'} close={close} />
+          {/* A picture is what other apps most often want, so it sits beside Copy (decision 0041). */}
+          <CmdItem id="edit.copyAsPng" close={close} />
         </div>
         <Sub label="Copy as" {...subProps('copy')}>
-          <CmdItem id="edit.copyAsPng" close={close} />
           <CmdItem id="edit.copyAsSvg" label="Copy as SVG" close={close} />
           <CmdItem id="edit.copyAsText" close={close} />
           <CmdItem id="edit.copyAsJson" label="Copy as JSON" close={close} />

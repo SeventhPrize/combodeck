@@ -1026,6 +1026,34 @@ export const SlideSchema = z
   });
 export type Slide = z.infer<typeof SlideSchema>;
 
+/**
+ * A layout made from a slide (decision 0045): a frozen copy of its objects, and of its place under a
+ * master, that `slide.add` with `layout` stamps onto a new slide (with new object ids). It lives in
+ * the deck (`deck.json` › `layouts`) and nowhere else; the built-in layouts are recipes in code.
+ */
+export const LayoutDefSchema = z
+  .strictObject({
+    /** `layout-…`, unique among the deck's layouts. */
+    id: IdSchema,
+    /** Shown in New Slide ▾. */
+    name: z.string().min(1),
+    /** The master new slides inherit from (when it is still in the deck), with these hidden and restyled. */
+    parent: IdSchema.optional(),
+    hide: z.array(IdSchema).optional(),
+    restyle: z.record(IdSchema, z.record(z.string(), z.unknown())).optional(),
+    /** `false`: new slides do not show the deck's footer. */
+    footer: z.boolean().optional(),
+    objects: z.array(SlideObjectSchema).default([]),
+  })
+  .superRefine((layout, ctx) => {
+    const seen = new Set<string>();
+    for (const o of walkObjects(layout.objects)) {
+      if (seen.has(o.id)) ctx.addIssue({ code: 'custom', path: ['objects'], message: `duplicate object id "${o.id}"` });
+      seen.add(o.id);
+    }
+  });
+export type LayoutDef = z.infer<typeof LayoutDefSchema>;
+
 export const MacrosSchema = z.record(
   z.string().regex(/^[A-Za-z]+$/, 'macro names are letters only'),
   z.union([z.string(), z.tuple([z.string(), z.number().int().min(1).max(9)]), z.tuple([z.string(), z.number().int().min(1).max(9), z.string()])]),
@@ -1105,6 +1133,8 @@ const deckSettings = {
   footer: FooterSchema.optional(),
   /** Symbols (decision 0023): reusable objects that `symbol` objects on the slides draw. */
   symbols: z.array(SymbolDefSchema).optional(),
+  /** Layouts made from slides (decision 0045), shown in New Slide ▾ after the built-in ones. */
+  layouts: z.array(LayoutDefSchema).optional(),
   /**
    * Live values (decision 0025): the last values read for `{{file#/pointer}}` placeholders,
    * source → JSON Pointer → value, so the deck shows them without the files.

@@ -124,9 +124,11 @@ export async function findSnapshot(dir: string, id: string): Promise<string | un
  * equations whose key is not in it. `theme.json` and `project.json` stay. Returns the bundle paths
  * removed. Run it only where undo cannot bring an object back (opening or closing a deck).
  */
-export async function pruneSnapshots(dir: string, deck: Pick<Deck, 'slides'>, mathKeys?: ReadonlySet<string>): Promise<string[]> {
+export async function pruneSnapshots(dir: string, deck: Pick<Deck, 'slides'> & Partial<Pick<Deck, 'symbols' | 'layouts'>>, mathKeys?: ReadonlySet<string>): Promise<string[]> {
   const names = await readdir(join(dir, SNAPSHOTS_DIR)).catch(() => [] as string[]);
-  const ids = new Set(deck.slides.flatMap((s) => [...walkObjects(s.objects)].map((o) => o.id)));
+  // Objects in symbols and layouts (decision 0045) keep their snapshots too.
+  const holders = [...deck.slides, ...(deck.symbols ?? []), ...(deck.layouts ?? [])];
+  const ids = new Set(holders.flatMap((s) => [...walkObjects(s.objects)].map((o) => o.id)));
   const removed: string[] = [];
   for (const name of names) {
     const m = /^(.+)\.(png|jpe?g|svg)$/i.exec(name);

@@ -292,6 +292,10 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
       if (stale.length) warnings.push(`${where}: hide lists ${stale.map((s) => `"${s}"`).join(', ')}, which the parent does not show`);
     }
   }
+  // A layout made from a slide (decision 0045) whose master was removed by hand stamps slides without it.
+  for (const layout of loaded.deck.layouts ?? []) {
+    if (layout.parent !== undefined && !listed.has(layout.parent)) warnings.push(`deck.json: layout "${layout.name}" sits on slide "${layout.parent}", which is not in the deck; its slides get no master`);
+  }
   if (loaded.deck.slides.length > 0 && loaded.deck.slides.every((s) => s.hidden)) {
     warnings.push('every slide is hidden: nothing is presented or exported');
   }

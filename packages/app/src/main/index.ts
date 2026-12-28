@@ -27,6 +27,11 @@ import { registerScriptIpc } from './liveScripts.ts';
 // there, so window-layout and recent-color preferences (localStorage) never leak into the user's own.
 if (process.env['COMBODECK_STATE_DIR']) app.setPath('userData', join(process.env['COMBODECK_STATE_DIR'], 'electron'));
 
+// Windows groups windows, Start's recent list and opened files by this id. Without it they belong to
+// "electron.exe" and show Electron's icon. The launcher stamps the same id on its shortcuts and on
+// .cdh files (scripts/windows/set-app-id.cjs, install-launcher.ps1), which carry the ComboDeck icon.
+if (process.platform === 'win32') app.setAppUserModelId('ComboDeck.App');
+
 registerScheme();
 registerPictureIpc();
 registerClipboardIpc();

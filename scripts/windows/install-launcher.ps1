@@ -16,7 +16,13 @@ if (-not (Test-Path $fileIcon)) { $fileIcon = $icon }
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $run = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launch`""
 
+# Windows groups the app's windows, Start's recent list and opened files by this id; it must match
+# app.setAppUserModelId in packages/app/src/main/index.ts.
+$appId = 'ComboDeck.App'
+$electron = Join-Path $repo 'packages\app\node_modules\electron\dist\electron.exe'
+
 $shell = New-Object -ComObject WScript.Shell
+$links = @()
 $places = @(
   [Environment]::GetFolderPath('Desktop'),
   (Join-Path ([Environment]::GetFolderPath('Programs')) '')
@@ -30,7 +36,14 @@ foreach ($place in $places) {
   $lnk.Description = 'ComboDeck'
   if (Test-Path $icon) { $lnk.IconLocation = "$icon,0" }
   $lnk.Save()
+  $links += (Join-Path $place 'ComboDeck.lnk')
   Write-Output "Shortcut: $(Join-Path $place 'ComboDeck.lnk')"
+}
+# WScript.Shell cannot set a shortcut's app id; Electron can (without it Start shows Electron's icon).
+if (Test-Path $electron) {
+  & $electron (Join-Path $PSScriptRoot 'set-app-id.cjs') @links | Out-Host
+} else {
+  Write-Output 'Electron is not downloaded yet: start ComboDeck once, then run this script again.'
 }
 
 if (-not $NoAssociate) {
@@ -39,6 +52,8 @@ if (-not $NoAssociate) {
   Set-ItemProperty -Path "$classes\.cdh" -Name '(default)' -Value 'ComboDeck.Deck'
   New-Item -Path "$classes\ComboDeck.Deck\shell\open\command" -Force | Out-Null
   Set-ItemProperty -Path "$classes\ComboDeck.Deck" -Name '(default)' -Value 'ComboDeck deck'
+  # Recent .cdh files belong to ComboDeck, not to electron.exe.
+  Set-ItemProperty -Path "$classes\ComboDeck.Deck" -Name 'AppUserModelID' -Value $appId
   if (Test-Path $fileIcon) {
     New-Item -Path "$classes\ComboDeck.Deck\DefaultIcon" -Force | Out-Null
     Set-ItemProperty -Path "$classes\ComboDeck.Deck\DefaultIcon" -Name '(default)' -Value "`"$fileIcon`",0"

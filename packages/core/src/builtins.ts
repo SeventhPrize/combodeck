@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CommandError, CommandRegistry, defineCommand, type CommandEnv } from './commands.ts';
 import { textReplace } from './find.ts';
 import { boxCenter, type Box } from './geometry.ts';
-import { clearParagraphAlign, isEmptyDoc, setList, stripMarks } from './richtext.ts';
+import { clearParagraphAlign, isEmptyDoc, plainText, setList, stripMarks } from './richtext.ts';
 import { markdownToDoc } from './markdown.ts';
 import {
   VERTICAL_ALIGNS,
@@ -42,6 +42,7 @@ import {
   type ConnectorEnd,
   type SymbolDef,
   type SymbolInstance,
+  type LayoutDef,
   type LiveValue,
   type Merge,
   type TextStyle,
@@ -60,7 +61,7 @@ import {
 import { canHoldText, emptyShapeText, expandShorthand, expandUpdateShorthand, isShapeTextHost, textFields, type TextHost } from './textHost.ts';
 import { isKnownCiteStyle } from './bib.ts';
 import { inheritableIds, inheritedObjects, mergeRestyle, parentProblem, slideFamily } from './inherit.ts';
-import { SLIDE_LAYOUTS, layoutObjects } from './layouts.ts';
+import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, layoutObjects, type SlideLayout } from './layouts.ts';
 import {
   deleteColumns,
   deleteRows,
@@ -100,6 +101,8 @@ function allIds(deck: DeckDraft): Set<string> {
     ids.add(s.id);
     for (const o of walkObjects(s.objects as SlideObject[])) ids.add(o.id);
   }
+  // A layout's objects too (decision 0045), so a slide made from it never clashes with them.
+  for (const l of deck.layouts ?? []) for (const o of walkObjects(l.objects as SlideObject[])) ids.add(o.id);
   return ids;
 }
 
@@ -313,8 +316,8 @@ export const slideAdd = defineCommand({
   id: 'slide.add',
   title: 'New slide',
   description:
-    'Add an empty slide after slide `after` (default: right after `parent` if given, else at the end). Returns `{ id }`. Pass `id` to choose the new slide id, `parent` to make it inherit that slide\'s objects (a build step, or a slide on a master), `hidden: true` for a master that is not presented, `layout` for a starter layout (`title`, `titleBody`, `twoColumns`, `threeColumns`: empty text boxes with prompts, sized for the slide; `blank`, the default, has none).',
-  args: z.object({ after: IdSchema.optional(), id: IdSchema.optional(), parent: IdSchema.optional(), hidden: z.boolean().optional(), layout: z.enum(SLIDE_LAYOUTS).optional() }),
+    'Add an empty slide after slide `after` (default: right after `parent` if given, else at the end). Returns `{ id }`. Pass `id` to choose the new slide id, `parent` to make it inherit that slide\'s objects (a build step, or a slide on a master), `hidden: true` for a master that is not presented, `layout` for a layout: a built-in one (`title`, `titleBody`, `twoColumns`, `threeColumns`: empty text boxes with prompts, sized for the slide; `blank`, the default, has none) or one of the deck\'s own (`deck.json` › `layouts`, made with `layout.save`): a copy of its objects with new ids, on its master unless `parent` says otherwise.',
+  args: z.object({ after: IdSchema.optional(), id: IdSchema.optional(), parent: IdSchema.optional(), hidden: z.boolean().optional(), layout: z.string().min(1).optional() }),
   run(deck, { after, id, parent, hidden, layout }) {
     if (id !== undefined) requireUnused(deck, id);
     if (parent !== undefined) findSlide(deck, parent);
@@ -322,14 +325,112 @@ export const slideAdd = defineCommand({
     const anchor = after ?? parent;
     const index = anchor === undefined ? deck.slides.length : deck.slides.indexOf(findSlide(deck, anchor)) + 1;
     const taken = allIds(deck);
-    const objects = layoutObjects(layout ?? 'blank', deck.slideSize).map((o) => SlideObjectSchema.parse({ ...o, id: freshId(deck, 'text', taken) }));
+    const builtIn = layout === undefined || (SLIDE_LAYOUTS as readonly string[]).includes(layout);
+    const def = builtIn ? undefined : (current(findLayoutDraft(deck, layout!)) as LayoutDef);
+    const objects = def
+      ? copiesWithFreshIds(deck, def.objects, taken)
+      : layoutObjects((layout ?? 'blank') as SlideLayout, deck.slideSize).map((o) => SlideObjectSchema.parse({ ...o, id: freshId(deck, 'text', taken) }));
     const slide: Draft<Slide> = { id: slideId, objects };
-    if (parent !== undefined) slide.parent = parent;
+    // A layout's master, while it is still in the deck, unless the caller names another.
+    const master = parent ?? (def?.parent !== undefined && deck.slides.some((x) => x.id === def.parent) ? def.parent : undefined);
+    if (master !== undefined) slide.parent = master;
+    if (def && master !== undefined && master === def.parent) {
+      if (def.hide?.length) slide.hide = [...def.hide];
+      if (def.restyle) slide.restyle = structuredClone(def.restyle);
+    }
+    if (def?.footer === false) slide.footer = false;
     if (hidden) slide.hidden = true;
     deck.slides.splice(index, 0, slide);
     return { id: slideId };
   },
 });
+
+// --- layouts made from slides (decision 0045) ---------------------------------------------------
+
+function findLayoutDraft(deck: DeckDraft, id: string): Draft<LayoutDef> {
+  const def = deck.layouts?.find((l) => l.id === id);
+  if (def) return def;
+  const own = (deck.layouts ?? []).map((l) => `"${l.id}" (${l.name})`);
+  const builtIn = SLIDE_LAYOUTS.map((l) => `"${l}"`).join(', ');
+  throw new CommandError(`no layout "${id}": the built-in ones are ${builtIn}${own.length ? `; the deck has ${own.join(', ')}` : '; the deck has none of its own'}`);
+}
+
+/** A layout id from its name (`Theorem slide` → `layout-theorem-slide`), unused among the deck's layouts. */
+function layoutId(deck: DeckDraft, name: string): string {
+  const base = `layout-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'slide'}`;
+  const taken = new Set((deck.layouts ?? []).map((l) => l.id));
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/** The longest prompt kept from a text box's text. */
+const PROMPT_MAX = 120;
+
+/**
+ * Text boxes as prompts (decision 0045): each text box that has text becomes empty, with that text
+ * (on one line) as its greyed prompt. Other objects, and text in shapes, stay as they are.
+ */
+function asPrompts(objects: readonly SlideObject[]): SlideObject[] {
+  return objects.map((o): SlideObject => {
+    if (o.type === 'group') return { ...o, children: asPrompts(o.children) };
+    if (o.type !== 'text') return o;
+    const text = plainText(o.content).replace(/\s+/g, ' ').trim();
+    if (!text) return o;
+    const placeholder = text.length > PROMPT_MAX ? `${text.slice(0, PROMPT_MAX - 1).trimEnd()}…` : text;
+    return { ...o, content: { type: 'doc', content: [{ type: 'paragraph' }] }, placeholder };
+  });
+}
+
+export const layoutSave = defineCommand({
+  id: 'layout.save',
+  title: 'Save slide as layout',
+  description:
+    'Save slide `slide` as a layout of this deck (decision 0045), shown in New Slide ▾ as `name`: a copy of its objects (new ids), and of its master, hidden and restyled objects and footer setting. `slide.add` with `layout` stamps a copy onto a new slide; later changes to either do not reach the other. `prompts: true` turns text boxes into empty boxes that show their text as a greyed prompt. With `layout`, that layout is replaced (it keeps its id, and its name unless `name` is given). Returns `{ id }`.',
+  args: z.object({ slide: IdSchema, name: z.string().min(1).optional(), prompts: z.boolean().default(false), layout: IdSchema.optional() }),
+  run(deck, { slide: slideId, name, prompts, layout }) {
+    const source = current(findSlide(deck, slideId)) as Slide;
+    const existing = layout !== undefined ? findLayoutDraft(deck, layout) : undefined;
+    if (!existing && name === undefined) throw new CommandError('a new layout needs a `name`');
+    const copies = copiesWithFreshIds(deck, source.objects, allIds(deck));
+    const def: LayoutDef = { id: existing?.id ?? layoutId(deck, name!), name: name ?? existing!.name, objects: prompts ? asPrompts(copies) : copies };
+    if (source.parent !== undefined) def.parent = source.parent;
+    if (source.hide?.length) def.hide = [...source.hide];
+    if (source.restyle) def.restyle = structuredClone(source.restyle);
+    if (source.footer === false) def.footer = false;
+    const layouts = (deck.layouts ??= []);
+    if (existing) layouts[layouts.indexOf(existing)] = def;
+    else layouts.push(def);
+    return { id: def.id };
+  },
+});
+
+export const layoutRename = defineCommand({
+  id: 'layout.rename',
+  title: 'Rename layout',
+  description: 'Rename one of the deck\'s own layouts (its id stays).',
+  args: z.object({ layout: IdSchema, name: z.string().min(1) }),
+  run(deck, { layout, name }) {
+    findLayoutDraft(deck, layout).name = name;
+  },
+});
+
+export const layoutDelete = defineCommand({
+  id: 'layout.delete',
+  title: 'Delete layout',
+  description: 'Delete one of the deck\'s own layouts. Slides made from it stay as they are.',
+  args: z.object({ layout: IdSchema }),
+  run(deck, { layout }) {
+    const def = findLayoutDraft(deck, layout);
+    deck.layouts!.splice(deck.layouts!.indexOf(def), 1);
+    if (!deck.layouts!.length) delete deck.layouts;
+  },
+});
+
+/** A layout's name for a label: a built-in one's, or the deck's own. */
+export function layoutName(deck: Pick<Deck, 'layouts'>, layout: string): string | undefined {
+  return (SLIDE_LAYOUTS as readonly string[]).includes(layout) ? SLIDE_LAYOUT_NAMES[layout as SlideLayout] : deck.layouts?.find((l) => l.id === layout)?.name;
+}
 
 export const slideDuplicate = defineCommand({
   id: 'slide.duplicate',
@@ -362,7 +463,12 @@ export const slideDelete = defineCommand({
     const taken = allIds(deck);
     for (const id of ids) {
       const gone = findSlide(deck, id);
-      for (const child of deck.slides.filter((s) => s.parent === id)) {
+      // Slides and layouts (decision 0045) on the deleted slide.
+      const onIt: { objects: SlideObject[]; hide?: string[] | undefined; parent?: string | undefined; restyle?: unknown }[] = [
+        ...deck.slides.filter((s) => s.parent === id),
+        ...(deck.layouts ?? []).filter((l) => l.parent === id),
+      ];
+      for (const child of onIt) {
         const hidden = new Set(child.hide ?? []);
         const kept = (current(gone).objects as SlideObject[]).filter((o) => !hidden.has(o.id));
         child.objects.unshift(...kept.map((o) => withFreshIds(deck, structuredClone(o), taken)));
@@ -2216,6 +2322,9 @@ export const BUILTIN_COMMANDS = [
   deckSetTheme,
   deckSetValues,
   slideAdd,
+  layoutSave,
+  layoutRename,
+  layoutDelete,
   slideDuplicate,
   slideDelete,
   slideMove,

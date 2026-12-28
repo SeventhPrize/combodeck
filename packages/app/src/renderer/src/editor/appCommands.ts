@@ -3,7 +3,7 @@
  * from core or changes view state; none touches the document directly. A future keyboard-shortcut
  * scheme maps keys onto these ids.
  */
-import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, SLIDE_SIZE_PRESETS, type SlideLayout, ancestors, childInsertPoint, contentProps, walkObjects, type RichDoc, type Slide, type SlideObject, type TableObject } from '@combodeck/core';
+import { SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, SLIDE_SIZE_PRESETS, layoutName, ancestors, childInsertPoint, contentProps, walkObjects, type RichDoc, type Slide, type SlideObject, type TableObject } from '@combodeck/core';
 import {
   dispatch,
   exportPdf,
@@ -108,16 +108,19 @@ const currentSlide = (s: EditorState = state()): Slide | undefined => s.deck.sli
 
 /**
  * A new slide after the current one, on the same master (PowerPoint keeps the layout): its parent is
- * the nearest hidden slide among the current slide and its ancestors (decision 0012).
+ * the nearest hidden slide among the current slide and its ancestors (decision 0012). A layout made
+ * from a slide (decision 0045) brings its own master instead.
  */
-function newSlide(layout?: SlideLayout): void {
+export function newSlide(layout?: string): void {
   const s = state();
   const cur = currentSlide(s);
-  const master = cur ? [cur, ...ancestors(s.deck, cur)].find((x) => x.hidden) : undefined;
+  const own = layout !== undefined && !(SLIDE_LAYOUTS as readonly string[]).includes(layout);
+  const master = cur && !own ? [cur, ...ancestors(s.deck, cur)].find((x) => x.hidden) : undefined;
+  const name = layout ? layoutName(s.deck, layout) : undefined;
   const r = dispatch<{ id: string }>(
     'slide.add',
     { ...(cur ? { after: cur.id } : {}), ...(master ? { parent: master.id } : {}), ...(layout ? { layout } : {}) },
-    layout ? { label: `New Slide (${SLIDE_LAYOUT_NAMES[layout]})` } : {},
+    name ? { label: `New Slide (${name})` } : {},
   );
   if (r) setCurrentSlide(r.id);
 }
@@ -449,6 +452,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'slide.new', title: 'New Slide', run: () => newSlide() },
   ...SLIDE_LAYOUTS.map((layout) => ({ id: `slide.layout.${layout}`, title: `New Slide: ${SLIDE_LAYOUT_NAMES[layout]}`, run: () => newSlide(layout) })),
   { id: 'slide.duplicate', title: 'Duplicate Slide', run: duplicateSlide, enabled: hasSlide },
+  { id: 'slide.saveLayout', title: 'Save Slide as Layout', run: () => useEditor.setState({ layoutDialog: true }), enabled: hasSlide },
   { id: 'slide.delete', title: 'Delete Slide', run: deleteSlide, enabled: hasSlide },
   { id: 'slide.newChild', title: 'Child Slide', run: newChildSlide, enabled: hasSlide },
   {

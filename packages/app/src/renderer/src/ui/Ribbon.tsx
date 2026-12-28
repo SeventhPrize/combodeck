@@ -3,12 +3,13 @@
  * the tabs Home (slides, text, design), Insert (media and outside sources), Draw (shapes, style,
  * arrange and the Illustrator tools) and View, plus Table while a table is selected.
  */
-import { canHoldText, walkObjects, SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type SlideObject, type Stroke, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
+import { canHoldText, walkObjects, SLIDE_LAYOUTS, SLIDE_LAYOUT_NAMES, type SlideLayout, type LayoutDef, type Slide, CITE_STYLES, CITE_STYLE_LABELS, CSL_STYLE_NAMES, citeStyleTitle, COLUMN_RULES, TABLE_BORDERS, TABLE_VERTICALS, UNITS, fromPt, toPt, type ColumnRule, type SlideObject, type Stroke, type TableBorders, type TableVerticals, type Unit } from '@combodeck/core';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useDropdownStyle } from './dropdown.ts';
-import { appCommand, isEnabled, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
+import { appCommand, isEnabled, newSlide, placeSymbol, redefineSymbol, runAppCommand } from '../editor/appCommands.ts';
 import { dispatch, setAutosave, useEditor } from '../editor/store.ts';
 import { FONT_ROLES } from '@combodeck/core';
+import { SlideContent } from '@combodeck/render';
 import { ColorPicker } from './ColorPicker.tsx';
 import { BORDER_NAMES, FIT_LABELS, ParagraphFields, StyleSection, fieldsOf, fitOf, setFit, type Fit } from './PropertiesPanel.tsx';
 import { PlainSections } from './Section.tsx';
@@ -966,6 +967,35 @@ function CountSelect({ kind }: { kind: 'sides' | 'points' }): ReactElement {
   );
 }
 
+const NO_LAYOUTS: readonly LayoutDef[] = [];
+
+/** A small picture of one of the deck's own layouts (decision 0045), drawn like a slide thumbnail. */
+function DeckLayoutThumb({ layout }: { layout: LayoutDef }): ReactElement {
+  const slides = useEditor((s) => s.deck.slides);
+  const title = useEditor((s) => s.deck.title);
+  const size = useEditor((s) => s.deck.slideSize);
+  const deck = useMemo(() => ({ slides, title }), [slides, title]);
+  const slide = useMemo<Slide>(() => {
+    const own: Slide = { id: layout.id, objects: layout.objects };
+    if (layout.parent !== undefined && slides.some((x) => x.id === layout.parent)) {
+      own.parent = layout.parent;
+      if (layout.hide) own.hide = layout.hide;
+      if (layout.restyle) own.restyle = layout.restyle;
+    }
+    if (layout.footer === false) own.footer = false;
+    return own;
+  }, [layout, slides]);
+  // 46 px: the 48 px picture less its 1 px border on each side.
+  const scale = 46 / (size.width * (96 / 72));
+  return (
+    <span className="layout-thumb-slide" aria-hidden>
+      <span style={{ display: 'block', transform: `scale(${scale})`, transformOrigin: '0 0' }}>
+        <SlideContent slide={slide} size={size} deck={deck} />
+      </span>
+    </span>
+  );
+}
+
 /** A sketch of a starter layout for the New Slide menu (M28): the title bar and the body columns. */
 function LayoutThumb({ layout }: { layout: SlideLayout }): ReactElement {
   const cols = layout === 'titleBody' ? 1 : layout === 'twoColumns' ? 2 : layout === 'threeColumns' ? 3 : 0;
@@ -987,6 +1017,7 @@ function LayoutThumb({ layout }: { layout: SlideLayout }): ReactElement {
  */
 function NewSlideButton(): ReactElement {
   const { open, setOpen, anchor, popStyle } = useMenu();
+  const layouts = useEditor((s) => s.deck.layouts) ?? NO_LAYOUTS;
   const command = appCommand('slide.new');
   const keys = shortcutLabel('slide.new');
   return (
@@ -1032,6 +1063,31 @@ function NewSlideButton(): ReactElement {
               {SLIDE_LAYOUT_NAMES[layout]}
             </button>
           ))}
+          {layouts.length > 0 && (
+            <>
+              <hr />
+              <div className="menu-note">This deck&apos;s layouts</div>
+              {layouts.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="menuitem"
+                  data-layout={l.id}
+                  title={`A new slide that starts as a copy of the layout ${l.name}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setOpen(false);
+                    newSlide(l.id);
+                  }}
+                >
+                  <DeckLayoutThumb layout={l} />
+                  {l.name}
+                </button>
+              ))}
+            </>
+          )}
+          <hr />
+          <CmdItem id="slide.saveLayout" close={() => setOpen(false)} />
         </div>
       )}
     </div>

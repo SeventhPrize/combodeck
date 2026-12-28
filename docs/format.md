@@ -55,7 +55,8 @@ theme file the deck's colours and fonts come from, or holds the theme itself (se
 names the TeX project file (see [The TeX environment](#the-tex-environment)); without it the
 nearest `project.toml` beside the bundle or up to three folders above is used. Macros support an
 optional first argument as `[body, number of arguments, default]`. `symbols` (optional) holds the
-deck's symbols (see [Symbols](#symbols)). `values` (optional) keeps the live values last read
+deck's symbols (see [Symbols](#symbols)). `layouts` (optional) holds the deck's own slide layouts
+(see [Layouts](#layouts)). `values` (optional) keeps the live values last read
 (see [Live values](#live-values)). `citeStyle` (optional) is the deck's citation style, one of the
 built-in names below; it overrides the project's `cite_style` (see
 [Citations and references](#citations-and-references)). `footer` (optional) is the deck's header
@@ -594,6 +595,7 @@ One mechanism covers build steps and masters (decision 0012):
   `threeColumns`; `blank` is the default) puts empty text boxes with prompts on the new slide, as
   the slide's own objects, sized for the slide: a bold heading-font title at the top and body-font
   columns under it. Home › New Slide ▾ offers them.
+- The deck's own layouts (decision 0045): see [Layouts](#layouts).
 - A `parent` that is missing or loops back is an error; a `hide` id the parent does not show is a
   `check` warning.
 
@@ -611,6 +613,34 @@ after the parent's family; Shift+Tab in the slide list), `slide.demote` (a slide
 child of its previous sibling; Tab in the slide list), `slide.setHidden`, `slide.hideInherited`, `slide.restyle`,
 `slide.fillPlaceholder`. Deleting a parent keeps its children's look: they get copies of what they
 showed from it and move up to its parent.
+
+### Layouts
+
+A **layout** (decision 0045) is a copy of a slide that new slides start from. Layouts are kept in
+`deck.json` › `layouts`, so they belong to the deck and travel with it:
+
+```json
+"layouts": [
+  { "id": "layout-lecture", "name": "Lecture", "parent": "master",
+    "objects": [ { "type": "text", "id": "lt1", "x": 60, "y": 40, "width": 840, "height": 70,
+                   "placeholder": "Week N: topic", "content": { "type": "doc", "content": [ { "type": "paragraph" } ] } } ] }
+]
+```
+
+- `objects` are the slide's own objects as they were when the layout was saved. `parent`, `hide`,
+  `restyle` and `footer` are the slide's, so a slide made from the layout sits on the same master.
+  Ids inside layouts follow the deck's id rules.
+- `slide.add` with `layout` set to a layout's id makes a slide with copies of its objects under fresh
+  ids. Changing the slide later does not change the layout, nor the other way round. A `parent` given
+  to `slide.add` wins over the layout's.
+- Saved with `prompts: true`, text boxes are kept empty with a `placeholder` holding their text, so
+  a new slide shows it in grey until something is typed.
+- Deleting a layout's master gives the layout copies of what it showed from it.
+
+Commands: `layout.save` (`slide`, `name`, `prompts`; with `layout`, replaces that layout's
+contents), `layout.rename` (`layout`, `name`), `layout.delete` (`layout`). Home › New Slide ▾ lists
+the deck's layouts under the starter ones and ends with Save Slide as Layout, which is also in the
+slide list's right-click menu.
 
 ## Data merge
 
@@ -819,7 +849,7 @@ The JSON is the app's own payload:
 
 Right-click › Copy as › JSON writes that JSON as plain text, so objects can go through a text
 editor or a chat with an LLM, be changed, and be pasted back. Copy as › Text writes only the text,
-Copy as › PNG a picture of the selection (cropped to it, transparent around the objects, at twice
+Copy as PNG (in the menu itself) a picture of the selection (cropped to it, transparent around the objects, at twice
 screen resolution), and Copy as › SVG the outlines of its shapes, lines and text (as in a cut file,
 with fills; pictures, tables, LaTeX boxes and code are left out), cropped to the selection.
 

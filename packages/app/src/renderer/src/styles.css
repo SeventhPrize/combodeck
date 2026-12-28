@@ -2729,3 +2729,44 @@ body.painting [data-testid='slide-canvas'] * {
   cursor: default;
   background: #f4f4f4;
 }
+
+/* Save Slide as Layout (decision 0045) */
+.layout-dialog {
+  width: 460px;
+}
+.layout-dialog .check {
+  align-items: flex-start;
+}
+.layout-list {
+  margin: 10px 0;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  padding: 6px 10px 8px;
+  max-height: 200px;
+  overflow: auto;
+}
+.layout-list legend {
+  padding: 0 4px;
+  color: #555;
+}
+.layout-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.layout-row input {
+  flex: 1;
+}
+.layout-menu-pop .menu-note {
+  padding-top: 2px;
+}
+.layout-thumb-slide {
+  flex: none;
+  width: 48px;
+  height: 27px;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #fff;
+  /* A border, not an outline: the slide inside would paint over an inset outline. */
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+}

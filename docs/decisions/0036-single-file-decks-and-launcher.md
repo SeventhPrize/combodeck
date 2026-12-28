@@ -35,3 +35,8 @@ Both are wanted now; both may be replaced by the Phase 3.5 installers, so they a
   than the build). `install-launcher.ps1` puts ComboDeck shortcuts on the desktop and in the Start menu
   and opens `.cdh` files with ComboDeck on a double-click (per user, `HKCU\Software\Classes`);
   `uninstall-launcher.ps1` removes them.
+- App identity (added after the brand, decision 0042): the app sets the Windows app id
+  `ComboDeck.App`, and the installer stamps the same id on both shortcuts (`set-app-id.cjs`, run with
+  Electron, since WScript.Shell cannot write it) and on the `.cdh` file type. Without it, Windows
+  files the running window, Start's recent list and opened decks under `electron.exe` and shows
+  Electron's icon, even though the shortcut has the ComboDeck icon.

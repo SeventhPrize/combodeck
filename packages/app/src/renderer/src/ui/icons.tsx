@@ -27,6 +27,12 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M10 7.5v5M7.5 10h5" />
     </>
   ),
+  'slide.saveLayout': (
+    <>
+      <rect x="2.5" y="4.5" width="15" height="11" rx="1" />
+      <path d="M5 7.5h10M5 10h4.5M5 12.5h4.5M11.5 10h3.5v2.5h-3.5z" />
+    </>
+  ),
   'slide.duplicate': (
     <>
       <rect x="2.5" y="6.5" width="11" height="8" rx="1" />

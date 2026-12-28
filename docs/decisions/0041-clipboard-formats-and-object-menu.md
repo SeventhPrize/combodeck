@@ -31,7 +31,7 @@ crops its view box to the selection. Both are on demand, so nothing slows plain 
 
 **The right-click menu.** The canvas has its own menu (`ObjectMenu.tsx`), in three forms:
 
-- **Objects:** Cut, Copy Object(s), Copy as ▸, Duplicate, Delete; Copy Look, Paste Look;
+- **Objects:** Cut, Copy as Object(s), Copy as PNG, Copy as ▸ (SVG, Text, JSON), Duplicate, Delete; Copy Look, Paste Look;
   Order ▸, Align ▸ (Align to Slide for one object; Distribute with three or more), Flip ▸;
   Group, Ungroup and Release Mask when they apply; Combine Shapes ▸ for two or more shapes; items
   for the kind of object (crop and change a picture, table rows and cells, convert to path, outline
@@ -45,8 +45,10 @@ works as before. Rotation is not in the menu either: turning is a matter of degr
 panel's angle field, and stepping by 15° through repeated right-clicks would be slow. What does not
 apply is left out; what applies but cannot run now is greyed. Right-clicking an object
 that is not selected selects it first. Shift+F10 and the Menu key open it beside the selection, with
-the arrow keys moving through items and submenus. The plain item reads "Copy Object" rather than
-listing its formats; Copy as names each format, so nobody expects Copy to give a picture.
+the arrow keys moving through items and submenus. The plain item reads "Copy as Object" rather than
+listing its formats, so nobody expects it to give a picture. Copy as PNG sits beside it, outside the
+submenu, since a picture is what other apps most often want (a stopgap until Ctrl+C itself can add
+one; measured at 0.5 to 0.75 s per picture on the development machine, too slow for every copy).
 
 Right-clicking text being typed shows the window's own text menu (Cut, Copy, Paste, Paste as Plain
 Text, Select All) with spelling suggestions, from the main process's `context-menu` event.

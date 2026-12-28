@@ -66,6 +66,7 @@ export function SlideMenu({ at, close }: { at: SlideMenuAt; close: () => void })
       )}
       <hr />
       <CmdItem id="slide.duplicate" close={close} />
+      <CmdItem id="slide.saveLayout" close={close} />
       <CmdItem id="slide.delete" close={close} />
       <CmdItem id="slide.toggleHidden" label={slide?.hidden ? 'Show Slide' : 'Hide Slide'} close={close} />
       <hr />

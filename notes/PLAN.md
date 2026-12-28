@@ -239,6 +239,8 @@ aesthetic review. pptx export and the user guide wait until after that review.
 - **M27 · Performance** on a 100-slide deck. *(done: decision 0033; `pnpm perf`.)*
 - **M28 · Starter layouts.** *(done: decision 0032.)* Blank; title at the top; title and body; title and two columns; title and
   three columns. The TeX field strips stray `$…$` delimiters.
+  Later (decision 0045): the deck's own layouts, saved from a slide (Save Slide as Layout) and
+  listed under the starter ones; each new slide starts as a copy, optionally with prompts.
 - **M29 · Review deck.** *(done: `pnpm sandbox 3`.)* A hands-on deck that walks through every ribbon tab, menu, picker and dialog,
   one area per slide, for the user's aesthetic review.
 
