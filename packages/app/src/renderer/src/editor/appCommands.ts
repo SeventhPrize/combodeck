@@ -448,6 +448,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'edit.find', title: 'Find', run: () => useEditor.setState({ findDialog: { replace: state().findDialog?.replace ?? false } }) },
   { id: 'edit.replace', title: 'Find and Replace', run: () => useEditor.setState({ findDialog: { replace: true } }) },
   { id: 'help.shortcuts', title: 'Keyboard Shortcuts', run: () => useEditor.setState({ shortcutsDialog: true, palette: false }) },
+  { id: 'help.about', title: 'About ComboDeck', run: () => useEditor.setState({ aboutDialog: true, palette: false, shortcutsDialog: false }) },
   { id: 'app.palette', title: 'Command Palette', run: () => useEditor.setState({ palette: true, shortcutsDialog: false }) },
   { id: 'slide.new', title: 'New Slide', run: () => newSlide() },
   ...SLIDE_LAYOUTS.map((layout) => ({ id: `slide.layout.${layout}`, title: `New Slide: ${SLIDE_LAYOUT_NAMES[layout]}`, run: () => newSlide(layout) })),

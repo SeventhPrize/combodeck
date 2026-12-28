@@ -32,6 +32,7 @@ import { hasTable, insertTable, selectedTable, setBorders, setColumnRule, setVer
 import { selectedObjects } from '../editor/drawCommands.ts';
 import { rememberFill, rememberStroke, rememberStrokeOpacity, restoredStroke } from './lastPaint.ts';
 import { Icon } from './icons.tsx';
+import { BrandMark } from './AboutDialog.tsx';
 import { shortcutLabel } from '../editor/shortcuts.ts';
 
 const TABS = ['Home', 'Draw', 'Insert', 'View', 'Table'] as const;
@@ -1699,16 +1700,10 @@ export function Ribbon(): ReactElement {
   return (
     <header className="ribbon">
       <div className="ribbon-tabs" role="tablist">
-        <span className="brand">
-          <svg className="brand-mark" viewBox="-100 -100 200 200" aria-hidden="true">
-            <g fill="none" stroke="currentColor" strokeLinecap="round">
-              <path d="M 23.682 88.382 A 91.5 91.5 0 1 1 23.682 -88.382" strokeWidth={17} />
-              <path d="M 57.88 -64.282 A 86.5 86.5 0 0 1 57.88 64.282" strokeWidth={27} />
-              <path d="M 44 -15 V 15" strokeWidth={16} />
-            </g>
-          </svg>
+        <button type="button" className="brand" title="About ComboDeck" onClick={() => runAppCommand('help.about')}>
+          <BrandMark className="brand-mark" />
           ComboDeck
-        </span>
+        </button>
         <QuickAccess />
         {tabs.map((name) => (
           <button

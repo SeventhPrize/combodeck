@@ -13,6 +13,7 @@ import { FooterDialog } from './ui/FooterDialog.tsx';
 import { MacrosDialog } from './ui/MacrosDialog.tsx';
 import { RepeatDialog } from './ui/RepeatDialog.tsx';
 import { CommandPalette, ShortcutsDialog } from './ui/ShortcutsDialog.tsx';
+import { AboutDialog } from './ui/AboutDialog.tsx';
 import { RecolorDialog } from './ui/RecolorDialog.tsx';
 import { CutDialog } from './ui/CutDialog.tsx';
 import { ExportDialogs } from './ui/ExportDialogs.tsx';
@@ -125,6 +126,7 @@ export function App(): ReactElement {
       <RepeatDialog />
       <ShortcutsDialog />
       <CommandPalette />
+      <AboutDialog />
       <RecolorDialog />
       <CutDialog />
       <ExportDialogs />

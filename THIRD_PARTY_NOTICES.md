@@ -7,14 +7,15 @@ read from the installed packages (`package.json` and license files), not from me
 Keep this file current: add a row whenever a dependency, font, style or other outside file is added,
 and remove the row when it goes. A `pnpm install` that changes a version may change a license.
 
-## Shipped with the app, the CLI or the core library
+## Packages
 
-These are runtime dependencies, so their code (or data) is part of what ComboDeck distributes.
+These are runtime dependencies shipped with the app, the CLI or the core library, so their code (or
+data) is part of what ComboDeck distributes.
 
 | Package | Version | License | Used by | What for |
 |---|---|---|---|---|
-| [citeproc](https://github.com/juris-m/citeproc-js) (citeproc-js) | 2.5.0 | CPAL-1.0 OR AGPL-1.0 | core | Formats citations and reference lists in CSL styles |
-| [@citation-js/plugin-csl](https://citation.js.org/) | 0.9.0 | MIT (code); see the CSL row below for its styles and locales | core | Built-in APA, Vancouver and Harvard styles and the CSL locales |
+| [citeproc](https://github.com/juris-m/citeproc-js) (citeproc-js) | 2.5.0 | CPAL-1.0 (chosen) OR AGPL-3.0-or-later | core | Formats citations and reference lists in CSL styles |
+| [@citation-js/plugin-csl](https://citation.js.org/) | 0.9.0 | MIT (code), CC BY-SA 3.0 (styles and locales) | core | Built-in APA, Vancouver and Harvard styles and the CSL locales |
 | [immer](https://github.com/immerjs/immer) | 11.2.26 | MIT | core | Undo through patches |
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | core | Packs and unpacks single-file decks (`.cdh`) |
 | [polygon-clipping](https://github.com/mfogel/polygon-clipping) | 0.15.7 | MIT | core | Pathfinder (unite, intersect, subtract, exclude) and outline stroke |
@@ -32,30 +33,39 @@ These are runtime dependencies, so their code (or data) is part of what ComboDec
 | [@modelcontextprotocol/sdk](https://modelcontextprotocol.io) | 1.32.3 | MIT | cli | The MCP server (`combodeck mcp`) |
 
 Workspace packages pull in further transitive dependencies; `pnpm licenses list --prod` lists them all.
+The app's build collects the full license text of every package it ships, these and theirs, into
+`third-party-licenses.txt`, which the About popup shows (decision 0048).
 
 ## Fonts
 
 | Font | Package | Version | License |
 |---|---|---|---|
-| Source Sans 3 | [@fontsource/source-sans-3](https://fontsource.org/fonts/source-sans-3) | 5.3.2 | SIL Open Font License 1.1 |
-| Source Serif 4 | [@fontsource/source-serif-4](https://fontsource.org/fonts/source-serif-4) | 5.3.2 | SIL Open Font License 1.1 |
-| Source Code Pro | [@fontsource/source-code-pro](https://fontsource.org/fonts/source-code-pro) | 5.3.2 | SIL Open Font License 1.1 |
+| [Source Sans 3](https://github.com/adobe-fonts/source-sans) | [@fontsource/source-sans-3](https://fontsource.org/fonts/source-sans-3) | 5.3.2 | SIL Open Font License 1.1 |
+| [Source Serif 4](https://github.com/adobe-fonts/source-serif) | [@fontsource/source-serif-4](https://fontsource.org/fonts/source-serif-4) | 5.3.2 | SIL Open Font License 1.1 |
+| [Source Code Pro](https://github.com/adobe-fonts/source-code-pro) | [@fontsource/source-code-pro](https://fontsource.org/fonts/source-code-pro) | 5.3.2 | SIL Open Font License 1.1 |
 
-The fonts are by Adobe. The Open Font License lets them be bundled and redistributed, but not sold
-on their own, and modified versions may not use the reserved font names.
+The fonts are by Adobe: each font file carries Adobe's copyright notice "with Reserved Font Name
+'Source'". Fontsource's license files name Google Inc. instead, so the build's
+`third-party-licenses.txt` adds Adobe's notice as the fonts state it. The Open Font License lets the
+fonts be bundled and redistributed, but not sold on their own, and modified versions may not use the
+reserved font names.
 
-## Citation styles and locales (Citation Style Language project)
+## Citation styles
+
+The styles and locales come from the Citation Style Language project.
 
 | Work | Where | License |
 |---|---|---|
 | IEEE, MLA Handbook 9th edition, Chicago Manual of Style 18th edition (author-date), Association for Computing Machinery, and Nature styles, from [citation-style-language/styles](https://github.com/citation-style-language/styles) | `packages/core/src/csl-styles.json` (downloaded December 2026, unchanged) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
-| APA, Vancouver and Harvard styles, and the CSL locales (en-US, nl-NL, fr-FR, de-DE, es-ES) | inside `@citation-js/plugin-csl` | CC BY-SA 3.0 |
+| APA, Vancouver and Harvard styles, from [citation-style-language/styles](https://github.com/citation-style-language/styles), and the CSL locales (en-US, nl-NL, fr-FR, de-DE, es-ES), from [citation-style-language/locales](https://github.com/citation-style-language/locales) | inside `@citation-js/plugin-csl` | CC BY-SA 3.0 |
 
 Each style keeps its authors, contributors and `<rights>` notice inside its XML. CC BY-SA asks that
 the credit stays with the work and that changed versions are shared under the same license. The
 styles are used as data and are not modified.
 
-## Used to build and test (not shipped)
+## Used to build and test
+
+These are not shipped with ComboDeck.
 
 | Package | Version | License |
 |---|---|---|
@@ -68,7 +78,7 @@ styles are used as data and are not modified.
 | [playwright-core](https://playwright.dev) | 1.66.1 | Apache-2.0 |
 | [pdfjs-dist](https://mozilla.github.io/pdf.js/) | 6.5.438 | Apache-2.0 |
 | [pixelmatch](https://github.com/mapbox/pixelmatch) | 8.0.0 | ISC |
-| `@types/node`, `@types/react`, `@types/react-dom` (DefinitelyTyped) | 26.6.12, 19.3.4, 19.3.0 | MIT |
+| [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) (`@types/node`, `@types/react`, `@types/react-dom`) | 26.6.12, 19.3.4, 19.3.0 | MIT |
 
 Electron is listed here because it is a dev dependency of the workspace. An installer built from the
 app (Phase 3.5) ships the Electron runtime, and its notices must go with it.
@@ -79,10 +89,22 @@ ComboDeck does not bundle these. It calls them if the user has them: a TeX distr
 `latex` boxes and paper floats, for example TeX Live or MiKTeX), and Python (for scripts behind live
 objects). Their licenses apply to the user's own installation.
 
-## Open question: citeproc-js
+## citeproc-js and the CPAL
 
-citeproc-js is offered under the Common Public Attribution License 1.0 or the Affero GPL 1.0, at the
-user's choice. CPAL is a weak copyleft license with an attribution requirement: changes to
-citeproc-js itself must be shared, and a program built on it must show the attribution its Exhibit B
-names. This suits a personal tool. Before ComboDeck is distributed more widely, decide whether to
-keep it (and show the attribution in an About box) or move to another CSL engine.
+citeproc-js is offered under the Common Public Attribution License 1.0 or later, or the GNU Affero
+General Public License 3.0 or later, at the user's choice. Its `package.json` says "AGPL-1.0", but
+its LICENSE file, and the upstream repository's, says version 3. ComboDeck uses it under the CPAL,
+unmodified (no patches).
+
+What the CPAL asks of ComboDeck when the app is distributed (decision 0048):
+
+- **The license text.** The package's LICENSE file only points to the CPAL, so the build adds the
+  full CPAL text (`packages/app/scripts/licenses/CPAL-1.0.txt`, as SPDX publishes it) to
+  `third-party-licenses.txt`.
+- **A notice that the source is available, and where** (CPAL §3.6). `third-party-licenses.txt`
+  says ComboDeck includes citeproc-js 2.5.0 unmodified and gives its npm tarball and repository.
+- **No attribution display.** CPAL §14 asks for a credit at every launch only when the license's
+  Exhibit B names one, and citeproc-js's license names none, in the package and upstream (checked
+  December 2026). Its row in the About popup's Acknowledgements tab is a courtesy.
+- **Changes would have to be published.** If ComboDeck ever patches citeproc-js, the changed
+  source must be published under the CPAL with a dated description of the changes (§3.2, §3.3).

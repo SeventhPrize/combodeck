@@ -19,4 +19,9 @@ for full-LaTeX objects · Python SDK.
 
 ## License
 
-[MIT](LICENSE)
+ComboDeck is released under the [Apache License 2.0](LICENSE). Anyone who redistributes it, changed
+or not, must pass on the attribution in [NOTICE](NOTICE). The packages, fonts and styles ComboDeck
+uses are listed with their licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Versions up to and including commit `0ba8787` (28 December 2026) were released under the MIT
+License, and copies taken from them keep those terms.

@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "description": "The combodeck command: check, apply, refresh, export, render",
-  "license": "MIT",
+  "license": "Apache-2.0",
+  "author": "George Lyu",
   "type": "module",
   "bin": {
     "combodeck": "./bin/combodeck.mjs"

@@ -2,7 +2,8 @@
   "name": "combodeck-workspace",
   "private": true,
   "description": "ComboDeck monorepo",
-  "license": "MIT",
+  "license": "Apache-2.0",
+  "author": "George Lyu",
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {

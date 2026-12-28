@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "description": "ComboDeck document model, schema, commands and geometry (no DOM)",
-  "license": "MIT",
+  "license": "Apache-2.0",
+  "author": "George Lyu",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

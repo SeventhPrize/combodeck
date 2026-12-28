@@ -279,6 +279,10 @@ The aesthetic review (from the review deck's notes, 2026-12-26), in this order:
 AppImage and `.deb` builds (CI on tagged releases), desktop entry, application icon, opening
 `*.combodeck` folders from the file manager.
 
+- **License files in every installer**: follow the checklist in decision 0048 (our LICENSE and
+  NOTICE, `third-party-licenses.txt`, Electron's notices, main-process packages with their own
+  license files). A test on the built installer should check they are there.
+
 - **Finish the launcher** (decision 0036; `.cdh` became the deck file in decision 0044).
   Maybe later: open a large `.cdh` without unpacking every file first. Start faster: no rebuild check on launch, a packaged app instead of `electron.cmd`,
   New and Open windows that do not start a second cold app. Replace the Windows scripts with the

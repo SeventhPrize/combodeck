@@ -124,6 +124,8 @@ export interface EditorState {
   /** The shortcut reference card (F1) and the command palette (Ctrl+Shift+P) are open (M25). */
   shortcutsDialog: boolean;
   palette: boolean;
+  /** The About popup (the header's ComboDeck logo) is open. */
+  aboutDialog: boolean;
   /** A look has been copied (Ctrl+Alt+C), so Paste Look is enabled. */
   lookCopied: boolean;
   /** Custom slide size dialog is open. */
@@ -212,6 +214,7 @@ function initialState(deck: Deck): EditorState {
     showGuides: true,
     shortcutsDialog: false,
     palette: false,
+    aboutDialog: false,
     lookCopied: false,
     slideSizeDialog: false,
     layoutDialog: false,

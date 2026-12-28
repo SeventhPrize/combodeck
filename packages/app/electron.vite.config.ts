@@ -1,5 +1,6 @@
 import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
+import { thirdPartyLicensesPlugin } from './scripts/thirdPartyLicenses.mjs';
 
 // Workspace packages ship TypeScript source, so main must bundle them (and their own dependencies,
 // which pnpm does not hoist into this package) instead of leaving them as runtime requires.
@@ -11,7 +12,8 @@ export default defineConfig({
   },
   preload: {},
   renderer: {
-    plugins: [react()],
+    // The full license texts of the shipped packages, for the About popup and as a file (decision 0048).
+    plugins: [react(), thirdPartyLicensesPlugin()],
     // MathJax loads font data files on demand (src/renderer/src/text/mathjax.ts maps them onto
     // import.meta.glob). Those files register on the font module they import; if Vite pre-bundles
     // MathJax into node_modules/.vite, the app holds a second copy of the font, the data lands on

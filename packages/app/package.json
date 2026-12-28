@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "description": "ComboDeck desktop app (Electron main + React renderer)",
-  "license": "MIT",
+  "license": "Apache-2.0",
+  "author": "George Lyu",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
