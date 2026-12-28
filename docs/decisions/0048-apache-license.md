@@ -49,8 +49,10 @@ installer or other built copy of the app that leaves this machine must carry:
 3. Electron's `LICENSE` and `LICENSES.chromium.html` (Chromium, Node.js and the libraries they
    bundle, including FFmpeg under the LGPL as a separate library). electron-builder includes both by
    default; keep them.
-4. The packages the main process loads from `node_modules` at run time (`chokidar`, `pdf-lib`),
-   copied whole with their own license files.
+4. The packages the main process loads from `node_modules` at run time, copied whole with their
+   own license files. Since the installers (decision 0052) that is only `node-pty`; `chokidar` and
+   `pdf-lib` are bundled, and their licenses are in `third-party-licenses.txt`.
+   `packages/app/scripts/checkPackage.mjs` checks this list on a packaged app.
 
 And:
 

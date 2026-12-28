@@ -78,6 +78,7 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm test` | Unit tests in every package |
 | `pnpm build` | Build every package (app → `packages/app/out/`) |
 | `pnpm start` | Run the built app (add a deck's full path to open it) |
+| `pnpm dist` | Build this platform's installers into `packages/app/dist/` (decision 0052; releases are built by `.github/workflows/release.yml` on a `v*` tag). `node packages/app/scripts/checkPackage.mjs` and `smokePackage.mjs` check the packaged app |
 | `pnpm smoke` | Build the app, launch it in smoke mode, exit 0 if the window and slide render |
 | `pnpm smoke:dev` | The same against the dev server (`electron-vite dev`) on a copy of the demo deck; fails if any equation does not render (catches dev-only bundling bugs) |
 | `pnpm e2e` | Build the app and run the end-to-end tests in `packages/app/e2e/` (Playwright drives Electron; `node --test`) |
@@ -85,7 +86,7 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm sandbox <phase> [--reset]` | Build that phase's hands-on test deck (`testing/phase-<n>/`) in `~/combodeck-sandbox/phase-<n>/` and open it with `pnpm dev`. Every phase ends with one: a slide per feature area, each with numbered checks for the user |
 | `pnpm perf [--slides N] [--keep]` | Build a 100-slide deck (or N) and time the built app on it: opening, changing slides, editing, the slide show (decision 0033) |
 | `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `pack`, `unpack`, `theme`, `commands`, `schema` (see `docs/format.md`) |
-| `scripts\windows\install-launcher.ps1` | Desktop and Start-menu shortcuts that start the built app (`launch.cjs`, run by Electron, rebuilds it when stale), and `.cdh` files opening on a double-click (decision 0036) |
+| `scripts\windows\install-launcher.ps1` | Desktop and Start-menu shortcuts that start the built app (`launch.cjs`, run by Electron, rebuilds it when stale), and `.cdh` files opening on a double-click (decision 0036). For running from source; the installer replaces it (decision 0052) |
 
 Smoke mode is driven by env vars `COMBODECK_SMOKE=1` and `COMBODECK_SMOKE_SCREENSHOT=<png>`; it also
 works with `pnpm dev`. Use a screenshot to check UI changes visually.

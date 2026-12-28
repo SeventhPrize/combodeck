@@ -22,6 +22,7 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import { watch, type FSWatcher } from 'chokidar';
 import { BUNDLE_EXTENSION, DECK_FILE } from '@combodeck/core';
 import { packBundle, PORTABLE_EXTENSION, setDeckHome, syncFromPack, unpackBundle } from '@combodeck/core/node';
+import { OWNER_FILE, processAlive } from './housekeeping.ts';
 
 interface Session {
   file: string;
@@ -72,14 +73,6 @@ function slot(file: string, own = false): { dir: string; marker: string } {
   return { dir: join(root, `${name}${BUNDLE_EXTENSION}`), marker: join(root, 'unsaved') };
 }
 
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as { code?: string }).code === 'EPERM';
-  }
-}
 
 /**
  * Where else the deck is open, from its lock file: 'in another ComboDeck window', 'on another
@@ -167,6 +160,8 @@ export async function openPortable(path: string, win: BrowserWindow | null, onEr
     await rm(marker, { force: true });
     packed = sha256(new Uint8Array(await readFile(file)));
   }
+  // Marks the working copy as in use, so housekeeping in another window leaves it alone.
+  await writeFile(join(dirname(dir), OWNER_FILE), `${process.pid}\n`).catch(() => {});
   const home = portableHome(file);
   setDeckHome(dir, home);
   if (access === 'free') await writeLock(file);

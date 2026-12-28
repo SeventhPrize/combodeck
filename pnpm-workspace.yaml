@@ -6,3 +6,5 @@ packages:
 # binaries; on Linux it compiles them (node-gyp, which needs Python, make and a C++ compiler).
 allowBuilds:
   node-pty: true
+  # electron-builder's Squirrel.Windows helper; ComboDeck's Windows installer is NSIS, so it never runs.
+  electron-winstaller: false

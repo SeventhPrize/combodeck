@@ -26,7 +26,7 @@ from typing import Any, Iterator
 from ._backends import AppBackend, ComboDeckError, FileBackend, find_app, state_dir
 
 __all__ = ["Deck", "Batch", "ComboDeckError", "open", "connect", "state_dir"]
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 
 def open(path: str | os.PathLike[str], *, live: bool | None = None) -> "Deck":  # noqa: A001 - mirrors builtins.open on purpose

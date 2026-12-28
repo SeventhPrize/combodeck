@@ -335,6 +335,11 @@ hands-on sandbox deck per phase). What remains for **v1**:
   (tokens, paths that leave the deck folder, what an AI assistant can reach), file handling
   (`.cdh` unpacking, live sources, scripts), dependencies, and `pnpm perf` on large decks.
 
+*(Review done 2026-12-28: `docs/reviews/v1-safety-performance.md`, decision 0051. Installers done
+2026-12-28, decision 0052: an NSIS installer for Windows, an AppImage and a `.deb` for Linux, built
+on a `v*` tag into a draft release; storage housekeeping as in Phase 3.5. Opening a deck in a new
+window still starts a second copy of the app. Left for v1: the user guides.)*
+
 ### Phase 4 — Stretch (if time permits)
 
 pptx export tier 2 (native text, shapes and tables); self-contained HTML export; Beamer export;

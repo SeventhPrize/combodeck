@@ -74,6 +74,7 @@ These are not shipped with ComboDeck.
 |---|---|---|
 | [electron](https://github.com/electron/electron) | 45.8.2 | MIT (the Electron binary also bundles Chromium and Node.js; their notices ship in its `LICENSES.chromium.html`) |
 | [electron-vite](https://electron-vite.org) | 6.0.0 | MIT |
+| [electron-builder](https://www.electron.build) | 26.18.0 | MIT (builds the installers; the Windows installer it makes runs NSIS code, which is under the zlib/libpng license) |
 | [vite](https://vite.dev) | 8.4.5 | MIT |
 | [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react) | 6.4.0 | MIT |
 | [vitest](https://vitest.dev) | 5.1.2 | MIT |
@@ -83,14 +84,15 @@ These are not shipped with ComboDeck.
 | [pixelmatch](https://github.com/mapbox/pixelmatch) | 8.0.0 | ISC |
 | [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped) (`@types/node`, `@types/react`, `@types/react-dom`) | 26.6.12, 19.3.4, 19.3.0 | MIT |
 
-Electron is listed here because it is a dev dependency of the workspace. An installer built from the
-app (Phase 3.5) ships the Electron runtime, and its notices must go with it.
+Electron is listed here because it is a dev dependency of the workspace. The installers ship the
+Electron runtime with its `LICENSE` and `LICENSES.chromium.html` beside the program, together with
+ComboDeck's `LICENSE` and `NOTICE` and `third-party-licenses.txt` (decision 0052).
 
 ## Programs ComboDeck runs when they are installed
 
 ComboDeck does not bundle these. It calls them if the user has them: a TeX distribution (for
-`latex` boxes and paper floats, for example TeX Live or MiKTeX), and Python (for scripts behind live
-objects). Their licenses apply to the user's own installation.
+`latex` boxes and paper floats, for example TeX Live or MiKTeX) and poppler's `pdftocairo` (for
+those boxes and for PDF figures). Their licenses apply to the user's own installation.
 
 ## citeproc-js and the CPAL
 

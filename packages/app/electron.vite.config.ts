@@ -4,7 +4,9 @@ import { thirdPartyLicensesPlugin } from './scripts/thirdPartyLicenses.mjs';
 
 // Workspace packages ship TypeScript source, so main must bundle them (and their own dependencies,
 // which pnpm does not hoist into this package) instead of leaving them as runtime requires.
-const bundled = ['@combodeck/core', 'zod', 'immer'];
+// chokidar and pdf-lib are bundled too, so the installed app loads only one package from
+// node_modules: node-pty, which has a native part (decision 0052).
+const bundled = ['@combodeck/core', 'zod', 'immer', 'chokidar', 'pdf-lib'];
 
 export default defineConfig({
   main: {

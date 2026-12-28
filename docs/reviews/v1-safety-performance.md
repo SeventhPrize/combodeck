@@ -79,6 +79,14 @@ without `--prod`) found no known vulnerabilities; Electron 45.8.2 was the latest
 - **MiKTeX ignores `openin_any`.** With MiKTeX, a deck's LaTeX can read the user's files and show
   them on a slide (it cannot run programs). SECURITY.md recommends TeX Live for untrusted decks.
 
+### The installed app (decision 0052)
+
+The installers set Electron's fuses: `NODE_OPTIONS` and `--inspect` are ignored, the app loads
+only from its archive, and on Windows the archive must match the hash compiled into the program.
+`runAsNode` stays on, since the AI features run the bundled CLI with the app's executable; anyone
+who can set that variable for the app can already run programs as the user. Developer tools open
+only from the sources. The installers are unsigned; each release lists SHA-256 checksums.
+
 ## Performance
 
 Measured with `pnpm perf` (decision 0033) on the built app, on this development machine, with

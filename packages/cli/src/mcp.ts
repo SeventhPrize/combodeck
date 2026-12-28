@@ -221,7 +221,7 @@ function failure(e: unknown): CallToolResult {
 }
 
 export function createMcpServer(options: McpOptions = {}): McpServer {
-  const server = new McpServer({ name: 'combodeck', version: '0.1.0' }, { instructions: MCP_INSTRUCTIONS });
+  const server = new McpServer({ name: 'combodeck', version: '1.0.0' }, { instructions: MCP_INSTRUCTIONS });
   const tool = <T>(run: (b: Backend, args: T) => Promise<CallToolResult>) => async (args: T): Promise<CallToolResult> => {
     try {
       return await run(await backendFor(options), args);

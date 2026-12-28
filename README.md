@@ -5,8 +5,8 @@ introductory Illustrator's precision, native TeX math, and **live objects** — 
 LaTeX snippets bound to files that update as your experiments run. Clean hooks (a plain-text deck
 format, a Python SDK and an MCP server) let scripts and LLMs build figures and whole slides.
 
-> **Status:** prototype. The editor works for its author's own talks; installers for Linux and
-> Windows are on the way. Until then, build it from source (below).
+> **Status:** version 1.0. Install it for Windows or Linux from the Releases page, or build it from
+> source (both below). The user guide is growing: today it covers the Review tab and AI features.
 
 ## Documents
 
@@ -19,6 +19,31 @@ format, a Python SDK and an MCP server) let scripts and LLMs build figures and w
 
 TypeScript · Electron · React · ProseMirror · MathJax · SVG canvas · optional TeX Live or MiKTeX
 for full-LaTeX objects · Python SDK.
+
+## Install
+
+Download the installer for your computer from the
+[Releases](https://github.com/SeventhPrize/combodeck/releases) page.
+
+- **Windows 10 or 11 (64-bit):** `ComboDeck-Setup-<version>.exe`. It installs ComboDeck for you
+  alone, without administrator rights, adds Start-menu and desktop shortcuts, and opens `.cdh`
+  decks on a double-click. The installer is not signed, so Windows SmartScreen may say "Windows
+  protected your PC": choose **More info**, then **Run anyway**. Uninstall it from Settings › Apps.
+- **Debian, Ubuntu and their derivatives:** `combodeck_<version>_amd64.deb`. Install it with
+  `sudo apt install ./combodeck_<version>_amd64.deb`. It also installs `poppler-utils` (for LaTeX
+  boxes and PDF figures) and suggests `texlive-latex-recommended`.
+- **Other Linux distributions:** `ComboDeck-<version>-x86_64.AppImage`. Make it executable
+  (`chmod +x`) and run it; it needs FUSE 2 (`libfuse2`). On Ubuntu 24.04 and later, use the `.deb`
+  instead: Ubuntu's AppArmor stops an AppImage's Chromium sandbox, and the `.deb` installs the
+  profile that allows it.
+
+Each release lists SHA-256 checksums in `SHA256SUMS.txt`. Check a download with
+`sha256sum -c SHA256SUMS.txt --ignore-missing` on Linux, or compare the output of
+`Get-FileHash ComboDeck-Setup-<version>.exe` in PowerShell.
+
+ComboDeck does not update itself: to update, install the new version over the old one. Your
+settings stay in `%APPDATA%\ComboDeck` (Windows) or `~/.config/ComboDeck` (Linux), and uninstalling
+leaves them.
 
 ## Build and run from source
 

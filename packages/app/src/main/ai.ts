@@ -64,9 +64,14 @@ let session: IPty | null = null;
 let lastOutput = 0;
 let mcpFile: string | null = null;
 
-/** The `combodeck` CLI's entry, run by Electron as Node for the MCP server. */
+/**
+ * The `combodeck` CLI's entry, run by Electron as Node for the MCP server. An installed app runs the
+ * bundled copy, kept outside the app archive (decision 0052); a source checkout runs the sources.
+ */
 function cliEntry(): string | null {
-  const candidates = [resolve(app.getAppPath(), '../cli/bin/combodeck.mjs'), resolve(app.getAppPath(), 'cli/bin/combodeck.mjs')];
+  const candidates = app.isPackaged
+    ? [resolve(`${app.getAppPath()}.unpacked`, 'out/cli/combodeck.mjs')]
+    : [resolve(app.getAppPath(), '../cli/bin/combodeck.mjs'), resolve(app.getAppPath(), 'cli/bin/combodeck.mjs')];
   return candidates.find((p) => existsSync(p)) ?? null;
 }
 

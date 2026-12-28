@@ -13,6 +13,7 @@
     "dev": "pnpm --filter @combodeck/app dev",
     "build": "pnpm -r build",
     "start": "pnpm --filter @combodeck/app start",
+    "dist": "pnpm --filter @combodeck/app dist",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "smoke": "pnpm --filter @combodeck/app smoke",

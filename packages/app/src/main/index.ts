@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type WebConte
 import { spawn } from 'node:child_process';
 import { BUNDLE_EXTENSION, DECK_FILE, parseBundle, type Deck } from '@combodeck/core';
 import { deckHome, isPortablePath, packBundle, PORTABLE_EXTENSION, pruneSnapshots, readBundleFiles, resolveLiveSource } from '@combodeck/core/node';
+import { existsSync, renameSync, rmdirSync } from 'node:fs';
 import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -25,11 +26,31 @@ import { startApi, type RunningApi } from './api.ts';
 import { aiRunning, registerAiIpc, stopAi } from './ai.ts';
 import { aiFolder, registerHistoryIpc } from './history.ts';
 import { addRecent, listRecent } from './recent.ts';
+import { limitDiskCache, scheduleHousekeeping } from './housekeeping.ts';
 import { registerTableIpc } from './liveTables.ts';
 
 // A run with its own state folder (tests, probes, a second profile) also keeps Chromium's storage
 // there, so window-layout and recent-color preferences (localStorage) never leak into the user's own.
 if (process.env['COMBODECK_STATE_DIR']) app.setPath('userData', join(process.env['COMBODECK_STATE_DIR'], 'electron'));
+else {
+  // The data folder is named for the product, ComboDeck (decision 0052). Builds before 1.0 named it
+  // for the package, `@combodeck/app`: move that folder over once, so settings, recent decks, AI
+  // consents and Trusted Folders carry on.
+  const old = join(app.getPath('appData'), '@combodeck', 'app');
+  const data = app.getPath('userData');
+  if (!existsSync(data) && existsSync(old)) {
+    try {
+      renameSync(old, data);
+    } catch {
+      // Another copy of the app holds files in it: start afresh.
+    }
+    try {
+      rmdirSync(dirname(old));
+    } catch {
+      // Not empty: leave it.
+    }
+  }
+}
 
 // Windows groups windows, Start's recent list and opened files by this id. Without it they belong to
 // "electron.exe" and show Electron's icon. The launcher stamps the same id on its shortcuts and on
@@ -37,6 +58,7 @@ if (process.env['COMBODECK_STATE_DIR']) app.setPath('userData', join(process.env
 if (process.platform === 'win32') app.setAppUserModelId('ComboDeck.App');
 
 registerScheme();
+limitDiskCache();
 // Trusted Folders (decision 0051): what a deck may read outside itself.
 registerTrust({
   deckDir: () => getDeckDir(),
@@ -97,7 +119,9 @@ ipcMain.handle('app:newWindow', (_e, deck?: string) => {
   delete env['COMBODECK_DECK'];
   // Open (decision 0034, third round) hands its deck over by the environment: any folder works there.
   if (typeof deck === 'string') env['COMBODECK_DECK'] = resolve(deck);
-  spawn(process.execPath, typeof deck === 'string' ? args : [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' }).unref();
+  // An AppImage's files are mounted only while its first process runs: start the AppImage itself.
+  const exe = process.env['APPIMAGE'] ?? process.execPath;
+  spawn(exe, typeof deck === 'string' ? args : [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' }).unref();
 });
 
 /** Show a file of the deck (relative to the deck folder, or absolute) selected in the file manager. */
@@ -757,6 +781,7 @@ void app.whenReady().then(async () => {
   }
   Menu.setApplicationMenu(null);
   editor = createWindow();
+  scheduleHousekeeping();
   if (API_AT_LAUNCH) await startLocalApi(true);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) editor = createWindow();

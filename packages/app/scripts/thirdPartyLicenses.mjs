@@ -91,8 +91,9 @@ function isWorkspace(spec) {
 }
 
 /**
- * Every package reachable through `dependencies` and `optionalDependencies` from the app, keyed by
- * name and version. Workspace packages are walked through but not listed: they are ComboDeck.
+ * Every package reachable through `dependencies` and `optionalDependencies` from the app and from the
+ * `combodeck` CLI, which the installed app carries bundled (decision 0052), keyed by name and
+ * version. Workspace packages are walked through but not listed: they are ComboDeck.
  */
 export function shippedPackages(appDir = APP_DIR) {
   const found = new Map();
@@ -110,6 +111,7 @@ export function shippedPackages(appDir = APP_DIR) {
     }
   };
   visit(realpathSync(appDir), true);
+  visit(realpathSync(resolve(appDir, '../cli')), true);
   return [...found.values()].sort((a, b) => a.pkg.name.localeCompare(b.pkg.name) || a.pkg.version.localeCompare(b.pkg.version));
 }
 

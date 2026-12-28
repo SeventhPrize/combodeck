@@ -4,7 +4,6 @@
  */
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { join } from 'node:path';
-import { PDFDocument } from 'pdf-lib';
 import { SheetSchema, sheetLayout } from '@combodeck/core';
 
 /** What each print window shows, handed over when its page asks. */
@@ -164,6 +163,8 @@ export async function renderCut(job: PrintJob, req: { format: 'svg' | 'dxf'; hai
 
 /** Chromium rounds odd page sizes; set every page box to exactly `width` × `height` points. */
 export async function fixPageBoxes(bytes: Uint8Array, width: number, height: number): Promise<Uint8Array> {
+  // Loaded on first export: pdf-lib is large, and most sessions never export.
+  const { PDFDocument } = await import('pdf-lib');
   const pdf = await PDFDocument.load(bytes);
   let changed = false;
   for (const page of pdf.getPages()) {
