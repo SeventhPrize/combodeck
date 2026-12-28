@@ -18,16 +18,21 @@ releases, without a fixed schedule.
 
 - No program runs because a deck says so. TeX always runs without shell escape, so a deck's LaTeX
   cannot start programs; with TeX Live it also cannot open files above its folder or by an
-  absolute path (`openin_any=p`, `openout_any=p`). Live objects only read files: the live scripts
-  of earlier versions were removed, and a `script` in an old deck is ignored.
+  absolute path (`openin_any=p`, `openout_any=p`). LuaLaTeX, whose Lua can read any file, runs
+  only for decks in a trusted folder. Live objects only read files: the live scripts of earlier
+  versions were removed, and a `script` in an old deck is ignored.
 - A deck reads files outside its own folder (a live picture, table or value, a theme, a project
   file and what it names) only from folders you trusted on this computer, or files you chose in
-  ComboDeck yourself. Otherwise it shows the copy saved inside it, and a bar offers to trust the
-  folder. So a deck cannot copy your files into itself to travel back with it. The list is in
-  File › Trusted Folders, kept in the app's data folder, never in a deck.
+  ComboDeck yourself for that deck. Otherwise it shows the copy saved inside it, and a bar offers
+  to trust the folder (never with one click a hidden folder such as `.ssh`, your home folder or a
+  folder directly in it, a system folder or a network folder). So a deck cannot copy your files
+  into itself to travel back with it. The list is in File › Trusted Folders, kept in the app's
+  data folder, never in a deck. A path outside the deck's reach is not even looked at, so a deck
+  naming a network folder (`\\server\share`) cannot make Windows send your sign-in to that server.
 - A `.cdh` file is unzipped only into its own working folder: entries that climb out, name a drive
   or stream, or hold control characters are refused, as is a file that would unpack to more than
-  10,000 files or 2 GB. Deck files nested more than 256 levels deep are refused.
+  10,000 files or 2 GB, or to a deck file (JSON) larger than 64 MB. Deck files nested more than
+  256 levels deep are refused.
 - The app writes only a deck's own files (`deck.json` and `slides/*.json`, plus its media and
   snapshots) and theme files you chose or opened.
 - Math and pictures in a deck cannot load anything from the web, and links in them do not work.
@@ -48,11 +53,14 @@ locked file), ComboDeck says so, keeps your changes and tries again.
 - **AI assistants.** When you turn on AI features for a deck, an AI assistant can read and change
   the deck and the files in its folder, and its provider receives what it reads. An assistant is a
   separate program with its own permissions: ComboDeck limits what it does through ComboDeck, not
-  what it can do on your computer. See the [user guide](docs/user-guide.md#ai-features).
+  what it can do on your computer. Text from a deck typed into the assistant's prompt (Ask AI) is
+  one line, without control characters, and an `@` that would attach a file is made harmless.
+  See the [user guide](docs/user-guide.md#ai-features).
 - **The command line and the MCP server** run as you, on the deck you name, and read the files
   that deck names (there is no Trusted Folders list outside the app). Run `combodeck refresh` or
   `export` on a deck from someone else only after looking at what its live objects point to: the
-  `live.path` of its pictures and tables, its `{{file#pointer}}` values, its theme and project file.
+  `live.path` of its pictures and tables, its `{{file#pointer}}` values, its theme and project file
+  (a project that sets `engine = "lualatex"` lets its LaTeX read any file).
 - **Pictures from the web.** Dropping a picture from a web page on a slide downloads it. ComboDeck
   fetches only `http` and `https` addresses, and only pictures, but it will fetch an address on
   your own network if the page names one.

@@ -236,6 +236,11 @@ describe('comment areas', () => {
 });
 
 describe('promptLine (v1 review)', () => {
+  it('keeps file mentions and invisible characters out of the prompt', () => {
+    expect(promptLine('see @~/.ssh/id_rsa and @x, mail a@b.org')).toBe('see \uff20~/.ssh/id_rsa and \uff20x, mail a@b.org');
+    expect(promptLine('ab\u200bc \u202eevil\u202c d\ufeff')).toBe('abc evil d');
+  });
+
   it('keeps a comment on one line with no control characters', () => {
     expect(promptLine('Fix this\r\nthen press\u001b[2~ Enter\u0003 \u009b31m  ok\t\tdone')).toBe('Fix this then press [2~ Enter 31m ok done');
     expect(promptLine('  plain text  ')).toBe('plain text');

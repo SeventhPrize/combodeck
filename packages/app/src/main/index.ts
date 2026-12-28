@@ -13,7 +13,7 @@ import { renderCut, renderPdf, renderPngs, type ImageOptions } from './exportPdf
 import { LiveFileWatcher } from './liveFile.ts';
 import { copyBundleMedia, getDeckDir, handleProtocol, liveUrls, registerClipboardIpc, writeClipboardPng, registerPictureIpc, registerScheme, setDeckDir } from './pictures.ts';
 import { registerThemeIpc } from './theme.ts';
-import { registerTrust, resetTrustNotices } from './trust.ts';
+import { mayRead, registerTrust, resetTrustNotices } from './trust.ts';
 import { closePortable, openElsewhere, openPortable, openPortableFile, portableWritten } from './portableDeck.ts';
 import { currentCitations, registerProjectIpc } from './project.ts';
 
@@ -42,7 +42,8 @@ else {
     try {
       renameSync(old, data);
     } catch {
-      // Another copy of the app holds files in it: start afresh.
+      // Another copy of the app holds files in it: use the old folder this time and move it later.
+      app.setPath('userData', old);
     }
     try {
       rmdirSync(dirname(old));
@@ -62,6 +63,7 @@ limitDiskCache();
 // Trusted Folders (decision 0051): what a deck may read outside itself.
 registerTrust({
   deckDir: () => getDeckDir(),
+  deckKey: () => openPortableFile()?.file ?? getDeckDir(),
   owner: () => editor?.webContents,
   reread: () => LiveFileWatcher.rereadAll(),
 });
@@ -120,14 +122,22 @@ ipcMain.handle('app:newWindow', (_e, deck?: string) => {
   // Open (decision 0034, third round) hands its deck over by the environment: any folder works there.
   if (typeof deck === 'string') env['COMBODECK_DECK'] = resolve(deck);
   // An AppImage's files are mounted only while its first process runs: start the AppImage itself.
-  const exe = process.env['APPIMAGE'] ?? process.execPath;
-  spawn(exe, typeof deck === 'string' ? args : [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' }).unref();
+  // Only when this process runs from it: a deb or source copy may inherit another AppImage's variable.
+  const appDir = process.env['APPDIR'];
+  const fromAppImage = app.isPackaged && process.env['APPIMAGE'] && appDir && process.execPath.startsWith(appDir);
+  const exe = fromAppImage ? (process.env['APPIMAGE'] as string) : process.execPath;
+  const child = spawn(exe, typeof deck === 'string' ? args : [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' });
+  child.on('error', (e) => dialog.showErrorBox('ComboDeck', `ComboDeck could not open a new window: ${e.message}`));
+  child.unref();
 });
 
 /** Show a file of the deck (relative to the deck folder, or absolute) selected in the file manager. */
 ipcMain.handle('deck:showFile', (_e, path: string) => {
   if (!bundle || typeof path !== 'string' || path === '') return false;
-  shell.showItemInFolder(resolveLiveSource(bundle.dir, path));
+  const abs = resolveLiveSource(bundle.dir, path);
+  // Not a path outside the deck's reach (a network path would be opened to show it).
+  if (!mayRead(abs)) return false;
+  shell.showItemInFolder(abs);
   return true;
 });
 

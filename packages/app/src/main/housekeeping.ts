@@ -4,17 +4,21 @@
  *
  * - `.cdh` working copies (`<user data>/portable/`) that no running window owns and that were not
  *   touched for a week. A window removes its own copy when it closes the deck; these are left by
- *   windows that crashed, and any unsaved changes in them are a week old.
+ *   windows that crashed. A copy holding unsaved changes (its `unsaved` marker) is never removed:
+ *   opening its deck again offers to recover them.
  * - Chromium's web and code caches, cleared once they pass about 50 MB (`--disk-cache-size` caps
  *   the web cache as it fills; the code cache has no such switch).
  * - `combodeck-*` folders in the temporary folder with nothing changed in them for a day (LaTeX
  *   and PDF work folders, saves, command-line runs and tests leave them when stopped halfway). The
  *   AI features' MCP configuration folders are kept a week, since an assistant may still be
- *   running from one.
+ *   running from one. Where the temporary folder is shared by every user (Linux `/tmp`), only
+ *   folders this user owns and no one else may open are removed, as `mkdtemp` makes them: another
+ *   user could otherwise plant a folder and swap a link into it while it is being deleted.
  *
  * Every step is best effort: a file another program holds, or a folder of another user's in a
  * shared temporary folder, is skipped.
  */
+import { existsSync, type Stats } from 'node:fs';
 import { lstat, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +29,9 @@ export const CACHE_LIMIT = 50 * 1024 * 1024;
 
 /** The file in a working copy's slot that names the process using it (portableDeck.ts writes it). */
 export const OWNER_FILE = 'owner';
+
+/** The marker of unsaved changes in a working copy's slot (portableDeck.ts). */
+export const UNSAVED_FILE = 'unsaved';
 
 export function processAlive(pid: number): boolean {
   try {
@@ -68,6 +75,7 @@ export async function pruneWorkingCopies(root: string, now = Date.now()): Promis
     try {
       const owner = Number((await readFile(join(dir, OWNER_FILE), 'utf8').catch(() => '')).trim());
       if (Number.isInteger(owner) && owner > 0 && (owner === process.pid || processAlive(owner))) continue;
+      if (existsSync(join(dir, UNSAVED_FILE))) continue;
       if (now - (await newestChange(dir)) < 7 * DAY) continue;
       await rm(dir, { recursive: true, force: true });
       removed.push(dir);
@@ -78,6 +86,12 @@ export async function pruneWorkingCopies(root: string, now = Date.now()): Promis
   return removed;
 }
 
+/** On POSIX: this user's folder, closed to everyone else (mode 0700, as mkdtemp makes it). */
+function ownedPrivately(info: Stats): boolean {
+  if (process.platform === 'win32' || typeof process.getuid !== 'function') return true; // %TEMP% is the user's own
+  return info.uid === process.getuid() && (info.mode & 0o077) === 0;
+}
+
 export async function pruneTempFolders(dir: string, now = Date.now()): Promise<string[]> {
   const removed: string[] = [];
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -86,6 +100,7 @@ export async function pruneTempFolders(dir: string, now = Date.now()): Promise<s
     if (!entry.isDirectory() || !entry.name.startsWith('combodeck-')) continue;
     const path = join(dir, entry.name);
     try {
+      if (!ownedPrivately(await lstat(path))) continue;
       // The newest file inside, not the folder's own time: a folder in use keeps changing inside.
       const age = now - (await newestChange(path));
       if (age < (entry.name.startsWith('combodeck-mcp-') ? 7 * DAY : DAY)) continue;

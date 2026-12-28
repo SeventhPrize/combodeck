@@ -10,6 +10,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { equationLabels, equationTeX, mathLatexSource, objectMath, svgSize, type LatexError } from '@combodeck/core';
 import { currentProject } from './project.ts';
+import { deckFolderTrusted } from './trust.ts';
 import { SCHEME, bundleUrl, getDeckDir } from './pictures.ts';
 
 export interface LatexRenderRequest {
@@ -56,6 +57,18 @@ function urlFor(id: string, hash: string): string {
   return getDeckDir() ? bundleUrl(snapshotRel(id), hash) : `${SCHEME}://latex/${hash}`;
 }
 
+/**
+ * LuaLaTeX runs Lua, whose file functions ignore TeX's file-access limits: a box could read any
+ * file on the computer and show it (v1 review, second round). So a deck may choose LuaLaTeX only
+ * from a trusted folder; elsewhere its boxes keep their last render and say why.
+ */
+const LUA_REFUSED =
+  "LuaLaTeX can read any file on this computer, so ComboDeck runs it only for decks in a trusted folder. Add the deck's folder in File › Trusted Folders, or set engine to pdflatex or xelatex in project.toml.";
+
+function engineRefused(opts: LatexOptions): LatexError | null {
+  return opts.engine === 'lualatex' && !deckFolderTrusted() ? { message: LUA_REFUSED, excerpt: '' } : null;
+}
+
 export async function renderLatex(req: LatexRenderRequest): Promise<LatexRenderReply> {
   let opts = optionsFor(req);
   let source: string | undefined;
@@ -80,7 +93,8 @@ export async function renderLatex(req: LatexRenderRequest): Promise<LatexRenderR
       return { ok: true, hash, url: urlFor(req.id, hash), ...size, source };
     }
   }
-  const r = await compileLatex(opts);
+  const refused = engineRefused(opts);
+  const r = refused ? { ok: false as const, error: refused, missingTool: undefined } : await compileLatex(opts);
   if (!r.ok) {
     const old = snapshot ? svgTag(snapshot) : undefined;
     return { ok: false, hash, error: r.error, missingTool: r.missingTool, url: snapshot && old ? urlFor(req.id, old) : undefined };
@@ -157,6 +171,8 @@ export async function renderMath(req: MathRenderRequest): Promise<MathRenderRepl
     const size = svgSize(snapshot);
     if (size) return { ok: true, url, ...size, depth: svgDepth(snapshot) ?? 0 };
   }
+  const refused = engineRefused(opts);
+  if (refused) return { ok: false, error: refused };
   const r = await compileLatex(opts);
   if (!r.ok) return { ok: false, error: r.error, missingTool: r.missingTool };
   if (dir) {

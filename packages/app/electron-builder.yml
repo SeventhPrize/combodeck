@@ -63,7 +63,9 @@ nsis:
   oneClick: false
   perMachine: false
   allowElevation: false
-  allowToChangeInstallationDirectory: true
+  # Always the user's own %LOCALAPPDATA%\Programs: a folder chosen elsewhere (C:\ComboDeck) may be
+  # writable by every user of the computer, who could then change the program.
+  allowToChangeInstallationDirectory: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: ComboDeck

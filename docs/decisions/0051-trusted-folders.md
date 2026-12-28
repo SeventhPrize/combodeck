@@ -56,3 +56,31 @@ plausible path for a slide deck, which is made to be passed around.
 - Opening a deck with ComboDeck on a second computer asks again there: trust is per computer.
 - A deck can still *display* a picture from its own assets or snapshots only; the `combodeck://`
   protocol serves nothing outside the open bundle.
+
+## Second review (December 2026)
+
+A second review of the v1 changes found ways around the gate, and the following changes close them:
+
+- **Nothing is touched before the gate.** The live-file watcher, the theme watcher, the project
+  watcher and Show File used to watch or stat a path before asking `mayRead`. On Windows, touching
+  `\\server\share\…` sends the user's sign-in (an NTLM hash) to that server, so a deck could
+  collect it just by being opened. Now each asks first. Device and long-path forms (`\\?\`, `\\.\`)
+  are refused outright.
+- **A refused project file adds nothing to TeX's search path.** `loadProject` listed every file the
+  project named, read or not, and their folders became `TEXINPUTS`, so a box could `\input` a file
+  from a folder the gate had refused. It now lists only files the gate allows.
+- **LuaLaTeX only in trusted folders.** Lua's file functions ignore TeX's `openin_any`, so a
+  project choosing `engine = "lualatex"` let a box read any file (checked with MiKTeX). LuaTeX's
+  `--safer` would stop that but also stops `luaotfload`, which fontspec needs. So the app runs
+  LuaLaTeX only when the deck's own folder is inside a trusted folder; elsewhere its boxes keep
+  their last render and say why. It always runs with `--nosocket`.
+- **Pasted pictures** are read through the gate: a paste names pictures by path, and the clipboard
+  can come from another app or a web page.
+- **Suggestions are narrower.** The one-click Trust Folder is not offered for a hidden folder or
+  one inside it (`.ssh`, `.aws`), a folder holding a refused file that is hidden or in a hidden
+  folder, a folder directly in the home folder (Documents, Downloads), a network folder, a system or program folder, or the temporary folder itself. The bar names the
+  full path, and main trusts the folder only if the page names the one it suggested.
+- **A file the user picks is trusted for that deck only** (its `.cdh` file or its folder), so
+  another deck cannot read it by guessing its path. Files saved for every deck by earlier builds
+  are dropped; picking them again trusts them for the deck at hand. A file picked before a deck is
+  saved is trusted until the app closes.

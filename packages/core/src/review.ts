@@ -580,8 +580,16 @@ export const REVIEW_COMMANDS = [commentAdd, commentReply, commentEdit, commentDe
 /**
  * Text to type into an assistant's prompt as one line (v1 review): control characters (C0, DEL, C1)
  * become spaces, so a comment cannot press Enter, Escape or send a terminal escape sequence for
- * the user, and runs of white space become one space.
+ * the user, and runs of white space become one space. Invisible characters that reorder or hide
+ * text (zero-width, bidirectional controls) are dropped. An `@` that starts a word becomes the
+ * full-width ＠: assistants read `@path` in a typed prompt as "attach this file", so a comment in
+ * someone else's deck could otherwise send a file such as `@~/.ssh/id_ed25519` along with the question.
  */
 export function promptLine(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return text
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/(^|\s)@(?=\S)/g, '$1\uff20');
 }

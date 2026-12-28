@@ -207,7 +207,7 @@ const api = {
   trust: {
     state: (): Promise<TrustState> => ipcRenderer.invoke('trust:state'),
     /** Trust the folder ComboDeck suggests for the files it did not read. */
-    trustSuggested: (): Promise<TrustState> => ipcRenderer.invoke('trust:trustSuggested'),
+    trustSuggested: (shown: string): Promise<TrustState> => ipcRenderer.invoke('trust:trustSuggested', shown),
     /** Choose a folder to trust in a dialog. */
     choose: (): Promise<TrustState> => ipcRenderer.invoke('trust:choose'),
     /** Stop trusting a folder or a file. */

@@ -136,3 +136,52 @@ fade. Editing a 100-slide deck stays within two frames.
 equations on every change (about 1.5 ms per edit per 100 slides), and slide numbers, sections and
 block numbers are recomputed per deck state; caching them by the deck's structure, and loading
 citeproc on demand, would take a few more milliseconds off each edit and about 1 MB off startup.
+
+## Second round (after the fixes and the installers)
+
+The same day, three fresh reviewers read everything changed since `1b4b437` (the fixes above and
+the installers, decision 0052): the file-access boundary, packaging and processes, and parsing of
+untrusted decks. Each finding was checked against the code (the LuaLaTeX one by running it) before
+it was fixed.
+
+| # | Finding | Severity | Fix | Test |
+|---|---|---|---|---|
+| 24 | Watchers and Show File touched a deck's path before the gate; on Windows a `\\server\share` path sends the user's sign-in hash to that server on open | High (Windows) | Every watcher asks `mayRead` first; `\\?\` and `\\.\` paths refused outright | core `readGate` |
+| 25 | A refused preamble or bibliography still put its folder on TeX's search path, so a box could `\input` files from it | Medium | `loadProject` lists only files the gate allows | core `readGate` |
+| 26 | A deck's project could choose LuaLaTeX, whose Lua reads any file whatever `openin_any` says | Medium | LuaLaTeX only for decks in a trusted folder; always `--nosocket` | e2e `m73` |
+| 27 | Pasted objects named pictures by path and were read without the gate | Medium | Picture reads go through the gate | — |
+| 28 | Housekeeping could delete a crashed deck's unsaved changes, even while the Recover question was open | Medium | Copies with unsaved changes are kept; `owner` written before the question | e2e `m74` |
+| 29 | On Linux, housekeeping deleted any `combodeck-*` folder in the shared `/tmp`, so another user could swap a link into one | Medium (shared machines) | Only folders this user owns, mode 0700 | e2e `m74` (Linux) |
+| 30 | One-click Trust Folder could offer `.ssh`, Documents, AppData or `/etc`; it was worked out again at the click | Low | Narrower suggestions, full path shown, the shown folder checked | e2e `m73` |
+| 31 | A file the user picked was trusted for every deck | Low | Trusted for the deck it was picked for | — |
+| 32 | Deck text typed into the assistant could attach a file with `@path`; invisible bidi characters passed | Low–Medium | `@` at a word's start becomes `＠`; zero-width and bidi characters dropped | core `review` |
+| 33 | A small `.cdh` holding a huge JSON file could exhaust the memory and end the app | Low–Medium | JSON files over 64 MB refused, in `.cdh` and folder decks | core `portable` |
+| 34 | Citing `constructor` or a malformed bibliography snapshot broke rendering | Low | `bibEntry` looks up own, well-formed entries only | core `readGate` |
+| 35 | Revert on someone else's change card could delete a file of the user's by its hash | Low | Reverted new files go to the trash | — |
+| 36 | `APPIMAGE` from another program was trusted for New and Open; a failed start crashed main | Low | Used only when this process runs from the AppImage; error reported | — |
+| 37 | A failed data-folder move started with empty settings for good | Low | Old folder used for that run, move retried | — |
+| 38 | Release actions pinned by tag; checkout left its token | Low | Pinned by commit, `persist-credentials: false` | — |
+| 39 | The installer let the user pick a folder other users may write to | Low | The install folder is always the user's own | — |
+
+Found sound in the second round: the fuses, the MCP server's script path, argument handling for
+double-clicked decks, `.cdh` unpacking (fflate allocates no more than the checked size), JSON
+nesting, the renderer's HTML sinks and CSP, the protocol handler, the startup change, and the
+IPC sender checks.
+
+**Performance, measured again** on the build with the installers, before this round's fixes, which add only
+path checks (`pnpm perf`, 100 slides, two runs):
+
+| | After the review | Now (run 1, run 2) |
+|---|---|---|
+| Open the deck | 1537 ms | 1460 ms, 1336 ms |
+| Next slide, Alt+Right (median) | 50 ms | 50 ms, 50 ms |
+| Jump to a far slide (median) | 52 ms | 55 ms, 53 ms |
+| Drag, per pointer move | 30.1 ms | 30.7 ms, 30.5 ms |
+| Type a character | 18.9 ms | 19.0 ms, 19.1 ms |
+| Start the slide show | 132 ms | 91 ms, 102 ms |
+| JavaScript heap, after a collection | 22.4 MB | 22.5 MB, 22.5 MB |
+
+Nothing got slower; opening varies by about 0.1 s between runs. Starting the app on the demo deck
+until it is drawn (median of five, `COMBODECK_SMOKE`): the installed app 1846 ms, the source build
+(`pnpm start`) 1839 ms, the Windows launcher of decision 0036 1942 ms (its check for a stale build
+and a second Electron start).

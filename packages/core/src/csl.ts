@@ -11,7 +11,7 @@ import CSL from 'citeproc';
 import bundledLocales from '@citation-js/plugin-csl/lib-mjs/locales.json' with { type: 'json' };
 import bundledStyles from '@citation-js/plugin-csl/lib-mjs/styles.json' with { type: 'json' };
 import moreStyles from './csl-styles.json' with { type: 'json' };
-import type { BibEntry, Bibliography } from './bib.ts';
+import { bibEntry, type BibEntry, type Bibliography } from './bib.ts';
 
 /** CSL styles built in by name (besides ComboDeck's own `author-year-footer` and `numeric`). */
 export const CSL_STYLE_NAMES = ['apa', 'mla', 'chicago', 'ieee', 'acm', 'vancouver', 'harvard1', 'nature'] as const;
@@ -198,7 +198,7 @@ export function cslFormatter(xml: string, bib: Bibliography, cited: readonly str
       retrieveLocale: (lang: string) => LOCALES[lang] ?? LOCALES['en-US'],
       retrieveItem: (id: string) => {
         let it = items.get(id);
-        if (!it) items.set(id, (it = bib[id] ? bibToCsl(id, bib[id]) : { id, type: 'document', title: `${id}?` }));
+        if (!it) items.set(id, (it = ((e) => (e ? bibToCsl(id, e) : { id, type: 'document', title: `${id}?` }))(bibEntry(bib, id))));
         return it;
       },
     };

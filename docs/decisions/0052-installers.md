@@ -23,7 +23,7 @@ and running from a clone; the details are left to the implementer.
 **Packages.** `packages/app/electron-builder.yml`:
 
 - **Windows:** an NSIS installer, `ComboDeck-Setup-<version>.exe`, per user (no administrator
-  rights, installs under `%LOCALAPPDATA%\Programs`), with a page to choose the folder, Start-menu and
+  rights, always under `%LOCALAPPDATA%\Programs`), with Start-menu and
   desktop shortcuts, the Apache license page, and `.cdh` files opening in ComboDeck with their own
   icon (`resources/file.ico`). Unsigned: SmartScreen warns on first run, and the README says how to
   get past it. No block map, since there is no auto-update.
@@ -96,3 +96,19 @@ avoids two Start-menu entries.
 - On Linux the `.deb` puts the app on the PATH as `combodeck`, the same name the CLI has in the
   documentation (`pnpm combodeck`). The installed app could answer CLI commands itself.
 - Code signing, auto-update, an `.rpm`, and arm64 builds, when someone asks.
+
+## Second review (December 2026)
+
+- Housekeeping never removes a working copy holding unsaved changes: opening its deck offers to
+  recover them, however old. The `owner` file is written before the Recover question, so a second
+  window's housekeeping cannot remove the copy while the question waits.
+- On Linux, where `/tmp` is shared, housekeeping removes only `combodeck-*` folders this user owns
+  and no one else may open (as `mkdtemp` makes them). Another user's planted folder is skipped, so
+  it cannot swap in a link while the folder is deleted.
+- New and Open start the AppImage only when this process runs from it (`APPDIR` holds the
+  executable); an error starting the new window is reported instead of ending the app.
+- If the old data folder cannot be moved (another copy of the app holds it), the app uses it for
+  that run and tries again next time.
+- The Windows installer no longer offers to change the folder: a folder chosen outside the user's
+  profile (`C:\ComboDeck`) may be writable by every user of the computer.
+- The release workflow pins its actions to commits and leaves no token in the checkout.

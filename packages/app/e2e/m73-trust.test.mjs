@@ -2,7 +2,7 @@
 // from a trusted folder: until then the canvas shows a bar naming them, and trusting the folder it
 // suggests reads them at once. File › Trusted Folders lists the folder and removes it.
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -16,6 +16,13 @@ before(async () => {
   await cp(DEMO, deck, { recursive: true });
   await mkdir(join(tmp, 'data'));
   await writeFile(join(tmp, 'data', 'results.json'), JSON.stringify({ test: { acc: 0.9123 } }));
+  // A hidden folder beside the deck (like .ssh), and a project that asks for LuaLaTeX.
+  await mkdir(join(tmp, '.secret'));
+  await writeFile(join(tmp, '.secret', 'key.json'), JSON.stringify({ k: 'SECRET' }));
+  // The deck's own project file, inside its folder (so it is read), asks for LuaLaTeX.
+  await writeFile(join(deck, 'project.toml'), 'engine = "lualatex"\n');
+  const deckJson = JSON.parse(await readFile(join(deck, 'deck.json'), 'utf8'));
+  await writeFile(join(deck, 'deck.json'), JSON.stringify({ ...deckJson, project: 'project.toml' }, null, 2));
   // Nothing trusted: not the temp folder the other tests trust, and a fresh profile.
   const { app, page } = await launchOn(deck, { COMBODECK_TRUSTED_FOLDERS: '', COMBODECK_STATE_DIR: join(tmp, 'state') });
   ctx = { app, page, deck };
@@ -47,6 +54,30 @@ test('a file outside the deck is read only once its folder is trusted', async ()
   await list.getByRole('button', { name: 'Remove' }).click();
   await ctx.page.getByText('Nothing is trusted yet.').waitFor();
   await ctx.page.getByRole('dialog', { name: 'Trusted Folders' }).getByRole('button', { name: 'Close', exact: true }).click();
+});
+
+test('a hidden folder is never offered with one click (v1 review, second round)', async () => {
+  const slide = await ctx.page.evaluate(() => window.__combodeckDebug.state().currentSlideId);
+  await exec('object.add', { slide, object: { type: 'text', id: 'key', x: 60, y: 160, width: 600, height: 50, content: 'Key {{../.secret/key.json#/k}}' } });
+  const bar = ctx.page.getByTestId('trust-bar');
+  await bar.waitFor({ timeout: 10000 });
+  // results.json (the folder trusted above was removed) and .secret/key.json: their shared folder
+  // would let in .secret, so no folder is offered with one click.
+  await eventually(async () => ((await bar.getAttribute('title')) ?? '').includes('key.json'), { message: 'key.json refused' });
+  assert.equal(await bar.getByRole('button', { name: /^Trust Folder/ }).count(), 0, 'no one-click button for .secret');
+  assert.ok(!(await canvasText()).includes('SECRET'));
+  await bar.getByRole('button', { name: 'Close' }).click();
+});
+
+test('a deck outside the trusted folders cannot run LuaLaTeX (v1 review, second round)', async () => {
+  const reply = await eventually(
+    async () => {
+      const r = await ctx.page.evaluate(() => window.combodeck.latex.render({ id: 'lua1', source: 'x' }));
+      return !r.ok && /LuaLaTeX can read any file/.test(r.error.message) ? r : null;
+    },
+    { message: 'LuaLaTeX refused', timeout: 30000, interval: 500 },
+  );
+  assert.match(reply.error.message, /File › Trusted Folders/);
 });
 
 test('the window stays on ComboDeck: no navigation, no new windows (v1 review)', async () => {

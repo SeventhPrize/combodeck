@@ -247,7 +247,9 @@ export async function restoreFiles(deck: DeckPaths, files: HistoryFile[]): Promi
         failed.push(`${f.path} (edited again since)`);
         continue;
       }
-      if (f.before === null) await rm(full, { force: true });
+      // A file the change created goes to the trash, not away for good: the change card may come
+      // from someone else's deck, naming a file of the user's by its hash (v1 review, second round).
+      if (f.before === null) await shell.trashItem(full);
       else {
         const bytes = await readBlob(deck, f.before);
         if (!bytes) throw new Error('not in the history');

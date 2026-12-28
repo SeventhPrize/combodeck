@@ -78,6 +78,8 @@ interface Entry {
   timer: NodeJS.Timeout | null;
   retries: number;
   lastHash: string | null;
+  /** The file is being watched: only once the read gate allows it, since watching opens the path. */
+  watched: boolean;
 }
 
 /** What a file outside the deck and its trusted folders reports (decision 0051). */
@@ -120,8 +122,7 @@ export class LiveFileWatcher {
       this.onStatus({ id, path, state: 'unsupported' });
       return;
     }
-    this.entries.set(id, { path, mime, page, timer: null, retries: 0, lastHash: null });
-    this.watcher.add(path);
+    this.entries.set(id, { path, mime, page, timer: null, retries: 0, lastHash: null, watched: false });
     this.schedule(id, 0);
   }
 
@@ -159,9 +160,15 @@ export class LiveFileWatcher {
     const e = this.entries.get(id);
     if (!e) return;
     e.timer = null;
+    // Checked before the file is touched at all: watching or reading a network path (\\server\share)
+    // would send the user's Windows sign-in to that server (v1 review, second round).
     if (!mayRead(e.path)) {
       this.onStatus({ id, path: e.path, state: 'unreadable', message: OUTSIDE_MESSAGE });
       return;
+    }
+    if (!e.watched) {
+      e.watched = true;
+      this.watcher.add(e.path);
     }
     let bytes: Uint8Array;
     try {

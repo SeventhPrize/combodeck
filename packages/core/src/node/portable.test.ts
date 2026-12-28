@@ -124,6 +124,10 @@ describe('.cdh files (decision 0044)', () => {
       Object.assign(PACK_LIMITS, saved, { totalBytes: 50 });
       await expect(readPack(join(root, 'many.cdh'))).resolves.toBeDefined();
       await expect(readPack(join(root, 'bomb.cdh'))).rejects.toThrow(/more than 2 GB/);
+      // A JSON file has its own, lower limit: parsing a huge one could exhaust the memory.
+      Object.assign(PACK_LIMITS, saved, { jsonBytes: 1000 });
+      await writeFile(join(root, 'json.cdh'), zipSync({ mimetype: enc(PORTABLE_MIMETYPE), 'deck.json': enc('{}'), 'slides/a.json': enc(`[${'{},'.repeat(2000)}{}]`) }));
+      await expect(readPack(join(root, 'json.cdh'))).rejects.toThrow(/too large to open: slides\/a\.json unpacks to more than 64 MB/);
     } finally {
       Object.assign(PACK_LIMITS, saved);
     }

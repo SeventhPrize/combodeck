@@ -145,7 +145,11 @@ async function compileNow(opts: LatexOptions): Promise<LatexResult> {
     }
     // MiKTeX may wait on a (hidden) prompt to install a missing package: fail at once instead.
     const installer = (await isMiktex(engine, env)) ? ['--disable-installer'] : [];
-    const args = [...installer, '-interaction=nonstopmode', '-halt-on-error', '-file-line-error', '-no-shell-escape', 'box.tex'];
+    // LuaTeX: no sockets. Its Lua can still read any file (`--safer` would stop that, but also stops
+    // luaotfload, so fontspec, the reason to choose LuaLaTeX, fails): the app runs LuaLaTeX only for
+    // decks in a trusted folder (main/latex.ts), and the CLI on decks the user names.
+    const lua = engine === 'lualatex' ? ['--nosocket'] : [];
+    const args = [...installer, ...lua, '-interaction=nonstopmode', '-halt-on-error', '-file-line-error', '-no-shell-escape', 'box.tex'];
     const timeoutMs = (opts.timeout ?? 60) * 1000;
     const tex1 = await run(engine, args, work, env, timeoutMs);
     if (tex1.missing) {

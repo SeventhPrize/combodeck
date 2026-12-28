@@ -13,11 +13,15 @@ this computer. This keeps a deck someone sends you from copying your own files i
 When a deck uses a file from outside its folder, the slide shows the copy saved in the deck, and a
 bar above the slide names the file. **Trust Folder** trusts the folder that holds the files the
 deck uses, and ComboDeck reads them at once. **Choose Folder** lets you pick a different folder,
-such as a project folder one level up. A file you choose yourself in ComboDeck, in an Insert dialog
-or by dropping it on a slide, is trusted on its own and never needs a folder.
+such as a project folder one level up. ComboDeck does not offer Trust Folder for a folder that is
+hidden (such as `.ssh`), sits directly in your home folder (such as Documents), or belongs to the
+system: choose a folder yourself there. A file you choose yourself in ComboDeck, in an Insert
+dialog or by dropping it on a slide, is trusted on its own for that deck and never needs a folder.
 
-**File › Trusted Folders** lists the folders and files you trusted, and removes them. The list
-applies to every deck on this computer and is never saved in a deck. Trust the smallest folder that
+**File › Trusted Folders** lists the folders you trusted and the files you chose for this deck, and
+removes them. The folders apply to every deck on this computer, and the list is never saved in a
+deck. A deck whose `project.toml` chooses LuaLaTeX runs it only when the deck is in a trusted
+folder, since LuaLaTeX can read any file on the computer. Trust the smallest folder that
 holds what your decks use: trusting your whole home folder lets any deck read any file in it.
 
 ## Comments

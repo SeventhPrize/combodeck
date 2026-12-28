@@ -14,7 +14,7 @@ import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, 
 import { createHash } from 'node:crypto';
 import { cp, mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { LiveFileWatcher, type LiveFileUpdate } from './liveFile.ts';
+import { LiveFileWatcher, OUTSIDE_MESSAGE, type LiveFileUpdate } from './liveFile.ts';
 
 export const SCHEME = 'combodeck';
 
@@ -200,6 +200,9 @@ async function freeName(dirRel: string, name: string, bytes: Uint8Array): Promis
 async function pictureBytes(absPath: string, page = 1): Promise<{ bytes: Uint8Array; mime: string }> {
   const mime = pictureSourceMime(absPath);
   if (!mime) throw new Error(`${basename(absPath)} is not a picture (PNG, JPEG, SVG, GIF or PDF) or a video (MP4, WebM, MOV or OGV).`);
+  // Pasted objects name their pictures by path, and the clipboard can come from anywhere (another
+  // app, a web page): the read gate applies here too (v1 review, second round).
+  if (!mayRead(resolve(absPath))) throw new Error(`${basename(absPath)}: ${OUTSIDE_MESSAGE}`);
   const bytes = new Uint8Array(await readFile(absPath));
   if (mime !== PDF_MIME) return { bytes, mime };
   const r = await pdfPageToSvg(bytes, page);

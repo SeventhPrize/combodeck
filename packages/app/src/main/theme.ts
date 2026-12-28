@@ -37,6 +37,9 @@ function follow(owner: WebContents, dir: string | null, path: string | null): vo
   watcher = undefined;
   if (!path) return;
   const abs = dir ? resolveLiveSource(dir, path) : resolve(path);
+  // Only a theme the read gate allows is watched: watching opens the path (a network path would
+  // send the user's Windows sign-in to that server).
+  if (!mayRead(abs)) return;
   watcher = watch(abs, { ignoreInitial: true, awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 50 } });
   const reload = () => {
     void load(dir, path).then((loaded) => {

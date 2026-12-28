@@ -64,9 +64,10 @@ export function TrustBar(): ReactElement | null {
     <div role="alert" className="canvas-warning trust-bar" data-testid="trust-bar" title={state.blocked.join('\n')}>
       <span>
         This slide deck uses {files} from outside its folder. ComboDeck did not read {count === 1 ? 'it' : 'them'}, because {count === 1 ? 'it is' : 'they are'} not in a trusted folder.
+        {state.suggestion && <> Trust Folder lets every deck read the folder {state.suggestion} and the folders inside it.</>}
       </span>
       {state.suggestion && (
-        <button type="button" title={`Trust the folder ${state.suggestion} and read the files in it`} onClick={() => set(window.combodeck.trust.trustSuggested())}>
+        <button type="button" title={`Trust the folder ${state.suggestion} and read the files in it`} onClick={() => set(window.combodeck.trust.trustSuggested(state.suggestion ?? ''))}>
           Trust Folder {leaf(state.suggestion)}
         </button>
       )}
@@ -102,9 +103,9 @@ function TrustDialog(): ReactElement {
       <div className="dialog trust-dialog" role="dialog" aria-label="Trusted Folders" onPointerDown={(e) => e.stopPropagation()}>
         <h2>Trusted Folders</h2>
         <p className="muted">
-          A slide deck can always read the files in its own folder. It reads a file elsewhere, such as a live picture or a theme, only from a folder or file listed here. The list applies to every slide deck on this computer.
+          A slide deck can always read the files in its own folder. It reads a file elsewhere, such as a live picture or a theme, only from a folder or file listed here. The folders apply to every slide deck on this computer.
         </p>
-        <p className="muted">A file you choose in ComboDeck, or drop on a slide, is added to the list by itself.</p>
+        <p className="muted">A file you choose in ComboDeck, or drop on a slide, is added to the list by itself, for this slide deck only.</p>
         {rows.length === 0 ? (
           <p className="trust-empty">Nothing is trusted yet.</p>
         ) : (
@@ -134,7 +135,7 @@ function TrustDialog(): ReactElement {
         )}
         <div className="dialog-buttons">
           {state?.suggestion && (
-            <button type="button" title={`Trust the folder ${state.suggestion}`} onClick={() => set(window.combodeck.trust.trustSuggested())}>
+            <button type="button" title={`Trust the folder ${state.suggestion}`} onClick={() => set(window.combodeck.trust.trustSuggested(state.suggestion ?? ''))}>
               Trust Folder {leaf(state.suggestion)}
             </button>
           )}

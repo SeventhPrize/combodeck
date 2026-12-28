@@ -18,6 +18,17 @@ export interface BibEntry {
 
 export type Bibliography = Record<string, BibEntry>;
 
+/**
+ * The entry for `key`, or undefined. Only the bibliography's own, well-formed entries: a deck can
+ * cite `constructor` or `toString`, and a deck's `snapshots/project.json` is not validated
+ * (v1 review, second round).
+ */
+export function bibEntry(bib: Bibliography, key: string): BibEntry | undefined {
+  if (!Object.hasOwn(bib, key)) return undefined;
+  const e = bib[key];
+  return e && typeof e === 'object' && e.fields && typeof e.fields === 'object' ? e : undefined;
+}
+
 /** ComboDeck's own styles; a project may also name a CSL style (`CSL_STYLE_NAMES`) or a `.csl` file. */
 export const CITE_STYLES = ['author-year-footer', 'numeric'] as const;
 export type CiteStyle = (typeof CITE_STYLES)[number];
@@ -221,7 +232,7 @@ export function citeLabel(keys: readonly string[], s: CitationScheme, notes: Cit
   const pre = notes.prefix ? `${notes.prefix} ` : '';
   const loc = notes.locator ? `, ${notes.locator}` : '';
   if (s.style === 'numeric') return `[${pre}${keys.map((k) => (s.numbers.get(k) ?? '?')).join(', ')}${loc}]`;
-  return `(${pre}${keys.map((k) => (s.bib[k] ? `${shortAuthors(s.bib[k])}, ${year(s.bib[k])}` : `${k}?`)).join('; ')}${loc})`;
+  return `(${pre}${keys.map((k) => ((e) => (e ? `${shortAuthors(e)}, ${year(e)}` : `${k}?`))(bibEntry(s.bib, k))).join('; ')}${loc})`;
 }
 
 /** Whether the style puts each slide's references in a footer (author-year styles; numeric ones use a references slide). */
@@ -242,7 +253,7 @@ export function referencesHtml(s: CitationScheme, cited: readonly string[], keys
 
 /** A one-line reference for a footer or the references list. */
 export function referenceText(key: string, s: CitationScheme): string {
-  const e = s.bib[key];
+  const e = bibEntry(s.bib, key);
   if (!e) return s.style === 'numeric' ? `[${s.numbers.get(key) ?? '?'}] ${key}: not in the bibliography` : `${key}: not in the bibliography`;
   const title = e.fields['title'] ?? '';
   const where = venue(e);

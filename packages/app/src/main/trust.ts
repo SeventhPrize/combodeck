@@ -6,23 +6,26 @@
  *
  * The list lives in the app's data folder (`trusted-folders.json`), never in a deck. It starts empty.
  * A file the user picks in ComboDeck (an Insert dialog, a theme file, a file dropped on a slide) is
- * trusted by itself, so the user's own choices never need a folder.
+ * trusted by itself, for the deck it was picked for, so the user's own choices never need a folder
+ * and another deck cannot read it by guessing its path.
  * When a deck asks for a file outside, the file is not read (its last copy in the deck shows) and the
  * window is told, so it can offer to trust the folder that holds what the deck needs.
  */
-import { mayRead, setReadGate } from '@combodeck/core/node';
+import { deckHome, mayRead, setReadGate } from '@combodeck/core/node';
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, parse, resolve, sep } from 'node:path';
 
 const file = () => join(app.getPath('userData'), 'trusted-folders.json');
 const norm = (p: string) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p));
 
 let folders: string[] = [];
-/** Single files the user chose in ComboDeck. */
-let files: string[] = [];
+/** Single files the user chose in ComboDeck, each for the deck it was chosen in (see `Host.deckKey`). */
+let files: { path: string; deck: string }[] = [];
+/** Files picked while no deck was open (not saved). */
+const deckless: string[] = [];
 /** Folders trusted for this run only (`COMBODECK_TRUSTED_FOLDERS`). */
 const extra: string[] = [];
 let loaded = false;
@@ -34,7 +37,14 @@ function load(): void {
     const data = JSON.parse(readFileSync(file(), 'utf8')) as { folders?: unknown; files?: unknown };
     const list = (v: unknown) => (Array.isArray(v) ? v.filter((f): f is string => typeof f === 'string').map((f) => resolve(f)) : []);
     folders = list(data.folders);
-    files = list(data.files);
+    // Files trusted for every deck, as builds before the second review saved them, are dropped:
+    // a file belongs to one deck now, and is trusted again when the user picks it there.
+    files = Array.isArray(data.files)
+      ? data.files.flatMap((f: unknown) => {
+          const o = f as { path?: unknown; deck?: unknown } | null;
+          return o && typeof o.path === 'string' && typeof o.deck === 'string' ? [{ path: resolve(o.path), deck: resolve(o.deck) }] : [];
+        })
+      : [];
   } catch {
     folders = [];
     files = [];
@@ -63,6 +73,8 @@ function within(abs: string, folder: string): boolean {
 /** The open deck's own folder (a `.cdh`'s working copy), and the window to tell. */
 interface Host {
   deckDir(): string | null;
+  /** What identifies the open deck: its `.cdh` file, or its folder. */
+  deckKey(): string | null;
   owner(): WebContents | undefined;
   /** Read the files main follows again (the list changed). */
   reread(): void;
@@ -88,9 +100,21 @@ function allowed(abs: string): boolean {
   return false;
 }
 
+/** System and program folders, never offered (the user may still choose them). */
+function systemFolders(): string[] {
+  if (process.platform === 'win32') {
+    const env = process.env;
+    return [env['SystemRoot'], env['ProgramFiles'], env['ProgramFiles(x86)'], env['ProgramData'], env['APPDATA'], env['LOCALAPPDATA']].filter((f): f is string => Boolean(f));
+  }
+  return ['/etc', '/proc', '/sys', '/dev', '/usr', '/var', '/boot', '/root', '/bin', '/sbin', '/lib', '/lib64', '/opt', '/snap', '/srv'];
+}
+
 /**
- * The folder to offer for the files refused: the smallest folder holding all of them, unless that
- * is a drive or filesystem root, the home folder, or above it (then the user chooses a folder).
+ * The folder to offer for the files refused: the smallest folder holding all of them. None (the
+ * user chooses a folder) when that is too broad or too private to trust with one click (v1 review,
+ * second round): a drive or filesystem root, the home folder, above it or directly in it (Documents,
+ * Downloads), a hidden folder (`.ssh`, `.aws`) or one inside one, or any refused file that is hidden
+ * or inside a hidden folder, a network folder, or a system or program folder.
  */
 export function suggestion(paths: readonly string[] = [...blocked]): string | null {
   if (!paths.length) return null;
@@ -101,7 +125,17 @@ export function suggestion(paths: readonly string[] = [...blocked]): string | nu
     common = up;
   }
   const home = resolve(homedir());
-  if (parse(common).root === common || within(home, common)) return null;
+  const { root } = parse(common);
+  if (root === common || within(home, common) || norm(dirname(common)) === norm(home)) return null;
+  if (/^[\\/][\\/]/.test(common)) return null; // \\server\share
+  // Hidden: the folder, or any refused file or folder on the way to it (trusting their parent
+  // would let in `.ssh` or `.env` too).
+  const hidden = (p: string) => resolve(p).slice(parse(resolve(p)).root.length).split(/[\\/]/).some((part) => part.startsWith('.'));
+  if (hidden(common) || paths.some(hidden)) return null;
+  // The temporary folder (inside AppData on Windows) holds decks opened from mail and archives.
+  const temp = resolve(tmpdir());
+  if (norm(common) === norm(temp)) return null;
+  if (!within(common, temp) && systemFolders().some((f) => within(common, f))) return null;
   return common;
 }
 
@@ -113,9 +147,21 @@ export interface TrustState {
   suggestion: string | null;
 }
 
+/** The open deck's key, normalised, or null without a deck. */
+function deckKey(): string | null {
+  const k = host?.deckKey();
+  return k ? norm(k) : null;
+}
+
+/** The files trusted for the open deck. */
+function deckFiles(): string[] {
+  const k = deckKey();
+  return k ? files.filter((f) => norm(f.deck) === k).map((f) => f.path) : [];
+}
+
 function state(): TrustState {
   load();
-  return { folders: [...folders], files: [...files], blocked: [...blocked], suggestion: suggestion() };
+  return { folders: [...folders], files: deckFiles(), blocked: [...blocked], suggestion: suggestion() };
 }
 
 /** The list changed: forget what was refused, and tell the window to read its sources again. */
@@ -139,16 +185,37 @@ function add(folder: string): void {
 export function grantFile(path: string): void {
   load();
   const f = resolve(path);
+  const deck = host?.deckKey();
   if (allowedQuietly(f)) return;
-  files.push(f);
+  // Without a deck (one not yet saved) the file is trusted until the app closes, not saved.
+  if (!deck) {
+    deckless.push(f);
+    return;
+  }
+  files.push({ path: f, deck: resolve(deck) });
   void save();
+}
+
+/**
+ * Whether the open deck's own folder (a `.cdh`'s folder, not its working copy) is inside a trusted
+ * folder: the user vouched for the decks there, so they may use what can read any file (LuaLaTeX).
+ */
+export function deckFolderTrusted(): boolean {
+  load();
+  const dir = host?.deckDir();
+  if (!dir) return false;
+  const home = deckHome(dir);
+  return folders.some((f) => within(home, f)) || extra.some((f) => within(home, f));
 }
 
 /** `allowed` without recording a refusal. */
 function allowedQuietly(abs: string): boolean {
   const dir = host?.deckDir();
   if (dir && within(abs, dir)) return true;
-  return folders.some((f) => within(abs, f)) || extra.some((f) => within(abs, f)) || files.some((f) => norm(f) === norm(abs));
+  if (folders.some((f) => within(abs, f)) || extra.some((f) => within(abs, f))) return true;
+  const k = deckKey();
+  if (k === null) return deckless.some((f) => norm(f) === norm(abs));
+  return files.some((f) => norm(f.deck) === k && norm(f.path) === norm(abs));
 }
 
 /** Whether the read gate allows `abs` (for main's own readers). */
@@ -159,10 +226,14 @@ export function registerTrust(h: Host): void {
   host = h;
   setReadGate(allowed);
   ipcMain.handle('trust:state', () => state());
-  /** Trust the folder main suggested for what was refused (never a path from the page). */
-  ipcMain.handle('trust:trustSuggested', (e) => {
+  /**
+   * Trust the folder main suggested for what was refused. The page names the folder it showed, and
+   * main trusts it only if that is still its own suggestion: never a path the page made up, and
+   * never a folder that grew after the user read the bar.
+   */
+  ipcMain.handle('trust:trustSuggested', (e, shown: unknown) => {
     const s = suggestion();
-    if (!s) return state();
+    if (!s || typeof shown !== 'string' || norm(shown) !== norm(s)) return state();
     add(s);
     return changed(e.sender);
   });
@@ -186,8 +257,9 @@ export function registerTrust(h: Host): void {
   ipcMain.handle('trust:remove', (e, path: unknown) => {
     if (typeof path !== 'string') return state();
     const before = folders.length + files.length;
+    const k = deckKey();
     folders = folders.filter((f) => norm(f) !== norm(path));
-    files = files.filter((f) => norm(f) !== norm(path));
+    files = files.filter((f) => !(norm(f.path) === norm(path) && norm(f.deck) === k));
     return folders.length + files.length === before ? state() : changed(e.sender);
   });
   /**

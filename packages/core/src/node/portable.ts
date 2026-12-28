@@ -6,7 +6,7 @@
 import { mkdir, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { unzipSync, zipSync, type Zippable } from 'fflate';
-import { DECK_FILE } from '../bundle.ts';
+import { DECK_FILE, JSON_LIMIT } from '../bundle.ts';
 import { writeFileAtomic } from './index.ts';
 
 export const PORTABLE_EXTENSION = '.cdh';
@@ -69,9 +69,11 @@ export async function packBundle(dir: string, file: string): Promise<Uint8Array>
 
 /**
  * Limits on what a `.cdh` may unpack to (v1 review): a small file must not be able to fill the disk or
- * the memory (a "zip bomb"). Far above any real deck: the demo deck is about 60 entries.
+ * the memory (a "zip bomb"). Far above any real deck: the demo deck is about 60 entries. A JSON file
+ * has a lower limit (`JSON_LIMIT`): parsing one of hundreds of megabytes can exhaust the memory and
+ * end the app, which no error handling can catch.
  */
-export const PACK_LIMITS = { entries: 10_000, entryBytes: 1024 ** 3, totalBytes: 2 * 1024 ** 3 };
+export const PACK_LIMITS = { entries: 10_000, entryBytes: 1024 ** 3, totalBytes: 2 * 1024 ** 3, jsonBytes: JSON_LIMIT };
 
 /** The entries of the `.cdh` at `file`, checked: a ComboDeck deck, and no entry that leaves the folder. */
 export async function readPack(file: string): Promise<Map<string, Uint8Array>> {
@@ -87,6 +89,7 @@ export async function readPack(file: string): Promise<Map<string, Uint8Array>> {
         total += entry.originalSize;
         if (count > PACK_LIMITS.entries) tooBig = `more than ${PACK_LIMITS.entries} files`;
         else if (entry.originalSize > PACK_LIMITS.entryBytes) tooBig = `${entry.name} unpacks to more than 1 GB`;
+        else if (/\.json$/i.test(entry.name) && entry.originalSize > PACK_LIMITS.jsonBytes) tooBig = `${entry.name} unpacks to more than 64 MB`;
         else if (total > PACK_LIMITS.totalBytes) tooBig = 'it unpacks to more than 2 GB';
         if (tooBig) throw new Error(tooBig);
         return true;

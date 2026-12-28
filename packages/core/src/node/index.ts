@@ -3,11 +3,12 @@
  * Node-only helpers (`@combodeck/core/node`): read and write deck bundles on disk.
  * Used by the app's main process and the CLI. Keep everything else in the DOM-free core.
  */
-import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import {
   DECK_FILE,
+  JSON_LIMIT,
   SLIDES_DIR,
   diffBundle,
   parseBundle,
@@ -20,7 +21,7 @@ import { pdfPageToSvg } from './pdf.ts';
 import { createRegistry } from '../builtins.ts';
 import { MacrosSchema, type Macros } from '../schema.ts';
 import { PROJECT_FILE, macrosFromPreamble, parseProject, type Project } from '../project.ts';
-import { CITE_STYLES, deckCitations, isKnownCiteStyle, parseBib, type Bibliography } from '../bib.ts';
+import { bibEntry, CITE_STYLES, deckCitations, isKnownCiteStyle, parseBib, type Bibliography } from '../bib.ts';
 import { CSL_STYLE_NAMES } from '../csl.ts';
 import { svgSize } from '../latex.ts';
 import { valueRefs } from '../values.ts';
@@ -34,10 +35,17 @@ function isErrno(e: unknown, code: string): boolean {
 }
 
 /** Read `deck.json` and every `slides/*.json` of a bundle. Missing files are simply absent. */
+/** A deck's JSON file as text, refused when it is larger than `JSON_LIMIT`. */
+async function readDeckJson(path: string): Promise<string> {
+  const { size } = await stat(path);
+  if (size > JSON_LIMIT) throw new Error(`${path} is larger than 64 MB, too large for a deck file`);
+  return readFile(path, 'utf8');
+}
+
 export async function readBundleFiles(dir: string): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   try {
-    files.set(DECK_FILE, await readFile(join(dir, DECK_FILE), 'utf8'));
+    files.set(DECK_FILE, await readDeckJson(join(dir, DECK_FILE)));
   } catch (e) {
     if (!isErrno(e, 'ENOENT')) throw e;
   }
@@ -49,7 +57,7 @@ export async function readBundleFiles(dir: string): Promise<Map<string, string>>
   }
   for (const name of names.filter((n) => n.endsWith('.json')).sort()) {
     try {
-      files.set(`${SLIDES_DIR}/${name}`, await readFile(join(dir, SLIDES_DIR, name), 'utf8'));
+      files.set(`${SLIDES_DIR}/${name}`, await readDeckJson(join(dir, SLIDES_DIR, name)));
     } catch (e) {
       if (!isErrno(e, 'ENOENT')) throw e; // deleted between readdir and read
     }
@@ -199,6 +207,9 @@ export class OutsideFileError extends Error {
 
 /** Whether the read gate allows reading `abs`. */
 export function mayRead(abs: string): boolean {
+  // Windows device and long-path forms (\\?\, \\.\) never name a deck's file: refused even
+  // without a gate, as they get around ordinary path checks.
+  if (/^[\\/][\\/][?.][\\/]/.test(abs)) return false;
   return !readGate || readGate(resolve(abs));
 }
 
@@ -523,7 +534,7 @@ async function writeProjectSnapshot(dir: string, snap: ProjectSnapshot): Promise
   if ((await readFile(file, 'utf8').catch(() => undefined)) !== text) await writeFileAtomic(file, text);
 }
 
-const pick = (bib: Bibliography, keys: readonly string[]): Bibliography => Object.fromEntries(keys.filter((k) => bib[k]).map((k) => [k, bib[k]!]));
+const pick = (bib: Bibliography, keys: readonly string[]): Bibliography => Object.fromEntries(keys.flatMap((k) => ((e) => (e ? [[k, e] as const] : []))(bibEntry(bib, k))));
 
 /**
  * Keep the bibliography entries `keys` (the deck's citations) in the bundle's copy, so the deck
@@ -541,7 +552,8 @@ export async function saveCitedReferences(dir: string, loaded: LoadedProject, ke
  */
 export async function loadProject(dir: string | null, deck: { project?: string | undefined; slides?: Deck['slides'] }): Promise<LoadedProject> {
   const path = dir ? findProjectFile(dir, deck) : deck.project && isAbsolute(deck.project) ? deck.project : undefined;
-  const empty = { macros: {}, preamble: '', references: {}, citeStyle: 'author-year-footer', files: path ? [path] : [], warnings: [] };
+  // `files` are watched and their folders searched by TeX: only files the read gate allows (v1 review).
+  const empty = { macros: {}, preamble: '', references: {}, citeStyle: 'author-year-footer', files: path && mayRead(path) ? [path] : [], warnings: [] };
   const fallback = async (status: 'none' | 'missing' | 'invalid', error?: string): Promise<LoadedProject> => {
     const snap = await readProjectSnapshot(dir);
     const s = status === 'none' && snap ? 'missing' : status;
@@ -619,7 +631,9 @@ export async function loadProject(dir: string | null, deck: { project?: string |
     preamble,
     references,
     citeStyle,
-    files,
+    // A refused file must not put its folder on TeX's search path (TEXINPUTS), where a box could
+    // \input any file in it, nor be watched (a network path would be opened).
+    files: files.filter((f) => mayRead(f)),
     warnings,
     ...(paper ? { paper } : {}),
   };

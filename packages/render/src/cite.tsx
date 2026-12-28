@@ -3,7 +3,7 @@
  * references list. The host provides the bibliography and style through `CitationContext`; without
  * one, citations show their keys.
  */
-import { citationScheme, citeLabel, deckCitations, footerCitations, referencesHtml, slideCitations, type Bibliography, type CitationScheme, type CiteNotes, type Deck, type ReferencesObject, type Slide } from '@combodeck/core';
+import { bibEntry, citationScheme, citeLabel, deckCitations, footerCitations, referencesHtml, slideCitations, type Bibliography, type CitationScheme, type CiteNotes, type Deck, type ReferencesObject, type Slide } from '@combodeck/core';
 import { createContext, useContext, type ReactElement } from 'react';
 import { resolveColor, resolveFont, useTheme } from './theme.tsx';
 
@@ -35,7 +35,7 @@ let lastInfo: { bib: Bibliography; style: string | undefined; key: string; info:
 
 export function CiteView({ keys, notes = {} }: { keys: string[]; notes?: CiteNotes }): ReactElement {
   const c = useContext(CitationContext);
-  const missing = c ? keys.some((k) => !c.scheme.bib[k]) : false;
+  const missing = c ? keys.some((k) => !bibEntry(c.scheme.bib, k)) : false;
   return (
     <span className={missing ? 'cd-cite missing' : 'cd-cite'} data-cite={keys.join(',')}>
       {c ? citeLabel(keys, c.scheme, notes) : `[${keys.join(', ')}${notes.locator ? `, ${notes.locator}` : ''}]`}

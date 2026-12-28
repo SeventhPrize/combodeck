@@ -3,6 +3,7 @@
  * only does argument parsing and file I/O.
  */
 import {
+  bibEntry,
   BUNDLE_EXTENSION,
   PAPER_SIZES,
   CROP_MARKS,
@@ -300,7 +301,7 @@ export async function checkDeck(dir: string): Promise<CheckResult> {
   if (project.status === 'missing' && project.path) warnings.push(`project: ${project.path} not found; using the macros saved with the deck`);
   if (project.status === 'invalid') warnings.push(`project: ${project.path ?? 'project.toml'} is not valid: ${project.error ?? ''}`);
   for (const w of project.warnings) warnings.push(`project: ${w}`);
-  const unknown = deckCitations(loaded.deck).filter((k) => !project.references[k]);
+  const unknown = deckCitations(loaded.deck).filter((k) => !bibEntry(project.references, k));
   if (unknown.length) warnings.push(`citations: no bibliography entry for ${unknown.join(', ')}`);
   const theme = await loadTheme(dir, loaded.deck);
   if (theme.status === 'missing') warnings.push(`deck.json: theme "${loaded.deck.theme}" not found; using the last copy in the bundle`);

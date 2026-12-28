@@ -15,14 +15,14 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { app, dialog, type BrowserWindow } from 'electron';
 import { watch, type FSWatcher } from 'chokidar';
 import { BUNDLE_EXTENSION, DECK_FILE } from '@combodeck/core';
 import { packBundle, PORTABLE_EXTENSION, setDeckHome, syncFromPack, unpackBundle } from '@combodeck/core/node';
-import { OWNER_FILE, processAlive } from './housekeeping.ts';
+import { OWNER_FILE, processAlive, UNSAVED_FILE } from './housekeeping.ts';
 
 interface Session {
   file: string;
@@ -70,7 +70,7 @@ function slot(file: string, own = false): { dir: string; marker: string } {
   const key = own ? `${hash}-${process.pid}` : hash;
   const name = basename(file).slice(0, -PORTABLE_EXTENSION.length) || 'deck';
   const root = join(app.getPath('userData'), 'portable', key);
-  return { dir: join(root, `${name}${BUNDLE_EXTENSION}`), marker: join(root, 'unsaved') };
+  return { dir: join(root, `${name}${BUNDLE_EXTENSION}`), marker: join(root, UNSAVED_FILE) };
 }
 
 
@@ -153,6 +153,10 @@ export async function openPortable(path: string, win: BrowserWindow | null, onEr
   if (access === 'cancel') return null;
   // Open Anyway: a working copy of its own, so the two windows do not edit the same folder.
   const { dir, marker } = slot(file, access === 'shared');
+  // Marks the working copy as in use, so housekeeping in another window leaves it alone, also while
+  // the Recover question below waits for an answer.
+  await mkdir(dirname(dir), { recursive: true });
+  await writeFile(join(dirname(dir), OWNER_FILE), `${process.pid}\n`).catch(() => {});
   const recovered = access === 'free' && !fresh && (await recover(file, dir, marker, win, ask));
   let packed = '';
   if (!recovered) {
@@ -160,8 +164,6 @@ export async function openPortable(path: string, win: BrowserWindow | null, onEr
     await rm(marker, { force: true });
     packed = sha256(new Uint8Array(await readFile(file)));
   }
-  // Marks the working copy as in use, so housekeeping in another window leaves it alone.
-  await writeFile(join(dirname(dir), OWNER_FILE), `${process.pid}\n`).catch(() => {});
   const home = portableHome(file);
   setDeckHome(dir, home);
   if (access === 'free') await writeLock(file);

@@ -61,6 +61,9 @@ function zodErrors(file: string, error: z.ZodError): BundleError[] {
  * rich text recursively, so a file nested thousands deep would overflow the stack; real decks stay
  * below 30.
  */
+/** The largest JSON file a deck may hold (v1 review): parsing a far larger one could exhaust the memory. */
+export const JSON_LIMIT = 64 * 1024 ** 2;
+
 export const MAX_JSON_DEPTH = 256;
 
 /** The nesting depth of a parsed JSON value, counted without recursion (stops past `limit`). */
