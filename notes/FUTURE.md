@@ -91,3 +91,20 @@ not a stopgap.
   another app pastes.
 - Copy as PNG becomes a frequent action and its half-second delay starts to grate: build the warm
   window with the slim drawing page, close it when idle, and measure before committing.
+
+## Faster edits and startup on long decks (measured 2026-12-28, v1 review)
+
+**What we do.** On a 100-slide deck an edit takes about two frames (drag 30 ms, typing 19 ms per
+character, next slide 50 ms); on a 6-slide deck about one. Opening takes about 1.5 s, of which
+about 0.75 s is Electron's start and the loading page's fade. See
+`docs/reviews/v1-safety-performance.md`.
+
+**What is left.** A profile of 60 drag steps on 100 slides found, per step: the thumbnails'
+comparison of their slide's numbering and equations (about 1.5 ms), slide numbers, sections and
+block numbers rebuilt for each deck state (about 1.3 ms), and the inherited objects of the shown
+slide. Caching numbers and sections by the deck's structure (slide order, parents, hidden flags)
+rather than by the slide list, and comparing thumbnails by a key computed once per deck state,
+would take a few milliseconds off each edit. citeproc (about 1 MB of the 6.2 MB startup script)
+could load on demand if core's citation functions became asynchronous.
+
+**Revisit when** decks of 200+ slides are common, or an edit on a long deck takes three frames.

@@ -81,6 +81,50 @@ without `--prod`) found no known vulnerabilities; Electron 45.8.2 was the latest
 
 ## Performance
 
-Measured with `pnpm perf` (decision 0033) on the built app.
+Measured with `pnpm perf` (decision 0033) on the built app, on this development machine, with
+nothing else running. Times end after two drawn frames, so 33 ms is the next frame at 60 Hz.
 
-*To be completed at the end of the review: baseline, clean re-measure, profile and changes.*
+**What looked like regressions.** The first baseline, taken while the security reviewers were
+starting, showed opening at 1.67 s and a 72–86 MB heap against decision 0033's 0.95 s and 29 MB.
+
+- *Heap:* `perf` read the heap without a garbage collection, so it counted what the timed steps
+  had left for the collector. It now collects first (Chrome DevTools `HeapProfiler`): the
+  100-slide deck keeps **22.4 MB** alive, less than in decision 0033.
+- *Opening* now includes the loading page (decision 0047), whose fade takes 0.25 s by design, and
+  the features added since (citations, AI, review). A profile split the 1.65 s into Electron
+  starting the window (0.49 s), loading and compiling the 7.1 MB renderer script (about 0.5 s), a
+  first render of an empty editor, the deck's files read twice and parsed twice in main (0.16 s
+  round trip), the theme (0.08 s) and drawing the deck (0.25 s).
+
+**Changes.**
+
+1. *The deck is asked for at once.* The tiny entry script asks main for the deck before the app's
+   script loads, so main reads the files during the load; the editor's first render is the deck
+   (no empty editor drawn first); snapshot tidying runs after main has answered instead of reading
+   and parsing the whole deck again first.
+2. *Less script to load.* The terminal (xterm, for the AI Terminal tab) and the font reader
+   (opentype.js, for Create Outlines) load on first use: the startup script went from 7.10 MB to
+   6.21 MB. citeproc (about 1 MB) stays, since core calls it synchronously.
+3. *Less work per edit.* The color picker listed the deck's colors (a walk of every object) on
+   every render of every color button; now only while its menu is open. Equation numbering reads
+   only the objects that changed (labelled rows cached per object, as decision 0033 does for
+   other caches).
+
+| | Baseline | After | 6 slides |
+|---|---|---|---|
+| Open the deck (launch to editable canvas) | 1654 ms | 1537 ms | 1439 ms |
+| Next slide, Alt+Right (median) | 50 ms | 50 ms | 33 ms |
+| Jump to a far slide (median) | 58 ms | 52 ms | 33 ms |
+| Move an object (median) | 33 ms | 33 ms | 33 ms |
+| Drag, per pointer move | 34.6 ms | 30.1 ms | 17.4 ms |
+| Type a character | 22.7 ms | 18.9 ms | 11.9 ms |
+| Start the slide show | 133 ms | 132 ms | 105 ms |
+| JavaScript heap, after a collection | 22.8 MB | 22.4 MB | 18.6 MB |
+
+Of the remaining opening time, about 0.75 s is fixed: Electron's start and the loading page's
+fade. Editing a 100-slide deck stays within two frames.
+
+**Left for later** (`notes/FUTURE.md`): thumbnails still compare their slide's numbering and
+equations on every change (about 1.5 ms per edit per 100 slides), and slide numbers, sections and
+block numbers are recomputed per deck state; caching them by the deck's structure, and loading
+citeproc on demand, would take a few more milliseconds off each edit and about 1 MB off startup.

@@ -77,6 +77,7 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm typecheck` | `tsc --noEmit` in every package |
 | `pnpm test` | Unit tests in every package |
 | `pnpm build` | Build every package (app → `packages/app/out/`) |
+| `pnpm start` | Run the built app (add a deck's full path to open it) |
 | `pnpm smoke` | Build the app, launch it in smoke mode, exit 0 if the window and slide render |
 | `pnpm smoke:dev` | The same against the dev server (`electron-vite dev`) on a copy of the demo deck; fails if any equation does not render (catches dev-only bundling bugs) |
 | `pnpm e2e` | Build the app and run the end-to-end tests in `packages/app/e2e/` (Playwright drives Electron; `node --test`) |

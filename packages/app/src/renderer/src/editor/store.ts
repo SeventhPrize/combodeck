@@ -47,7 +47,7 @@ import {
   resolveTheme,
 } from '@combodeck/core';
 import { create } from 'zustand';
-import type { ExternalBundleChange, ImageExportOptions } from '../../../preload/index.ts';
+import type { ExternalBundleChange, ImageExportOptions, OpenedBundle } from '../../../preload/index.ts';
 import { rebaseLiveSources } from './pictureCommands.ts';
 
 export type SaveState = 'untitled' | 'saved' | 'modified' | 'saving' | 'error';
@@ -685,11 +685,11 @@ function showOpenError(dir: string, message: string): void {
   set({ dialog: { title: 'Could not open deck', message: `${dir}\n\n${message}` } });
 }
 
-export async function openDeckAt(dir: string): Promise<boolean> {
+export async function openDeckAt(dir: string, asked?: Promise<OpenedBundle | null>): Promise<boolean> {
   listen();
   let opened;
   try {
-    opened = await bridge().open(dir);
+    opened = await (asked ?? bridge().open(dir));
   } catch (e) {
     showOpenError(dir, String(e));
     return false;
@@ -1008,6 +1008,13 @@ let started: Promise<void> | null = null;
 export function startup(): Promise<void> {
   started ??= (async () => {
     listen();
+    // The entry script may have asked for the deck already (main.tsx).
+    const early = window.__combodeckOpening;
+    if (early) {
+      const o = await early;
+      if (o) await openDeckAt(o.dir, o.opened);
+      return;
+    }
     const dir = await bridge().initialPath();
     if (dir) await openDeckAt(dir);
   })();

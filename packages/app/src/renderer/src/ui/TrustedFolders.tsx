@@ -27,6 +27,10 @@ export function openTrustedFolders(): void {
 
 /** Follow main's notices (from App, once). The list changed: read the theme and project again. */
 export function listenForTrust(): () => void {
+  // Files refused before this listener started (while the deck opened).
+  void window.combodeck.trust.state().then((state) => {
+    if (state.blocked.length && !useTrust.getState().state) useTrust.setState({ state });
+  });
   const offBlocked = window.combodeck.trust.onBlocked((state) => useTrust.setState({ state, barClosed: false }));
   const offChanged = window.combodeck.trust.onChanged(() => {
     void window.combodeck.trust.state().then((state) => useTrust.setState({ state }));

@@ -28,6 +28,30 @@ function rows(latex: string): string[] {
   return MULTI.test(latex) ? latex.split(new RegExp(`(${ROW.source})`)) : [latex];
 }
 
+/** The rows of an object's display equations that carry labels: their keys, and their `\tag` if any. */
+type LabelRow = { keys: string[]; tag: string | null };
+const rowsCache = new WeakMap<object, LabelRow[]>();
+
+/**
+ * `o`'s labelled rows, cached per object (v1 review): numbering runs after every change, and only the
+ * changed objects need reading again. Only frozen objects (deck states) are cached; a draft can change.
+ */
+function labelRows(o: SlideObject): LabelRow[] {
+  const frozen = Object.isFrozen(o);
+  let out = frozen ? rowsCache.get(o) : undefined;
+  if (out) return out;
+  out = [];
+  for (const eq of objectMath(o)) {
+    if (!eq.display) continue;
+    for (const row of rows(eq.latex)) {
+      const keys = [...row.matchAll(LABEL)].map((m) => m[1]!.trim());
+      if (keys.length) out.push({ keys, tag: TAG.exec(row)?.[1] ?? null });
+    }
+  }
+  if (frozen) rowsCache.set(o, out);
+  return out;
+}
+
 /**
  * The number of every equation label in the deck: `\label{key}` → "3" (or the `\tag` text). The first
  * use of a label wins; `duplicates` lists labels used again.
@@ -42,16 +66,11 @@ export function equationNumbers(deck: Pick<Deck, 'slides'>): { labels: Map<strin
       // An inherited object is the same equation on every step of its frame.
       if (seen.has(o.id)) continue;
       seen.add(o.id);
-      for (const eq of objectMath(o)) {
-        if (!eq.display) continue;
-        for (const row of rows(eq.latex)) {
-          const keys = [...row.matchAll(LABEL)].map((m) => m[1]!.trim());
-          if (!keys.length) continue;
-          const number = TAG.exec(row)?.[1] ?? String(++n);
-          for (const k of keys) {
-            if (labels.has(k)) duplicates.push(k);
-            else labels.set(k, number);
-          }
+      for (const row of labelRows(o)) {
+        const number = row.tag ?? String(++n);
+        for (const k of row.keys) {
+          if (labels.has(k)) duplicates.push(k);
+          else labels.set(k, number);
         }
       }
     }

@@ -180,8 +180,12 @@ try {
   record('Next slide in the show (median of 10)', median(next));
   await page.keyboard.press('Escape');
 
-  const heap = await page.evaluate(() => performance.memory?.usedJSHeapSize ?? 0);
-  if (heap) record('JavaScript heap in use', heap / 1e6, 'MB');
+  // What the deck keeps alive, after a garbage collection (v1 review): without one, the number
+  // also counts what the timed steps above left for the collector, and varies from run to run.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('HeapProfiler.collectGarbage');
+  const { usedSize } = await cdp.send('Runtime.getHeapUsage');
+  record('JavaScript heap in use (after garbage collection)', usedSize / 1e6, 'MB');
 } finally {
   await electron.close();
   if (keep) console.log(`Deck kept at ${deck}`);

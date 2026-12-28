@@ -6,7 +6,7 @@
  * and numbers, underlines and strike-throughs are converted too. Letters in a font that is not one
  * of ComboDeck's own (a system font the browser fell back to) are left out and counted.
  */
-import { parse, type Font, type PathCommand } from 'opentype.js';
+import type { Font, PathCommand } from 'opentype.js';
 import { pathData, rotatePoint, svgPathToContours, walkObjects, type Point, type TextBox } from '@combodeck/core';
 import { dispatch, notify, select, stopEditing, useEditor } from '../editor/store.ts';
 
@@ -115,6 +115,8 @@ function loadFont(url: string): Promise<Font | null> {
           for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
           bytes = arr.buffer;
         } else bytes = await (await fetch(url)).arrayBuffer();
+        // The font reader is loaded on first use (v1 review): most sessions never outline text.
+        const { parse } = await import('opentype.js');
         return parse(bytes);
       } catch {
         return null;

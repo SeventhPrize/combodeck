@@ -7,6 +7,7 @@ import './text/fonts.ts';
 import './styles.css';
 import { removeSplash } from './ui/splash.ts';
 import { ignoreSignpostPastes } from './editor/clipboardCommands.ts';
+import { startup } from './editor/store.ts';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root element');
@@ -25,16 +26,21 @@ const SpikeRoot = lazy(() => import('./spikes/SpikeRoot.tsx'));
 if (print || spike) removeSplash();
 else ignoreSignpostPastes();
 
-createRoot(root).render(
-  <StrictMode>
-    {print ? (
-      <PrintRoot />
-    ) : spike ? (
-      <Suspense fallback={null}>
-        <SpikeRoot spike={spike} />
-      </Suspense>
-    ) : (
-      <App />
-    )}
-  </StrictMode>,
+// The editor renders once the deck is in the store (v1 review): its first render is the deck, not
+// an empty editor drawn and then replaced. The loading page covers the window until then.
+const ready = print || spike ? Promise.resolve() : startup().catch(() => {});
+void ready.then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      {print ? (
+        <PrintRoot />
+      ) : spike ? (
+        <Suspense fallback={null}>
+          <SpikeRoot spike={spike} />
+        </Suspense>
+      ) : (
+        <App />
+      )}
+    </StrictMode>,
+  ),
 );

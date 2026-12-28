@@ -28,4 +28,13 @@ const painted = (): Promise<void> =>
     );
   });
 
+if (editor) {
+  // Ask for the deck now (v1 review): main reads its files while the app's script loads, which
+  // takes far longer. The store picks up the answer (startup in editor/store.ts).
+  const opening = window.combodeck.deck.initialPath().then((dir) => (dir ? { dir, opened: window.combodeck.deck.open(dir) } : null));
+  // Errors are reported by the store when it reads the answer; until then they are not unhandled.
+  opening.then((o) => o?.opened.catch(() => {}), () => {});
+  window.__combodeckOpening = opening;
+}
+
 void (editor ? painted() : Promise.resolve()).then(() => import('./boot.tsx'));

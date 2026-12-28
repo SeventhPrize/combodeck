@@ -162,10 +162,14 @@ export function ColorPicker({
     setOpen(false);
   };
   const recent = recentAll.filter((c) => (literal ? !isThemeColor(c) : !isThemeColor(c) || c in theme.colors));
-  const used = deckColors(deck)
-    .map((u) => u.color)
-    .filter((c) => !isThemeColor(c) && !STANDARD.includes(c.toLowerCase()))
-    .slice(0, USED_MAX);
+  // Walks the whole deck, so only while the menu is open (v1 review: every color button did it on
+  // every change, which a long deck felt while dragging).
+  const used = open
+    ? deckColors(deck)
+        .map((u) => u.color)
+        .filter((c) => !isThemeColor(c) && !STANDARD.includes(c.toLowerCase()))
+        .slice(0, USED_MAX)
+    : [];
   const title = `${label}: ${value}${isThemeColor(value) && shown ? ` (${shown})` : ''}`;
 
   return (

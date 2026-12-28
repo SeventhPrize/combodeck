@@ -175,7 +175,9 @@ async function openBundle(owner: WebContents, path: string, fresh = false): Prom
     },
   );
   const files = await bundle.open();
-  await pruneDeck(dir, false);
+  // Tidying old snapshots can wait until the window has the deck (v1 review: it read and checked the
+  // whole deck again before answering).
+  void pruneDeck(dir, false);
   setDeckDir(dir);
   await api?.update();
   // File ▾ › Open Recent; smoke runs open throwaway copies, which are not worth listing.
