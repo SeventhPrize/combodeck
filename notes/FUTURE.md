@@ -31,8 +31,21 @@ Complex groups would take longer than these two-shape figures.
 - **Warm window for Copy as PNG only.** Keep the hidden print window open after the first Copy as
   PNG and close it after a few idle minutes. Saves about 0.35 s on an explicit, rare action, at the
   cost of memory while warm and a second page to keep in step with the editor.
-- **Slim drawing page.** Instead of the full app page, the warm window loads a page with only slide
-  rendering and MathJax, so it starts faster and holds less memory.
+- **Slim drawing page.** Instead of the full app page, the print window loads a page with only slide
+  rendering and what it needs. Prototyped and measured 2026-12-28, then dropped:
+  - A cold Copy as PNG (two shapes, built app) spends about 15 ms creating the window, about 80 ms
+    loading the HTML, about 270 ms loading and running the script, about 60 ms drawing the slide,
+    and about 95 ms on the screenshot.
+  - A second entry page (`print.html`) cut the print page's script from 6.5 MB to 4.4 MB. That took
+    decoupling `latex/fullMath.tsx` from the editor store (it imports it only for the preamble in
+    its cache key) and loading the laser-cut code (opentype.js) on demand.
+  - Side by side, a copy went from about 470 ms to about 440 ms. What remains in the 4.4 MB is
+    what a print page runs anyway: MathJax and its font (1.6 MB), the citation styles (1.07 MB),
+    React, Zod, highlight.js. Parsing the editor code it skipped was cheap.
+  - About 30 ms was not worth a second entry page, shared chunks in the editor's build, and the
+    dev-server path. A real gain would need MathJax and citations loaded only for decks that use
+    them, for perhaps another 50–100 ms; only a warm window (about 0.1 s per copy) changes the
+    picture.
 - **Editor screenshot as a quick picture.** Grab the selection's rectangle from the editor with
   handles hidden. Very fast, but only screen resolution and only what is visible.
 - **Delayed rendering ourselves.** A native addon that promises a PNG on Ctrl+C and draws it only when
