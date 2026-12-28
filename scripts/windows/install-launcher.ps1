@@ -58,8 +58,11 @@ if (-not $NoAssociate) {
   Set-ItemProperty -Path "$classes\ComboDeck.Deck" -Name 'AppUserModelID' -Value $appId
   if (Test-Path $fileIcon) {
     New-Item -Path "$classes\ComboDeck.Deck\DefaultIcon" -Force | Out-Null
-    Set-ItemProperty -Path "$classes\ComboDeck.Deck\DefaultIcon" -Name '(default)' -Value "`"$fileIcon`",0"
+    Set-ItemProperty -Path "$classes\ComboDeck.Deck\DefaultIcon" -Name '(default)' -Value "$fileIcon,0"
   }
   Set-ItemProperty -Path "$classes\ComboDeck.Deck\shell\open\command" -Name '(default)' -Value "`"$electron`" $run `"%1`""
+  # Tell Explorer the file type changed, so it draws the new icon instead of a cached one.
+  Add-Type -Namespace ComboDeck -Name Shell -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);'
+  [ComboDeck.Shell]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
   Write-Output '.cdh files now open with ComboDeck.'
 }
