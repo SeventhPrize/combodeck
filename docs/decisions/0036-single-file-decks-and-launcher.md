@@ -31,8 +31,13 @@ Both are wanted now; both may be replaced by the Phase 3.5 installers, so they a
   File ▾ › Save a Portable Copy… writes one. The CLI has `pack` and `unpack`.
 - Not done yet: changes made to the `.cdh` by another program while it is open are not noticed, and
   the status bar shows the working folder, not the file.
-- `scripts/windows/launch.ps1` starts the built app (rebuilding first when a source file is newer
-  than the build). `install-launcher.ps1` puts ComboDeck shortcuts on the desktop and in the Start menu
+- `scripts/windows/launch.cjs` starts the built app (rebuilding first when a source file is newer
+  than the build); the shortcuts and the `.cdh` type run it with `electron.exe` itself. It replaced
+  `launch.ps1` (2026-12-28), which went through PowerShell, `cmd`, Node and Electron's `cli.js`:
+  about 0.45 s before Electron started, and a hidden `cmd` and Node process left running beside each
+  open deck. Opening the demo `.cdh` by double-click went from about 1.55 s to 1.0 s, most of which is
+  now the app itself (Electron's start about 0.4 s, the 6.5 MB renderer script about 0.4 s, showing
+  the deck about 0.2 s). `install-launcher.ps1` puts ComboDeck shortcuts on the desktop and in the Start menu
   and opens `.cdh` files with ComboDeck on a double-click (per user, `HKCU\Software\Classes`);
   `uninstall-launcher.ps1` removes them.
 - App identity (added after the brand, decision 0042): the app sets the Windows app id

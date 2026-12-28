@@ -5,7 +5,7 @@
 param([switch]$NoAssociate)
 
 $ErrorActionPreference = 'Stop'
-$launch = Join-Path $PSScriptRoot 'launch.ps1'
+$launch = Join-Path $PSScriptRoot 'launch.cjs'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 # The ComboDeck icon (packages/app/scripts/brand-icons.cjs builds it); Electron's own if it is missing.
 $icon = Join-Path $repo 'packages\app\resources\icon.ico'
@@ -13,13 +13,19 @@ if (-not (Test-Path $icon)) { $icon = Join-Path $repo 'packages\app\node_modules
 # .cdh files get their own icon, a stack of slides, so they look different from the app.
 $fileIcon = Join-Path $repo 'packages\app\resources\file.ico'
 if (-not (Test-Path $fileIcon)) { $fileIcon = $icon }
-$ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$run = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launch`""
 
 # Windows groups the app's windows, Start's recent list and opened files by this id; it must match
 # app.setAppUserModelId in packages/app/src/main/index.ts.
 $appId = 'ComboDeck.App'
+# The shortcuts run Electron on launch.cjs, which rebuilds the app when stale and starts it.
 $electron = Join-Path $repo 'packages\app\node_modules\electron\dist\electron.exe'
+if (-not (Test-Path $electron)) {
+  # Electron 45 downloads its binary the first time it runs.
+  Write-Output 'Downloading Electron (first run only).'
+  & (Join-Path $repo 'packages\app\node_modules\.bin\electron.cmd') --version | Out-Null
+}
+if (-not (Test-Path $electron)) { throw "Electron is missing: $electron. Run pnpm install, then this script again." }
+$run = "`"$launch`""
 
 $shell = New-Object -ComObject WScript.Shell
 $links = @()
@@ -29,10 +35,10 @@ $places = @(
 )
 foreach ($place in $places) {
   $lnk = $shell.CreateShortcut((Join-Path $place 'ComboDeck.lnk'))
-  $lnk.TargetPath = $ps
+  $lnk.TargetPath = $electron
   $lnk.Arguments = $run
   $lnk.WorkingDirectory = "$repo"
-  $lnk.WindowStyle = 7
+  $lnk.WindowStyle = 1
   $lnk.Description = 'ComboDeck'
   if (Test-Path $icon) { $lnk.IconLocation = "$icon,0" }
   $lnk.Save()
@@ -40,11 +46,7 @@ foreach ($place in $places) {
   Write-Output "Shortcut: $(Join-Path $place 'ComboDeck.lnk')"
 }
 # WScript.Shell cannot set a shortcut's app id; Electron can (without it Start shows Electron's icon).
-if (Test-Path $electron) {
-  & $electron (Join-Path $PSScriptRoot 'set-app-id.cjs') @links | Out-Host
-} else {
-  Write-Output 'Electron is not downloaded yet: start ComboDeck once, then run this script again.'
-}
+& $electron (Join-Path $PSScriptRoot 'set-app-id.cjs') @links | Out-Host
 
 if (-not $NoAssociate) {
   $classes = 'HKCU:\Software\Classes'
@@ -58,6 +60,6 @@ if (-not $NoAssociate) {
     New-Item -Path "$classes\ComboDeck.Deck\DefaultIcon" -Force | Out-Null
     Set-ItemProperty -Path "$classes\ComboDeck.Deck\DefaultIcon" -Name '(default)' -Value "`"$fileIcon`",0"
   }
-  Set-ItemProperty -Path "$classes\ComboDeck.Deck\shell\open\command" -Name '(default)' -Value "`"$ps`" $run `"%1`""
+  Set-ItemProperty -Path "$classes\ComboDeck.Deck\shell\open\command" -Name '(default)' -Value "`"$electron`" $run `"%1`""
   Write-Output '.cdh files now open with ComboDeck.'
 }
