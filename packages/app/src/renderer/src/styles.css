@@ -2305,10 +2305,12 @@ body.painting [data-testid='slide-canvas'] * {
   margin: 3px 3px;
   background: var(--border, #d4d4d4);
 }
-/* Paragraph, round five: one grid, so both rows end flush; Spacing ▾ spans the last three columns. */
+/* Paragraph, round five: one grid, so both rows end flush. Right of the separator are six narrow
+   columns: Spacing ▾ and Fit ▾ take three each in the top row, the vertical alignments two each
+   below. */
 .rb-stack.rb-paragraph {
   display: grid;
-  grid-template-columns: repeat(4, auto) 9px repeat(3, auto);
+  grid-template-columns: repeat(4, auto) 9px repeat(6, auto);
   align-items: center;
   align-content: center;
   row-gap: 4px;
@@ -2327,6 +2329,9 @@ body.painting [data-testid='slide-canvas'] * {
 }
 .rb-paragraph .spacing-menu {
   grid-column: span 3;
+}
+.rb-paragraph .rb-row > [data-command^="format.valign"] {
+  grid-column: span 2;
 }
 .spacing-menu .rb {
   width: 100%;
