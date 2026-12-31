@@ -103,6 +103,20 @@ describe('layouts made from slides (decision 0045)', () => {
     expect(slide(s.deck, id).objects).toHaveLength(2);
   });
 
+  it('names a built-in layout\'s boxes after the slide, so a script can fill them (decision 0053)', () => {
+    const s = new DocumentSession(createDeck(), createRegistry());
+    s.execute('slide.add', { id: 'steps', layout: 'titleSidebar' });
+    expect(ids(slide(s.deck, 'steps').objects)).toEqual(['steps-title', 'steps-text', 'steps-sidebar']);
+    s.execute('object.update', { slide: 'steps', id: 'steps-sidebar', props: { content: '1. Click **Equation**.' } });
+    expect(plainText((slide(s.deck, 'steps').objects[2] as TextBox).content)).toContain('Click Equation.');
+    s.execute('slide.add', { id: 'cols', layout: 'threeColumns' });
+    expect(ids(slide(s.deck, 'cols').objects)).toEqual(['cols-title', 'cols-text', 'cols-text-2', 'cols-text-3']);
+    // A taken id gets a fresh one.
+    s.execute('object.add', { slide: 'cols', object: { type: 'rect', id: 'again-title', x: 0, y: 0, width: 10, height: 10 } });
+    s.execute('slide.add', { id: 'again', layout: 'title' });
+    expect(slide(s.deck, 'again').objects[0]!.id).not.toBe('again-title');
+  });
+
   it('undoes in one step, and round-trips through deck.json', () => {
     const { s } = setup();
     s.execute('layout.save', { slide: 'theorem', name: 'T', prompts: true });

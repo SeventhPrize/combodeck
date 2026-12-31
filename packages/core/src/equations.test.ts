@@ -69,4 +69,19 @@ describe('starter layouts (M28)', () => {
     expect(right.x + right.width).toBeCloseTo(960 - three[0]!.x, 6);
     expect(three[1]!.x).toBe(three[0]!.x);
   });
+
+  it('puts a shaded sidebar right of the title and the text (decision 0053)', () => {
+    const size = { width: 960, height: 540 };
+    const [title, text, side] = layoutObjects('titleSidebar', size) as { name: string; x: number; y: number; width: number; height: number; fill?: string; padding: { top: number } }[];
+    expect([title!.name, text!.name, side!.name]).toEqual(['Title', 'Text', 'Sidebar']);
+    expect(side!.fill).toBe('light');
+    expect(side!.x).toBeGreaterThan(text!.x + text!.width);
+    expect(title!.width).toBe(text!.width);
+    expect(side!.x + side!.width).toBe(960 - title!.x);
+    // The sidebar runs 20 pt from the top and bottom edges; the title's first line is level with its first line.
+    expect(side!.y).toBe(20);
+    expect(side!.y + side!.height).toBe(520);
+    expect(Math.abs(title!.y + 3.6 - (side!.y + side!.padding.top))).toBeLessThan(1);
+    expect(side!.y + side!.height).toBe(text!.y + text!.height);
+  });
 });

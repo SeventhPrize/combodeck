@@ -26,7 +26,7 @@ test('the layout menu adds a slide with a title and two columns, prompts shown u
   await page.getByRole('button', { name: 'New slide layouts' }).click();
   const menu = page.getByRole('menu', { name: 'Slide layouts' });
   await menu.waitFor();
-  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['Blank', 'Title Only', 'Title and Body', 'Title and Two Columns', 'Title and Three Columns', 'Save Slide as Layout']);
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['Blank', 'Title Only', 'Title and Body', 'Title and Two Columns', 'Title and Three Columns', 'Title, Text and Sidebar', 'Save Slide as Layout']);
   await menu.getByRole('menuitem', { name: 'Title and Two Columns' }).click();
   await eventually(async () => (await page.evaluate(() => window.__combodeckDebug.session.deck.slides.length)) === before + 1, { message: 'slide added' });
 

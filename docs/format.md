@@ -595,9 +595,14 @@ One mechanism covers build steps and masters (decision 0012):
   Clicking an inherited placeholder copies it onto the slide (new id, no `placeholder`) and hides
   the inherited one.
 - Starter layouts (decision 0032): `slide.add` with `layout` (`title`, `titleBody`, `twoColumns`,
-  `threeColumns`; `blank` is the default) puts empty text boxes with prompts on the new slide, as
-  the slide's own objects, sized for the slide: a bold heading-font title at the top and body-font
-  columns under it. Home › New Slide ▾ offers them.
+  `threeColumns`, `titleSidebar`; `blank` is the default) puts empty text boxes with prompts on the
+  new slide, as the slide's own objects, sized for the slide: a bold heading-font title at the top
+  and body-font columns under it. `titleSidebar` (decision 0053) has a title and a text box on the
+  left two thirds and a shaded sidebar on the right. Home › New Slide ▾ offers them.
+- A starter layout's boxes are named Title, Text, Text 2, Text 3 and Sidebar, and their ids are the
+  slide id and the name: `slide.add` with `id: "steps"` and `layout: "titleSidebar"` makes
+  `steps-title`, `steps-text` and `steps-sidebar`, so a script can fill them with
+  `object.update` (`props: { content: "…" }`, Markdown allowed). An id that is taken gets a fresh one.
 - The deck's own layouts (decision 0045): see [Layouts](#layouts).
 - A `parent` that is missing or loops back is an error; a `hide` id the parent does not show is a
   `check` warning.

@@ -138,6 +138,28 @@ test('labelled equations are numbered across slides and referenced by number', a
   assert.equal(Number(nums[1].slice(1, -1)), Number(first.slice(1, -1)) + 1, 'the next equation has the next number');
 });
 
+test('a labelled equation\'s source can be edited without "Label multiply defined"', async () => {
+  // The equation editor's preview draws the source with its \label at each change; MathJax used to
+  // remember the label from the previous drawing and report it as defined twice.
+  await go('eqs2');
+  await canvas().locator('[data-object-id="eqB"]').dblclick({ position: { x: 12, y: 12 } });
+  await eventually(async () => (await state()).editingId === 'eqB', { message: 'editing' });
+  await canvas().locator('[data-object-id="eqB"] .math-node').first().click();
+  const source = ctx.page.getByLabel('TeX source');
+  await source.waitFor();
+  const preview = ctx.page.locator('.math-preview');
+  await preview.locator('mjx-container').waitFor();
+  const before = await preview.innerHTML();
+  await source.press('End');
+  await source.pressSequentially(' \\tag{x}');
+  await eventually(async () => ((await source.inputValue()) ?? '').endsWith('\\tag{x}'), { message: 'typed the tag' });
+  await eventually(async () => (await preview.innerHTML()) !== before, { message: 'preview redrawn' });
+  assert.equal(await preview.locator('[data-mml-node="merror"]').count(), 0, 'no MathJax error in the preview');
+  assert.doesNotMatch((await preview.textContent()) ?? '', /multiply defined/);
+  await source.press('Escape');
+  await kb().press('Escape');
+});
+
 test('sections show in the slide list, agendas and section fields', async () => {
   await go('stepA');
   await blank();

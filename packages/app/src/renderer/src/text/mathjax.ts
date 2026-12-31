@@ -39,8 +39,9 @@ const svg = new SVG({ fontData: MathJaxNewcmFont, fontCache: 'local' });
 
 type MathDoc = ReturnType<typeof mathjax.document>;
 
+let tex: TeX<unknown, unknown, unknown>;
 function makeDoc(macros: Macros): MathDoc {
-  const tex = new TeX({ packages: ['base', 'ams', 'newcommand', 'configmacros', 'boldsymbol'], macros });
+  tex = new TeX({ packages: ['base', 'ams', 'newcommand', 'configmacros', 'boldsymbol'], macros });
   return mathjax.document(document, { InputJax: tex, OutputJax: svg });
 }
 
@@ -101,6 +102,10 @@ function dropLinks(node: Element): void {
 /** Render TeX to an SVG string, bypassing the cache. */
 export async function renderUncached(latex: string, display = false): Promise<Rendered> {
   const t0 = performance.now();
+  // MathJax keeps every \label it has seen until a reset, so drawing a labelled equation a second
+  // time (the equation editor's preview, at each keystroke) failed with "Label multiply defined".
+  // ComboDeck numbers equations itself (decision 0021), so MathJax's labels are never needed.
+  tex.reset();
   const node = (await doc.convertPromise(latex, { display })) as HTMLElement;
   const ms = performance.now() - t0;
   dropLinks(node);

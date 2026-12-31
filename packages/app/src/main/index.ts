@@ -661,6 +661,8 @@ function createWindow(): BrowserWindow {
 
   // No menu bar (decision 0034): every command is on the ribbon, in the header or on a key.
   win.setMenuBarVisibility(false);
+  // The spell checker knows the app's own name (adding a word that is already there does nothing).
+  win.webContents.session.addWordToSpellCheckerDictionary('ComboDeck');
   // Right-clicking text being typed (a text box, a panel field) gives the usual text menu, with
   // spelling suggestions; the canvas draws its own menu for objects (decision 0041).
   win.webContents.on('context-menu', (_e, params) => {

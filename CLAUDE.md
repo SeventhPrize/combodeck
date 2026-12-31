@@ -83,8 +83,9 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm smoke:dev` | The same against the dev server (`electron-vite dev`) on a copy of the demo deck; fails if any equation does not render (catches dev-only bundling bugs) |
 | `pnpm e2e` | Build the app and run the end-to-end tests in `packages/app/e2e/` (Playwright drives Electron; `node --test`) |
 | `pnpm --filter @combodeck/app exec node scripts/smoke.mjs shot.png` | Smoke run that also saves a screenshot (build first) |
-| `pnpm sandbox <phase> [--reset]` | Build that phase's hands-on test deck (`testing/phase-<n>/`) in `~/combodeck-sandbox/phase-<n>/` and open it with `pnpm dev`. Every phase ends with one: a slide per feature area, each with numbered checks for the user |
+| `pnpm sandbox <phase> [--reset]` | Build that phase's hands-on test deck (`testing/phase-<n>/`) in `~/combodeck-sandbox/phase-<n>/` and open it with `pnpm dev`. Every phase ends with one: a slide per feature area, each with numbered checks for the user. `pnpm sandbox guide-<name>` builds a user-guide deck from `guides/<name>/` instead |
 | `pnpm perf [--slides N] [--keep]` | Build a 100-slide deck (or N) and time the built app on it: opening, changing slides, editing, the slide show (decision 0033) |
+| `node packages/app/scripts/guideShots.mjs` | Retake the screenshots in `docs/guide/images/` from the built app |
 | `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `pack`, `unpack`, `theme`, `commands`, `schema` (see `docs/format.md`) |
 | `scripts\windows\install-launcher.ps1` | Desktop and Start-menu shortcuts that start the built app (`launch.cjs`, run by Electron, rebuilds it when stale), and `.cdh` files opening on a double-click (decision 0036). For running from source; the installer replaces it (decision 0052) |
 

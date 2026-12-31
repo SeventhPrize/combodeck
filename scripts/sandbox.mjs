@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
- * Build a phase's test deck in a sandbox folder and open it in the app.
+ * Build a phase's test deck, or a guide deck, in a sandbox folder and open it in the app.
  *
  *   pnpm sandbox <phase> [--reset] [--no-launch]
+ *   pnpm sandbox guide-<name> [--reset] [--no-launch]
  *
  * `testing/phase-<n>/` holds `deck.mjs` (the slides: objects to try and a panel of numbered checks)
  * and `files/` (the data, theme and TeX files the slides use). The deck is built once in
  * `~/combodeck-sandbox/phase-<n>/` (or under COMBODECK_SANDBOX) and then reused, so changes made
  * while testing stay; `--reset` deletes that folder and builds it again. The app opens it with the
- * dev server (`pnpm dev`).
+ * dev server (`pnpm dev`). A guide deck (`guide-<name>`) comes from `guides/<name>/` instead, in
+ * the same form, and is built in `~/combodeck-sandbox/guide-<name>/`.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -25,15 +27,17 @@ const args = process.argv.slice(2);
 const phase = args.find((a) => !a.startsWith('--'));
 const reset = args.includes('--reset');
 const launch = !args.includes('--no-launch');
-const source = phase ? join(repo, 'testing', `phase-${phase}`) : '';
+const guide = phase?.startsWith('guide-') ? phase.slice('guide-'.length) : null;
+const source = !phase ? '' : guide ? join(repo, 'guides', guide) : join(repo, 'testing', `phase-${phase}`);
+const folder = guide ? phase : `phase-${phase}`;
 if (!phase || !existsSync(join(source, 'deck.mjs'))) {
-  console.error('usage: pnpm sandbox <phase> [--reset] [--no-launch]   (a phase with a testing/phase-<n>/deck.mjs)');
+  console.error('usage: pnpm sandbox <phase> [--reset] [--no-launch]   (a phase with a testing/phase-<n>/deck.mjs, or guide-<name> for guides/<name>/deck.mjs)');
   process.exit(2);
 }
 
 const mod = await import(pathToFileURL(join(source, 'deck.mjs')).href);
-const root = join(process.env.COMBODECK_SANDBOX ?? join(homedir(), 'combodeck-sandbox'), `phase-${phase}`);
-const deck = join(root, mod.deckName ?? `phase-${phase}.combodeck`);
+const root = join(process.env.COMBODECK_SANDBOX ?? join(homedir(), 'combodeck-sandbox'), folder);
+const deck = join(root, mod.deckName ?? `${folder}.combodeck`);
 
 if (reset && existsSync(root)) {
   // Only a folder this script made is deleted.
@@ -54,7 +58,7 @@ function combodeck(quiet, ...cliArgs) {
 }
 
 if (!existsSync(deck)) {
-  console.log(`Building the phase ${phase} test deck in ${root}`);
+  console.log(`Building the ${guide ? `${guide} guide` : `phase ${phase} test deck`} in ${root}`);
   await mkdir(join(deck, 'slides'), { recursive: true });
   await mkdir(join(deck, 'assets'), { recursive: true });
   await writeFile(join(root, MARKER), 'Made by scripts/sandbox.mjs; `pnpm sandbox <phase> --reset` may delete this folder.\n');
@@ -70,7 +74,7 @@ if (!existsSync(deck)) {
   };
   await writeFile(join(deck, 'deck.json'), `${JSON.stringify(deckJson, null, 2)}\n`);
   await mod.prepare?.({ root, deck });
-  const script = join(tmpdir(), `combodeck-sandbox-${phase}-${process.pid}.json`);
+  const script = join(tmpdir(), `combodeck-sandbox-${folder}-${process.pid}.json`);
   await writeFile(script, JSON.stringify(mod.steps({ root, deck }), null, 2));
   try {
     combodeck(true, 'apply', deck, script);

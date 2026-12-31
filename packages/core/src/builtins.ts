@@ -313,11 +313,25 @@ export const deckSetNudge = defineCommand({
 
 // --- slides ------------------------------------------------------------------------------------
 
+/**
+ * The id of a built-in layout's box: the slide id and the box's name ("slide-3-title",
+ * "slide-3-text-2"), so a script that adds the slide can fill the box (decision 0053); a fresh id if
+ * that one is taken.
+ */
+function layoutBoxId(deck: Draft<Deck>, slideId: string, name: string, taken: Set<string>): string {
+  const want = `${slideId}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  if (!taken.has(want) && IdSchema.safeParse(want).success) {
+    taken.add(want);
+    return want;
+  }
+  return freshId(deck, 'text', taken);
+}
+
 export const slideAdd = defineCommand({
   id: 'slide.add',
   title: 'New slide',
   description:
-    'Add an empty slide after slide `after` (default: right after `parent` if given, else at the end). Returns `{ id }`. Pass `id` to choose the new slide id, `parent` to make it inherit that slide\'s objects (a build step, or a slide on a master), `hidden: true` for a master that is not presented, `layout` for a layout: a built-in one (`title`, `titleBody`, `twoColumns`, `threeColumns`: empty text boxes with prompts, sized for the slide; `blank`, the default, has none) or one of the deck\'s own (`deck.json` › `layouts`, made with `layout.save`): a copy of its objects with new ids, on its master unless `parent` says otherwise.',
+    'Add an empty slide after slide `after` (default: right after `parent` if given, else at the end). Returns `{ id }`. Pass `id` to choose the new slide id, `parent` to make it inherit that slide\'s objects (a build step, or a slide on a master), `hidden: true` for a master that is not presented, `layout` for a layout: a built-in one (`title`, `titleBody`, `twoColumns`, `threeColumns`, `titleSidebar`: empty text boxes with prompts, sized for the slide, with ids made from the slide id and the box name, such as `<slide>-title`, `<slide>-text`, `<slide>-text-2` and `<slide>-sidebar`; `blank`, the default, has none) or one of the deck\'s own (`deck.json` › `layouts`, made with `layout.save`): a copy of its objects with new ids, on its master unless `parent` says otherwise.',
   args: z.object({ after: IdSchema.optional(), id: IdSchema.optional(), parent: IdSchema.optional(), hidden: z.boolean().optional(), layout: z.string().min(1).optional() }),
   run(deck, { after, id, parent, hidden, layout }) {
     if (id !== undefined) requireUnused(deck, id);
@@ -330,7 +344,7 @@ export const slideAdd = defineCommand({
     const def = builtIn ? undefined : (current(findLayoutDraft(deck, layout!)) as LayoutDef);
     const objects = def
       ? copiesWithFreshIds(deck, def.objects, taken)
-      : layoutObjects((layout ?? 'blank') as SlideLayout, deck.slideSize).map((o) => SlideObjectSchema.parse({ ...o, id: freshId(deck, 'text', taken) }));
+      : layoutObjects((layout ?? 'blank') as SlideLayout, deck.slideSize).map((o) => SlideObjectSchema.parse({ ...o, id: layoutBoxId(deck, slideId, String(o['name']), taken) }));
     const slide: Draft<Slide> = { id: slideId, objects };
     // A layout's master, while it is still in the deck, unless the caller names another.
     const master = parent ?? (def?.parent !== undefined && deck.slides.some((x) => x.id === def.parent) ? def.parent : undefined);

@@ -1073,6 +1073,16 @@ function DeckLayoutThumb({ layout }: { layout: LayoutDef }): ReactElement {
 
 /** A sketch of a starter layout for the New Slide menu (M28): the title bar and the body columns. */
 function LayoutThumb({ layout }: { layout: SlideLayout }): ReactElement {
+  if (layout === 'titleSidebar') {
+    return (
+      <svg className="layout-thumb" width="48" height="27" viewBox="0 0 48 27" aria-hidden>
+        <rect x="0.5" y="0.5" width="47" height="26" fill="#fff" stroke="currentColor" strokeOpacity="0.5" />
+        <rect x="4" y="3" width="24" height="5" fill="currentColor" opacity="0.7" />
+        <rect x="4" y="11" width="24" height="13" fill="currentColor" opacity="0.25" />
+        <rect x="30" y="2" width="14" height="23" fill="currentColor" opacity="0.4" />
+      </svg>
+    );
+  }
   const cols = layout === 'titleBody' ? 1 : layout === 'twoColumns' ? 2 : layout === 'threeColumns' ? 3 : 0;
   const w = (40 - 2 * (cols - 1)) / Math.max(cols, 1);
   return (
