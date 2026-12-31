@@ -1,0 +1,5 @@
+optimizer	loss	acc
+sgd	0.341	0.882
+adam	0.287	0.913
+lion	0.295	0.907
+rmsprop	0.318	0.894

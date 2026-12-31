@@ -1,0 +1,28 @@
+{
+  "id": "text-2",
+  "objects": [
+    {
+      "type": "rect",
+      "id": "highlight",
+      "opacity": 1,
+      "x": 44,
+      "y": 86,
+      "width": 428,
+      "height": 60,
+      "rotation": 0,
+      "cornerRadius": 0,
+      "fill": "none",
+      "stroke": {
+        "color": "accent2",
+        "width": 3,
+        "dash": "solid",
+        "cap": "butt",
+        "join": "miter"
+      }
+    }
+  ],
+  "parent": "text",
+  "hide": [
+    "sgd"
+  ]
+}

@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ComboDeck theme",
+  "description": "Named colours, fonts and new-object style, shared by decks (deck.json `theme`) and figure scripts. Every field is optional; omitted ones take the built-in values.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "colors": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][A-Za-z0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "string",
+          "minLength": 1
+        },
+        "heading": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mono": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "shape": {
+          "type": "object",
+          "properties": {
+            "fill": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Color"
+                },
+                {
+                  "type": "string",
+                  "const": "none"
+                }
+              ]
+            },
+            "stroke": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "$ref": "#/$defs/Color"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "color",
+                    "width"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "line": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "text": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "fontSize": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "fontFamily": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "styles": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9 _-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "fill": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "none"
+              },
+              {
+                "$ref": "#/$defs/Color"
+              }
+            ]
+          },
+          "stroke": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "color": {
+                    "$ref": "#/$defs/Color"
+                  },
+                  "width": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "dash": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "solid",
+                          "dash",
+                          "dot",
+                          "dashDot",
+                          "longDash"
+                        ]
+                      },
+                      {
+                        "minItems": 2,
+                        "type": "array",
+                        "items": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    ]
+                  },
+                  "cap": {
+                    "type": "string",
+                    "enum": [
+                      "butt",
+                      "round",
+                      "square"
+                    ]
+                  },
+                  "join": {
+                    "type": "string",
+                    "enum": [
+                      "miter",
+                      "round",
+                      "bevel"
+                    ]
+                  }
+                },
+                "required": [
+                  "color",
+                  "width"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "cornerRadius": {
+            "type": "number",
+            "minimum": 0
+          },
+          "padding": {
+            "type": "object",
+            "properties": {
+              "top": {
+                "type": "number",
+                "minimum": 0
+              },
+              "right": {
+                "type": "number",
+                "minimum": 0
+              },
+              "bottom": {
+                "type": "number",
+                "minimum": 0
+              },
+              "left": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "top",
+              "right",
+              "bottom",
+              "left"
+            ],
+            "additionalProperties": false
+          },
+          "text": {
+            "type": "object",
+            "properties": {
+              "fontFamily": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fontSize": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "color": {
+                "$ref": "#/$defs/Color"
+              },
+              "bold": {
+                "type": "boolean"
+              },
+              "italic": {
+                "type": "boolean"
+              },
+              "align": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "center",
+                  "right",
+                  "justify"
+                ]
+              },
+              "lineHeight": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "code": {
+      "type": "object",
+      "properties": {
+        "keyword": {
+          "$ref": "#/$defs/Color"
+        },
+        "string": {
+          "$ref": "#/$defs/Color"
+        },
+        "number": {
+          "$ref": "#/$defs/Color"
+        },
+        "comment": {
+          "$ref": "#/$defs/Color"
+        },
+        "function": {
+          "$ref": "#/$defs/Color"
+        },
+        "type": {
+          "$ref": "#/$defs/Color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "blocks": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "theorem",
+          "lemma",
+          "proposition",
+          "corollary",
+          "definition",
+          "example",
+          "remark",
+          "proof",
+          "algorithm"
+        ]
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "none"
+          },
+          {
+            "$ref": "#/$defs/Color"
+          }
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Color": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9]*$"
+        }
+      ],
+      "description": "A literal colour \"#rrggbb\"/\"#rrggbbaa\", or the name of a theme colour such as \"accent1\"."
+    }
+  }
+}

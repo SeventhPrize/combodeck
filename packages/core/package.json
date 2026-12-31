@@ -1,0 +1,32 @@
+{
+  "name": "@combodeck/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ComboDeck document model, schema, commands and geometry (no DOM)",
+  "license": "Apache-2.0",
+  "author": "George Lyu",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@citation-js/plugin-csl": "^0.9.0",
+    "citeproc": "^2.5.0",
+    "fflate": "^0.8.4",
+    "immer": "^11.2.26",
+    "polygon-clipping": "^0.15.7",
+    "smol-toml": "^1.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

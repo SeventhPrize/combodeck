@@ -1,0 +1,102 @@
+# ComboDeck installers (decision 0052): NSIS for Windows (per user, no administrator), AppImage and
+# .deb for Linux. Unsigned; each release lists SHA-256 checksums. `pnpm dist` builds the ones for
+# this platform; .github/workflows/release.yml builds all of them for a version tag.
+appId: ComboDeck.App # also the Windows AppUserModelID set in src/main/index.ts
+productName: ComboDeck
+copyright: Copyright 2026 George Lyu
+directories:
+  output: dist
+  buildResources: build-resources
+
+# What the app archive holds: the built app and its icons. Everything the renderer and main use is
+# bundled into out/; only node-pty (native) is loaded from node_modules, and it is the only runtime
+# dependency electron-builder copies (the others are bundled, see the `files` filters).
+files:
+  - out/**
+  - resources/**
+  - package.json
+  - "!node_modules/**"
+  - node_modules/node-pty/**
+  - "!**/*.map"
+  - "!node_modules/node-pty/lib/**/*.test.js"
+asar: true
+asarUnpack:
+  - node_modules/node-pty/** # its native part must be a real file
+  - out/cli/** # run by the app's executable as Node for the AI features' MCP server
+npmRebuild: false # node-pty uses Node-API, so its binaries work in Electron as built
+
+# License files (decision 0048): ComboDeck's own, and every bundled package's. Electron's LICENSE
+# and LICENSES.chromium.html ship with its binary.
+extraFiles:
+  - from: ../../LICENSE
+    to: LICENSE.ComboDeck.txt
+  - from: ../../NOTICE
+    to: NOTICE.ComboDeck.txt
+  - from: out/renderer/third-party-licenses.txt
+    to: third-party-licenses.txt
+
+fileAssociations:
+  - ext: cdh
+    name: ComboDeck slide deck
+    description: ComboDeck slide deck
+    mimeType: application/vnd.combodeck+zip
+    role: Editor
+    icon: ../resources/file.ico # Windows only: a stack of slides, unlike the app icon (relative to build-resources)
+
+# Electron's fuses: switches compiled into the executable.
+electronFuses:
+  runAsNode: true # the AI features run the bundled `combodeck` CLI with this executable as Node
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  loadBrowserProcessSpecificV8Snapshot: false
+  grantFileProtocolExtraPrivileges: true # the app's page and its module scripts load from file://
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: resources/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  # Always the user's own %LOCALAPPDATA%\Programs: a folder chosen elsewhere (C:\ComboDeck) may be
+  # writable by every user of the computer, who could then change the program.
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ComboDeck
+  license: ../../LICENSE
+  deleteAppDataOnUninstall: false
+  artifactName: ComboDeck-Setup-${version}.${ext}
+  differentialPackage: false # no auto-update, so no block map
+
+linux:
+  target: [AppImage, deb]
+  icon: resources/icon.png
+  executableName: combodeck
+  category: Office
+  synopsis: Slide editor for academic talks
+  description: >-
+    A slide editor for academic talks: PowerPoint's familiar layout, Illustrator-like precision,
+    native TeX math, and live figures, tables and LaTeX bound to files that update as your
+    experiments run.
+  maintainer: George Lyu (https://github.com/SeventhPrize/combodeck)
+  vendor: George Lyu
+appImage:
+  artifactName: ComboDeck-${version}-${arch}.${ext}
+deb:
+  artifactName: combodeck_${version}_${arch}.${ext}
+  recommends:
+    - poppler-utils # pdftocairo, for LaTeX boxes and PDF figures
+  # LaTeX, for LaTeX boxes: texlive-latex-extra holds the standalone class they compile with (and,
+  # through texlive-pictures, TikZ); texlive-science holds algorithm and algpseudocode. Suggested
+  # rather than recommended, as they are large.
+  fpm:
+    - --deb-suggests=texlive-latex-extra
+    - --deb-suggests=texlive-science
+
+publish: null

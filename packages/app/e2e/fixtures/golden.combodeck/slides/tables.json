@@ -1,0 +1,509 @@
+{
+  "id": "tables",
+  "objects": [
+    {
+      "type": "text",
+      "id": "tables-title",
+      "opacity": 1,
+      "x": 48,
+      "y": 24,
+      "width": 860,
+      "height": 50,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "body",
+        "fontSize": 20,
+        "color": "text",
+        "bold": false,
+        "italic": false,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 1
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Tables"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "table",
+      "id": "booktabs",
+      "opacity": 1,
+      "x": 48,
+      "y": 100,
+      "width": 420,
+      "height": 96,
+      "rotation": 0,
+      "columns": [
+        {
+          "width": 140,
+          "align": "left",
+          "rule": "right"
+        },
+        {
+          "width": 140,
+          "align": "decimal"
+        },
+        {
+          "width": 140,
+          "align": "decimal"
+        }
+      ],
+      "rows": [
+        {
+          "height": 24,
+          "cells": [
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Method"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Acc"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "inlineMath",
+                        "attrs": {
+                          "latex": "\\ell"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "height": 24,
+          "cells": [
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "SGD"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "0.912"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "0.301"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "height": 24,
+          "cells": [
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Adam"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "0.927"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "0.262"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "height": 24,
+          "cells": [
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "AdamW"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ],
+                        "text": "0.931"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "0.249"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "style": {
+        "fontFamily": "body",
+        "fontSize": 16,
+        "color": "text",
+        "lineHeight": 1.15,
+        "headerRow": true,
+        "firstColumn": false,
+        "bandedRows": false,
+        "borders": "booktabs",
+        "verticals": "inner",
+        "borderColor": "text",
+        "borderWidth": 0.75,
+        "headerFill": "none",
+        "bandFill": "light",
+        "padding": {
+          "top": 3,
+          "right": 6,
+          "bottom": 3,
+          "left": 6
+        }
+      }
+    },
+    {
+      "type": "table",
+      "id": "grid",
+      "opacity": 1,
+      "x": 520,
+      "y": 100,
+      "width": 360,
+      "height": 96,
+      "rotation": 0,
+      "columns": [
+        {
+          "width": 180,
+          "align": "left"
+        },
+        {
+          "width": 180,
+          "align": "left"
+        }
+      ],
+      "rows": [
+        {
+          "height": 24,
+          "cells": [
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Header"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Value"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "height": 24,
+          "cells": [
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "banded"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "1"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "height": 24,
+          "cells": [
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "rows"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "2"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "height": 24,
+          "cells": [
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "here"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "content": {
+                "type": "doc",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "3"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "style": {
+        "fontFamily": "body",
+        "fontSize": 16,
+        "color": "text",
+        "lineHeight": 1.15,
+        "headerRow": true,
+        "firstColumn": false,
+        "bandedRows": true,
+        "borders": "all",
+        "borderColor": "text",
+        "borderWidth": 0.75,
+        "headerFill": "light",
+        "bandFill": "light",
+        "padding": {
+          "top": 3,
+          "right": 6,
+          "bottom": 3,
+          "left": 6
+        }
+      }
+    }
+  ],
+  "parent": "master"
+}

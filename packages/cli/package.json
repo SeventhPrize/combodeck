@@ -1,0 +1,26 @@
+{
+  "name": "@combodeck/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The combodeck command: check, apply, refresh, export, render",
+  "license": "Apache-2.0",
+  "author": "George Lyu",
+  "type": "module",
+  "bin": {
+    "combodeck": "./bin/combodeck.mjs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@combodeck/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

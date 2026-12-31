@@ -1,0 +1,6 @@
+# The TeX setup the test deck shares (decisions 0014, 0021, 0025).
+tex_root = "paper.tex"
+bib = "refs.bib"
+engine = "pdflatex"
+# Try "numeric", "vancouver", "harvard1" or "author-year-footer" here: the slides follow.
+cite_style = "apa"

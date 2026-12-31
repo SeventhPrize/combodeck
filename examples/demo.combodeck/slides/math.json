@@ -1,0 +1,222 @@
+{
+  "id": "math",
+  "objects": [
+    {
+      "type": "text",
+      "id": "math-heading",
+      "opacity": 1,
+      "x": 48,
+      "y": 36,
+      "width": 864,
+      "height": 50.383,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "Source Sans 3",
+        "fontSize": 36,
+        "color": "#1f2328",
+        "bold": true,
+        "italic": false,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Least squares"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "text",
+      "id": "math-body",
+      "opacity": 1,
+      "x": 48,
+      "y": 120,
+      "width": 864,
+      "height": 208.758,
+      "rotation": 0,
+      "autoHeight": true,
+      "verticalAlign": "top",
+      "padding": {
+        "top": 3.6,
+        "right": 7.2,
+        "bottom": 3.6,
+        "left": 7.2
+      },
+      "fill": "none",
+      "stroke": null,
+      "style": {
+        "fontFamily": "Source Sans 3",
+        "fontSize": 24,
+        "color": "#1f2328",
+        "bold": false,
+        "italic": false,
+        "align": "left",
+        "lineHeight": 1.2
+      },
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Data "
+                      },
+                      {
+                        "type": "inlineMath",
+                        "attrs": {
+                          "latex": "X \\in \\R^{n \\times d}"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": ", targets "
+                      },
+                      {
+                        "type": "inlineMath",
+                        "attrs": {
+                          "latex": "y \\in \\R^n"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Minimize "
+                      },
+                      {
+                        "type": "inlineMath",
+                        "attrs": {
+                          "latex": "\\norm{X\\beta - y}_2^2"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": " over "
+                      },
+                      {
+                        "type": "inlineMath",
+                        "attrs": {
+                          "latex": "\\beta"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": "."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "marks": [
+                          {
+                            "type": "bold"
+                          }
+                        ],
+                        "text": "Solution"
+                      },
+                      {
+                        "type": "text",
+                        "text": " when "
+                      },
+                      {
+                        "type": "inlineMath",
+                        "attrs": {
+                          "latex": "X^\\top X"
+                        }
+                      },
+                      {
+                        "type": "text",
+                        "text": " is invertible:"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "displayMath",
+            "attrs": {
+              "latex": "\\hat\\beta = (X^\\top X)^{-1} X^\\top y"
+            }
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Risk: "
+              },
+              {
+                "type": "inlineMath",
+                "attrs": {
+                  "latex": "\\E\\left[(y - x^\\top\\hat\\beta)^2\\right]"
+                }
+              },
+              {
+                "type": "text",
+                "text": " — "
+              },
+              {
+                "type": "text",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ],
+                "text": "see notes"
+              },
+              {
+                "type": "text",
+                "text": "."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Python SDK tests (on deck files, through the CLI)
+        run: python3 -m unittest discover -s python/tests -v
+      - name: Smoke test (launch Electron under a virtual display)
+        run: |
+          # Ubuntu 24.04 blocks the unprivileged user namespaces Chromium's sandbox needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run -a pnpm smoke
+      - name: End-to-end tests (Playwright driving Electron)
+        run: xvfb-run -a pnpm e2e
+      - name: Keep golden-image renders that differ (or are new on Linux)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: packages/app/e2e/golden-failures/
+          if-no-files-found: ignore

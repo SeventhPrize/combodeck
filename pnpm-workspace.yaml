@@ -1,0 +1,10 @@
+packages:
+  - packages/*
+
+# Electron (45+) downloads its binary on first launch, so it needs no install script.
+# node-pty (the Terminal tab, decision 0050) does: on Windows and macOS it checks for its prebuilt
+# binaries; on Linux it compiles them (node-gyp, which needs Python, make and a C++ compiler).
+allowBuilds:
+  node-pty: true
+  # electron-builder's Squirrel.Windows helper; ComboDeck's Windows installer is NSIS, so it never runs.
+  electron-winstaller: false

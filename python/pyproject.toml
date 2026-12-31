@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "combodeck"
+version = "1.0.0"
+description = "ComboDeck from Python: a thin client of the app's local API and the combodeck command"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [{ name = "George Lyu" }]
+dependencies = []
+
+[tool.setuptools]
+packages = ["combodeck"]

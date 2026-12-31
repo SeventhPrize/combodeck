@@ -1,0 +1,18 @@
+{
+  "format": "combodeck",
+  "version": 1,
+  "title": "Golden images",
+  "units": "in",
+  "slideSize": {
+    "width": 960,
+    "height": 540
+  },
+  "macros": {},
+  "slides": [
+    "master",
+    "text",
+    "text-2",
+    "tables",
+    "shapes"
+  ]
+}
