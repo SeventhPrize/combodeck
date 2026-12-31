@@ -78,6 +78,9 @@ linux:
   target: [AppImage, deb]
   icon: resources/icon.png
   executableName: combodeck
+  # The .desktop file is named from desktopName in package.json (combodeck.desktop), so it matches
+  # the window class Electron gives the running app and desktops show its icon (decision 0052).
+  syncDesktopName: true
   category: Office
   synopsis: Slide editor for academic talks
   description: >-

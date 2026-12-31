@@ -33,7 +33,10 @@ and running from a clone; the details are left to the implementer.
   `texlive-latex-extra` and `texlive-science`, which are large. (`texlive-latex-recommended`, suggested
   at first, lacks the `standalone` class that LaTeX boxes compile with.) It installs electron-builder's AppArmor profile, which
   Ubuntu 24.04 and later need for Chromium's sandbox; an AppImage gets none, so the README points
-  Ubuntu users to the `.deb`.
+  Ubuntu users to the `.deb`. The `.deb` needs a project URL, so the app's `package.json` gives
+  `homepage` (the first release build failed without it). `desktopName` (`combodeck.desktop`) with
+  `syncDesktopName` names the desktop entry after the window class Electron gives the app, so Linux
+  desktops show its icon for the running window.
 - **Versions:** the app is 1.0.0, and so are the MCP server and the Python SDK. A release tag
   `v<version>` must match `packages/app/package.json` (the workflow checks).
 

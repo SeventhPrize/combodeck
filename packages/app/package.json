@@ -6,6 +6,8 @@
   "description": "ComboDeck desktop app (Electron main + React renderer)",
   "license": "Apache-2.0",
   "author": "George Lyu",
+  "homepage": "https://github.com/SeventhPrize/combodeck",
+  "desktopName": "combodeck.desktop",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/buildGuides.mjs && electron-vite dev",
