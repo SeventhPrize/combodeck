@@ -502,6 +502,8 @@ function HelpMenu(): ReactElement {
 function HeaderTools(): ReactElement {
   return (
     <div className="header-tools" role="toolbar" aria-label="Help and presenting">
+      {/* Help first, where a new user looks for it. */}
+      <HelpMenu />
       <SplitMenu id="edit.find" short="Find" className="find-menu" menuLabel="Find and replace">
         {(close) => (
           <>
@@ -510,7 +512,6 @@ function HeaderTools(): ReactElement {
           </>
         )}
       </SplitMenu>
-      <HelpMenu />
       <Cmd id="app.palette" short="Commands" />
       <SplitMenu id="show.fromCurrent" label="Present" short="Present" className="present-menu" menuLabel="Slide show">
         {(close) => (

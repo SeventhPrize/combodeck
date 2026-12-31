@@ -31,8 +31,8 @@ headings with anchors, tables, pictures or links between pages).
 
 - **Help ▾** holds Example Slides › and User Guides ›, each listing the guides in
   `packages/app/src/shared/guides.ts` (the menu order), then Keyboard Shortcuts (F1) and About
-  ComboDeck. In the header the order is Find ▾, Help ▾ (with a question-mark icon), Commands (the
-  command palette) and Present ▾. Each entry is an app command (`help.example.<id>`, `help.guide.<id>`), so the command
+  ComboDeck. In the header the order is Help ▾ (with a question-mark icon), Find ▾, Commands (the
+  command palette) and Present ▾. Help comes first so that a new user sees it. Each entry is an app command (`help.example.<id>`, `help.guide.<id>`), so the command
   palette finds them too.
 - **Build.** `packages/app/scripts/buildGuides.mjs` builds each guide's slides with the same code as
   the sandbox script (`scripts/deckBuilder.mjs`) and packs them into
