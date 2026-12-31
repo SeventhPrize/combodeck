@@ -31,12 +31,30 @@ export function latexDocument(source: string, projectPreamble = '', boxPreamble 
   return { tex: `${head}\n${source.replace(/\s+$/, '')}\n\\end{document}\n`, sourceLine };
 }
 
+const TAGS = /\\tag(\*?)\{([^{}]*)\}/g;
+
+/**
+ * A display equation's number taken out of its TeX: amsmath allows `\tag` only in display
+ * environments, and a full-LaTeX equation is set in a box, so its one `\tag{n}` (a label becomes
+ * one, decision 0021) is drawn beside the render instead. `tag` is what shows: `(n)`, or the text of
+ * `\tag*{…}` as written. Several tags (rows of an `align`) are left in place: such an equation
+ * cannot be set in a box, so it shows with MathJax.
+ */
+export function splitTag(latex: string): { body: string; tag: string | null } {
+  const found = [...latex.matchAll(TAGS)];
+  if (found.length !== 1) return { body: latex, tag: null };
+  const [, star, text] = found[0]!;
+  return { body: latex.replace(TAGS, ''), tag: star ? text! : `(${text})` };
+}
+
 /**
  * The source that renders one equation with full LaTeX (the per-equation fallback): the formula in
- * a box whose depth is written to the log, so the render can sit on the text's baseline.
+ * a box whose depth is written to the log, so the render can sit on the text's baseline. A display
+ * equation's number is left out (`splitTag`).
  */
 export function mathLatexSource(latex: string, display: boolean): string {
-  return `\\sbox0{$${display ? '\\displaystyle ' : ''}${latex}$}\\typeout{combodeck-depth=\\the\\dp0}\\usebox0`;
+  const body = display ? splitTag(latex).body : latex;
+  return `\\sbox0{$${display ? '\\displaystyle ' : ''}${body}$}\\typeout{combodeck-depth=\\the\\dp0}\\usebox0`;
 }
 
 /** The depth a math render's log reported (points), if any. */

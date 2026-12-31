@@ -76,6 +76,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { RenderError, runRender } from './render.ts';
+import { AI_GUIDES, AI_INSTRUCTIONS, type AiTopic } from './aiGuides.ts';
 
 export interface Io {
   out(text: string): void;
@@ -121,7 +122,11 @@ Usage:
   combodeck pack <deck.combodeck> [out.cdh]        a deck folder as one deck file
   combodeck unpack <deck.cdh> [deck.combodeck]     a deck file as a deck folder (for Git and scripts)
   combodeck outline <deck> [--slide id]            print the deck's outline as JSON (or one slide)
-  combodeck commands [--json]                      list commands and their arguments
+  combodeck commands [prefix] [--json]             list commands and their arguments (those whose
+                                                   id starts with prefix, e.g. table.)
+  combodeck guide [deck|text|equations|figures|design|recipes]
+                                                   print the guide for AI agents (without a topic:
+                                                   the instructions, which list the topics)
   combodeck schema [--write <dir>]                 print or write the JSON Schemas
   combodeck theme <deck | theme.json> [--json] [--mplstyle out.mplstyle]
                                                    show a theme; write a matplotlib style from it
@@ -695,8 +700,9 @@ async function cmdRender(argv: string[], io: Io): Promise<number> {
 }
 
 async function cmdCommands(argv: string[], io: Io): Promise<number> {
-  const { values } = parse(argv, { json: { type: 'boolean' } });
-  const docs = commandDocs(createRegistry().list());
+  const { values, positionals } = parse(argv, { json: { type: 'boolean' } });
+  const prefix = positionals[0] ?? '';
+  const docs = commandDocs(createRegistry().list()).filter((c) => c.id.startsWith(prefix));
   if (values['json']) io.out(JSON.stringify(docs, null, 2));
   else {
     for (const c of docs) {
@@ -727,6 +733,19 @@ async function cmdMcp(argv: string[]): Promise<number> {
   const { positionals } = parse(argv, {});
   const { serveMcp } = await import('./mcp.ts');
   await serveMcp(positionals[0] ? { deck: folderPath(positionals[0]) } : {});
+  return 0;
+}
+
+/** The guides for AI agents (decision 0055): the instructions, or one topic. */
+async function cmdGuide(argv: string[], io: Io): Promise<number> {
+  const { positionals } = parse(argv, {});
+  const topic = positionals[0];
+  if (topic === undefined) {
+    io.out(AI_INSTRUCTIONS);
+    return 0;
+  }
+  if (!Object.hasOwn(AI_GUIDES, topic)) throw new UsageError(`unknown guide "${topic}": the guides are ${Object.keys(AI_GUIDES).join(', ')}`);
+  io.out(AI_GUIDES[topic as AiTopic]);
   return 0;
 }
 
@@ -797,6 +816,7 @@ const COMMANDS: Record<string, (argv: string[], io: Io) => Promise<number>> = {
   pack: cmdPack,
   unpack: cmdUnpack,
   mcp: cmdMcp,
+  guide: cmdGuide,
   schema: cmdSchema,
   theme: cmdTheme,
 };

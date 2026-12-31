@@ -216,6 +216,9 @@ describe('combodeck CLI', () => {
   it('lists commands and schemas as JSON', async () => {
     const commands = JSON.parse((await run(['commands', '--json'])).out) as { id: string }[];
     expect(commands.map((c) => c.id)).toContain('object.add');
+    const tables = JSON.parse((await run(['commands', 'table.', '--json'])).out) as { id: string }[];
+    expect(tables.length).toBeGreaterThan(3);
+    expect(tables.every((c) => c.id.startsWith('table.'))).toBe(true);
     const schemas = JSON.parse((await run(['schema'])).out) as Record<string, unknown>;
     expect(Object.keys(schemas)).toEqual(['deck.schema.json', 'slide.schema.json', 'theme.schema.json']);
   });

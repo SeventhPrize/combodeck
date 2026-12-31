@@ -16,36 +16,10 @@ import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { applyToBundle, checkDeck, readDeck, refreshBundle } from './main.ts';
 import { runRender } from './render.ts';
+import { AI_GUIDES, AI_INSTRUCTIONS, type AiTopic } from './aiGuides.ts';
 
-export const MCP_INSTRUCTIONS = `ComboDeck slide decks. Coordinates are points (1/72 in) from the slide's top-left; a 16:9 slide
-is 960 × 540. Each slide has an id and objects in z-order (back to front); every object has an id.
-
-Work in this order: list_slides for the outline, get_slide for one slide's JSON and picture,
-apply_commands to change the deck, then get_slide again to look at the result and check to lint it.
-list_commands gives every command and its arguments (object.add, object.update, object.move,
-slide.add, text and table commands, …). A script applies all or nothing and undoes in one step.
-
-Text content may be a Markdown string: one paragraph per line, # headings, - and 1. lists (indent
-two spaces to nest), **bold**, *italic*, ~~strike~~, \`code\`, ^sup^, ~sub~, $inline math$, a line
-$$display math$$, \\cite{key}, [text]{color=accent1 size=28 font=mono}, and a trailing {align=center}
-on a line. Colours are #rrggbb or theme names (text, background, accent1…). Text is 20 pt by
-default; keep body text at least 18 pt, stay inside the slide, and use theme colours.
-
-Objects marked owner "human" belong to the user: scripts that change them are refused.
-
-Review (when the deck is open in ComboDeck with AI features on): the user asks questions in
-comments. A prompt from ComboDeck names a comment id; read it with get_comment, look at the slide
-with get_slide (outline and region take the comment id, or object ids, and draw or crop that area),
-and answer with reply_to_comment. When the user asks you to resolve a comment, or a comment's request
-is fully done and the user asked for it, mark it with resolve_comment. Change the deck or the files in its folder only when the question
-asks for a change. Never edit the hidden folder .combodeck-history (ComboDeck's own history).
-
-How the user wants AI edits made is their choice in ComboDeck; begin_change tells you which:
-- change cards: call begin_change before you edit the deck or its files, and finish_change with a
-  one-line summary when done; the user keeps or reverts the change as one card;
-- directly: edits apply at once, with no card (begin_change and finish_change do nothing);
-- suggest only: edits are refused; describe the changes you suggest with reply_to_comment.
-Call begin_change before your first edit even when ComboDeck sent no prompt.`;
+/** What every agent is told when it connects: docs/ai/instructions.md (decision 0055). */
+export const MCP_INSTRUCTIONS = AI_INSTRUCTIONS;
 
 /** A deck reached through the app's local API, or as files. */
 interface Backend {
@@ -379,6 +353,18 @@ export function createMcpServer(options: McpOptions = {}): McpServer {
       annotations: { readOnlyHint: true },
     },
     tool(async (b) => text(await b.check())),
+  );
+
+  server.registerTool(
+    'read_guide',
+    {
+      title: 'Read a guide',
+      description:
+        'A guide to working on ComboDeck decks: deck (files, slides, objects, layouts, inheritance), text (Markdown, styles, citations, live values), equations (math, numbering, macros, full LaTeX), figures (pictures, live figures, tables, code, blocks), design (making slides read well) or recipes (worked scripts for apply_commands).',
+      inputSchema: { topic: z.enum(Object.keys(AI_GUIDES) as [AiTopic, ...AiTopic[]]).describe('Which guide') },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ topic }: { topic: AiTopic }) => ({ content: [{ type: 'text', text: AI_GUIDES[topic] }] }),
   );
 
   server.registerTool(

@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { createRegistry } from './builtins.ts';
-import { latexDocument, latexLogError, svgSize } from './latex.ts';
+import { latexDocument, latexLogError, mathLatexSource, splitTag, svgSize } from './latex.ts';
 import { latexKey, svgTag, tagSvg } from './node/latex.ts';
 import { createDeck, type LatexObject } from './schema.ts';
 import { setObjectFrame } from './transform.ts';
+
+describe('full-LaTeX equation numbers', () => {
+  it('takes one \\tag out of a display equation and keeps it to draw beside the render', () => {
+    expect(splitTag('E = mc^2\\tag{3}')).toEqual({ body: 'E = mc^2', tag: '(3)' });
+    expect(splitTag('x \\tag*{A}')).toEqual({ body: 'x ', tag: 'A' });
+    expect(splitTag('x')).toEqual({ body: 'x', tag: null });
+    // Rows of an align, one number each: left alone (MathJax draws it).
+    expect(splitTag('a \\tag{1} \\\\ b \\tag{2}').tag).toBeNull();
+    expect(mathLatexSource('E = mc^2\\tag{3}', true)).not.toContain('\\tag');
+    expect(mathLatexSource('x', false)).toBe('\\sbox0{$x$}\\typeout{combodeck-depth=\\the\\dp0}\\usebox0');
+  });
+});
 
 describe('LaTeX box documents', () => {
   it('wraps the source in a cropped standalone document with the preambles', () => {

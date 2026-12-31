@@ -976,7 +976,7 @@ renderer, so they need `pnpm build` once and a display (`xvfb-run` on a server).
 ### Command scripts
 
 A script is a JSON list of steps, each a named command and its arguments; `combodeck commands`
-lists them all. It is applied in order, and nothing is written if any step fails.
+lists them all (`combodeck commands table.`: those whose id starts with `table.`). It is applied in order, and nothing is written if any step fails.
 
 ```json
 [
@@ -1046,8 +1046,10 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:$PORT/v1/slides
 
 **MCP.** `combodeck mcp [deck]` serves tools `list_slides`, `get_slide` (JSON and a PNG; `outline`
 and `region` as above), `apply_commands`, `refresh_live`, `get_selection`, `check`,
-`list_commands`, `list_comments`, `get_comment`, `reply_to_comment`, `resolve_comment`, `begin_change` and
-`finish_change` on stdio.
+`list_commands`, `list_comments`, `get_comment`, `reply_to_comment`, `resolve_comment`, `begin_change`,
+`finish_change` and `read_guide` on stdio. Its instructions are `docs/ai/instructions.md`; `read_guide`
+serves the other guides for agents in `docs/ai/`, which `combodeck guide [topic]` prints too
+(decision 0055).
 Started by the Terminal tab, it reads `COMBODECK_AI_PORT` and `COMBODECK_AI_TOKEN`. When the app
 has the deck open the tools go through the local API (changes show at once); otherwise they work on
 the files. Without a deck argument it uses the deck open in the only running window. For Claude

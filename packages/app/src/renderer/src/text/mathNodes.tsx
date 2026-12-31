@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { useRenderedTeX } from './MathSvg.tsx';
+import { tagView, useRenderedTeX } from './MathSvg.tsx';
 import { renderTeX } from './mathjax.ts';
 import { FullMath } from '../latex/fullMath.tsx';
 import { useSlideInfo } from '@combodeck/render';
@@ -235,7 +235,7 @@ function makeView(display: boolean) {
           {...(full && latex
             ? {
                 children: (
-                  <FullMath latex={shown} display={shownDisplay} fallback={<span dangerouslySetInnerHTML={{ __html: rendered?.html ?? '' }} />} />
+                  <FullMath latex={shown} display={shownDisplay} fallback={<span dangerouslySetInnerHTML={{ __html: rendered?.html ?? '' }} />} tagView={tagView} />
                 ),
               }
             : { dangerouslySetInnerHTML: { __html: rendered?.html ?? (latex ? '' : '<span class="math-empty">□</span>') } })}

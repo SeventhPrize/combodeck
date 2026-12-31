@@ -15,6 +15,7 @@ import { PlayMediaContext, RichContent, SlideContent } from '@combodeck/render';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { stopPresenting, useEditor } from '../editor/store.ts';
+import { fitSlideText } from '../text/fitText.ts';
 
 const PX_PER_PT = 96 / 72;
 
@@ -229,9 +230,23 @@ function SlideWithInk({ state, slide, size, scale, interactive = false, ink = tr
     return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k };
   };
   const drawing = interactive && (state.tool === 'pen' || state.tool === 'highlight');
+  // Fitted text: the stored scale is stale on a slide the editor has not shown, so fit it here.
+  const content = useRef<HTMLDivElement>(null);
+  const deck = state.deck;
+  useLayoutEffect(() => {
+    const el = content.current;
+    if (!el) return;
+    fitSlideText(el, deck, slide);
+    // Fonts arriving late change the text's size.
+    let live = true;
+    void document.fonts.ready.then(() => live && fitSlideText(el, deck, slide));
+    return () => {
+      live = false;
+    };
+  }, [deck, slide, scale]);
   return (
     <div className="presenter-slide" style={{ width: size.width * k, height: size.height * k, position: 'relative' }}>
-      <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0' }}>
+      <div ref={content} style={{ transform: `scale(${scale})`, transformOrigin: '0 0' }}>
         <PlayMediaContext value={true}>
           <SlideContent slide={slide} size={size} deck={state.deck} />
         </PlayMediaContext>

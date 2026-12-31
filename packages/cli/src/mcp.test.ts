@@ -57,11 +57,20 @@ describe('mcp server (files)', () => {
       'list_commands',
       'list_comments',
       'list_slides',
+      'read_guide',
       'refresh_live',
       'reply_to_comment',
       'resolve_comment',
     ]);
     expect(client.getInstructions()).toMatch(/Markdown/);
+    expect(client.getInstructions()).toMatch(/read_guide/);
+  });
+
+  it('serves the guides for agents', async () => {
+    const r = await call('read_guide', { topic: 'equations' });
+    const first = r.content[0];
+    expect(first?.type === 'text' && first.text).toMatch(/\\label/);
+    expect((await call('read_guide', { topic: 'nope' })).isError).toBe(true);
   });
 
   it('reads the outline and a slide', async () => {

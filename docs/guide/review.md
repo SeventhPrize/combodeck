@@ -83,6 +83,10 @@ in your editor. Edits through it can be undone and never touch objects you marke
 (human-owned). Its details are in a small file in `.combodeck` in your home folder, removed when AI
 features are turned off or the window closes.
 
+The connection also gives the assistant ComboDeck's guides for AI assistants. These guides explain
+the deck's files, the commands, and how to make slides read well. They are in the `docs/ai` folder
+of ComboDeck's source, and `pnpm combodeck guide` prints them.
+
 Whatever AI assistants read may be sent to their providers. Think about this before turning AI
 features on for unpublished work or material from co-authors.
 

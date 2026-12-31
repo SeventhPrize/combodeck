@@ -26,9 +26,12 @@ export function useRenderedTeX(latex: string, display: boolean): Rendered | unde
 }
 
 export function MathSvg({ latex, display, full }: MathProps): ReactElement {
-  if (full) return <FullMath latex={latex} display={display} fallback={<MathJaxSvg latex={latex} display={display} />} />;
+  if (full) return <FullMath latex={latex} display={display} fallback={<MathJaxSvg latex={latex} display={display} />} tagView={tagView} />;
   return <MathJaxSvg latex={latex} display={display} />;
 }
+
+/** A full-LaTeX equation's number, set by MathJax like the numbers of the other equations. */
+export const tagView = (tag: string): ReactElement => <MathJaxSvg latex={`\\text{${tag.replace(/[\\{}]/g, '')}}`} display={false} />;
 
 function MathJaxSvg({ latex, display }: MathProps): ReactElement {
   const r = useRenderedTeX(latex, display);

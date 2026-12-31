@@ -11,6 +11,7 @@ import { MathSvg } from './text/MathSvg.tsx';
 import { prerender, setMacros } from './text/mathjax.ts';
 import { ensureFullMath } from './latex/fullMath.tsx';
 import { cutFiles, type CutRequest } from './text/cutFiles.ts';
+import { fitSlideText } from './text/fitText.ts';
 
 /** Render every equation of the deck first, so the slides show them on first paint. */
 async function prepare(deck: Deck, slides: readonly Slide[]): Promise<void> {
@@ -54,6 +55,16 @@ async function mediaFrames(deck: Deck, slides: readonly Slide[], live: Record<st
 
 const frameKey = (url: string, frame: number | undefined) => `${url}|${frame ?? 0}`;
 
+/** Fit the text of every printed slide (`.print-page`, or a sheet's `.print-cell`), in page order. */
+function fitPages(deck: Deck, pages: readonly Slide[]): void {
+  const cells = [...document.querySelectorAll<HTMLElement>('.print-cell')];
+  const roots = cells.length ? cells : [...document.querySelectorAll<HTMLElement>('.print-page')];
+  roots.forEach((root, i) => {
+    const slide = pages[i];
+    if (slide) fitSlideText(root, deck, slide);
+  });
+}
+
 export function PrintRoot(): ReactElement | null {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [pages, setPages] = useState<Slide[]>([]);
@@ -91,10 +102,14 @@ export function PrintRoot(): ReactElement | null {
     if (!deck) return;
     // Laser-cut export (decision 0028): main asks the page for the files once it is ready.
     window.__combodeckCut = (req: CutRequest) => cutFiles(deck, pages, theme, req, [...document.querySelectorAll('.print-page')]);
-    // Wait for layout, fonts and pictures, then let main print.
+    // Wait for layout, fonts and pictures; fit the fitted text to its boxes (the stored scale is
+    // stale on a slide the editor has not shown); then let main print.
     const pictures = [...document.images].map((img) => img.decode().catch(() => undefined));
     void Promise.all([document.fonts.ready, ...pictures]).then(() =>
-      requestAnimationFrame(() => requestAnimationFrame(() => window.combodeck.print.ready())),
+      requestAnimationFrame(() => {
+        fitPages(deck, pages);
+        requestAnimationFrame(() => window.combodeck.print.ready());
+      }),
     );
   }, [deck]);
 

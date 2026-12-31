@@ -85,9 +85,10 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm --filter @combodeck/app exec node scripts/smoke.mjs shot.png` | Smoke run that also saves a screenshot (build first) |
 | `pnpm sandbox <phase> [--reset]` | Build that phase's hands-on test deck (`testing/phase-<n>/`) in `~/combodeck-sandbox/phase-<n>/` and open it with `pnpm dev`. Every phase ends with one: a slide per feature area, each with numbered checks for the user. `pnpm sandbox guide-<name>` builds a user-guide deck from `guides/<name>/` instead |
 | User guides | Each guide is `docs/guide/<id>.md` plus example slides in `guides/<id>/deck.mjs`, listed in `packages/app/src/shared/guides.ts` (the Help ▾ order). Help › Example Slides opens a practice copy in a temporary folder; Help › User Guides opens the page in the guide window (decision 0054) |
+| Guides for AI agents | `docs/ai/*.md`: `instructions.md` is the MCP server's instructions, the rest are served by `read_guide` and `combodeck guide <topic>` (decision 0055). After editing one, run `node scripts/aiGuides.mjs` (a CLI test fails until you do); each `json` block in `recipes.md` is applied to a new deck by a test |
 | `pnpm perf [--slides N] [--keep]` | Build a 100-slide deck (or N) and time the built app on it: opening, changing slides, editing, the slide show (decision 0033) |
 | `node packages/app/scripts/guideShots.mjs` | Retake the screenshots in `docs/guide/images/` from the built app |
-| `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `pack`, `unpack`, `theme`, `commands`, `schema` (see `docs/format.md`) |
+| `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `pack`, `unpack`, `theme`, `commands`, `schema`, `guide` (see `docs/format.md`) |
 | `scripts\windows\install-launcher.ps1` | Desktop and Start-menu shortcuts that start the built app (`launch.cjs`, run by Electron, rebuilds it when stale), and `.cdh` files opening on a double-click (decision 0036). For running from source; the installer replaces it (decision 0052) |
 
 Smoke mode is driven by env vars `COMBODECK_SMOKE=1` and `COMBODECK_SMOKE_SCREENSHOT=<png>`; it also

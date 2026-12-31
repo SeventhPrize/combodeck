@@ -51,7 +51,6 @@ import {
   measureObject,
   toPathObject,
   type Measurement,
-  type TextFields,
   unionBounds,
   type Bounds,
   type Box,
@@ -105,6 +104,7 @@ import { useHelp, usePracticeCopy } from '../editor/help.ts';
 import { ObjectMenu } from './ObjectMenu.tsx';
 import { openObjectMenu } from '../editor/objectMenuState.ts';
 import { TrustBar, useTrustBar } from './TrustedFolders.tsx';
+import { fitScale } from '../text/fitText.ts';
 
 /** CSS px per point. */
 const PX_PER_PT = 96 / 72;
@@ -138,46 +138,6 @@ const RADIUS_HANDLE = '#f2c200';
 const RADIUS_MIN_PX = 14;
 /** How far inside its corner a path vertex's rounding handle sits when the corner is sharp (px). */
 const ROUND_OFFSET_PX = 12;
-
-/** `p` moved onto the nearest 45° line through `from` (Shift while placing points). */
-/**
- * The text scale at which the text area `el` fits its box (decision 0020): the largest scale that
- * fits, at most 1 for `shrink`. Tried by setting the area's zoom and insets for a moment, as the
- * renderer would; sizes are read in the area's own (zoomed) coordinates, so rotation and the canvas
- * zoom do not matter.
- */
-function fitScale(el: HTMLElement, f: TextFields): number {
-  const saved = { zoom: el.style.zoom, padding: el.style.padding };
-  const p = f.padding;
-  const fits = (s: number): boolean => {
-    el.style.zoom = String(s);
-    el.style.padding = `${p.top / s}pt ${p.right / s}pt ${p.bottom / s}pt ${p.left / s}pt`;
-    const kids = [...el.children] as HTMLElement[];
-    if (!kids.length) return true;
-    const top = Math.min(...kids.map((c) => c.offsetTop));
-    const bottom = Math.max(...kids.map((c) => c.offsetTop + c.offsetHeight));
-    const inset = ((p.top + p.bottom) / s) * PX_PER_PT;
-    return bottom - top <= el.clientHeight - inset + 0.5 && el.scrollWidth <= el.clientWidth + 1;
-  };
-  try {
-    const max = f.autofit === 'shrink' ? 1 : 10;
-    const current = textScale(f);
-    // Still right: the current scale fits and a slightly larger one does not.
-    if (fits(current) && (current >= max || !fits(Math.min(max, current * 1.02)))) return current;
-    if (fits(max)) return max;
-    let lo = 0.05;
-    let hi = max;
-    for (let i = 0; i < 14; i++) {
-      const mid = (lo + hi) / 2;
-      if (fits(mid)) lo = mid;
-      else hi = mid;
-    }
-    return Math.floor(lo * 100) / 100;
-  } finally {
-    el.style.zoom = saved.zoom;
-    el.style.padding = saved.padding;
-  }
-}
 
 /** A measurement's numbers in the deck unit, rounded for display. */
 function shown(pt: number, unit: Unit): string {

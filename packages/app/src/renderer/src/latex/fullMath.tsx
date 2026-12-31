@@ -4,7 +4,7 @@
  * scales with the font: the render is at 10 pt, so its sizes divided by 10 are `em`. Until it
  * arrives, or if it fails, the MathJax rendering shows instead (never a blank).
  */
-import type { LatexError } from '@combodeck/core';
+import { splitTag, type LatexError } from '@combodeck/core';
 import { useEffect, type ReactElement } from 'react';
 import { create } from 'zustand';
 import { useEditor } from '../editor/store.ts';
@@ -50,8 +50,11 @@ export function ensureFullMath(latex: string, display: boolean): Promise<FullMat
   return p;
 }
 
-/** The full-LaTeX render of an equation; `fallback` (MathJax) shows until it is there or if it fails. */
-export function FullMath({ latex, display, fallback }: { latex: string; display: boolean; fallback: ReactElement }): ReactElement {
+/**
+ * The full-LaTeX render of an equation; `fallback` (MathJax) shows until it is there or if it fails.
+ * `tagView` draws a display equation's number, in the same type as MathJax's numbers.
+ */
+export function FullMath({ latex, display, fallback, tagView }: { latex: string; display: boolean; fallback: ReactElement; tagView: (tag: string) => ReactElement }): ReactElement {
   const preamble = useEditor((s) => s.project?.preamble ?? '');
   const key = fullMathKey(latex, display, preamble);
   const st = useFullMath((s) => s[key]);
@@ -65,7 +68,7 @@ export function FullMath({ latex, display, fallback }: { latex: string; display:
       </span>
     );
   }
-  return (
+  const img = (
     <img
       className={display ? 'cd-full-math display' : 'cd-full-math'}
       src={st.url}
@@ -75,5 +78,17 @@ export function FullMath({ latex, display, fallback }: { latex: string; display:
       draggable={false}
       style={{ height: `${st.height / 10}em`, verticalAlign: `${-st.depth / 10}em` }}
     />
+  );
+  // A numbered equation: LaTeX set it without its number (`splitTag`), so the number goes at the
+  // right edge of the line, where MathJax would put it.
+  const tag = display ? splitTag(latex).tag : null;
+  if (tag === null) return img;
+  return (
+    <span className="cd-full-math-tagged" style={{ display: 'block', position: 'relative' }}>
+      {img}
+      <span className="cd-full-math-tag" style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)' }}>
+        {tagView(tag)}
+      </span>
+    </span>
   );
 }
