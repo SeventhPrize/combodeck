@@ -257,9 +257,8 @@ On a 960 × 540 slide:
   `twoColumns` are 417.5 wide with a 29 pt gap; `threeColumns` are 268.7 wide at x 48, 345.7 and
   643.3.
 - `titleSidebar`: title 28 pt at x 48, y 30, 507 × 44, aligned to the **top** of its box; text at
-  x 48, y 88, 507 × 432; a sidebar filled `light` at x 584, y 20, 328 × 500, 16 pt. The sidebar
-  runs to y 520, over a footer's slide number. On a deck with a footer, shorten it:
-  `object.setFrame` with `"height": 472` keeps the bottom 48 pt clear.
+  x 48, y 88, 507 × 404; a sidebar filled `light` at x 584, y 20, 328 × 472, 16 pt. Both end at
+  y 492, like the other layouts' bodies, so a footer stays clear.
 - Padding is 3.6 pt top and bottom and 7.2 pt left and right, except the sidebar's 14 pt all round.
 
 All of these boxes have `autoHeight: false` and `autofit: "shrink"`: they keep their size and shrink

@@ -78,9 +78,12 @@ describe('starter layouts (M28)', () => {
     expect(side!.x).toBeGreaterThan(text!.x + text!.width);
     expect(title!.width).toBe(text!.width);
     expect(side!.x + side!.width).toBe(960 - title!.x);
-    // The sidebar runs 20 pt from the top and bottom edges; the title's first line is level with its first line.
+    // The sidebar runs from 20 pt below the top edge to the other layouts' bottom margin, so a footer
+    // stays clear (decision 0055); the title's first line is level with its first line.
     expect(side!.y).toBe(20);
-    expect(side!.y + side!.height).toBe(520);
+    expect(side!.y + side!.height).toBe(492);
+    const body = layoutObjects('titleBody', size)[1] as { y: number; height: number };
+    expect(side!.y + side!.height).toBe(body.y + body.height);
     expect(Math.abs(title!.y + 3.6 - (side!.y + side!.padding.top))).toBeLessThan(1);
     expect(side!.y + side!.height).toBe(text!.y + text!.height);
   });

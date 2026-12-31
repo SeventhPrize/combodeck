@@ -52,6 +52,11 @@ Two bugs found while checking the guides were fixed in code rather than document
   number on each of several rows still shows with MathJax, because `align` and `gather` cannot be
   set in a box.
 
+The test by use also found that the Title, Text and Sidebar layout (decision 0053) ran its sidebar
+and text box to 20 pt above the bottom edge, over a footer's slide number. With the user's
+agreement, both now end at the bottom margin of the other layouts (y 492 on a 540 pt slide).
+Slides made earlier keep their boxes.
+
 ## Consequences
 
 - After editing a guide, run `node scripts/aiGuides.mjs`; the CLI tests say when it was forgotten.

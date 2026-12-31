@@ -67,10 +67,6 @@ For a slide that explains one thing in the main column and keeps a side note, a 
 practical numbers in a shaded sidebar. The layout sizes everything; the script only fills the
 boxes, and adds speaker notes for what's said aloud.
 
-The sidebar runs to y = 520, over the footer's slide number. On a deck with a footer, add a step
-that ends it at 492: `{ "command": "object.setFrame", "args": { "slide": "method", "id":
-"method-sidebar", "height": 472 } }`.
-
 ```json
 [
   { "command": "slide.add", "args": { "id": "method", "layout": "titleSidebar" } },

@@ -49,7 +49,8 @@ export function layoutObjects(layout: SlideLayout, size: SlideSize): Record<stri
   const bottom = H - margin;
   const gap = Math.round(W * 0.03);
   if (layout === 'titleSidebar') {
-    // A shaded column on the right, about a third of the width, 20 pt from the top and bottom edges;
+    // A shaded column on the right, about a third of the width, from 20 pt below the top edge down
+    // to the bottom margin of the other layouts, so a footer below it stays clear (decision 0055);
     // the title and the text share the rest. The title's first line is level with the sidebar's
     // (the sidebar's padding less a text box's default 3.6 pt), and the text ends where the sidebar
     // does. The title is smaller than on the other layouts (28 pt, not 36 pt) and one line high, so
@@ -59,7 +60,7 @@ export function layoutObjects(layout: SlideLayout, size: SlideSize): Record<stri
     const mainWidth = sideX - gap - margin;
     const pad = Math.round(14 * k);
     const sideTop = Math.round(20 * k);
-    const sideBottom = H - sideTop;
+    const sideBottom = bottom;
     const titleY = Math.round(sideTop + pad - 3.6);
     const titleH = Math.round(44 * k);
     const textTop = titleY + titleH + Math.round(14 * k);

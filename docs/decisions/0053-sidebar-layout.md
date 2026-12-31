@@ -23,7 +23,9 @@ boxes of a slide it had just added.
 Option 2.
 
 - **Geometry.** The sidebar is 38% of the width inside the margins and runs from 20 pt below the
-  top edge to 20 pt above the bottom edge, with the theme's `light` fill and 14 pt padding (at a
+  top edge to the bottom margin of the other layouts (48 pt above the bottom edge, so a footer stays
+  clear; it first ran to 20 pt above the bottom edge, over a footer's slide number, and was
+  shortened in decision 0055), with the theme's `light` fill and 14 pt padding (at a
   540 pt slide height). The title and the text box share the remaining width, with the usual 3%
   gap. The title's first line is level with the sidebar's first line, and the text box ends where
   the sidebar ends. The title is 28 pt instead of 36 pt and one line high, so that a title of about

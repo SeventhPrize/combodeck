@@ -30,9 +30,6 @@ The starter layouts encode a sensible grid, and you should usually start from on
   edge at the right, above where the layouts' titles start. With author-year citations, the slide's
   reference list also runs along the bottom edge (and pushes the footer up), so leave more room on
   slides that cite.
-- **`titleSidebar` breaks that rule.** Its shaded sidebar runs from y = 20 to 520 and sits right
-  over the footer's slide number. On a deck with a footer, shorten it to end at 492:
-  `object.setFrame` with `"id": "<slide>-sidebar", "height": 472`.
 - The gap between columns is 29 pt (3% of the width).
 - Layouts scale with the slide: on 4:3 the margin is 36 pt; on a taller slide sizes grow with
   `height / 540`.
