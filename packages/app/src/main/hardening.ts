@@ -12,6 +12,7 @@
 import { app, ipcMain, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { GUIDE_SCHEME } from '../shared/guides.ts';
 
 /** The dev server's address (`pnpm dev`), never in a packaged app. */
 function devUrl(): string | undefined {
@@ -58,16 +59,26 @@ ipcMain.on = (channel: string, listener: EventListener) => {
 ipcMain.off = (channel: string, listener: EventListener) => off(channel, listeners.get(listener) ?? listener);
 ipcMain.removeListener = ipcMain.off;
 
+/** The guide window's contents (decision 0054), which may also move between the guide pages. */
+const guideContents = new WeakSet<WebContents>();
+
+/** Let `wc` show the guide pages (`combodeck-guide://docs/…`) as well. Its page gets no IPC: it is not ComboDeck's page. */
+export function allowGuidePages(wc: WebContents): void {
+  guideContents.add(wc);
+}
+
+const isGuidePage = (wc: WebContents, url: string): boolean => guideContents.has(wc) && url.startsWith(`${GUIDE_SCHEME}://docs/`);
+
 /** Keep `wc` on ComboDeck's page: other navigations are stopped (https links open in the browser). */
 function keepOnApp(wc: WebContents): void {
   const stop = (e: Electron.Event, url: string) => {
-    if (isAppUrl(url)) return;
+    if (isAppUrl(url) || isGuidePage(wc, url)) return;
     e.preventDefault();
     if (url.startsWith('https://')) void shell.openExternal(url);
   };
   wc.on('will-navigate', stop);
   wc.on('will-redirect', (e, url) => {
-    if (!isAppUrl(url)) e.preventDefault();
+    if (!isAppUrl(url) && !isGuidePage(wc, url)) e.preventDefault();
   });
   wc.on('will-attach-webview', (e) => e.preventDefault());
   // Windows a page opens: denied unless the window that owns `wc` allows them (the main window

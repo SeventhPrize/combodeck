@@ -124,8 +124,16 @@ const api = {
     onExternal: (cb: (change: ExternalBundleChange) => void) => subscribe('deck:external', cb),
     onWatchError: (cb: (message: string) => void) => subscribe('deck:watchError', cb),
   },
+  /** Help ▾ (decision 0054). */
+  help: {
+    /** A practice copy of a guide's example slides, in a new window. */
+    openExample: (id: string): Promise<void> => ipcRenderer.invoke('help:openExample', id),
+    /** A guide's page, in the guide window. */
+    openGuide: (id: string): Promise<void> => ipcRenderer.invoke('help:openGuide', id),
+    /** The practice copy this window was opened for (a `.cdh` in a temporary folder), or null. */
+    practiceFile: (): Promise<string | null> => ipcRenderer.invoke('help:practiceFile'),
+  },
   window: {
-    /** A new window with an untitled deck. */
     /** A new window: an untitled deck, or the deck at `deck` (a folder or a .cdh file). */
     newWindow: (deck?: string): Promise<void> => ipcRenderer.invoke('app:newWindow', deck),
     setFullScreen: (on: boolean): Promise<void> => ipcRenderer.invoke('window:setFullScreen', on),

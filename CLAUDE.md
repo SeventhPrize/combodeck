@@ -73,10 +73,10 @@ notes/            SCOPE.md, PLAN.md
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | Run the app with hot reload |
+| `pnpm dev` | Run the app with hot reload (first rebuilds any guide slides whose sources changed) |
 | `pnpm typecheck` | `tsc --noEmit` in every package |
 | `pnpm test` | Unit tests in every package |
-| `pnpm build` | Build every package (app → `packages/app/out/`) |
+| `pnpm build` | Build every package (app → `packages/app/out/`, with the guides Help ▾ opens in `out/guides/`, decision 0054) |
 | `pnpm start` | Run the built app (add a deck's full path to open it) |
 | `pnpm dist` | Build this platform's installers into `packages/app/dist/` (decision 0052; releases are built by `.github/workflows/release.yml` on a `v*` tag). `node packages/app/scripts/checkPackage.mjs` and `smokePackage.mjs` check the packaged app |
 | `pnpm smoke` | Build the app, launch it in smoke mode, exit 0 if the window and slide render |
@@ -84,6 +84,7 @@ notes/            SCOPE.md, PLAN.md
 | `pnpm e2e` | Build the app and run the end-to-end tests in `packages/app/e2e/` (Playwright drives Electron; `node --test`) |
 | `pnpm --filter @combodeck/app exec node scripts/smoke.mjs shot.png` | Smoke run that also saves a screenshot (build first) |
 | `pnpm sandbox <phase> [--reset]` | Build that phase's hands-on test deck (`testing/phase-<n>/`) in `~/combodeck-sandbox/phase-<n>/` and open it with `pnpm dev`. Every phase ends with one: a slide per feature area, each with numbered checks for the user. `pnpm sandbox guide-<name>` builds a user-guide deck from `guides/<name>/` instead |
+| User guides | Each guide is `docs/guide/<id>.md` plus example slides in `guides/<id>/deck.mjs`, listed in `packages/app/src/shared/guides.ts` (the Help ▾ order). Help › Example Slides opens a practice copy in a temporary folder; Help › User Guides opens the page in the guide window (decision 0054) |
 | `pnpm perf [--slides N] [--keep]` | Build a 100-slide deck (or N) and time the built app on it: opening, changing slides, editing, the slide show (decision 0033) |
 | `node packages/app/scripts/guideShots.mjs` | Retake the screenshots in `docs/guide/images/` from the built app |
 | `pnpm combodeck <cmd> …` | The CLI: `check`, `apply`, `refresh`, `export`, `render --png`, `pack`, `unpack`, `theme`, `commands`, `schema` (see `docs/format.md`) |

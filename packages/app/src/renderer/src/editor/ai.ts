@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import { notify, session, useEditor } from './store.ts';
 import { onChangeClosed, onRestoreFiles, openPanel, recordChange, useReview, warn, type AskKind } from './review.ts';
 import { noteInput, stopActivity, useActivity } from './aiActivity.ts';
+import { practiceCopyOpen } from './help.ts';
 
 export type Preset = 'claude' | 'codex' | 'gemini' | 'custom';
 /** Setting "Slide pictures for the AI assistant" (§6). */
@@ -149,6 +150,11 @@ useEditor.subscribe((s, prev) => {
 
 /** Turn On AI Features: opens the disclosure; a deck never saved must be saved first. */
 export function requestTurnOn(): void {
+  // A practice copy of example slides lives in a temporary folder that goes with its window (decision 0054).
+  if (practiceCopyOpen()) {
+    warn('This deck is a practice copy, which is deleted when its window closes. Save it with File › Save As first, then turn on AI features.');
+    return;
+  }
   if (!deckKey()) {
     warn('Save the deck first. AI features can be turned on only for a saved deck, because the AI assistant works in the deck\'s folder.');
     return;

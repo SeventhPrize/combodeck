@@ -39,6 +39,8 @@ import { AUTO_SUBMIT_WARNING, EDIT_HELP, EDIT_NAMES, EDIT_SHORT, PICTURE_NAMES, 
 import { useReview } from '../editor/review.ts';
 import { AI_COMMANDS } from '../editor/reviewCommands.ts';
 import { AI_OFF_TIP } from './CommentsPanel.tsx';
+import { Sub } from './SubMenu.tsx';
+import { GUIDES } from '../../../shared/guides.ts';
 
 const TABS = ['Home', 'Draw', 'Insert', 'Review', 'View', 'Table'] as const;
 const TOOL_COMMANDS = new Set(['insert.rect', 'insert.ellipse', 'insert.line', 'insert.arrow', 'insert.text', 'insert.polygon', 'insert.star', 'insert.blockArrow', 'insert.freeform', 'insert.pen', 'insert.scribble', 'insert.connector', 'insert.elbow']);
@@ -446,7 +448,57 @@ function QuickAccess(): ReactElement {
   );
 }
 
-/** The header's right end: the command palette, the shortcuts card and Present ▾. */
+/**
+ * Help ▾ (decision 0054): Example Slides › (a practice copy of a guide's slides, in a new window),
+ * User Guides › (a guide's page, in the guide window), Keyboard Shortcuts and About ComboDeck.
+ */
+function HelpMenu(): ReactElement {
+  const { open, setOpen, anchor, popStyle } = useMenu();
+  const [sub, setSub] = useState<'examples' | 'guides' | null>(null);
+  const close = () => {
+    setOpen(false);
+    setSub(null);
+  };
+  const subProps = (name: 'examples' | 'guides') => ({ open: sub === name, setOpen: (o: boolean) => setSub(o ? name : sub === name ? null : sub) });
+  return (
+    <div className="help-menu" ref={anchor}>
+      <button
+        type="button"
+        className="rb"
+        title="Example slides, user guides and keyboard shortcuts"
+        aria-label="Help"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <Icon name="help.menu" />
+        <span>Help ▾</span>
+      </button>
+      {open && (
+        <div className="block-menu-pop" role="menu" aria-label="Help" style={popStyle}>
+          <Sub label="Example Slides" {...subProps('examples')}>
+            {GUIDES.filter((g) => g.slides).map((g) => (
+              <CmdItem key={g.id} id={`help.example.${g.id}`} label={g.title} close={close} />
+            ))}
+          </Sub>
+          <Sub label="User Guides" {...subProps('guides')}>
+            {GUIDES.map((g) => (
+              <CmdItem key={g.id} id={`help.guide.${g.id}`} label={g.title} close={close} />
+            ))}
+          </Sub>
+          <div className="menu-plain" onMouseEnter={() => setSub(null)}>
+            <hr />
+            <CmdItem id="help.shortcuts" close={close} />
+            <CmdItem id="help.about" close={close} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The header's right end: Find ▾, Help ▾, Commands (the command palette) and Present ▾. */
 function HeaderTools(): ReactElement {
   return (
     <div className="header-tools" role="toolbar" aria-label="Help and presenting">
@@ -458,8 +510,8 @@ function HeaderTools(): ReactElement {
           </>
         )}
       </SplitMenu>
-      <Cmd id="app.palette" iconOnly />
-      <Cmd id="help.shortcuts" iconOnly />
+      <HelpMenu />
+      <Cmd id="app.palette" short="Commands" />
       <SplitMenu id="show.fromCurrent" label="Present" short="Present" className="present-menu" menuLabel="Slide show">
         {(close) => (
           <>

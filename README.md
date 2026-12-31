@@ -102,7 +102,7 @@ See [SECURITY.md](SECURITY.md) for details and for how to report a vulnerability
 ## AI integration: no responsibility
 
 ComboDeck can connect to AI assistants: through its MCP server, local API and Python SDK, and
-through the AI features in the app (see the [user guide](docs/user-guide.md#ai-features)). An AI assistant is a separate program
+through the AI features in the app (see the [user guide](docs/guide/review.md#ai-features)). An AI assistant is a separate program
 that you choose, install and run under its own terms; ComboDeck does not supply, control or check
 it.
 

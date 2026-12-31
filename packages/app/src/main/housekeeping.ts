@@ -101,6 +101,11 @@ export async function pruneTempFolders(dir: string, now = Date.now()): Promise<s
     const path = join(dir, entry.name);
     try {
       if (!ownedPrivately(await lstat(path))) continue;
+      // A practice copy of example slides (decision 0054) whose window still runs.
+      if (entry.name.startsWith('combodeck-practice-')) {
+        const owner = Number((await readFile(join(path, OWNER_FILE), 'utf8').catch(() => '')).trim());
+        if (Number.isInteger(owner) && owner > 0 && (owner === process.pid || processAlive(owner))) continue;
+      }
       // The newest file inside, not the folder's own time: a folder in use keeps changing inside.
       const age = now - (await newestChange(path));
       if (age < (entry.name.startsWith('combodeck-mcp-') ? 7 * DAY : DAY)) continue;

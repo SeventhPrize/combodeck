@@ -27,6 +27,7 @@ data) is part of what ComboDeck distributes.
 | [zustand](https://github.com/pmndrs/zustand) | 5.1.1 | MIT | app | Editor state |
 | [chokidar](https://github.com/paulmillr/chokidar) | 6.0.1 | MIT | app | Watches files for live objects |
 | [pdf-lib](https://pdf-lib.js.org) | 1.17.1 | MIT | app | PDF export (outline, metadata, merging) |
+| [marked](https://github.com/markedjs/marked) | 18.4.5 | MIT; its license file also carries Markdown's BSD-3-Clause license (John Gruber) | app | Shows the user guides in the guide window (decision 0054) |
 | [opentype.js](https://github.com/opentypejs/opentype.js) | 2.0.2 | MIT | app | Converts text to outlines |
 | [node-pty](https://github.com/microsoft/node-pty) | 1.1.0 | MIT | app | The Terminal tab's session for the AI assistant (decision 0050). On Windows it ships Microsoft's ConPTY (`conpty.dll`, `OpenConsole.exe`, from microsoft/terminal, MIT) and keeps winpty's sources (MIT) |
 | [@xterm/xterm](https://github.com/xtermjs/xterm.js) | 6.0.0 | MIT | app | Draws the Terminal tab |

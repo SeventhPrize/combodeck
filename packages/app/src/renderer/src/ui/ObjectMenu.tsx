@@ -9,70 +9,12 @@ import { appCommand, isEnabled } from '../editor/appCommands.ts';
 import { dispatch, select, setCurrentSlide, useEditor } from '../editor/store.ts';
 import { CmdItem } from './Ribbon.tsx';
 import { closeObjectMenu, useObjectMenu, type ObjectMenuAt } from '../editor/objectMenuState.ts';
+import { items, Sub } from './SubMenu.tsx';
 
 /** A command item shown only when it can run (type-specific items: hide what does not apply). */
 function IfCmd({ id, label, close }: { id: string; label?: string; close: () => void }): ReactElement | null {
   const enabled = useEditor((s) => isEnabled(appCommand(id), s));
   return enabled ? <CmdItem id={id} {...(label ? { label } : {})} close={close} /> : null;
-}
-
-/** The items of `menu` itself (not of its submenus) that can be pressed. */
-const items = (menu: Element) => [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')].filter((b) => b.parentElement?.closest('[role="menu"]') === menu);
-
-/** A menu item that opens a submenu beside it, on hover, click or the Right arrow key. */
-function Sub({ label, open, setOpen, children }: { label: string; open: boolean; setOpen: (open: boolean) => void; children: ReactNode }): ReactElement {
-  const pop = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [flip, setFlip] = useState({ left: false, up: 0 });
-  useEffect(() => {
-    if (!open) return;
-    const r = pop.current?.getBoundingClientRect();
-    if (!r) return;
-    setFlip({ left: r.right > window.innerWidth - 4, up: Math.max(0, r.bottom - (window.innerHeight - 4)) });
-  }, [open]);
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'ArrowRight' && e.target === trigger.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(true);
-      requestAnimationFrame(() => pop.current && items(pop.current)[0]?.focus());
-    } else if (e.key === 'ArrowLeft' && e.target !== trigger.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      trigger.current?.focus();
-    }
-  };
-  return (
-    <div className="menu-sub" onMouseEnter={() => setOpen(true)} onKeyDown={onKey}>
-      <button
-        ref={trigger}
-        type="button"
-        role="menuitem"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className="menu-item"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="menu-label">{label}</span>
-        <span className="menu-keys" aria-hidden="true">
-          ›
-        </span>
-      </button>
-      {open && (
-        <div
-          ref={pop}
-          className="block-menu-pop object-submenu"
-          role="menu"
-          aria-label={label}
-          style={flip.left ? { right: '100%', left: 'auto', top: -5 - flip.up } : { top: -5 - flip.up }}
-        >
-          {children}
-        </div>
-      )}
-    </div>
-  );
 }
 
 function selectedOf(objects: readonly SlideObject[], selection: readonly string[]): SlideObject[] {

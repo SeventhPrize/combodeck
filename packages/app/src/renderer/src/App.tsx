@@ -25,6 +25,7 @@ import { LayoutDialog } from './ui/LayoutDialog.tsx';
 import { ReviewDialogs } from './ui/ReviewDialogs.tsx';
 import { listenForTrust, TrustedFoldersDialog, useTrust } from './ui/TrustedFolders.tsx';
 import { listenForAssistant } from './editor/ai.ts';
+import { loadPractice } from './editor/help.ts';
 import { listenForTerminal } from './ui/TerminalPanel.tsx';
 import { Presenter } from './ui/Presenter.tsx';
 import { CitationContext, LatexContext, MathContext, PictureContext, ThemeContext, deckCitationInfo, type PictureSource } from '@combodeck/render';
@@ -91,6 +92,7 @@ export function App(): ReactElement {
     listenForAssistant();
     listenForTerminal();
     listenForTrust();
+    void loadPractice();
     // The loading page stays until the deck is open (or failed to open), then fades out.
     void startup().finally(hideSplash);
     window.addEventListener('keydown', handleKeyDown);

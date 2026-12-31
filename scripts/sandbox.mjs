@@ -12,15 +12,15 @@
  * dev server (`pnpm dev`). A guide deck (`guide-<name>`) comes from `guides/<name>/` instead, in
  * the same form, and is built in `~/combodeck-sandbox/guide-<name>/`.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildDeck } from './deckBuilder.mjs';
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
-const cli = join(repo, 'packages', 'cli', 'bin', 'combodeck.mjs');
 const MARKER = '.combodeck-sandbox';
 
 const args = process.argv.slice(2);
@@ -48,43 +48,16 @@ if (reset && existsSync(root)) {
   await rm(root, { recursive: true, force: true });
 }
 
-/** Run the CLI; `quiet` hides its standard output (apply prints every step's result). */
-function combodeck(quiet, ...cliArgs) {
-  const r = spawnSync(process.execPath, [cli, ...cliArgs], { stdio: ['ignore', quiet ? 'ignore' : 'inherit', 'inherit'] });
-  if (r.status !== 0) {
-    console.error(`combodeck ${cliArgs[0]} failed (exit ${r.status})`);
-    process.exit(1);
-  }
-}
-
 if (!existsSync(deck)) {
   console.log(`Building the ${guide ? `${guide} guide` : `phase ${phase} test deck`} in ${root}`);
-  await mkdir(join(deck, 'slides'), { recursive: true });
-  await mkdir(join(deck, 'assets'), { recursive: true });
+  await mkdir(root, { recursive: true });
   await writeFile(join(root, MARKER), 'Made by scripts/sandbox.mjs; `pnpm sandbox <phase> --reset` may delete this folder.\n');
-  if (existsSync(join(source, 'files'))) await cp(join(source, 'files'), root, { recursive: true });
-  const deckJson = {
-    format: 'combodeck',
-    version: 1,
-    title: mod.title ?? `Phase ${phase} test deck`,
-    units: 'in',
-    slideSize: { width: 960, height: 540 },
-    slides: [],
-    ...(existsSync(join(root, 'theme.json')) ? { theme: '../theme.json' } : {}),
-  };
-  await writeFile(join(deck, 'deck.json'), `${JSON.stringify(deckJson, null, 2)}\n`);
-  await mod.prepare?.({ root, deck });
-  const script = join(tmpdir(), `combodeck-sandbox-${folder}-${process.pid}.json`);
-  await writeFile(script, JSON.stringify(mod.steps({ root, deck }), null, 2));
   try {
-    combodeck(true, 'apply', deck, script);
-  } finally {
-    await rm(script, { force: true });
+    await buildDeck({ mod, source, root, deck, title: `Phase ${phase} test deck` });
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
   }
-  // A deck may finish the files itself (review comments with fixed ids and authors, say).
-  await mod.finish?.({ root, deck });
-  combodeck(false, 'refresh', deck);
-  combodeck(false, 'check', deck);
 } else {
   console.log(`Using the existing test deck ${deck} (--reset builds a fresh one)`);
 }

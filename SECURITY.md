@@ -55,7 +55,7 @@ locked file), ComboDeck says so, keeps your changes and tries again.
   separate program with its own permissions: ComboDeck limits what it does through ComboDeck, not
   what it can do on your computer. Text from a deck typed into the assistant's prompt (Ask AI) is
   one line, without control characters, and an `@` that would attach a file is made harmless.
-  See the [user guide](docs/user-guide.md#ai-features).
+  See the [user guide](docs/guide/review.md#ai-features).
 - **The command line and the MCP server** run as you, on the deck you name, and read the files
   that deck names (there is no Trusted Folders list outside the app). Run `combodeck refresh` or
   `export` on a deck from someone else only after looking at what its live objects point to: the

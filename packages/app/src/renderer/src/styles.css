@@ -2662,8 +2662,14 @@ body.painting [data-testid='slide-canvas'] * {
 
 /* The canvas's right-click menu and its submenus (decision 0041). */
 .object-menu { min-width: 220px; }
-.object-menu .menu-sub { position: relative; display: flex; flex-direction: column; }
-.object-menu .object-submenu { position: absolute; left: 100%; min-width: 200px; }
+.object-menu .menu-sub, .help-menu .menu-sub { position: relative; display: flex; flex-direction: column; }
+.object-menu .object-submenu, .help-menu .object-submenu { position: absolute; left: 100%; min-width: 200px; }
+/* Help ▾ (decision 0054): its submenus, and the plain items under them. */
+.help-menu { position: relative; }
+.help-menu > .block-menu-pop { min-width: 200px; }
+.help-menu .menu-plain { display: flex; flex-direction: column; }
+/* The bar over the canvas in a practice copy of example slides (decision 0054). */
+.isolation-bar > .practice-bar { background: #e8f3ef; border-color: var(--accent); color: #12382d; }
 .object-menu .menu-item { position: relative; padding-left: 40px; }
 .object-menu .menu-item > .icon { position: absolute; left: 12px; }
 .object-menu .menu-note { margin: 4px 14px; font-size: 12px; max-width: 240px; }

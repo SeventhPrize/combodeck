@@ -3,7 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type WebConte
 import { spawn } from 'node:child_process';
 import { BUNDLE_EXTENSION, DECK_FILE, parseBundle, type Deck } from '@combodeck/core';
 import { deckHome, isPortablePath, packBundle, PORTABLE_EXTENSION, pruneSnapshots, readBundleFiles, resolveLiveSource } from '@combodeck/core/node';
-import { existsSync, renameSync, rmdirSync } from 'node:fs';
+import { existsSync, renameSync, rmdirSync, rmSync } from 'node:fs';
 import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -28,6 +28,7 @@ import { aiFolder, registerHistoryIpc } from './history.ts';
 import { addRecent, listRecent } from './recent.ts';
 import { limitDiskCache, scheduleHousekeeping } from './housekeeping.ts';
 import { registerTableIpc } from './liveTables.ts';
+import { claimPracticeDir, handleGuideProtocol, isPracticeFile, openGuidePage, openPractice, PRACTICE_DIR, practiceFile } from './guides.ts';
 
 // A run with its own state folder (tests, probes, a second profile) also keeps Chromium's storage
 // there, so window-layout and recent-color preferences (localStorage) never leak into the user's own.
@@ -113,7 +114,7 @@ const BLANK_ARG = '--combodeck-blank';
  * unless this window holds only an untouched new deck. The main process holds one deck
  * (its files, watchers and local API), so the new window is a second copy of the app.
  */
-ipcMain.handle('app:newWindow', (_e, deck?: string) => {
+function spawnWindow(deck?: string, extraEnv: Record<string, string> = {}): void {
   const args = process.argv
     .slice(1)
     .filter((a) => !DECK_ARG.test(a) && !a.startsWith('--inspect') && !a.startsWith('--remote-debugging') && a !== BLANK_ARG);
@@ -121,6 +122,7 @@ ipcMain.handle('app:newWindow', (_e, deck?: string) => {
   delete env['COMBODECK_DECK'];
   // Open (decision 0034, third round) hands its deck over by the environment: any folder works there.
   if (typeof deck === 'string') env['COMBODECK_DECK'] = resolve(deck);
+  Object.assign(env, extraEnv);
   // An AppImage's files are mounted only while its first process runs: start the AppImage itself.
   // Only when this process runs from it: a deb or source copy may inherit another AppImage's variable.
   const appDir = process.env['APPDIR'];
@@ -129,7 +131,20 @@ ipcMain.handle('app:newWindow', (_e, deck?: string) => {
   const child = spawn(exe, typeof deck === 'string' ? args : [...args, BLANK_ARG], { cwd: process.cwd(), env, detached: true, stdio: 'ignore' });
   child.on('error', (e) => dialog.showErrorBox('ComboDeck', `ComboDeck could not open a new window: ${e.message}`));
   child.unref();
-});
+}
+ipcMain.handle('app:newWindow', (_e, deck?: string) => spawnWindow(typeof deck === 'string' ? deck : undefined));
+
+/**
+ * Help ▾ (decision 0054): a guide's example slides open as a practice copy in a new window; its page
+ * opens in the guide window.
+ */
+const openExample = (id: string): Promise<void> =>
+  openPractice(id, (deck, dir) => spawnWindow(deck, { COMBODECK_PRACTICE: dir })).catch((e: unknown) => {
+    dialog.showErrorBox('ComboDeck', `ComboDeck could not open the example slides: ${e instanceof Error ? e.message : String(e)}`);
+  });
+ipcMain.handle('help:openExample', (_e, id: string) => openExample(id));
+ipcMain.handle('help:openGuide', (_e, id: string) => openGuidePage(id, (example) => void openExample(example)));
+ipcMain.handle('help:practiceFile', () => practiceFile());
 
 /** Show a file of the deck (relative to the deck folder, or absolute) selected in the file manager. */
 ipcMain.handle('deck:showFile', (_e, path: string) => {
@@ -215,7 +230,8 @@ async function openBundle(owner: WebContents, path: string, fresh = false): Prom
   setDeckDir(dir);
   await api?.update();
   // File ▾ › Open Recent; smoke runs open throwaway copies, which are not worth listing.
-  if (!SMOKE) void addRecent(file ?? dir);
+  // Nor are practice copies of example slides (decision 0054), which are deleted on quitting.
+  if (!SMOKE && !isPracticeFile(file)) void addRecent(file ?? dir);
   return { dir, files, file, home: deckHome(dir) };
 }
 
@@ -580,6 +596,8 @@ async function stopLocalApi(): Promise<void> {
 /** AI features on or off for the open deck (decision 0050 §4): the local API and the assistant follow. */
 // While they are on, any AI assistant on this computer may connect: the discovery file is written.
 ipcMain.handle('ai:setEnabled', async (_e, on: boolean) => {
+  // A practice copy lives in a temporary folder that goes when the window closes (decision 0054).
+  if (on && isPracticeFile(openPortableFile()?.file)) throw new Error('Save this practice copy with Save As before you turn on AI features.');
   if (on) await startLocalApi(true);
   else {
     stopAi();
@@ -787,11 +805,13 @@ const EXPORT_JOB = exportJobFromEnv();
 
 void app.whenReady().then(async () => {
   handleProtocol();
+  handleGuideProtocol();
   if (EXPORT_JOB) {
     app.exit(await runExportJob(EXPORT_JOB));
     return;
   }
   Menu.setApplicationMenu(null);
+  await claimPracticeDir();
   editor = createWindow();
   scheduleHousekeeping();
   if (API_AT_LAUNCH) await startLocalApi(true);
@@ -809,6 +829,17 @@ app.on('before-quit', (e) => {
   // A single-file deck is packed last, after the tidy (decision 0036).
   const done = pruneDeck(bundle.dir, true).then(closePortable);
   void Promise.race([done, new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
+});
+
+// A practice copy's folder goes with its window (decision 0054), after the deck was packed and
+// closed above.
+app.on('will-quit', () => {
+  if (!PRACTICE_DIR) return;
+  try {
+    rmSync(PRACTICE_DIR, { recursive: true, force: true });
+  } catch {
+    // In use: housekeeping removes it later.
+  }
 });
 
 app.on('window-all-closed', () => {

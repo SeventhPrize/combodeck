@@ -593,6 +593,14 @@ const PATHS: Record<string, ReactElement> = {
       <circle cx="13" cy="6" r="2" />
     </>
   ),
+  // Help ▾ (decision 0054): a question mark in a circle.
+  'help.menu': (
+    <>
+      <circle cx="10" cy="10" r="7.5" />
+      <path d="M7.9 8.1a2.2 2.2 0 1 1 3.1 2c-.6.3-1 .8-1 1.4v.4" />
+      <circle cx="10" cy="14.3" r="0.5" fill="currentColor" />
+    </>
+  ),
   'help.shortcuts': (
     <>
       <rect x="2" y="5" width="16" height="10" rx="1.5" />

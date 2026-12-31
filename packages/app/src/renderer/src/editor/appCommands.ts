@@ -78,6 +78,8 @@ import { REVIEW_APP_COMMANDS } from './reviewCommands.ts';
 import { useReview, warn } from './review.ts';
 import { useAi } from './ai.ts';
 import { openTrustedFolders } from '../ui/TrustedFolders.tsx';
+import { GUIDES } from '../../../shared/guides.ts';
+import { openExampleSlides, openGuidePage } from './help.ts';
 import { hasText, indent, insertEquation, insertAgenda, insertSectionField, insertSlideNumber, selectedTextHosts, setAlign, setVerticalAlign, stepFontSize, toggleList, toggleMark } from './textCommands.ts';
 
 /** Vertical alignment: the selected cells of a table, else the selected text boxes and shapes. */
@@ -453,6 +455,9 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   { id: 'edit.find', title: 'Find', run: () => useEditor.setState({ findDialog: { replace: state().findDialog?.replace ?? false } }) },
   { id: 'edit.replace', title: 'Find and Replace', run: () => useEditor.setState({ findDialog: { replace: true } }) },
   { id: 'help.shortcuts', title: 'Keyboard Shortcuts', run: () => useEditor.setState({ shortcutsDialog: true, palette: false }) },
+  // Help ▾ (decision 0054): each guide's example slides and page.
+  ...GUIDES.filter((g) => g.slides).map((g) => ({ id: `help.example.${g.id}`, title: `Example Slides: ${g.title}`, run: () => openExampleSlides(g.id) })),
+  ...GUIDES.map((g) => ({ id: `help.guide.${g.id}`, title: `User Guide: ${g.title}`, run: () => openGuidePage(g.id) })),
   { id: 'help.about', title: 'About ComboDeck', run: () => useEditor.setState({ aboutDialog: true, palette: false, shortcutsDialog: false }) },
   { id: 'app.palette', title: 'Command Palette', run: () => useEditor.setState({ palette: true, shortcutsDialog: false }) },
   { id: 'slide.new', title: 'New Slide', run: () => newSlide() },

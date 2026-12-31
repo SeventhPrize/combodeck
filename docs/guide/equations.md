@@ -19,7 +19,7 @@ stays as text, because the second dollar sign follows a space.
 
 On the **Insert** tab, **Equation** makes a new equation and opens the equation editor. The
 equation editor is a box under the equation, in which you type the TeX source and see a preview.
-The shortcut for **Equation** is Ctrl+Shift+4, the key with the dollar sign.
+The shortcut for **Equation** is Ctrl+Shift+4.
 
 ![The Math & Code group of the Insert tab, with the Equation button first](images/equations-ribbon.png)
 
@@ -72,8 +72,7 @@ number when you type its closing brace. To edit a reference as text again, doubl
 
 ComboDeck numbers equations in slide order, so an equation added to an earlier slide renumbers
 the equations after it, and the references change to match. To set a number by hand, add
-`\tag{…}` to the equation's source. A reference to a label that no equation has shows ??, and
-`combodeck check` reports it.
+`\tag{…}` to the equation's source. A reference to a label that no equation has shows ??.
 
 ## Macros for the whole deck
 
@@ -87,13 +86,14 @@ A macro in the **Math macros** dialog works in every equation of the deck.
 For a macro with arguments, put the number of arguments in brackets after its name:
 `\norm[1] = \left\lVert #1 \right\rVert`.
 
-To use a paper's macros in a deck, put a `project.toml` beside the deck that names the paper's
-preamble. ComboDeck then reads the macro definitions in the preamble, such as `\newcommand` and
-`\DeclareMathOperator`. The **Math macros** dialog lists the macros that ComboDeck read, and a
-macro in the dialog wins over a preamble macro with the same name. A deck reads files outside
-itself only from trusted folders, so trust the folder that holds `project.toml`, as described in
-[Trusted Folders](../user-guide.md#trusted-folders). The format of `project.toml` is described in
-[The TeX environment](../format.md#the-tex-environment).
+To use a LaTeX paper's macros in a deck, put a `project.toml` beside the deck that identifies
+the paper's preamble. ComboDeck then reads the macro definitions in the preamble, such as
+`\newcommand` and `\DeclareMathOperator`. The **Math macros** dialog lists the macros that
+ComboDeck read. If macros with the same name appear in both the ComboDeck dialog and the preamble,
+then slides render using the former. A deck reads files outside itself only from trusted folders,
+so trust the folder that holds `project.toml`, as described in
+[Trusted Folders](files.md#trusted-folders). The format of `project.toml` is described
+in [The TeX environment](../format.md#the-tex-environment).
 
 ## When MathJax cannot draw an equation
 
@@ -103,15 +103,14 @@ packages.
 When an equation uses a command that MathJax lacks, such as `\emph` (the LaTeX command for
 emphasized text), the equation editor says that MathJax cannot render it. In that case, tick
 **Render with full LaTeX** in the equation editor. ComboDeck then compiles the equation with the
-LaTeX installed on your computer, and shows the MathJax version until LaTeX finishes. For example,
-`|x_n| \le 1 \quad \emph{for every}\ n` compiles with no extra package.
+LaTeX installed on your computer.
 
-ComboDeck compiles the equation with amsmath, amssymb, and the paper's preamble. If the equation
-uses another package, load that package in the preamble. If no LaTeX is installed, install TeX
+ComboDeck already has amsmath, amssymb, and the paper's preamble. If your equation uses another
+package, load that package in the preamble. If no LaTeX is installed, install TeX
 Live or MiKTeX first.
 
 For a TikZ picture or a LaTeX table, click **LaTeX** on the **Insert** tab instead. It makes a
-LaTeX box, which compiles a whole LaTeX snippet with the paper's preamble.
+LaTeX box, which compiles a whole LaTeX snippet.
 
 ## Quick reference
 

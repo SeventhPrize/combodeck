@@ -88,6 +88,25 @@ try {
   // A numbered equation and a reference to it.
   await goTo('numbers');
   await shot(page, 'equations-numbered.png', ['[data-testid=slide-canvas] [data-object-id="numbers-ex"]'], 8);
+  await app.close();
+  ctx.app = null;
+
+  // Getting Started: the whole window, with a shape selected so the Format panel shows its settings.
+  {
+    const started = await launchOn(buildGuide('getting-started', 'getting-started.combodeck'));
+    ctx.app = started.app;
+    const p = started.page;
+    await started.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 860));
+    await p.evaluate(() => window.__combodeckDebug.runAppCommand('view.zoomFit'));
+    for (let i = 0; i < 20 && (await p.evaluate(() => window.__combodeckDebug.state().currentSlideId)) !== 'shapes'; i++) {
+      await p.evaluate(() => window.__combodeckDebug.runAppCommand('slide.next'));
+    }
+    await p.locator('[data-testid=slide-canvas] [data-object-id="shapes-a"]').click();
+    await eventually(() => p.evaluate(() => window.__combodeckDebug.state().selection.includes('shapes-a')), { message: 'the square selected' });
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'getting-started-window.png') });
+    console.log('docs/guide/images/getting-started-window.png');
+  }
 } finally {
   await ctx.app?.close();
   await rm(work, { recursive: true, force: true });

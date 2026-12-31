@@ -14,6 +14,7 @@ import { BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, 
 import { createHash } from 'node:crypto';
 import { cp, mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { GUIDE_SCHEME } from '../shared/guides.ts';
 import { LiveFileWatcher, OUTSIDE_MESSAGE, type LiveFileUpdate } from './liveFile.ts';
 
 export const SCHEME = 'combodeck';
@@ -22,6 +23,8 @@ export const SCHEME = 'combodeck';
 export function registerScheme(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+    // The guide window's pages (decision 0054): standard, so relative links and pictures resolve.
+    { scheme: GUIDE_SCHEME, privileges: { standard: true, secure: true } },
   ]);
 }
 

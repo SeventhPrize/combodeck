@@ -67,7 +67,7 @@ export function steps() {
       'Each slide walks through one task.',
       'The examples on the left are real equations. Click them and change them.',
       'The steps on the right say what to try on the examples.',
-      'This deck is your own copy, so you can change anything in it.',
+      'This deck is a practice copy, so you can change anything in it. To keep it, use **File › Save As**.',
     ],
   });
   example('cover', 'cover-eq', y, '$$\\hat\\beta = (X^\\top X)^{-1} X^\\top y$$', 80);
@@ -88,7 +88,7 @@ export function steps() {
   // ================================================================ 2 · Insert from the ribbon
   page('insert', {
     heading: 'Insert an equation from the ribbon',
-    text: '**Equation** on the **Insert** tab makes a new equation and opens the equation editor. In the equation editor, you type the TeX source and see a preview.\n\nThe shortcut is **Ctrl+Shift+4**, the key with the dollar sign.',
+    text: '**Equation** on the **Insert** tab makes a new equation and opens the equation editor. In the equation editor, you type the TeX source and see a preview.\n\nThe shortcut is **Ctrl+Shift+4**.',
     textHeight: 150,
     steps: [
       'Click an empty part of the slide, so that nothing is selected.',
@@ -163,9 +163,9 @@ export function steps() {
     textHeight: 190,
     steps: [
       'On the **Insert** tab, click **Equation** and type `|x_n| \\le 1 \\quad \\emph{for every}\\ n`. MathJax does not know `\\emph`, the LaTeX command for emphasized text, so the equation editor says that MathJax cannot render it.',
-      'Tick **Render with full LaTeX**. ComboDeck compiles the equation with LaTeX and shows the MathJax version until LaTeX finishes.',
+      'Tick **Render with full LaTeX**. ComboDeck compiles the equation with the LaTeX installed on your computer.',
       'For a command from another package, load the package in the paper\'s preamble, which `project.toml` names.',
-      'For a TikZ picture or a LaTeX table, click **LaTeX** on the **Insert** tab instead. It makes a LaTeX box, which compiles a whole LaTeX snippet with the paper\'s preamble.',
+      'For a TikZ picture or a LaTeX table, click **LaTeX** on the **Insert** tab instead. It makes a LaTeX box, which compiles a whole LaTeX snippet.',
     ],
   });
 

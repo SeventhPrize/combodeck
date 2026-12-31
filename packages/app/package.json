@@ -8,8 +8,8 @@
   "author": "George Lyu",
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build && vite build -c cli.vite.config.mts --logLevel warn",
+    "dev": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/buildGuides.mjs && electron-vite dev",
+    "build": "electron-vite build && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/buildGuides.mjs --force && vite build -c cli.vite.config.mts --logLevel warn",
     "preview": "electron-vite preview",
     "start": "electron .",
     "dist": "pnpm build && electron-builder --publish never",
@@ -18,7 +18,7 @@
     "test": "node --test scripts/thirdPartyLicenses.test.mjs",
     "smoke": "electron-vite build && node scripts/smoke.mjs",
     "smoke:dev": "node scripts/smoke-dev.mjs",
-    "e2e": "electron-vite build && node --test --test-concurrency=1 e2e/",
+    "e2e": "electron-vite build && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/buildGuides.mjs && node --test --test-concurrency=1 e2e/",
     "icons": "electron scripts/brand-icons.cjs"
   },
   "dependencies": {
@@ -40,6 +40,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "chokidar": "^6.0.1",
+    "marked": "^18.4.5",
     "node-pty": "^1.1.0",
     "opentype.js": "^2.0.2",
     "pdf-lib": "^1.17.1",

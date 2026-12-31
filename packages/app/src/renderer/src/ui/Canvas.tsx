@@ -100,7 +100,8 @@ import { CLOSE_PX, PATH_TOOLS, PREVIEW_ID, cropFromHandle, fullImageBox, dedupeP
 import { liveTableBadge, useLiveTables } from '../table/liveTables.ts';
 import { dropFiles, pasteTextBox } from '../editor/clipboardCommands.ts';
 import { insertWebImage, webImageUrl } from '../editor/pictureCommands.ts';
-import { expectTyping } from '../editor/appCommands.ts';
+import { expectTyping, runAppCommand } from '../editor/appCommands.ts';
+import { useHelp, usePracticeCopy } from '../editor/help.ts';
 import { ObjectMenu } from './ObjectMenu.tsx';
 import { openObjectMenu } from '../editor/objectMenuState.ts';
 import { TrustBar, useTrustBar } from './TrustedFolders.tsx';
@@ -1033,6 +1034,10 @@ export function Canvas(): ReactElement {
   const placingComment = useReview((s) => s.placing !== null);
   const reviewWarning = useReview((s) => s.warning);
   const trustBar = useTrustBar();
+  // A practice copy of example slides says so (decision 0054), until it is saved elsewhere or the bar is closed.
+  const practiceCopy = usePracticeCopy();
+  const practiceClosed = useHelp((s) => s.barClosed);
+  const practiceBar = practiceCopy && !practiceClosed;
   const warningTone = useReview((s) => s.warningTone);
   const warningAction = useReview((s) => s.warningAction);
   const size = useEditor((s) => s.deck.slideSize);
@@ -1999,19 +2004,28 @@ export function Canvas(): ReactElement {
             <span>{TOOL_HINTS[tool]}</span>
           </div>
         </div>
-      ) : (
-        isolated &&
-        view && (
-          <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-            <div role="status">
-              <span>You are editing the objects inside a group. Double-click outside the group or press Escape to finish.</span>
-              <button type="button" onClick={() => leaveIsolation()}>
-                Done
-              </button>
-            </div>
+      ) : isolated && view ? (
+        <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <div role="status">
+            <span>You are editing the objects inside a group. Double-click outside the group or press Escape to finish.</span>
+            <button type="button" onClick={() => leaveIsolation()}>
+              Done
+            </button>
           </div>
-        )
-      )}
+        </div>
+      ) : practiceBar ? (
+        <div className="isolation-bar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <div role="status" className="practice-bar" data-testid="practice-bar">
+            <span>This is a practice copy. Use Save As to keep it.</span>
+            <button type="button" title="Save this deck somewhere of your choosing" onClick={() => runAppCommand('file.saveAs')}>
+              Save As
+            </button>
+            <button type="button" onClick={() => useHelp.setState({ barClosed: true })}>
+              Close
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="canvas-sizer" style={{ width: widthPx + 2 * PAD, height: heightPx + 2 * PAD, padding: PAD }}>
         {slide ? (
           <div
