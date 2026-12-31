@@ -1,4 +1,0 @@
-Method,Accuracy,Time (s)
-Baseline,0.71,1.2
-Ridge,0.78,2.9
-Ours,0.86,3.4

@@ -19,8 +19,6 @@
     "smoke": "pnpm --filter @combodeck/app smoke",
     "smoke:dev": "pnpm --filter @combodeck/app smoke:dev",
     "e2e": "pnpm --filter @combodeck/app e2e",
-    "combodeck": "node packages/cli/bin/combodeck.mjs",
-    "sandbox": "node scripts/sandbox.mjs",
-    "perf": "node scripts/perf.mjs"
+    "combodeck": "node packages/cli/bin/combodeck.mjs"
   }
 }
