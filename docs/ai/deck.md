@@ -110,7 +110,8 @@ from your own text boxes on a `blank` slide; `recipes` has one.
 Slide and object ids match `^[A-Za-z0-9][A-Za-z0-9_-]*$`. A slide's id is its file name. Slides,
 objects (group children included) and the objects inside deck layouts all share **one namespace**:
 an object can't be called `results` if a slide is. Commands refuse a duplicate. If you edit the
-files by hand and reuse an id, the whole deck fails to load, so search before you pick one. Pick
+files by hand, two objects with one id on a slide, or one object id on two slides, make the whole
+deck fail to load, and other clashes make later commands fail, so search before you pick one. Pick
 readable ids (`loss-fig`, `intro-title`): later commands address objects by id, and the user sees
 them in diffs. When you leave an id out, the command makes one like `text-3fa2b9c1` and returns it.
 

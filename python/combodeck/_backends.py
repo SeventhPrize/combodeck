@@ -145,19 +145,47 @@ class AppBackend:
         return self._json("GET", "commands")
 
 
+def _installed_app_cli(exe: str) -> list[str] | None:
+    """The CLI bundled with an installed ComboDeck app, if `exe` is that app's executable.
+
+    The Linux package puts the app itself on PATH as `combodeck` (decision 0052), so running it would
+    open a window. Its bundled CLI is run by the same executable as Node (`ELECTRON_RUN_AS_NODE`), as
+    the app's AI features do. Returns None when `exe` is not the app (a real `combodeck` command),
+    and [] when it is the app but has no bundled CLI.
+    """
+    real = Path(exe).resolve()
+    resources = real.parent / "resources"
+    if not (resources / "app.asar").is_file():
+        return None
+    script = resources / "app.asar.unpacked" / "out" / "cli" / "combodeck.mjs"
+    return [str(real), str(script)] if script.is_file() else []
+
+
 def cli_command() -> list[str]:
-    """How to run the `combodeck` command: `COMBODECK_CLI`, `combodeck` on PATH, or this checkout's."""
+    """How to run the `combodeck` command: `COMBODECK_CLI`, `combodeck` on PATH (the command, or the
+    CLI bundled with an installed app), or this checkout's."""
     env = os.environ.get("COMBODECK_CLI")
     if env:
         return shlex.split(env, posix=os.name != "nt")
     found = shutil.which("combodeck")
     if found:
-        return [found]
+        bundled = _installed_app_cli(found)
+        if bundled is None:
+            return [found]
+        if bundled:
+            return bundled
     script = Path(__file__).resolve().parents[2] / "packages" / "cli" / "bin" / "combodeck.mjs"
     node = shutil.which("node")
     if script.is_file() and node:
         return [node, str(script)]
     raise ComboDeckError("cannot find the combodeck command: put it on PATH or set COMBODECK_CLI")
+
+
+def run_cli(args: list[str], stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    """Run the `combodeck` command. An installed app's executable runs its bundled CLI as Node; the
+    CLI removes `ELECTRON_RUN_AS_NODE` again before it starts Electron to draw pictures."""
+    env = {**os.environ, "ELECTRON_RUN_AS_NODE": "1"}
+    return subprocess.run([*cli_command(), *args], input=stdin, capture_output=True, text=True, encoding="utf-8", env=env)
 
 
 class FileBackend:
@@ -169,13 +197,7 @@ class FileBackend:
         self.deck_dir = os.path.abspath(os.fspath(deck_dir))
 
     def _run(self, *args: str, stdin: str | None = None) -> str:
-        proc = subprocess.run(
-            [*cli_command(), *args],
-            input=stdin,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-        )
+        proc = run_cli(list(args), stdin=stdin)
         if proc.returncode != 0:
             raise ComboDeckError((proc.stderr or proc.stdout).strip() or f"combodeck {args[0]} failed")
         return proc.stdout
@@ -217,9 +239,11 @@ class FileBackend:
 
     def refresh(self, ids: list[str] | None) -> list[dict[str, Any]]:
         reports = self._json("refresh", self.deck_dir, "--json")
+        # Data-merge and live-value reports belong to the deck, not to one object, so they have no id.
         out = [
             {"id": r["id"], "type": {"picture": "image"}.get(r["kind"], r["kind"]), "status": r["status"], **({"message": r["error"]} if r.get("error") else {})}
             for r in reports
+            if "id" in r
         ]
         return [r for r in out if not ids or r["id"] in ids]
 
@@ -230,7 +254,7 @@ class FileBackend:
         raise ComboDeckError("the deck is not open in ComboDeck")
 
     def check(self) -> dict[str, Any]:
-        proc = subprocess.run([*cli_command(), "check", self.deck_dir, "--json"], capture_output=True, text=True, encoding="utf-8")
+        proc = run_cli(["check", self.deck_dir, "--json"])
         try:
             r = json.loads(proc.stdout)
         except ValueError:

@@ -9,10 +9,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import combodeck  # noqa: E402
+from combodeck._backends import FileBackend, _installed_app_cli  # noqa: E402
 
 DEMO = Path(__file__).resolve().parents[2] / "examples" / "demo.combodeck"
 
@@ -108,6 +110,30 @@ class FilesTest(unittest.TestCase):
         deck.add_slide(id="from-python")
         self.assertIn("from-python", [s["id"] for s in combodeck.open(file).slides()])
         self.assertNotEqual(Path(file).read_bytes(), before)
+
+    def test_refresh_skips_deck_reports(self) -> None:
+        # Data-merge and live-value reports have no object id, so refresh() leaves them out.
+        reports = [
+            {"kind": "merge", "slide": "s1", "path": "rows.csv", "status": "unchanged"},
+            {"kind": "values", "path": "values.json", "status": "updated"},
+            {"kind": "picture", "id": "p1", "status": "unchanged"},
+        ]
+        with mock.patch.object(FileBackend, "_json", return_value=reports):
+            self.assertEqual(self.deck.refresh(), [{"id": "p1", "type": "image", "status": "unchanged"}])
+
+    def test_installed_app_cli(self) -> None:
+        # The Linux package puts the app on PATH as `combodeck`: its bundled CLI is used instead.
+        app = Path(self.tmp, "opt", "ComboDeck")
+        exe = app / "combodeck"
+        (app / "resources").mkdir(parents=True)
+        exe.write_text("")
+        self.assertIsNone(_installed_app_cli(str(exe)))  # no app.asar: a real combodeck command
+        (app / "resources" / "app.asar").write_text("")
+        self.assertEqual(_installed_app_cli(str(exe)), [])  # the app, without a bundled CLI
+        script = app / "resources" / "app.asar.unpacked" / "out" / "cli" / "combodeck.mjs"
+        script.parent.mkdir(parents=True)
+        script.write_text("")
+        self.assertEqual(_installed_app_cli(str(exe)), [str(exe.resolve()), str(script.resolve())])
 
 
 if __name__ == "__main__":

@@ -76,7 +76,7 @@ export function steps() {
       '- The **ribbon** at the top holds the buttons, on the tabs Home, Draw, Insert, Review and View.',
       '- The **slide list** on the left shows every slide in order.',
       '- The **slide** you are editing is in the middle.',
-      '- The **Format panel** on the right shows the settings of what is selected.',
+      '- The **Format** pane on the right shows the settings of what is selected.',
       '- The **status bar** at the bottom shows whether the deck is saved, and the zoom.',
     ].join('\n'),
     textHeight: 300,
@@ -91,10 +91,10 @@ export function steps() {
   // ================================================================ 2 · Slides
   page('slides', {
     heading: 'Add and arrange slides',
-    text: '**New Slide** on the **Home** tab adds a slide after the one you are on. The arrow beside it offers layouts, which place boxes for a title and text on the new slide.',
-    textHeight: 120,
+    text: 'The **New Slide** icon on the **Home** tab adds a blank slide after the one you are on. **New Slide** ▾, under the icon, offers layouts, which place boxes for a title and text on the new slide.',
+    textHeight: 150,
     steps: [
-      'On the **Home** tab, click the arrow beside **New Slide** and choose **Title and Body**.',
+      'On the **Home** tab, click **New Slide** ▾ and choose **Title and Body**.',
       'Click **Click to add title** on the new slide and type a title. Press Escape to stop editing.',
       'In the slide list, drag the new slide above this one.',
       'Right-click the new slide in the slide list. The menu can duplicate, hide or delete it.',
@@ -125,7 +125,7 @@ export function steps() {
       'On the **Draw** tab, click **Rectangle**, then drag on the empty part of the slide.',
       'Click an empty part of the slide, press **O**, and drag to draw an oval. Each shape has a key, which shows when you point at its button.',
       'Hold Shift while you drag to draw a square or a circle.',
-      'Click the new rectangle. In the **Format panel**, change its fill color under **Fill**.',
+      'Click the new rectangle. In the **Format** pane, change its fill color under **Fill**.',
       'Right-click the rectangle to see what else you can do with it.',
     ],
   });
@@ -135,12 +135,12 @@ export function steps() {
   // ================================================================ 5 · Move and place exactly
   const moveY = page('move', {
     heading: 'Move and place objects exactly',
-    text: 'Drag an object to move it, and drag a handle to resize it. To give a size or position as a number, use **Position and size** in the **Format panel**.',
+    text: 'Drag an object to move it, and drag a handle to resize it. To give a size or position as a number, use **Position and size** in the **Format** pane.',
     textHeight: 100,
     steps: [
       'Drag the example rectangle. Lines appear when it lines up with the other shape or the slide.',
       'Press the arrow keys to move the rectangle a little at a time. Hold Shift to move it further.',
-      'In the **Format panel**, under **Position and size**, type `2` in **W** and press Enter. The rectangle becomes 2 inches wide.',
+      'In the **Format** pane, under **Position and size**, type `2` in **W** and press Enter. The rectangle becomes 2 inches wide.',
       'Click a dot in the square of nine dots. **X** and **Y** then give that point of the rectangle.',
       'To use centimeters or points, change **Units** on the **View** tab.',
     ],
@@ -205,7 +205,7 @@ export function steps() {
       ['Add a slide', 'Click **Home › New Slide**, or press Ctrl+T.'],
       ['Edit the text in a box', 'Double-click the text box.'],
       ['Draw a shape', 'Click a shape on the **Draw** tab, then drag on the slide.'],
-      ['Place an object exactly', 'Use **Position and size** in the **Format panel**.'],
+      ['Place an object exactly', 'Use **Position and size** in the **Format** pane.'],
       ['Undo or redo', 'Press Ctrl+Z or Ctrl+Y.'],
       ['Find a command by name', 'Press Ctrl+Shift+P.'],
       ['See every keyboard shortcut', 'Press F1.'],

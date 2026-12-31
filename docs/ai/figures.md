@@ -179,10 +179,12 @@ What `refresh_live` reports, per object:
   at the path; the old snapshot stays), `unsupported` (not a picture format), `incomplete` (the file
   looks half-written; try again in a moment), `failed` (e.g. a PDF page that didn't convert; there's
   a `message`). Files-mode refresh also refreshes live tables, live values, data merges and LaTeX
-  boxes, whatever `ids` you pass, but reports only pictures, tables and LaTeX boxes
-  (`compiled`/`unchanged`/`error`).
+  boxes, and it reports every picture, table and LaTeX box, whatever `ids` you pass. Tables report
+  `updated`, `unchanged`, `frozen`, `missing` or `invalid`; LaTeX boxes `compiled`, `unchanged` or
+  `error`.
 - App mode, live pictures and tables only: `ok`, `missing`, `unreadable` (with a `message`),
-  `unsupported`, or `loading` if it didn't settle in time. Frozen objects are left out.
+  `unsupported`, `error` (a table whose file didn't parse, with a `message`), or `loading` if it
+  didn't settle in time. Frozen objects are left out.
 
 Snapshots are why a deck never shows an empty box: if the source goes missing or breaks, the last
 good version stays on the slide and in exports, with a badge in the app. A deck sent to someone else

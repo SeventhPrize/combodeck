@@ -11,7 +11,8 @@ To try each step on example slides, click **Help › Example Slides › Text**.
 Double-click a text box to type in it, and press Escape to stop editing. A selected text box also
 opens for typing when you press Enter or F2.
 
-To make a new text box, click **Text Box** on the **Draw** tab, or press T, and drag on the slide.
+To make a new text box, click **Text Box** on the **Draw** tab and drag on the slide. You can also
+click an empty part of the slide, so that nothing is selected, and press T before you drag.
 To type a label in a rectangle, an oval or another closed shape, double-click the shape.
 
 ## Type Markdown as you write
@@ -39,10 +40,11 @@ The **Font** and **Paragraph** groups on the **Home** tab format the selected te
 is selected but not being edited, they format all of its text.
 
 - The **Font** group sets the font, the size, bold, italic, underline and the **Font color**.
-  **Text effects** ▾ holds Strikethrough, Subscript, Superscript and Alert. Alert colors the text
+  **Effects** ▾ holds Strikethrough, Subscript, Superscript and Alert. Alert colors the text
   in the theme's alert color.
 - The **Paragraph** group sets lists, alignment and the text's vertical position in its box.
-  **Paragraph spacing** ▾ changes the space between lines and the indent of lists.
+  **Paragraph spacing** ▾ changes the space between lines and the indent of lists. It is the first
+  ▾ button after the list and indent buttons, and its tooltip starts with "Line spacing".
 
 | Key | What it does |
 |---|---|
@@ -55,7 +57,8 @@ is selected but not being edited, they format all of its text.
 ## Make text fit its box
 
 **Fit text** ▾ in the **Paragraph** group sets what happens when the text and its box do not
-match:
+match. It is the ▾ button just after **Paragraph spacing** ▾, and its tooltip starts with
+"How the text fits its box".
 
 | Choice | What happens |
 |---|---|
@@ -69,7 +72,7 @@ otherwise.
 
 ## Use the theme's fonts and colors
 
-The font list starts with the theme's three fonts, marked **(Headings)**, **(Body)** and
+The font list starts with the theme's three fonts, marked **(Body)**, **(Headings)** and
 **(Code)**. The color picker starts with the theme's colors, under **Theme colors**. Text in these
 fonts and colors follows the theme: when you change the theme with **Home › Theme**, the text
 changes with it. A font or a color picked outside the theme stays as it is. For more on themes,
@@ -78,8 +81,8 @@ see [Layouts and Themes](layouts.md).
 ## Citations
 
 Type `\cite{key}` in any text to cite an entry of the bibliography. The citation shows in the
-deck's citation style. To choose the style, click the arrow on **References** on the **Insert** tab,
-and pick a style under **Citation style**. Clicking **References** itself adds a list of the cited
+deck's citation style. To choose the style, click **References** ▾ on the **Insert** tab, and pick
+a style under **Citation style**. Clicking the **References** icon above it adds a list of the cited
 entries.
 
 The bibliography is the `.bib` file that the deck's `project.toml` names, in the same way as the
@@ -100,7 +103,7 @@ LaTeX boxes or code listings.
 | To do this | Do this |
 |---|---|
 | Type in a text box | Double-click it, or select it and press Enter. |
-| Draw a new text box | Press T, or click **Draw › Text Box**, then drag on the slide. |
+| Draw a new text box | With nothing selected, press T, or click **Draw › Text Box**. Then drag on the slide. |
 | Make a list | Start a line with `- ` or `1. `. |
 | Indent a list item | Press Tab, or Shift+Tab to undo the indent. |
 | Format all the text in a box | Select the box without editing it, then use the **Font** group. |

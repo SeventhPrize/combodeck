@@ -3,6 +3,8 @@
 ComboDeck draws TeX math in text boxes and table cells as you type. This page shows how to write
 equations, change them, number them, and define macros for a whole deck.
 
+To try each step on example slides, click **Help › Example Slides › Equations**.
+
 ## Type math as you write
 
 Type TeX between dollar signs, as in LaTeX. The equation appears when you type the closing dollar
@@ -89,11 +91,11 @@ For a macro with arguments, put the number of arguments in brackets after its na
 To use a LaTeX paper's macros in a deck, put a `project.toml` beside the deck that identifies
 the paper's preamble. ComboDeck then reads the macro definitions in the preamble, such as
 `\newcommand` and `\DeclareMathOperator`. The **Math macros** dialog lists the macros that
-ComboDeck read. If macros with the same name appear in both the ComboDeck dialog and the preamble,
-then slides render using the former. A deck reads files outside itself only from trusted folders,
-so trust the folder that holds `project.toml`, as described in
-[Trusted Folders](files.md#trusted-folders). The format of `project.toml` is described
-in [The TeX environment](../format.md#the-tex-environment).
+ComboDeck read. If a macro that you add in the **Math macros** dialog has the same name as one in
+the preamble, the macro that you added wins. A deck reads files outside itself only from trusted
+folders, so trust the folder that holds `project.toml`, as described in
+[Trusted Folders](files.md#trusted-folders). The format of `project.toml` is described in
+[The TeX environment](../format.md#the-tex-environment).
 
 ## When MathJax cannot draw an equation
 

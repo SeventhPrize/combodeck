@@ -30,7 +30,8 @@ and running from a clone; the details are left to the implementer.
 - **Linux:** an AppImage (any distribution) and a `.deb` (Debian, Ubuntu). Both carry the desktop
   entry (category Office) and the `.cdh` MIME type `application/vnd.combodeck+zip`. The `.deb`
   recommends `poppler-utils` (`pdftocairo`, for LaTeX boxes and PDF figures) and suggests
-  `texlive-latex-recommended`, which is large. It installs electron-builder's AppArmor profile, which
+  `texlive-latex-extra` and `texlive-science`, which are large. (`texlive-latex-recommended`, suggested
+  at first, lacks the `standalone` class that LaTeX boxes compile with.) It installs electron-builder's AppArmor profile, which
   Ubuntu 24.04 and later need for Chromium's sandbox; an AppImage gets none, so the README points
   Ubuntu users to the `.deb`.
 - **Versions:** the app is 1.0.0, and so are the MCP server and the Python SDK. A release tag

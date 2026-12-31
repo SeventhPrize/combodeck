@@ -20,10 +20,10 @@ export function steps() {
   // ================================================================ 1 · Shapes
   let y = k.page('shapes', {
     heading: 'Draw a shape',
-    text: 'The **Shapes** group on the **Draw** tab holds the drawing tools. Click a tool, or press its key, and drag on the slide.',
+    text: 'The **Shapes** group on the **Draw** tab holds the drawing tools. Click a tool, or press its key with nothing selected, and drag on the slide.',
     textHeight: 90,
     steps: [
-      'Press **R** and drag on the slide to draw a rectangle. Press **O** for an oval.',
+      'Click an empty part of the slide, so that nothing is selected. Press **R** and drag to draw a rectangle. Do the same with **O** for an oval.',
       'Hold Shift while you drag to draw a square or a circle.',
       'Choose 6 in the number next to **Polygon** on the **Draw** tab, then click **Polygon** and drag. The number next to **Star** sets its points in the same way.',
       'Select the example rectangle and drag its yellow handle to round its corners.',
@@ -38,8 +38,8 @@ export function steps() {
     text: 'A line goes between two points. A connector goes between two shapes and follows them when they move.',
     textHeight: 90,
     steps: [
-      'Press **L** and drag to draw a line. Hold Shift to keep the line at a multiple of 45°. Press **A** to draw an arrow.',
-      'Press **C** and drag from the left box to the right box. The ends of the connector attach to the boxes.',
+      'Click an empty part of the slide, press **L**, and drag to draw a line. Hold Shift to keep the line at a multiple of 45°. Do the same with **A** to draw an arrow.',
+      'Click an empty part of the slide, press **C**, and drag from the left box to the right box. The ends of the connector attach to the boxes.',
       'Drag the right box down. The connector follows it.',
       'In the **Format** pane on the right, set **Routing** to **elbow**. The connector now turns at right angles.',
     ],
@@ -54,8 +54,8 @@ export function steps() {
     text: 'The **Pen** (P) draws straight and curved paths. **Freeform** (F) draws straight segments, and **Scribble** follows the mouse.',
     textHeight: 90,
     steps: [
-      'Press **P**. Click to add a corner point, and drag to add a curved point. Click the first point to close the shape.',
-      'Press **F** and click a few points. Press Enter to finish an open path.',
+      'Click an empty part of the slide and press **P**. Click to add a corner point, and drag to add a curved point. Click the first point to close the shape.',
+      'Click an empty part of the slide, press **F**, and click a few points. Press Enter to finish an open path.',
       'Select the example path. In the **Format** pane, click **Edit points**. Drag a point to move it.',
       'Click **Done editing points** when you finish.',
     ],
@@ -136,8 +136,8 @@ export function steps() {
     steps: [
       'Press **Ctrl+\'** to show the grid. Click **Snap to Grid** on the **View** tab and drag the box. It moves in steps of the grid.',
       'Select the box and type 100 in the width field under **Position & Size** on the **Draw** tab.',
-      'Press **U** and drag from the box to the circle. ComboDeck shows the distance between them. Press Escape to finish.',
-      'Press an arrow key to move the selected box by one step. Shift moves it further, and Ctrl moves it less.',
+      'Click an empty part of the slide, press **U**, and drag from the box to the circle. ComboDeck shows the distance between them. Press Escape to finish.',
+      'Select the box and press an arrow key to move it by one step. Shift moves it further, and Ctrl moves it less.',
     ],
     note: '**Arrow keys move** on the **View** tab sets the step. Holding Alt while you drag turns snapping off.',
   });
@@ -178,16 +178,16 @@ export function steps() {
   k.add('clip', { type: 'shape', id: 'clip-star', name: 'Star', kind: 'star', sides: 5, inner: 0.45, x: LEFT + 30, y: y + 5, width: 170, height: 165, fill: 'light', stroke: LINE });
 
   k.quickRef([
-    ['Draw a rectangle, an oval or a text box', 'Press R, O or T, then drag on the slide.'],
-    ['Draw a line, an arrow or a connector', 'Press L, A or C, then drag.'],
-    ['Draw a path', 'Press P for the Pen or F for Freeform.'],
+    ['Draw a rectangle, an oval or a text box', 'With nothing selected, press R, O or T, then drag on the slide.'],
+    ['Draw a line, an arrow or a connector', 'With nothing selected, press L, A or C, then drag.'],
+    ['Draw a path', 'With nothing selected, press P for the Pen or F for Freeform.'],
     ['Keep proportions or angles', 'Hold Shift while you drag.'],
     ['Copy the look of an object', 'Ctrl+Alt+C, then Ctrl+Alt+V on another object.'],
     ['Group or ungroup', 'Ctrl+G or Ctrl+Shift+G.'],
     ['Bring to front or send to back', 'Ctrl+Shift+] or Ctrl+Shift+[.'],
     ['Duplicate, or repeat the last move', 'Ctrl+D, or F4.'],
     ['Show the grid', 'Press Ctrl+\'.'],
-    ['Measure a distance', 'Press U and drag.'],
+    ['Measure a distance', 'With nothing selected, press U and drag.'],
   ]);
   return k.steps;
 }

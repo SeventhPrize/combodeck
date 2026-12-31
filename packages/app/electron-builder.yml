@@ -92,7 +92,11 @@ deb:
   artifactName: combodeck_${version}_${arch}.${ext}
   recommends:
     - poppler-utils # pdftocairo, for LaTeX boxes and PDF figures
-  fpm: # pdflatex, for LaTeX boxes; suggested rather than recommended, as it is large
-    - --deb-suggests=texlive-latex-recommended
+  # LaTeX, for LaTeX boxes: texlive-latex-extra holds the standalone class they compile with (and,
+  # through texlive-pictures, TikZ); texlive-science holds algorithm and algpseudocode. Suggested
+  # rather than recommended, as they are large.
+  fpm:
+    - --deb-suggests=texlive-latex-extra
+    - --deb-suggests=texlive-science
 
 publish: null

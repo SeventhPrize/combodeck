@@ -8,9 +8,9 @@ To try each step on example slides, click **Help › Example Slides › Layouts 
 
 ## Start a slide from a layout
 
-**New Slide** ▾ on the **Home** tab lists the layouts. Click the arrow on **New Slide** and choose
-one. A layout puts empty text boxes on the new slide, each with a grey prompt that goes away when
-you type. The boxes are the slide's own text boxes, so you can move, resize or delete them.
+**New Slide** ▾ on the **Home** tab lists the layouts. Click **New Slide** ▾ and choose one. A
+layout puts empty text boxes on the new slide, each with a gray prompt that goes away when you
+type. The boxes are the slide's own text boxes, so you can move, resize or delete them.
 
 | Layout | What the slide gets |
 |---|---|
@@ -26,9 +26,9 @@ current slide.
 
 ## Save a slide as a layout
 
-Click the arrow on **New Slide** and choose **Save Slide as Layout**, then give the layout a name.
+Click **New Slide** ▾ and choose **Save Slide as Layout**, then give the layout a name.
 With **Turn this slide's text into prompts for empty text boxes** ticked, new slides get the text
-boxes empty, with their text as grey prompts. Otherwise, new slides get copies of the text.
+boxes empty, with their text as gray prompts. Otherwise, new slides get copies of the text.
 
 The deck's layouts are listed under **This deck's layouts** in **New Slide** ▾. They are kept in the
 deck, so they travel with it. A slide made from a layout is a copy: changing the slide does not
@@ -49,7 +49,7 @@ a child slide is indented under its parent. A build step shares the slide number
 | Stop a slide from building on its parent | Choose **Detach from Parent** in **Inherit** ▾. The slide keeps copies of what it showed. |
 
 The objects that a child inherits are locked on the child. To change one, change it on the parent,
-and every child shows the change. Clicking a grey prompt that the child inherits copies the text
+and every child shows the change. Clicking a gray prompt that the child inherits copies the text
 box onto the child, so that you can type in it.
 
 ### Change what a step shows
@@ -73,6 +73,11 @@ master shows on every slide that has the master as its parent.
    the exports skip a hidden slide.
 3. On each slide that should build on the master, click an empty part of the slide and choose the
    master under **Parent** in the **Format** pane.
+
+A slide that you add after the master, or after a slide that builds on the master, builds on the
+master too, so step 3 is needed only for slides that already exist. This holds for the **New Slide**
+icon, Ctrl+T and the built-in layouts, but not for a layout saved from a slide, which brings its own
+master.
 
 **Hide** on the **Home** tab hides or shows the current slide in the same way. A hidden slide that
 is not a master is a slide you skip for now.
@@ -120,8 +125,8 @@ letter, a playing card or a poster, or choose **Custom** and type the width and 
 - **Show the section name** shows the name of the current section at the bottom center.
 - **Count hidden slides in slide number** keeps the numbers of the other slides when you hide a
   slide.
-- **Leave footer/header off first slide** leaves the title slide clean, and **Show footer/header
-  on this slide** turns them off for the current slide.
+- **Leave footer/header off first slide** leaves the title slide clean. **Show footer/header on
+  this slide** is ticked at first. Untick it to turn them off for the current slide.
 
 ## Split the deck into sections
 
@@ -139,11 +144,11 @@ shows the name of each section above its first slide.
 
 | To do this | Do this |
 |---|---|
-| Add a slide with a layout | Click the arrow on **New Slide** and choose a layout. |
+| Add a slide with a layout | Click **New Slide** ▾ and choose a layout. |
 | Add a blank slide | Press Ctrl+T. |
 | Add a child slide (a build step) | Press Ctrl+Shift+T. |
 | Make a slide a child of the one above | Press Tab in the slide list, or Shift+Tab to undo it. |
-| Save a slide as a layout | Click the arrow on **New Slide** and choose **Save Slide as Layout**. |
+| Save a slide as a layout | Click **New Slide** ▾ and choose **Save Slide as Layout**. |
 | Hide a slide from the show | Click **Hide** on the **Home** tab. |
 | Change colors and fonts | Click **Theme** on the **Home** tab. |
 | Add slide numbers | Click **Header & Footer** on the **Home** tab. |

@@ -2,7 +2,8 @@
 /**
  * Take the screenshots the Markdown guides in `docs/guide/` show, so they match the app as it is.
  * Builds the guide decks (`guides/<name>/`) in a temp folder, opens each in the built app (run
- * `pnpm build` first) and saves PNGs to `docs/guide/images/`.
+ * `pnpm build` first) and saves PNGs to `docs/guide/images/`, and the README's picture of the window to
+ * `docs/images/`.
  *
  *   node packages/app/scripts/guideShots.mjs
  */
@@ -106,6 +107,12 @@ try {
     await p.waitForTimeout(500);
     await p.screenshot({ path: join(out, 'getting-started-window.png') });
     console.log('docs/guide/images/getting-started-window.png');
+    // The README: the same window on the Insert tab.
+    await p.getByRole('tab', { name: 'Insert', exact: true }).click();
+    await p.waitForTimeout(300);
+    await mkdir(join(repo, 'docs', 'images'), { recursive: true });
+    await p.screenshot({ path: join(repo, 'docs', 'images', 'readme-window.png') });
+    console.log('docs/images/readme-window.png');
   }
 } finally {
   await ctx.app?.close();

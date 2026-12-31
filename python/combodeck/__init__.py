@@ -5,7 +5,7 @@
     deck = combodeck.open("talk.combodeck")   # the app's copy if it is open there, else the files
     s = deck.add_slide()
     deck.add_text(s, "# Results\\n- loss falls as $n^{-1/2}$", x=60, y=40, width=840)
-    deck.add_picture(s, "figures/loss.pdf", live=True, x=60, y=140, width=500)
+    deck.add_picture(s, "../figures/loss.pdf", live=True, x=60, y=140, width=500, height=300)
     open("preview.png", "wb").write(deck.png(s))
 
 When the deck is open in ComboDeck, calls go to the app's local API: edits show at once and each
@@ -179,8 +179,9 @@ class Deck:
         **props: Any,
     ) -> str:
         """A picture. `live=True`: follows the file (`path` relative to the deck's folder or
-        absolute); `live=False`: `path` is a file inside the bundle. The size defaults to the
-        image's own (fitted to the slide), keeping its aspect ratio. A video or GIF (`.mp4`,
+        absolute); `live=False`: `path` is a file inside the bundle. On the files, the size defaults to the
+        image's own (fitted to the slide), keeping its aspect ratio; through the app, give `width`
+        and `height`. A video or GIF (`.mp4`,
         `.webm`, `.gif`, ...) plays in the slide show and exports the frame at `media["frame"]`
         seconds: `add_picture(s, "../anim.mp4", media={"frame": 2.0, "loop": True})`."""
         obj: dict[str, Any] = {"type": "image", **props}

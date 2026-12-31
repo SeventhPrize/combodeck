@@ -19,8 +19,7 @@ people ordinarily do with slide decks. The risks looked at:
 5. **Losing work**: crashes, full disks, locked files, two windows on one deck.
 
 **Severity.** *High*: harm with no unusual action by the user. *Medium*: harm in a plausible
-situation; fixed before release. *Low*: needs an unusual action or gives little; documented here
-and in [SECURITY.md](../../SECURITY.md).
+situation; fixed before release. *Low*: needs an unusual action or gives little; documented here.
 
 ## How it was reviewed
 
@@ -62,7 +61,7 @@ without `--prod`) found no known vulnerabilities; Electron 45.8.2 was the latest
 - **The local API's `human` flag.** A client holding the token can mark commands as the user's.
   The token is the boundary: anything that can read it can also edit the deck's files directly.
 - **The MCP files backend and the CLI** have no Trusted Folders list: they run as the user, on a
-  deck the user names. SECURITY.md says to look at what a stranger's deck points to first.
+  deck the user names.
 - **AI consent is keyed by the deck's path.** A different deck saved over the same path inherits
   it. Overwriting a deck is a deliberate act; the AI notice shows whenever AI is on.
 - **`picture:fetch` can reach the local network** when a dragged web picture names such an
@@ -77,7 +76,7 @@ without `--prod`) found no known vulnerabilities; Electron 45.8.2 was the latest
   code (CSP `script-src 'self'`, sender checks), and the paths come from the user's dialogs and
   drops.
 - **MiKTeX ignores `openin_any`.** With MiKTeX, a deck's LaTeX can read the user's files and show
-  them on a slide (it cannot run programs). SECURITY.md recommends TeX Live for untrusted decks.
+  them on a slide (it cannot run programs).
 
 ### The installed app (decision 0052)
 

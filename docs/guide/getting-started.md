@@ -8,28 +8,28 @@ opens a practice copy of the slides in a new window, so you can change anything 
 
 ## The ComboDeck window
 
-![The ComboDeck window, with the ribbon at the top, the slide list on the left, the slide in the middle and the Format panel on the right](images/getting-started-window.png)
+![The ComboDeck window, with the ribbon at the top, the slide list on the left, the slide in the middle and the Format pane on the right](images/getting-started-window.png)
 
 - The **ribbon** at the top holds the buttons, on the tabs Home, Draw, Insert, Review and View. A
   **Table** tab appears while a table is selected.
 - The **slide list** on the left shows every slide in order.
 - The **slide** you are editing is in the middle.
-- The **Format panel** on the right shows the settings of what is selected.
+- The **Format** pane on the right shows the settings of what is selected.
 - The **status bar** at the bottom shows whether the deck is saved, and the zoom.
 
-The row above the ribbon holds **File** and buttons for common commands on the left, and **Find**,
-**Help** and **Present** on the right.
+The row above the ribbon holds **File** and buttons for common commands on the left, and **Help**,
+**Find**, **Commands** and **Present** on the right.
 
-To make the slide list or the Format panel wider, drag its edge. Ctrl+Shift+N shows or hides the
+To make the slide list or the **Format** pane wider, drag its edge. Ctrl+Shift+N shows or hides the
 speaker notes under the slide, and Ctrl+0 fits the slide to the window.
 
 ## Add and arrange slides
 
-**New Slide** on the **Home** tab adds a slide after the one you are on. The arrow beside it
-offers layouts, which place boxes for a title and text on the new slide.
+The **New Slide** icon on the **Home** tab adds a blank slide after the one you are on.
+**New Slide** ▾, under the icon, offers layouts, which place boxes for a title and text on the new
+slide.
 
-1. On the **Home** tab, click the arrow beside **New Slide** and choose a layout, such as
-   **Title and Body**.
+1. On the **Home** tab, click **New Slide** ▾ and choose a layout, such as **Title and Body**.
 2. Click **Click to add title** on the new slide and type a title.
 3. Press Escape to stop editing.
 
@@ -49,12 +49,14 @@ example, Ctrl+> makes all the text in the box larger.
 ## Draw shapes and add pictures
 
 The **Draw** tab has the shapes. Click a shape, then drag on the slide to draw it. Hold Shift while
-you drag to draw a square or a circle. Each shape also has a key: for example, press R for a
-rectangle or O for an oval, then drag. Point at a shape's button to see its key.
+you drag to draw a square or a circle. Each shape also has a key, such as R for a rectangle or O
+for an oval. Click an empty part of the slide first, so that nothing is selected, then press the
+key and drag. With an object selected, the key types into the object's text instead. Point at a
+shape's button to see its key.
 
 **Picture** on the **Insert** tab adds a picture from a file.
 
-To change how a shape looks, select it and use the **Format panel**, such as **Fill** for its
+To change how a shape looks, select it and use the **Format** pane, such as **Fill** for its
 color. Right-click a shape to see what else you can do with it.
 
 ## Move and place objects exactly
@@ -63,7 +65,7 @@ Drag an object to move it, and drag a handle to resize it. While you drag, lines
 object lines up with another object or with the slide. The arrow keys move the selected object a
 little at a time, and Shift with an arrow key moves it further.
 
-To give a position or size as a number, use **Position and size** in the **Format panel**:
+To give a position or size as a number, use **Position and size** in the **Format** pane:
 
 | Field | What it gives |
 |---|---|
@@ -118,7 +120,7 @@ second screen, and your notes and the next slide on your own screen.
 | Add a slide | Click **Home › New Slide**, or press Ctrl+T. |
 | Edit the text in a box | Double-click the text box. |
 | Draw a shape | Click a shape on the **Draw** tab, then drag on the slide. |
-| Place an object exactly | Use **Position and size** in the **Format panel**. |
+| Place an object exactly | Use **Position and size** in the **Format** pane. |
 | Undo or redo | Press Ctrl+Z or Ctrl+Y. |
 | Find a command by name | Press Ctrl+Shift+P. |
 | See every keyboard shortcut | Press F1. |

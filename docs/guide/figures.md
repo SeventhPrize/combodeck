@@ -41,7 +41,7 @@ whether the picture is up to date, and what went wrong.
 | To do this | Do this |
 |---|---|
 | Read the file again now | Right-click the picture and choose **Refresh Picture**. |
-| Keep the current version and stop following the file for now | Right-click the picture and choose **Freeze Picture**. **Follow file** in the command palette starts following it again. |
+| Keep the current version and stop following the file for now | Right-click the picture and choose **Freeze Picture**. **Follow file** in the **Format** pane, or in the command palette, starts following it again. |
 | Copy the picture into the deck for good | Click **Convert to Static** in the **Format** pane. |
 | Follow a different file | Right-click the picture and choose **Change Picture**. |
 
@@ -65,7 +65,7 @@ and press Tab to go to the next cell. When a table is selected, the **Table** ta
 |---|---|
 | **Rows & Columns** | Adds rows above or below and columns to the left or right, deletes them, and merges or splits cells. |
 | **Alignment** | Aligns the text in the selected cells left, center or right, justified, or on the decimal point, and at the top, middle or bottom. |
-| **Table Style** | Turns on a **Header Row**, a bold **First Column**, and **Banded Rows**. **Table lines** sets the borders. |
+| **Table Style** | Turns on a **Header Row**, a bold **First Column**, and **Banded Rows**. **Lines** ▾ sets the borders. |
 | **Live** | Refreshes, freezes or converts a live table (see below). |
 
 A Markdown table pasted on an empty part of the slide becomes a table.
@@ -125,9 +125,9 @@ every copy changes with it.
 | To do this | Do this |
 |---|---|
 | Make a symbol | Select the objects and click **Make** under **Symbols** on the **Insert** tab. |
-| Add a copy of a symbol | Click **Insert Symbol** and choose the symbol. |
-| Give one copy its own text | Select the copy, and type the text under **Text of …** in the **Format** pane. |
-| Change every copy | Draw the new look, select it, and choose the symbol in **Redefine Symbol**. |
+| Add a copy of a symbol | Click **Insert** ▾ in the **Symbols** group and choose the symbol. |
+| Give one copy its own text | Select the copy, and type the text under **Text of** followed by the object's name in the **Format** pane. |
+| Change every copy | Draw the new look, select it, and choose the symbol in **Redefine** ▾ in the **Symbols** group. |
 | Turn a copy back into ordinary shapes | Select it and click **Detach**. |
 
 ## Quick reference

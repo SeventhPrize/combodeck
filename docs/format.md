@@ -14,7 +14,7 @@ talk.combodeck/
   deck.json            settings and slide order
   slides/<id>.json     one file per slide
   assets/              pictures copied into the deck (static pictures point here)
-  snapshots/<id>.png   last good copy of each live picture (kept by the app and `combodeck refresh`)
+  snapshots/<id>.*     last good copy of each live picture (kept by the app and `combodeck refresh`)
 ```
 
 ## Coordinates and units
@@ -30,7 +30,8 @@ talk.combodeck/
 ## Ids
 
 Slide and object ids use letters, digits, `-` and `_`, and start with a letter or digit. A slide's
-id is its file name (`slides/results.json` has `"id": "results"`). Object ids are unique in the
+id is its file name (`slides/results.json` has `"id": "results"`). Slide ids and object ids share
+one namespace, so an object cannot take a slide's id. Object ids are unique in the
 whole deck and are how scripts address objects, so pick readable ones (`loss-fig`, `title`).
 
 ## `deck.json`
@@ -124,15 +125,15 @@ behind the objects it inherits from its parent slide, instead of in front (decis
 flipped): a mirror image in the object's own box, before its rotation. Text inside is not mirrored.
 `object.flip` toggles them (and mirrors the points of lines, paths and connectors; decision 0038).
 
-A **colour** (`fill`, a stroke's `color`, text colours) is `#rrggbb` or the name of a theme colour
+A **colour** (`fill`, a stroke's `color`, text colours) is `#rrggbb`, `#rrggbbaa` or the name of a theme colour
 such as `accent1` (see [Themes](#themes)). A **stroke** is `{ "color": "#2b6f77", "width": 2 }` plus
 optional `dash` (`solid`, `dash`, `dot`, `dashDot`, `longDash`, or a list of lengths in pt), `cap`,
 `join`, `opacity` (0–1, absent: opaque) and `gradient` (a [gradient](#gradients) drawn along the outline
 instead of `color`; rectangles, ovals, preset shapes and paths).
 
 An object with a `fill` may also have `fillOpacity` (0–1, absent: opaque), which fades the fill (or
-its gradient) but not the outline or the text; the colour pickers set it (decision 0039). Colours
-themselves stay `#rrggbb` or theme names.
+its gradient) but not the outline or the text; the colour pickers set it (decision 0039). The
+colour value itself does not change.
 
 ### Text
 
@@ -213,7 +214,7 @@ heading). Pasted into a text box being edited, the leading text goes in the box 
 it as objects.
 
 **Speaker notes** (decision 0022): `slide.setNotes` with Markdown or rich text; the app edits them in
-the pane under the slide (View › Notes), and `export --notes` prints them.
+the pane under the slide (Ctrl+Shift+N shows or hides it), and `export --notes` prints them.
 
 **Find and replace** (decision 0034). Ctrl+F finds text and Ctrl+H replaces it, in every slide, the
 current section or the current slide, with speaker notes too unless turned off. `text.replace`
@@ -347,7 +348,7 @@ most 0.05 pt from the curve.
 - `path.outlineStroke` turns outlines (lines, connectors, paths, shapes) into filled paths, dashes
   and arrowheads included. A shape with a fill becomes a group of its fill and its outline.
 - `text.toOutlines` replaces a text box by the outlines of its letters. The app measures them from
-  the drawn text, so use it from the app (Draw › Text to Outlines): equations, bullets and
+  the drawn text, so use it from the app (right-click › Convert Text to Outlines): equations, bullets and
   underlines are converted too.
 - `object.recolor` replaces colours (`colors` maps old to new, as written) in the objects and
   everything inside them.
@@ -682,7 +683,7 @@ A template slide with `{{column}}` placeholders and a CSV/TSV file make one slid
   and the app or `combodeck refresh` reads `source`), `slide.unmerge` (deletes the merged slides
   and shows the template again). The app follows the file and refreshes when it changes.
 
-**Print sheets.** `combodeck export --sheet a4` (or File ▾ › Export Print Sheet…) prints the
+**Print sheets.** `combodeck export --sheet a4` (or File ▾ › Export Print Sheet) prints the
 slides side by side on paper at their exact size:
 
 - `--landscape`; `--columns 3 --rows 3` (slides across and down; as many as fit by default, and an
@@ -724,7 +725,7 @@ picks a value from a file.
 
 ## Header and footer
 
-The deck's `footer` in `deck.json` (decision 0035; Insert › Header and Footer…) puts the same small
+The deck's `footer` in `deck.json` (decision 0035; Home › Header & Footer) puts the same small
 text on every slide, in the theme's body font:
 
 ```json
@@ -774,13 +775,13 @@ it is optional and merges over the built-in theme:
 - Objects refer to colours by name, so editing the theme recolours every use, in every deck that
   names the file. A name the theme lacks draws magenta, and `combodeck check` warns about it.
 - `defaults` are what new shapes, lines and text boxes get in the app.
-- Included themes: Design › Theme offers the built-in theme (ComboDeck) and **Chalkboard**, chalk
+- Included themes: Home › Theme offers the built-in theme (ComboDeck) and **Chalkboard**, chalk
   on a slate board (`#2a2d2f`) with accents chosen to stay distinguishable with colour-vision
   deficiencies. Choosing Chalkboard keeps a copy of it inside the deck (`deck.json` › `theme`).
 - The bundle keeps a copy at `snapshots/theme.json`; when the file is missing or invalid the deck
   uses that copy (the app shows a badge, `check` warns).
 - Link a theme with the `deck.setTheme` command (`{ "path": "../theme.json" }`, `null` to unlink),
-  by editing `deck.json`, or with Deck › Theme… in the app.
+  by editing `deck.json`, or with Home › Theme in the app.
 - **Named styles** (decision 0023): `styles` names sets of settings objects can follow:
 
   ```json
@@ -804,7 +805,7 @@ it is optional and merges over the built-in theme:
   kinds default to `accent1`).
 - **A theme inside the deck** (decision 0020): `deck.json` › `theme` may hold the theme itself (the
   same fields as a theme file) instead of a path, for a talk that shares its theme with nothing
-  else. `deck.setTheme` with `{ "theme": { … } }` embeds one. Deck › Theme… moves a theme
+  else. `deck.setTheme` with `{ "theme": { … } }` embeds one. Home › Theme moves a theme
   between a file and the deck.
 
 **Figures in the same style.** `combodeck theme talk.combodeck --mplstyle theme.mplstyle` writes a
@@ -821,14 +822,14 @@ with every value filled in.
 ## Vector export
 
 A slide exports as a vector drawing at its exact size (decision 0028), for example for a laser
-cutter or a plotter (set the slide to the material's size with Deck › Slide Size…): Save ▾ ›
-Export Vector File… in the app, or `combodeck export deck --cut svg` (or `dxf`).
+cutter or a plotter (set the slide to the material's size with Home › Slide Size): File ▾ ›
+Export Vector File in the app, or `combodeck export deck --cut svg` (or `dxf`).
 
 - The file has the slide's exact size in millimetres. SVG keeps the coordinates in points and maps
   them with its view box; DXF (R12) is in millimetres with y up from the slide's bottom-left corner.
 - Shapes, paths and lines are outlines. Curves become short straight segments within 0.01 mm. Dashed
   lines are cut into their dashes, and arrowheads are outlined.
-- Text becomes the outlines of its letters (as Draw › Text to Outlines does), equations,
+- Text becomes the outlines of its letters (as right-click › Convert Text to Outlines does), equations,
   bullets and underlines included.
 - Each colour is its own SVG group (`color-ff0000`) or DXF layer (`FF0000`), so another program can
   treat each colour differently.
@@ -941,14 +942,21 @@ slides (warnings, decision 0017): `off-slide` (an object past the slide's edge),
 (under 12 pt on a 16:9 slide, more on bigger slides), `mixed-fonts` (more than two families),
 `low-contrast` (text under 3:1 against what is behind it), `overflow` (text taller than its
 fixed-height box), `merge-field` (a placeholder the merge data does not have), `live-value` (a
-live value not read, or a format it does not know) and `equation-ref` (a reference to an unknown equation label, or a label used
-twice). If the files are
+live value not read, or a format it does not know), `equation-ref` (a reference to an unknown
+equation label, or a label used twice), `named-style` (an object whose theme style is missing, or
+that differs from its style) and `symbol` (an instance of a symbol the deck does not have). If the files are
 invalid while the app has the deck open, the app keeps showing the last good version and lists the
 errors in its status bar until the files are fixed.
 
 ## The `combodeck` command
 
 Run from the repository: `pnpm combodeck <command> …` (or `node packages/cli/bin/combodeck.mjs`).
+An installed app includes the command too, run by the app's own executable as Node:
+`ELECTRON_RUN_AS_NODE=1 /opt/ComboDeck/combodeck /opt/ComboDeck/resources/app.asar.unpacked/out/cli/combodeck.mjs <command>`
+on Linux (the `.deb`), and on Windows the same with
+`%LOCALAPPDATA%\Programs\ComboDeck\ComboDeck.exe` and
+`%LOCALAPPDATA%\Programs\ComboDeck\resources\app.asar.unpacked\out\cli\combodeck.mjs`.
+(`combodeck` on the PATH that the `.deb` adds starts the app, not the command.)
 A `<deck>` is a `.cdh` file or a deck folder. A command that changes a `.cdh` rewrites the file; one
 that changes nothing leaves its bytes alone.
 
@@ -960,13 +968,14 @@ that changes nothing leaves its bytes alone.
 | `apply <deck> <script.json \| -> [--dry-run] [--human]` | Apply a list of commands (all or nothing), as an agent: human-owned objects are read-only unless `--human` |
 | `refresh <deck> [--json]` | Copy live-picture sources into their snapshots; rebuild live tables, data merges and live values from their files; compile changed LaTeX boxes (paper floats too) |
 | `export <deck> [-o out.pdf] [--slides a,b] [--handout] [--notes]` | PDF, one page per visible slide (`--handout`: last build step of each; `--notes`: each slide with its speaker notes below, on a page twice as tall), exact slide size |
-| `export <deck> --sheet a4 [--landscape] [--margin m] [--gap g] [--bleed b] [--no-marks]` | PDF print sheets: the slides N-up on paper at their exact size, with bleed and crop marks ([Data merge](#data-merge)) |
+| `export <deck> --sheet a4 [--landscape] [--margin m] [--gap g] [--bleed b] [--columns n] [--rows n] [--no-marks \| --marks style] [--mark-color c]` | PDF print sheets: the slides N-up on paper at their exact size, with bleed and crop marks ([Data merge](#data-merge)) |
 | `export <deck> --cut svg\|dxf [-o dir] [--hairline] [--no-fills] [--slides a,b]` | Vector files, one `<slide id>.svg` or `.dxf` per slide, at the exact size in mm, text as outlines ([Vector export](#vector-export)) |
 | `render <deck> --png [-o dir] [--dpi 192] [--slides a,b]` | One `<slide id>.png` per visible slide (`--slides` may name hidden ones) |
 | `theme <deck \| theme.json> [--json] [--mplstyle out]` | Show the (merged) theme; write a matplotlib style |
 | `theme --init theme.json` | Write a starter theme file with every value |
 | `outline <deck> [--slide id]` | The outline as JSON: slide ids, titles, objects with box and text excerpt (`--slide`: that slide's JSON) |
-| `commands [--json]` | Every command with its arguments (JSON Schema with `--json`) |
+| `commands [prefix] [--json]` | Every command with its arguments (JSON Schema with `--json`); a prefix such as `table.` lists only those |
+| `guide [topic]` | Print the guides for AI assistants in `docs/ai/` (no topic: the instructions and the list of topics) |
 | `mcp [deck]` | An MCP server on stdio for agents (see [Agents](#agents-the-local-api-mcp-and-python)) |
 | `schema [--write dir]` | Print or write the JSON Schemas |
 
@@ -995,7 +1004,8 @@ lists them all (`combodeck commands table.`: those whose id starts with `table.`
 
 - Give ids yourself (`slide.add` takes `id`), so later steps can refer to them.
 - A picture may leave out `width` and `height` (or give one of them): its size comes from the image
-  file, as with Insert › Picture; without `x`/`y` it is centered.
+  file, as with Insert › Picture; without `x`/`y` it is centered. Only `combodeck apply` (and so
+  MCP and Python on the files) fills these in; the app's local API needs the full box.
 - New live pictures get their snapshot right away.
 
 Output is JSON: each step's result (e.g. the new id) and any snapshots written.
@@ -1014,7 +1024,8 @@ that file at launch, AI features or not (tests, scripts); `COMBODECK_API=0` keep
 `COMBODECK_API_PORT` fixes the port.
 
 **AI Edits** (Review tab) is how the user wants AI assistants to change the deck, and the API
-enforces it for every `POST commands` that is not a comment reply: **As Change Cards** (the
+enforces it for every `POST commands` (replying to and resolving comments, `POST comments/<id>/reply`
+and `/resolve`, are always allowed): **As Change Cards** (the
 default) gathers an assistant's edits into a change card, opened by `POST change/begin` or at its
 first edit and closed by `POST change/finish`; **Directly** runs them with no card; **Suggest
 Only** refuses them (403). `GET status` gives the mode as `aiEdits`. With AI features off (the API
@@ -1052,13 +1063,15 @@ serves the other guides for agents in `docs/ai/`, which `combodeck guide [topic]
 (decision 0055).
 Started by the Terminal tab, it reads `COMBODECK_AI_PORT` and `COMBODECK_AI_TOKEN`. When the app
 has the deck open the tools go through the local API (changes show at once); otherwise they work on
-the files. Without a deck argument it uses the deck open in the only running window. For Claude
+the files. A `.cdh` deck argument works only while the app has the file open. With a deck argument,
+`COMBODECK_AI_PORT` and `COMBODECK_AI_TOKEN` are ignored. Without one, it uses the deck open in the
+only running window. For Claude
 Code: `claude mcp add combodeck -- node /path/to/combodeck/packages/cli/bin/combodeck.mjs mcp`.
 
 **Python.** `python/combodeck` (no dependencies; `pip install -e python`):
 `combodeck.open("talk.combodeck")` uses the app if it has the deck open, else the `combodeck`
 command; `slides()`, `slide(id)`, `png(id)`, `apply(steps)`, `run(command, **args)`, `batch()`,
-`add_slide()`, `add_text(slide, markdown, x=, y=, width=)`, `add_picture(slide, path)`,
+`add_slide()`, `add_text(slide, markdown, x=, y=, width=)`, `add_picture(slide, path, x=, y=, width=, height=)`,
 `set_text()`, `refresh()`, `check()`, `selection()`. See `python/README.md`.
 
 ## Single-file decks

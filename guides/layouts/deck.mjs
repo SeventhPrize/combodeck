@@ -17,10 +17,10 @@ export function steps() {
   // ================================================================ 1 · New Slide
   k.page('new', {
     heading: 'Start a slide from a layout',
-    text: '**New Slide** ▾ on the **Home** tab lists the layouts. A layout puts empty text boxes on the new slide, each with a grey prompt that goes away when you type.',
+    text: '**New Slide** ▾ on the **Home** tab lists the layouts. A layout puts empty text boxes on the new slide, each with a gray prompt that goes away when you type.',
     textHeight: 110,
     steps: [
-      'Click the arrow on **New Slide** on the **Home** tab and choose **Title and Two Columns**.',
+      'Click **New Slide** ▾ on the **Home** tab and choose **Title and Two Columns**.',
       'Click the prompt **Title** on the new slide and type a title.',
       'Press **Ctrl+T** to add a blank slide after the current one.',
       'Press Delete in the slide list to remove the slides you added.',
@@ -35,10 +35,10 @@ export function steps() {
     text: 'A slide you like can become a layout of the deck, for new slides to start from.',
     textHeight: 70,
     steps: [
-      'Click the arrow on **New Slide** and choose **Save Slide as Layout**.',
+      'Click **New Slide** ▾ and choose **Save Slide as Layout**.',
       'Type `Example` as the name. Tick **Turn this slide\'s text into prompts for empty text boxes**, and click **Save**.',
-      'Click the arrow on **New Slide** again. **Example** is listed under **This deck\'s layouts**. Choose it.',
-      'The new slide has the boxes of this slide, with their text as grey prompts.',
+      'Click **New Slide** ▾ again. **Example** is listed under **This deck\'s layouts**. Choose it.',
+      'The new slide has the boxes of this slide, with their text as gray prompts.',
     ],
     note: 'The deck keeps its layouts, so they travel with the deck file.',
   });
@@ -94,7 +94,7 @@ export function steps() {
     steps: [
       'Press **Ctrl+T** to add a slide, and draw a small shape in a corner of it.',
       'Click an empty part of the slide. In the **Format** pane, tick **Hidden**. The slide is now a master: the slide show skips it.',
-      'Press **Ctrl+T** to add another slide. In the **Format** pane, choose the master under **Parent**.',
+      'Press **Ctrl+T** to add another slide. A slide added after the master builds on it: click an empty part of the new slide, and the **Format** pane shows the master under **Parent**.',
       'The shape from the master shows on the new slide.',
     ],
     note: 'Choose **None** under **Parent** to stop a slide from building on another. **Detach from Parent** in **Inherit** ▾ does the same, and keeps copies of what the slide showed.',
@@ -129,11 +129,11 @@ export function steps() {
   });
 
   k.quickRef([
-    ['Add a slide with a layout', 'Click the arrow on **New Slide** and choose a layout.'],
+    ['Add a slide with a layout', 'Click **New Slide** ▾ and choose a layout.'],
     ['Add a blank slide', 'Press Ctrl+T.'],
     ['Add a child slide (a build step)', 'Press Ctrl+Shift+T.'],
     ['Make a slide a child of the one above', 'Press Tab in the slide list, or Shift+Tab to undo it.'],
-    ['Save a slide as a layout', 'Click the arrow on **New Slide** and choose **Save Slide as Layout**.'],
+    ['Save a slide as a layout', 'Click **New Slide** ▾ and choose **Save Slide as Layout**.'],
     ['Hide a slide from the show', 'Click **Hide** on the **Home** tab.'],
     ['Change colors and fonts', 'Click **Theme** on the **Home** tab.'],
     ['Add slide numbers', 'Click **Header & Footer** on the **Home** tab.'],

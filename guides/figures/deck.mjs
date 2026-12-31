@@ -36,7 +36,7 @@ export function steps() {
     steps: [
       'Click **Live Picture** on the **Insert** tab and choose a figure on your computer.',
       'Change the file in another program and save it. The picture on the slide changes too.',
-      'Right-click the picture and choose **Freeze Picture**. The picture now keeps its current version.',
+      'Right-click the picture and choose **Freeze Picture**. The picture now keeps its current version, and **Follow file** in the **Format** pane starts following the file again.',
       'The **Format** pane shows where the file is and whether the picture is up to date. **Convert to Static** copies the picture into the deck and stops following the file.',
     ],
     note: 'If the file goes missing, the slide keeps the last version and marks the picture.',
@@ -130,9 +130,9 @@ export function steps() {
     textHeight: 90,
     steps: [
       'Select the circle and the label below it, and click **Make** under **Symbols** on the **Insert** tab.',
-      'Click **Insert Symbol** and choose the new symbol. A second copy appears.',
+      'Click **Insert** ▾ in the **Symbols** group and choose the new symbol. A second copy appears.',
       'Select one copy. In the **Format** pane, type another name under **Text of Node label**. Each copy keeps its own text.',
-      'To change every copy, draw the new look, select it, and choose the symbol in **Redefine Symbol**.',
+      'To change every copy, draw the new look, select it, and choose the symbol in **Redefine** ▾ in the **Symbols** group.',
     ],
     note: '**Detach** turns one copy back into ordinary shapes.',
   });

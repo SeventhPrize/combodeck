@@ -51,12 +51,13 @@ slides, and a PDF opens on any computer without ComboDeck.
 | Export | What it makes |
 |---|---|
 | **Export PDF** (Ctrl+P) | A PDF of every visible slide, this slide, or this section. **Export speaker notes** puts each slide on a page with its notes. Clearing **Export child slides as separate pages** keeps only the last build step of each slide, for a handout. |
-| **Export Images** | A PNG or JPG picture of this slide or of every visible slide, at the resolution you choose. **Just the objects** crops the picture to the objects on the slide. |
+| **Export Images** | A PNG or JPG picture of this slide, of every visible slide, or of the selected objects, at the resolution you choose. For selected objects, **Just the objects** crops the picture to the objects. |
 | **Export Print Sheet** | Slides side by side on a sheet of paper, with bleed and crop marks, for cards and badges made with a data merge. |
 | **Export Vector File** | An SVG or DXF file at the slide's exact size, for a laser cutter or a CAD program. |
 
-To paste a slide into another program, select objects and press Ctrl+Shift+C. This copies them as a
-PNG picture.
+To paste objects into another program as a picture, select them and press Ctrl+Shift+C
+(**Copy as PNG**). This copies them as a PNG picture, cropped to the objects. To use a whole slide
+in another program, save it as a picture with **File › Export Images**.
 
 The `combodeck` command exports in the same way from a terminal, for example in a script that
 rebuilds the PDF after the figures change. See [The combodeck command](../format.md#the-combodeck-command).

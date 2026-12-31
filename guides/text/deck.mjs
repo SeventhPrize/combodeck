@@ -50,8 +50,8 @@ export function steps() {
     steps: [
       'Click the example text box once to select it, and choose 28 in the font size list. All the text becomes larger.',
       'Double-click the box and select the word **result**. Click the **Font color** button and pick a color.',
-      '**Text effects** ▾ in the **Font** group holds Strikethrough, Subscript, Superscript and Alert. Alert colors the text in the theme\'s alert color.',
-      'Press **Ctrl+E** to center the paragraph. **Paragraph spacing** ▾ changes the space between lines.',
+      '**Effects** ▾ in the **Font** group holds Strikethrough, Subscript, Superscript and Alert. Alert colors the text in the theme\'s alert color.',
+      'Press **Ctrl+E** to center the paragraph. **Paragraph spacing** ▾, the first ▾ button in the **Paragraph** group, changes the space between lines.',
     ],
   });
   k.example('format', 'format-ex', y, 'The main result holds for every dataset we tried.', { height: 90 });
@@ -64,7 +64,7 @@ export function steps() {
     steps: [
       'Type more words into the left box. Its text gets smaller to stay inside the box.',
       'Drag a corner handle of the right box. Its text grows and shrinks with the box.',
-      'Select the left box, click **Fit text** ▾ and choose **Resize the box to fit the text**. Type again: now the box grows instead.',
+      'Select the left box, click **Fit text** ▾ (the ▾ button after **Paragraph spacing** ▾) and choose **Resize the box to fit the text**. Type again: now the box grows instead.',
       '**Keep the text size** lets the text run past the box.',
     ],
   });
@@ -101,7 +101,7 @@ export function steps() {
 
   k.quickRef([
     ['Type in a text box', 'Double-click it, or select it and press Enter.'],
-    ['Draw a new text box', 'Press T, or click **Draw › Text Box**, then drag on the slide.'],
+    ['Draw a new text box', 'With nothing selected, press T, or click **Draw › Text Box**. Then drag on the slide.'],
     ['Make a list', 'Start a line with `- ` or `1. `.'],
     ['Indent a list item', 'Press Tab, or Shift+Tab to undo the indent.'],
     ['Format all the text in a box', 'Select the box without editing it, then use the **Font** group.'],

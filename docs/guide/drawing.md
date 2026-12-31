@@ -8,8 +8,10 @@ To try each step on example slides, click **Help › Example Slides › Shapes a
 
 ## Draw a shape
 
-The **Shapes** group on the **Draw** tab holds the drawing tools. Click a tool, or press its key,
-and drag on the slide.
+The **Shapes** group on the **Draw** tab holds the drawing tools. Click a tool and drag on the
+slide. To use a tool's key instead, click an empty part of the slide first, so that nothing is
+selected, then press the key and drag. With an object selected, the key types into the object's
+text instead.
 
 | Key | Tool |
 |---|---|
@@ -164,13 +166,13 @@ out.
 
 | To do this | Do this |
 |---|---|
-| Draw a rectangle, an oval or a text box | Press R, O or T, then drag on the slide. |
-| Draw a line, an arrow or a connector | Press L, A or C, then drag. |
-| Draw a path | Press P for the Pen or F for Freeform. |
+| Draw a rectangle, an oval or a text box | With nothing selected, press R, O or T, then drag on the slide. |
+| Draw a line, an arrow or a connector | With nothing selected, press L, A or C, then drag. |
+| Draw a path | With nothing selected, press P for the Pen or F for Freeform. |
 | Keep proportions or angles | Hold Shift while you drag. |
 | Copy the look of an object | Press Ctrl+Alt+C, then Ctrl+Alt+V on another object. |
 | Group or ungroup | Press Ctrl+G or Ctrl+Shift+G. |
 | Bring to front or send to back | Press Ctrl+Shift+] or Ctrl+Shift+[. |
 | Duplicate, or repeat the last move | Press Ctrl+D, or F4. |
 | Show the grid | Press Ctrl+'. |
-| Measure a distance | Press U and drag. |
+| Measure a distance | With nothing selected, press U and drag. |

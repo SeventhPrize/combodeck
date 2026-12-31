@@ -10,10 +10,10 @@ To try each step on example slides, click **Help › Example Slides › Review a
 
 **New Comment** pins a comment to the selected objects. With nothing selected, click a point on the
 slide or drag a rectangle around the area the comment is about. Type the comment in the Comments
-tab and press **Comment** (or Ctrl+Enter). To cancel before placing the comment, press Escape or
-**New Comment** again.
+tab and click **Comment** (or press Ctrl+Enter). To cancel before placing the comment, press
+Escape or click **New Comment** again.
 
-To move a comment, press **Edit** on it. Drag its box on the slide, or a corner of the box to resize
+To move a comment, click **Edit** on it. Drag its box on the slide, or a corner of the box to resize
 it. A point comment shows a dot to drag. **Redraw Area** picks a new point or rectangle. **Save**
 keeps the new text and place together, as one step to undo.
 
@@ -30,8 +30,8 @@ on opens it too. The number on the tab counts the open comments and the changes 
 With **Track Changes** on, your edits gather into one change card in the Comments tab. Turn it off
 to close the card. Each card has **Keep**, **Revert** and **Compare**. **Compare** shows the slide
 before and after the change. **Revert** puts back what the change did, even after later edits:
-anything you edited again since stays as it is, and ComboDeck lists it. **All changes** ▾ keeps or
-reverts every card at once.
+anything you edited again since stays as it is, and ComboDeck lists it. **All** ▾ keeps or reverts
+every card at once.
 
 ## History
 
@@ -80,8 +80,9 @@ features off.
 While AI features are on, ComboDeck runs a local connection that AI assistants on this computer can
 use to read and edit the open deck: the one in the Terminal tab, and others, such as an assistant
 in your editor. Edits through it can be undone and never touch objects you marked as yours
-(human-owned). Its details are in a small file in `.combodeck` in your home folder, removed when AI
-features are turned off or the window closes.
+(human-owned). To mark an object as human-owned, click the person icon beside its name in the
+**Layers** tab (its tooltip is **Mark human-owned**). The connection's details are in a small file
+in `.combodeck` in your home folder, removed when AI features are turned off or the window closes.
 
 The connection also gives the assistant ComboDeck's guides for AI assistants. These guides explain
 the deck's files, the commands, and how to make slides read well. They are in the `docs/ai` folder
@@ -92,11 +93,11 @@ features on for unpublished work or material from co-authors.
 
 ### Asking the AI assistant
 
-- **Ask AI About** **Slide**, **Selection** or **Comment** writes a comment with your question,
-  starts the assistant in the **Terminal** tab if it is not running, and pastes a prompt that names
-  the comment. Type the question in the Comments tab and click **Ask AI**. The assistant reads the
-  comment and the slide, answers in the comment's thread, and changes the deck only if the question
-  asks for a change.
+- Click **Slide**, **Selection** or **Comment** next to **Ask AI About**. A draft comment opens in
+  the Comments tab. Type your question in it and click **Ask AI**. ComboDeck then starts the
+  assistant in the **Terminal** tab if it is not running, and pastes a prompt that names the
+  comment. The assistant reads the comment and the slide, answers in the comment's thread, and
+  changes the deck only if the question asks for a change.
 - ComboDeck pastes the prompt but does not press Enter: check it in the Terminal tab and press Enter
   yourself. With **Auto-submit Prompts** on (in **AI Settings**), ComboDeck presses Enter for you,
   except in a session that has just started: then a notice says the prompt is waiting. If the
@@ -148,7 +149,7 @@ Prompts; and the accuracy of anything an AI assistant writes, draws or reports. 
 integration at your own risk. Keep backups, review every change, and do not turn on AI features for
 material you may not share with an AI provider. This statement repeats, and does not replace or
 narrow, the disclaimer of warranty and limitation of liability in sections 7 and 8 of the
-[Apache License 2.0](../../LICENSE).
+[Apache License 2.0](https://github.com/SeventhPrize/combodeck/blob/main/LICENSE).
 
 ## Quick reference
 
