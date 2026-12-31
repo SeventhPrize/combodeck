@@ -25,7 +25,21 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           xvfb-run -a pnpm smoke
       - name: End-to-end tests (Playwright driving Electron)
-        run: xvfb-run -a pnpm e2e
+        run: |
+          set -o pipefail
+          xvfb-run -a pnpm e2e 2>&1 | tee e2e.log
+      - name: Show end-to-end failures as annotations (readable without signing in)
+        if: failure()
+        run: |
+          [ -f e2e.log ] || exit 0
+          msg=$(sed -n '/failing tests:/,$p' e2e.log)
+          [ -n "$msg" ] || msg=$(tail -n 200 e2e.log)
+          printf '%s' "$msg" | head -c 48000 > failures.txt
+          split -b 6000 -d failures.txt part.
+          for f in part.*; do
+            m=$(cat "$f"); m="${m//'%'/'%25'}"; m="${m//$'\r'/'%0D'}"; m="${m//$'\n'/'%0A'}"
+            echo "::error title=End-to-end failures ($f)::$m"
+          done
       - name: Keep golden-image renders that differ (or are new on Linux)
         if: always()
         uses: actions/upload-artifact@v4
