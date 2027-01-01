@@ -129,6 +129,9 @@ test('the Format panel sets a linear or radial gradient fill', async () => {
 });
 
 test('text converted to outlines looks the same: letters, an equation, a bullet and an underline', async () => {
+  // Chromium on Linux rounds glyph positions to whole pixels, so its text sits up to about 1.3 px
+  // from the exact outlines; Windows places glyphs at fractions of a pixel.
+  const near = process.platform === 'linux' ? 1.5 : 0.75;
   const para = (...content) => ({ type: 'paragraph', content });
   const content = {
     type: 'doc',
@@ -158,7 +161,7 @@ test('text converted to outlines looks the same: letters, an equation, a bullet 
   const c = compare(before, after);
   assert.ok(c.overlap > 0.75, `outlines cover the same pixels as the text (${c.overlap.toFixed(3)})`);
   assert.ok(Math.abs(c.count - 1) < 0.15, `as much ink (${c.count.toFixed(3)})`);
-  assert.ok(Math.abs(c.dx) < 0.75 && Math.abs(c.dy) < 0.75, `in the same place (${c.dx.toFixed(2)}, ${c.dy.toFixed(2)})`);
+  assert.ok(Math.abs(c.dx) < near && Math.abs(c.dy) < near, `in the same place (${c.dx.toFixed(2)}, ${c.dy.toFixed(2)})`);
 
   // A rotated box turns its outlines with it.
   await clear();
@@ -174,7 +177,7 @@ test('text converted to outlines looks the same: letters, an equation, a bullet 
   await eventually(async () => (await objectOf('u'))?.type === 'path', { message: 'rotated converted', timeout: 10000 });
   await select([]);
   const t = compare(turned, await ink(area));
-  assert.ok(t.overlap > 0.75 && Math.abs(t.dx) < 0.75 && Math.abs(t.dy) < 0.75, `rotated outlines match (${t.overlap.toFixed(3)}, ${t.dx.toFixed(2)}, ${t.dy.toFixed(2)})`);
+  assert.ok(t.overlap > 0.75 && Math.abs(t.dx) < near && Math.abs(t.dy) < near, `rotated outlines match (${t.overlap.toFixed(3)}, ${t.dx.toFixed(2)}, ${t.dy.toFixed(2)})`);
   await clear();
 });
 
